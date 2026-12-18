@@ -42,7 +42,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +55,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +86,9 @@ import com.carcast.model.AppPreferences
 import com.carcast.model.MediaRootConfig
 import com.carcast.model.PortalWidget
 import com.carcast.server.CarCastServerService
+import com.carcast.security.AppMeta
+import com.carcast.security.LegalDocs
+import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
 import com.carcast.ui.ColorOSCircleIconButton
@@ -94,6 +101,7 @@ import com.carcast.ui.ColorOSListRow
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
 import com.carcast.ui.JiyueLineIcon
+import com.carcast.ui.JiyueLogoBadge
 import com.carcast.ui.JiyueSurfaceCard
 import com.carcast.ui.LocalColorOSPalette
 import com.carcast.ui.buildColorOSMaterialScheme
@@ -188,6 +196,9 @@ private fun CarCastMainScreen(
     var virtualPreset by remember { mutableIntStateOf(0) }
     var virtualDpi by remember { mutableIntStateOf(240) }
     var pendingCastAfterPerm by remember { mutableStateOf(false) }
+    var activeLegalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
 
     // 实时时钟（与车机 Web 座舱 Flux 大时钟同步）
     var nowTime by remember { mutableStateOf(formatTimeNow()) }
@@ -424,7 +435,10 @@ private fun CarCastMainScreen(
                     onToggleServer = { toggleServer() },
                     onToggleVirtualCast = { toggleVirtualCast() },
                     onToggleMirrorCast = { toggleMirrorCast() },
-                    onCopyUrl = { url -> copyToClipboard(url, "已复制车机访问地址：$url") },
+                    onCopyUrl = { url ->
+                    val effective = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$url/?pin=${prefs.accessPin}" else url
+                    copyToClipboard(effective, if (prefs.pinEnabled) "已复制含安全码直连地址" else "已复制车机访问地址：$url")
+                },
                     onShizukuAction = {
                         when (shizukuStatus) {
                             ShizukuStatus.NEED_PERMISSION -> ShizukuManager.requestPermission()
@@ -475,7 +489,7 @@ private fun CarCastMainScreen(
                     }
                 )
 
-                else -> MediaRootsTab(
+                2 -> MediaRootsTab(
                     modifier = mod.padding(horizontal = 18.dp),
                     roots = prefs.mediaRoots,
                     onAddRoot = { mediaDirLauncher.launch(null) },
@@ -483,8 +497,94 @@ private fun CarCastMainScreen(
                         saveAndNotify(prefs.copy(mediaRoots = prefs.mediaRoots.filterNot { it.id == id }))
                     }
                 )
+
+                else -> SecurityAndAboutTab(
+                    modifier = mod.padding(horizontal = 18.dp),
+                    prefs = prefs,
+                    ips = ips,
+                    shizukuStatus = shizukuStatus,
+                    accessibilityReady = CarCastAccessibilityService.isEnabled(),
+                    audioPermGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                    onUpdatePrefs = { saveAndNotify(it) },
+                    onCopyText = { text, tip -> copyToClipboard(text, tip) },
+                    onOpenDoc = { title, content -> activeLegalDoc = title to content }
+                )
             }
         }
+    }
+
+    // 首次启动合规弹窗：同意隐私政策与用户协议（含行车安全条款）后方可使用
+    if (needsPrivacyConsent) {
+        AlertDialog(
+            onDismissRequest = { /* 必须明确选择同意或退出 */ },
+            title = { Text("欢迎使用 ${AppMeta.APP_NAME}", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "本应用坚持「100% 本地局域网直连、零云端上传、零第三方统计 SDK」原则，仅在您主动触发对应功能时申请必要权限。",
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "行车安全提醒：车辆行驶期间驾驶员严禁操作投屏、反控或观看视频，请在安全驻车或由副驾操作。",
+                        fontSize = 12.5.sp,
+                        color = JiyueColors.PurpleLight,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { activeLegalDoc = "隐私政策" to LegalDocs.PRIVACY_POLICY }) {
+                            Text("阅读《隐私政策》")
+                        }
+                        TextButton(onClick = { activeLegalDoc = "用户服务协议" to LegalDocs.TERMS_OF_SERVICE }) {
+                            Text("阅读《用户协议》")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        saveAndNotify(
+                            prefs.copy(
+                                privacyAccepted = true,
+                                privacyPolicyVersion = AppMeta.POLICY_VERSION
+                            )
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                    shape = RoundedCornerShape(999.dp)
+                ) { Text("同意并继续") }
+            },
+            dismissButton = {
+                TextButton(onClick = { (ctx as? Activity)?.finish() }) {
+                    Text("暂不同意并退出")
+                }
+            }
+        )
+    }
+
+    // 内置合规文档与帮助阅读器弹窗
+    activeLegalDoc?.let { (docTitle, docBody) ->
+        AlertDialog(
+            onDismissRequest = { activeLegalDoc = null },
+            title = { Text(docTitle, fontWeight = FontWeight.SemiBold) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(docBody, fontSize = 12.5.sp, lineHeight = 19.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { activeLegalDoc = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                    shape = RoundedCornerShape(999.dp)
+                ) { Text("我知道了") }
+            }
+        )
     }
 }
 
@@ -1033,6 +1133,207 @@ private fun MediaRootsTab(
 }
 
 private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+@Composable
+private fun SecurityAndAboutTab(
+    modifier: Modifier,
+    prefs: AppPreferences,
+    ips: List<String>,
+    shizukuStatus: ShizukuStatus,
+    accessibilityReady: Boolean,
+    audioPermGranted: Boolean,
+    onUpdatePrefs: (AppPreferences) -> Unit,
+    onCopyText: (String, String) -> Unit,
+    onOpenDoc: (String, String) -> Unit
+) {
+    val palette = LocalColorOSPalette.current
+    val baseUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:${prefs.port}"
+    val pinUrl = "$baseUrl/?pin=${prefs.accessPin}"
+
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
+                Text("安全与关于", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Spacer(Modifier.height(2.dp))
+                Text("访问保护 · 权限透明清单 · 协议政策与版本信息", fontSize = 12.sp, color = palette.textSecondary)
+            }
+        }
+
+        // 1. 局域网安全访问控制
+        item {
+            JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("6 位局域网访问安全码", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                            Text("公共 Wi-Fi 下强烈建议开启，输错 5 次锁定 30 秒", fontSize = 11.5.sp, color = palette.textSecondary)
+                        }
+                        Switch(
+                            checked = prefs.pinEnabled,
+                            colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
+                            onCheckedChange = { enabled ->
+                                val pin = prefs.accessPin.ifBlank { SecurityGuard.generatePin(6) }
+                                onUpdatePrefs(prefs.copy(pinEnabled = enabled, accessPin = pin))
+                            }
+                        )
+                    }
+
+                    if (prefs.pinEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.cardSubtle)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column {
+                                Text("当前访问安全码", fontSize = 11.sp, color = palette.textSecondary)
+                                Text(
+                                    text = prefs.accessPin.chunked(3).joinToString(" "),
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 2.sp,
+                                    color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = { onUpdatePrefs(prefs.copy(accessPin = SecurityGuard.generatePin(6))) },
+                                    shape = RoundedCornerShape(999.dp)
+                                ) { Text("换码", fontSize = 12.sp) }
+                                Button(
+                                    onClick = { onCopyText(pinUrl, "已复制免输直连安全链接") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                                    shape = RoundedCornerShape(999.dp)
+                                ) { Text("复制直连", fontSize = 12.sp) }
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("允许车机端远程触摸反控", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Text("关闭后车机仅可观看投屏，无法触控手机", fontSize = 11.5.sp, color = palette.textSecondary)
+                        }
+                        Switch(
+                            checked = prefs.allowRemoteControl,
+                            colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
+                            onCheckedChange = { onUpdatePrefs(prefs.copy(allowRemoteControl = it)) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. 权限使用透明清单
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("权限状态透明清单", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
+                JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                    ColorOSListRow(
+                        glyph = JiyueGlyph.SHIELD,
+                        title = "系统音频内录（仅捕获媒体音）",
+                        subtitle = "绝不用于麦克风通话录音，仅局域网点对点播放",
+                        iconBg = palette.accentSoft,
+                        iconTint = JiyueColors.PurpleLight,
+                        statusPill = if (audioPermGranted) "已授权" else "按需申请",
+                        statusActive = audioPermGranted,
+                        showDivider = true,
+                        onClick = { onOpenDoc("隐私政策", LegalDocs.PRIVACY_POLICY) }
+                    )
+                    ColorOSListRow(
+                        glyph = JiyueGlyph.KEY,
+                        title = "Shizuku / 无障碍反控权限",
+                        subtitle = "仅注入点击与滑动坐标，不读取屏幕文字与密码",
+                        iconBg = palette.emeraldSoft,
+                        iconTint = JiyueColors.Emerald,
+                        statusPill = when {
+                            shizukuStatus == ShizukuStatus.READY -> "Shizuku就绪"
+                            accessibilityReady -> "无障碍就绪"
+                            else -> "未开启"
+                        },
+                        statusActive = shizukuStatus == ShizukuStatus.READY || accessibilityReady,
+                        onClick = { onOpenDoc("隐私政策", LegalDocs.PRIVACY_POLICY) }
+                    )
+                }
+            }
+        }
+
+        // 3. 说明、协议、隐私与开源许可
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("帮助、协议与隐私政策", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
+                JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                    ColorOSListRow(
+                        glyph = JiyueGlyph.PORTAL,
+                        title = "使用指南与常见问题",
+                        subtitle = "5GHz 热点连接、独立副屏与流畅度优化建议",
+                        iconBg = palette.cyanSoft,
+                        iconTint = JiyueColors.Cyan,
+                        showDivider = true,
+                        onClick = { onOpenDoc("使用指南与常见问题", LegalDocs.QUICK_GUIDE) }
+                    )
+                    ColorOSListRow(
+                        glyph = JiyueGlyph.SHIELD,
+                        title = "隐私政策",
+                        subtitle = "100% 本地局域网直连 · 零云端上传 · 版本 ${AppMeta.POLICY_VERSION}",
+                        iconBg = palette.accentSoft,
+                        iconTint = JiyueColors.PurpleLight,
+                        showDivider = true,
+                        onClick = { onOpenDoc("CarCast 隐私政策", LegalDocs.PRIVACY_POLICY) }
+                    )
+                    ColorOSListRow(
+                        glyph = JiyueGlyph.TUNE,
+                        title = "用户服务协议与行车安全须知",
+                        subtitle = "驻车使用规范、网络安全提醒与免责条款",
+                        iconBg = palette.emeraldSoft,
+                        iconTint = JiyueColors.Emerald,
+                        showDivider = true,
+                        onClick = { onOpenDoc("用户服务协议与行车安全", LegalDocs.TERMS_OF_SERVICE) }
+                    )
+                    ColorOSListRow(
+                        glyph = JiyueGlyph.FOLDER,
+                        title = "第三方开源软件许可",
+                        subtitle = "WebRTC · Ktor · Shizuku · Jetpack Compose · Vite",
+                        iconBg = palette.cardSubtle,
+                        iconTint = palette.iconPrimary,
+                        onClick = { onOpenDoc("第三方开源软件许可", LegalDocs.OPEN_SOURCE_NOTICES) }
+                    )
+                }
+            }
+        }
+
+        // 4. 关于 CarCast 版本卡片
+        item {
+            JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    JiyueLogoBadge(size = 46.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(AppMeta.APP_NAME, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "版本 v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})",
+                            fontSize = 12.5.sp,
+                            color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text("${AppMeta.COPYRIGHT} · 纯本地局域网架构", fontSize = 11.sp, color = palette.textSecondary)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(10.dp)) }
+    }
+}
 
 private fun formatTimeNow(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 

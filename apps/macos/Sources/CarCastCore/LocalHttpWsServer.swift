@@ -17,6 +17,7 @@ public final class LocalHttpWsServer {
     private var listener: NWListener?
     private let configStore: ConfigStore
     private let webRootURL: URL
+    private let securityGuard = SecurityGuard()
     public weak var delegate: CarCastServerDelegate?
 
     private final class WsClient {
@@ -150,6 +151,18 @@ public final class LocalHttpWsServer {
 
             if req.path == "/ws", req.headers["upgrade"]?.lowercased() == "websocket",
                let wsKey = req.headers["sec-websocket-key"] {
+                if !SecurityGuard.isOriginAllowed(originHeader: req.headers["origin"], hostHeader: req.headers["host"]) {
+                    self.sendSimpleResponse(conn, status: "403 Forbidden", contentType: "text/plain", body: Data("Origin not allowed".utf8))
+                    return
+                }
+                let prefs = self.configStore.load()
+                if prefs.pinEnabled {
+                    let provided = self.extractPin(from: req) ?? ""
+                    if !SecurityGuard.constantTimeEquals(provided, prefs.accessPin) {
+                        self.sendSimpleResponse(conn, status: "401 Unauthorized", contentType: "application/json", body: Data("{\"error\":\"pin_required\"}".utf8))
+                        return
+                    }
+                }
                 self.upgradeToWebSocket(conn, clientKey: wsKey)
                 return
             }
@@ -158,11 +171,82 @@ public final class LocalHttpWsServer {
         }
     }
 
+    private func extractPin(from req: HttpRequest) -> String? {
+        if let h = req.headers["x-carcast-pin"]?.trimmingCharacters(in: .whitespacesAndNewlines), !h.isEmpty {
+            return h
+        }
+        if let q = req.query["pin"]?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty {
+            return q
+        }
+        if let cookie = req.headers["cookie"] {
+            for part in cookie.split(separator: ";") {
+                let kv = part.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1)
+                if kv.count == 2 && kv[0] == "carcast_pin" {
+                    let v = String(kv[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !v.isEmpty { return v }
+                }
+            }
+        }
+        return nil
+    }
+
+    private func clientKey(for conn: NWConnection) -> String {
+        if case .hostPort(let host, _) = conn.endpoint {
+            return "\(host)"
+        }
+        return "local"
+    }
+
+    private func ensureAuthorized(_ conn: NWConnection, req: HttpRequest, prefs: AppPreferences) -> Bool {
+        guard prefs.pinEnabled else { return true }
+        if let provided = extractPin(from: req), SecurityGuard.constantTimeEquals(provided, prefs.accessPin) {
+            return true
+        }
+        sendSimpleResponse(
+            conn,
+            status: "401 Unauthorized",
+            contentType: "application/json; charset=utf-8",
+            body: Data("{\"error\":\"pin_required\",\"pinRequired\":true}".utf8)
+        )
+        return false
+    }
+
     private func routeHttpRequest(_ conn: NWConnection, req: HttpRequest) {
         let prefs = configStore.load()
 
         switch (req.method, req.path) {
+        case ("GET", "/api/auth/status"):
+            let authed = !prefs.pinEnabled || SecurityGuard.constantTimeEquals(extractPin(from: req) ?? "", prefs.accessPin)
+            let locked = securityGuard.lockRemainingSeconds(clientKey: clientKey(for: conn))
+            let json = "{\"pinRequired\":\(prefs.pinEnabled),\"authenticated\":\(authed),\"lockedSeconds\":\(locked),\"version\":\"\(AppMeta.versionName)\",\"platform\":\"macos\"}"
+            sendSimpleResponse(conn, status: "200 OK", contentType: "application/json; charset=utf-8", body: Data(json.utf8))
+
+        case ("POST", "/api/auth/verify"):
+            if !prefs.pinEnabled {
+                sendSimpleResponse(conn, status: "200 OK", contentType: "application/json; charset=utf-8", body: Data("{\"ok\":true}".utf8))
+                return
+            }
+            let bodyPin = (try? JSONSerialization.jsonObject(with: req.body) as? [String: Any])?["pin"] as? String
+            let provided = bodyPin ?? extractPin(from: req)
+            switch securityGuard.verifyPin(clientKey: clientKey(for: conn), providedPin: provided, expectedPin: prefs.accessPin) {
+            case .allowed:
+                sendSimpleResponse(
+                    conn,
+                    status: "200 OK",
+                    contentType: "application/json; charset=utf-8",
+                    body: Data("{\"ok\":true}".utf8),
+                    extraHeaders: "Set-Cookie: carcast_pin=\(prefs.accessPin); Path=/; SameSite=Strict\r\n"
+                )
+            case .denied(let remaining):
+                let body = "{\"ok\":false,\"error\":\"安全码错误\",\"remainingAttempts\":\(remaining)}"
+                sendSimpleResponse(conn, status: "401 Unauthorized", contentType: "application/json; charset=utf-8", body: Data(body.utf8))
+            case .locked(let secs):
+                let body = "{\"ok\":false,\"error\":\"尝试次数过多，请稍后再试\",\"lockedSeconds\":\(secs)}"
+                sendSimpleResponse(conn, status: "429 Too Many Requests", contentType: "application/json; charset=utf-8", body: Data(body.utf8))
+            }
+
         case ("GET", "/api/info"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
             let info = delegate?.serverHostInfo() ?? HostInfo(
                 deviceName: Host.current().localizedName ?? "Mac",
                 port: port,
@@ -172,14 +256,17 @@ public final class LocalHttpWsServer {
                 controlEnabled: false,
                 sourceName: "",
                 customSiteConfigured: prefs.customSiteDir != nil,
-                connectedClients: wsClients.count
+                connectedClients: wsClients.count,
+                pinRequired: prefs.pinEnabled
             )
             sendJsonResponse(conn, value: info)
 
         case ("GET", "/api/config"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
             sendJsonResponse(conn, value: prefs.portalConfig)
 
         case ("PUT", "/api/config"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
             if let updated = try? JSONDecoder().decode(PortalConfig.self, from: req.body) {
                 configStore.updatePortalConfig(updated)
                 delegate?.serverDidUpdatePortalConfig(updated)
@@ -192,13 +279,16 @@ public final class LocalHttpWsServer {
             }
 
         case ("GET", "/api/media/roots"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
             let dtos = prefs.mediaRoots.map { MediaRootDTO(id: $0.id, name: $0.name) }
             sendJsonResponse(conn, value: dtos)
 
         case ("GET", "/api/media/list"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
             handleMediaList(conn, req: req, prefs: prefs)
 
         case ("GET", "/api/media/stream"), ("HEAD", "/api/media/stream"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
             handleMediaStream(conn, req: req, prefs: prefs)
 
         case ("GET", "/"), ("HEAD", "/"):
@@ -217,6 +307,7 @@ public final class LocalHttpWsServer {
 
         default:
             if req.path.hasPrefix("/custom/") {
+                guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
                 guard let dir = prefs.customSiteDir else {
                     sendSimpleResponse(conn, status: "404 Not Found", contentType: "text/plain; charset=utf-8", body: Data("未配置自定义静态站点目录".utf8))
                     return
@@ -306,6 +397,9 @@ public final class LocalHttpWsServer {
                 "Accept-Ranges: bytes\r\n" +
                 "Content-Range: bytes \(byteRange.start)-\(byteRange.end)/\(fileSize)\r\n" +
                 "Content-Length: \(byteRange.length)\r\n" +
+                "X-Content-Type-Options: nosniff\r\n" +
+                "X-Frame-Options: SAMEORIGIN\r\n" +
+                "Referrer-Policy: no-referrer\r\n" +
                 "Connection: close\r\n\r\n"
             conn.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] err in
                 if err != nil || isHead {
@@ -323,6 +417,9 @@ public final class LocalHttpWsServer {
             "Accept-Ranges: bytes\r\n" +
             "Content-Length: \(fileSize)\r\n" +
             "Cache-Control: no-cache\r\n" +
+            "X-Content-Type-Options: nosniff\r\n" +
+            "X-Frame-Options: SAMEORIGIN\r\n" +
+            "Referrer-Policy: no-referrer\r\n" +
             "Connection: close\r\n\r\n"
         conn.send(content: Data(header.utf8), completion: .contentProcessed { [weak self] err in
             if err != nil || isHead {
@@ -370,12 +467,16 @@ public final class LocalHttpWsServer {
         sendSimpleResponse(conn, status: "200 OK", contentType: "application/json; charset=utf-8", body: data)
     }
 
-    private func sendSimpleResponse(_ conn: NWConnection, status: String, contentType: String, body: Data) {
+    private func sendSimpleResponse(_ conn: NWConnection, status: String, contentType: String, body: Data, extraHeaders: String = "") {
         let header =
             "HTTP/1.1 \(status)\r\n" +
             "Content-Type: \(contentType)\r\n" +
             "Content-Length: \(body.count)\r\n" +
             "Cache-Control: no-store\r\n" +
+            "X-Content-Type-Options: nosniff\r\n" +
+            "X-Frame-Options: SAMEORIGIN\r\n" +
+            "Referrer-Policy: no-referrer\r\n" +
+            extraHeaders +
             "Connection: close\r\n\r\n"
         var full = Data(header.utf8)
         full.append(body)

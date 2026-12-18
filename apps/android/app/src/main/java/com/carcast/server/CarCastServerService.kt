@@ -24,6 +24,9 @@ import com.carcast.model.MediaListDTO
 import com.carcast.model.MediaRootDTO
 import com.carcast.model.PortalConfig
 import com.carcast.rtc.AndroidScreenRtcEngine
+import com.carcast.security.AppMeta
+import com.carcast.security.PinCheckResult
+import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.NetworkUtils
 import io.ktor.http.ContentType
@@ -31,6 +34,8 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -39,6 +44,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.plugins.partialcontent.PartialContent
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
@@ -46,12 +52,15 @@ import io.ktor.server.response.respondText
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
 import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
+import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +129,7 @@ class CarCastServerService : Service() {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var configStore: ConfigStore
     private lateinit var rtcEngine: AndroidScreenRtcEngine
+    private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
     private val wsClients = ConcurrentHashMap<String, WsPeer>()
 
@@ -310,7 +320,7 @@ class CarCastServerService : Service() {
     }
 
     private fun dispatchControlPayload(payload: ControlPayload) {
-        if (!controlEnabled) return
+        if (!controlEnabled || !configStore.load().allowRemoteControl) return
 
         if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
             scope.launch {
@@ -351,16 +361,68 @@ class CarCastServerService : Service() {
             install(AutoHeadResponse)
             install(PartialContent)
 
+            intercept(ApplicationCallPipeline.Plugins) {
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.response.header("X-Frame-Options", "SAMEORIGIN")
+                call.response.header("Referrer-Policy", "no-referrer")
+            }
+
             routing {
+                get("/api/auth/status") {
+                    val prefs = configStore.load()
+                    val ip = call.request.local.remoteHost
+                    val authed = !prefs.pinEnabled || SecurityGuard.constantTimeEquals(extractPin(call).orEmpty(), prefs.accessPin)
+                    val locked = securityGuard.lockRemainingSeconds(ip)
+                    val payload = """{"pinRequired":${prefs.pinEnabled},"authenticated":$authed,"lockedSeconds":$locked,"version":"${AppMeta.VERSION_NAME}","platform":"android"}"""
+                    call.respondText(payload, ContentType.Application.Json)
+                }
+
+                post("/api/auth/verify") {
+                    val prefs = configStore.load()
+                    if (!prefs.pinEnabled) {
+                        call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                        return@post
+                    }
+                    val ip = call.request.local.remoteHost
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val bodyPin = runCatching {
+                        json.parseToJsonElement(body).jsonObject["pin"]?.jsonPrimitive?.content
+                    }.getOrNull()
+                    val provided = bodyPin ?: extractPin(call)
+                    when (val res = securityGuard.verifyPin(ip, provided, prefs.accessPin)) {
+                        is PinCheckResult.Allowed -> {
+                            call.response.header("Set-Cookie", "carcast_pin=${prefs.accessPin}; Path=/; SameSite=Strict")
+                            call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                        }
+                        is PinCheckResult.Denied -> {
+                            call.respondText(
+                                """{"ok":false,"error":"安全码错误","remainingAttempts":${res.remainingAttempts}}""",
+                                ContentType.Application.Json,
+                                HttpStatusCode.Unauthorized
+                            )
+                        }
+                        is PinCheckResult.Locked -> {
+                            call.respondText(
+                                """{"ok":false,"error":"尝试次数过多，请稍后再试","lockedSeconds":${res.retryAfterSeconds}}""",
+                                ContentType.Application.Json,
+                                HttpStatusCode.TooManyRequests
+                            )
+                        }
+                    }
+                }
+
                 get("/api/info") {
+                    if (!ensureAuthorized(call)) return@get
                     call.respondText(json.encodeToString(buildHostInfo()), ContentType.Application.Json)
                 }
 
                 get("/api/config") {
+                    if (!ensureAuthorized(call)) return@get
                     call.respondText(json.encodeToString(configStore.load().portalConfig), ContentType.Application.Json)
                 }
 
                 put("/api/config") {
+                    if (!ensureAuthorized(call)) return@put
                     val body = call.receiveText()
                     val updated = runCatching { json.decodeFromString<PortalConfig>(body) }.getOrNull()
                     if (updated == null) {
@@ -373,11 +435,13 @@ class CarCastServerService : Service() {
                 }
 
                 get("/api/media/roots") {
+                    if (!ensureAuthorized(call)) return@get
                     val roots = configStore.load().mediaRoots.map { MediaRootDTO(it.id, it.name) }
                     call.respondText(json.encodeToString(roots), ContentType.Application.Json)
                 }
 
                 get("/api/media/list") {
+                    if (!ensureAuthorized(call)) return@get
                     val rootId = call.request.queryParameters["rootId"] ?: ""
                     val relPath = call.request.queryParameters["path"] ?: ""
                     val root = configStore.load().mediaRoots.firstOrNull { it.id == rootId }
@@ -407,6 +471,7 @@ class CarCastServerService : Service() {
                 }
 
                 get("/api/media/stream") {
+                    if (!ensureAuthorized(call)) return@get
                     val rootId = call.request.queryParameters["rootId"] ?: ""
                     val relPath = call.request.queryParameters["path"] ?: ""
                     val root = configStore.load().mediaRoots.firstOrNull { it.id == rootId }
@@ -419,6 +484,18 @@ class CarCastServerService : Service() {
                 }
 
                 webSocket("/ws") {
+                    val origin = call.request.headers[HttpHeaders.Origin]
+                    val host = call.request.headers[HttpHeaders.Host]
+                    if (!SecurityGuard.isOriginAllowed(origin, host)) {
+                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "origin_rejected"))
+                        return@webSocket
+                    }
+                    val prefs = configStore.load()
+                    if (prefs.pinEnabled && !SecurityGuard.constantTimeEquals(extractPin(call).orEmpty(), prefs.accessPin)) {
+                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "pin_required"))
+                        return@webSocket
+                    }
+
                     val clientId = UUID.randomUUID().toString()
                     wsClients[clientId] = WsPeer(this, wantAudio = false)
                     _clientCount.value = wsClients.size
@@ -454,6 +531,7 @@ class CarCastServerService : Service() {
                 get("/media") { serveAssetFile("car-web/index.html", call) }
 
                 get("/custom/{path...}") {
+                    if (!ensureAuthorized(call)) return@get
                     val rel = call.parameters.getAll("path")?.joinToString("/") ?: ""
                     val effective = rel.ifEmpty { configStore.load().portalConfig.customSiteEntry }
                     val target = NetworkUtils.resolveSafeFile(configStore.customSiteDir, effective)
@@ -614,20 +692,47 @@ class CarCastServerService : Service() {
         _running.value = false
     }
 
+    private fun extractPin(call: ApplicationCall): String? {
+        val headerPin = call.request.headers["X-CarCast-Pin"]?.trim()
+        if (!headerPin.isNullOrEmpty()) return headerPin
+        val queryPin = call.request.queryParameters["pin"]?.trim()
+        if (!queryPin.isNullOrEmpty()) return queryPin
+        val cookiePin = call.request.cookies["carcast_pin"]?.trim()
+        if (!cookiePin.isNullOrEmpty()) return cookiePin
+        return null
+    }
+
+    private suspend fun ensureAuthorized(call: ApplicationCall): Boolean {
+        val prefs = configStore.load()
+        if (!prefs.pinEnabled) return true
+        val provided = extractPin(call)
+        if (provided != null && SecurityGuard.constantTimeEquals(provided, prefs.accessPin)) {
+            return true
+        }
+        call.respondText(
+            """{"error":"pin_required","pinRequired":true}""",
+            ContentType.Application.Json,
+            HttpStatusCode.Unauthorized
+        )
+        return false
+    }
+
     private fun buildHostInfo(): HostInfo {
         val prefs = configStore.load()
         return HostInfo(
             platform = "android",
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
+            version = AppMeta.VERSION_NAME,
             port = prefs.port,
             ips = NetworkUtils.localIPv4Addresses(),
             casting = rtcEngine.isCasting,
             audioEnabled = rtcEngine.activeAudioCapturing,
             audioMode = "ws_pcm",
-            controlEnabled = controlEnabled && (ShizukuManager.isReady() || CarCastAccessibilityService.isEnabled()),
+            controlEnabled = controlEnabled && prefs.allowRemoteControl && (ShizukuManager.isReady() || CarCastAccessibilityService.isEnabled()),
             sourceName = if (rtcEngine.isVirtualMode) "Shizuku 独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
             customSiteConfigured = prefs.customSiteConfigured,
-            connectedClients = wsClients.size
+            connectedClients = wsClients.size,
+            pinRequired = prefs.pinEnabled
         )
     }
 

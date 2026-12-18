@@ -59,15 +59,21 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <key>CFBundleShortVersionString</key>
   <string>1.0.0</string>
   <key>CFBundleVersion</key>
-  <string>1</string>
+  <string>100</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.utilities</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>© 2026 CarCast Project. All rights reserved.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>CarCast 需要录屏与系统录音权限以将 Mac 画面和声音投屏到车机浏览器。</string>
+  <string>CarCast 需要录屏与系统录音权限以将 Mac 画面和声音投屏到车机浏览器（仅局域网点对点传输，不上传云端）。</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>CarCast 需要在局域网内运行本地服务器供车机浏览器连接。</string>
+  <string>CarCast 需要在局域网内运行本地服务器供车机浏览器直连。</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>CarCast 仅在您主动启用车机反控时用于响应触控与按键操作。</string>
 </dict>
 </plist>
 PLIST

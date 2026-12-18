@@ -33,7 +33,7 @@ public struct PortalWidget: Codable, Identifiable, Equatable {
 
 public struct PortalConfig: Codable, Equatable {
     public var portalMode: String // "dashboard" | "custom_site"
-    public var theme: String      // "dark" | "amoled"
+    public var theme: String      // "dark" | "light" | "amoled"
     public var showClock: Bool
     public var showStatusBar: Bool
     public var customSiteEntry: String
@@ -77,20 +77,52 @@ public struct MediaRootConfig: Codable, Identifiable, Equatable {
 
 public struct AppPreferences: Codable, Equatable {
     public var port: UInt16
+    public var appTheme: String // "dark" | "light" | "system"
+    public var pinEnabled: Bool
+    public var accessPin: String
+    public var allowRemoteControl: Bool
+    public var privacyAccepted: Bool
+    public var privacyPolicyVersion: String
     public var customSiteDir: String?
     public var mediaRoots: [MediaRootConfig]
     public var portalConfig: PortalConfig
 
     public init(
         port: UInt16 = 8889,
+        appTheme: String = "dark",
+        pinEnabled: Bool = false,
+        accessPin: String = "",
+        allowRemoteControl: Bool = true,
+        privacyAccepted: Bool = false,
+        privacyPolicyVersion: String = "",
         customSiteDir: String? = nil,
         mediaRoots: [MediaRootConfig] = [],
         portalConfig: PortalConfig = PortalConfig()
     ) {
         self.port = port
+        self.appTheme = appTheme
+        self.pinEnabled = pinEnabled
+        self.accessPin = accessPin
+        self.allowRemoteControl = allowRemoteControl
+        self.privacyAccepted = privacyAccepted
+        self.privacyPolicyVersion = privacyPolicyVersion
         self.customSiteDir = customSiteDir
         self.mediaRoots = mediaRoots
         self.portalConfig = portalConfig
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.port = try c.decodeIfPresent(UInt16.self, forKey: .port) ?? 8889
+        self.appTheme = try c.decodeIfPresent(String.self, forKey: .appTheme) ?? "dark"
+        self.pinEnabled = try c.decodeIfPresent(Bool.self, forKey: .pinEnabled) ?? false
+        self.accessPin = try c.decodeIfPresent(String.self, forKey: .accessPin) ?? ""
+        self.allowRemoteControl = try c.decodeIfPresent(Bool.self, forKey: .allowRemoteControl) ?? true
+        self.privacyAccepted = try c.decodeIfPresent(Bool.self, forKey: .privacyAccepted) ?? false
+        self.privacyPolicyVersion = try c.decodeIfPresent(String.self, forKey: .privacyPolicyVersion) ?? ""
+        self.customSiteDir = try c.decodeIfPresent(String.self, forKey: .customSiteDir)
+        self.mediaRoots = try c.decodeIfPresent([MediaRootConfig].self, forKey: .mediaRoots) ?? []
+        self.portalConfig = try c.decodeIfPresent(PortalConfig.self, forKey: .portalConfig) ?? PortalConfig()
     }
 }
 
@@ -107,11 +139,12 @@ public struct HostInfo: Codable, Equatable {
     public var sourceName: String
     public var customSiteConfigured: Bool
     public var connectedClients: Int
+    public var pinRequired: Bool
 
     public init(
         platform: String = "macos",
         deviceName: String,
-        version: String = "1.0.0",
+        version: String = AppMeta.versionName,
         port: UInt16,
         ips: [String],
         casting: Bool,
@@ -120,7 +153,8 @@ public struct HostInfo: Codable, Equatable {
         controlEnabled: Bool,
         sourceName: String,
         customSiteConfigured: Bool,
-        connectedClients: Int
+        connectedClients: Int,
+        pinRequired: Bool = false
     ) {
         self.platform = platform
         self.deviceName = deviceName
@@ -134,6 +168,7 @@ public struct HostInfo: Codable, Equatable {
         self.sourceName = sourceName
         self.customSiteConfigured = customSiteConfigured
         self.connectedClients = connectedClients
+        self.pinRequired = pinRequired
     }
 }
 

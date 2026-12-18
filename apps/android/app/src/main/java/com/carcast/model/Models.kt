@@ -44,6 +44,11 @@ data class MediaRootConfig(
 data class AppPreferences(
     val port: Int = 8889,
     val appTheme: String = "dark", // "dark" | "light" | "system"
+    val pinEnabled: Boolean = false,
+    val accessPin: String = "",
+    val allowRemoteControl: Boolean = true,
+    val privacyAccepted: Boolean = false,
+    val privacyPolicyVersion: String = "",
     val customSiteConfigured: Boolean = false,
     val mediaRoots: List<MediaRootConfig> = emptyList(),
     val portalConfig: PortalConfig = PortalConfig()
@@ -62,7 +67,8 @@ data class HostInfo(
     val controlEnabled: Boolean,
     val sourceName: String,
     val customSiteConfigured: Boolean,
-    val connectedClients: Int
+    val connectedClients: Int,
+    val pinRequired: Boolean = false
 )
 
 @Serializable

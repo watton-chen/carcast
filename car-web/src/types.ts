@@ -35,6 +35,7 @@ export interface HostInfo {
   sourceName: string;
   customSiteConfigured: boolean;
   connectedClients: number;
+  pinRequired?: boolean;
 }
 
 export interface MediaRoot {

@@ -14,7 +14,14 @@ public final class ConfigStore {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             self.fileURL = dir.appendingPathComponent("preferences.json")
         }
-        self.cached = Self.loadFromDisk(url: self.fileURL)
+        var initial = Self.loadFromDisk(url: self.fileURL)
+        if initial.accessPin.isEmpty {
+            initial.accessPin = SecurityGuard.generatePin(digits: 6)
+            self.cached = initial
+            save(initial)
+        } else {
+            self.cached = initial
+        }
     }
 
     public func load() -> AppPreferences {

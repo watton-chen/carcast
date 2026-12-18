@@ -3,11 +3,14 @@ import { CastView } from './cast';
 import { MediaView } from './media';
 import { PortalView } from './portal';
 import type { HostInfo, PortalConfig } from './types';
+import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
 import { CarCastWsClient } from './utils/wsClient';
 
 const appEl = document.getElementById('app') as HTMLElement;
 const ws = new CarCastWsClient();
+
+const SAFETY_ACK_KEY = 'carcast_driving_safety_ack_v1';
 
 let currentConfig: PortalConfig = structuredClone(DEFAULT_PORTAL_CONFIG);
 let currentInfo: HostInfo | null = null;
@@ -56,9 +59,153 @@ function mountRoute(): void {
   }
 }
 
-async function bootstrap(): Promise<void> {
+/**
+ * ColorOS 17 车机大键 6 位安全码解锁面板（当宿主机开启 PIN 保护且尚未鉴权时显示）
+ */
+function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
+  return new Promise((resolve) => {
+    let digits = '';
+    const overlay = document.createElement('div');
+    overlay.className = 'cos-modal-backdrop';
+    overlay.innerHTML = `
+      <div class="cos-modal-card cos-pin-card">
+        <div class="cos-modal-head">
+          <div>
+            <div class="cos-modal-title">🔒 局域网安全验证</div>
+            <div class="cos-modal-sub">宿主机已开启 6 位访问安全码保护，请输入手机或 Mac 端显示的安全码</div>
+          </div>
+        </div>
+        <div class="pin-dots" id="pinDots">
+          ${Array.from({ length: 6 }).map(() => '<span class="pin-dot"></span>').join('')}
+        </div>
+        <div class="pin-error" id="pinErr">${initialLockedSeconds > 0 ? `尝试次数过多，请 ${initialLockedSeconds} 秒后再试` : ''}</div>
+        <div class="pin-keypad" id="pinKeypad">
+          ${['1', '2', '3', '4', '5', '6', '7', '8', '9', '清空', '0', '⌫']
+            .map((k) => `<button class="pin-key" data-k="${k}">${k}</button>`)
+            .join('')}
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const dotsEl = overlay.querySelector('#pinDots') as HTMLElement;
+    const errEl = overlay.querySelector('#pinErr') as HTMLElement;
+
+    const renderDots = () => {
+      const spans = dotsEl.querySelectorAll('.pin-dot');
+      spans.forEach((sp, idx) => {
+        sp.classList.toggle('filled', idx < digits.length);
+      });
+    };
+
+    const submitPin = async () => {
+      errEl.textContent = '验证中...';
+      try {
+        const res = await fetch('/api/auth/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: digits })
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          error?: string;
+          remainingAttempts?: number;
+          lockedSeconds?: number;
+        };
+        if (res.ok && data.ok) {
+          setSessionPin(digits);
+          overlay.remove();
+          resolve();
+          return;
+        }
+        digits = '';
+        renderDots();
+        if (res.status === 429 && data.lockedSeconds) {
+          errEl.textContent = `尝试次数过多，请 ${data.lockedSeconds} 秒后再试`;
+        } else if (typeof data.remainingAttempts === 'number') {
+          errEl.textContent = `安全码错误，还可重试 ${data.remainingAttempts} 次`;
+        } else {
+          errEl.textContent = data.error || '安全码校验失败';
+        }
+      } catch {
+        errEl.textContent = '连接宿主机失败，请检查热点或 Wi-Fi';
+      }
+    };
+
+    overlay.querySelector('#pinKeypad')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('button[data-k]') as HTMLButtonElement | null;
+      if (!btn) return;
+      const k = btn.dataset.k || '';
+      if (k === '清空') {
+        digits = '';
+        errEl.textContent = '';
+      } else if (k === '⌫') {
+        digits = digits.slice(0, -1);
+      } else if (digits.length < 6) {
+        digits += k;
+        errEl.textContent = '';
+      }
+      renderDots();
+      if (digits.length === 6) {
+        void submitPin();
+      }
+    });
+  });
+}
+
+/**
+ * 车机端首次访问「行车安全须知」确认（同意后本地记住，不重复打扰）
+ */
+function ensureDrivingSafetyNotice(): void {
   try {
-    const [infoRes, cfgRes] = await Promise.all([fetch('/api/info'), fetch('/api/config')]);
+    if (localStorage.getItem(SAFETY_ACK_KEY) === '1') return;
+  } catch {
+    return;
+  }
+  const overlay = document.createElement('div');
+  overlay.className = 'cos-modal-backdrop';
+  overlay.innerHTML = `
+    <div class="cos-modal-card">
+      <div class="cos-modal-title">🚗 行车安全与隐私须知</div>
+      <div class="cos-modal-body">
+        <p><strong>安全驾驶红线：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频。请在<strong>安全驻车（P 挡）</strong>状态下，或由副驾驶/后排乘客操作。</p>
+        <p><strong>隐私保护声明：</strong>CarCast v${WEB_APP_VERSION} 采用 100% 本地局域网点对点直连，零云端服务器、零个人数据上传。</p>
+      </div>
+      <div class="cos-modal-actions">
+        <button class="cos-primary-btn" id="safetyAckBtn" style="height:46px;padding:0 26px;font-size:15px;">我已了解并遵守安全规范</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+  overlay.querySelector('#safetyAckBtn')?.addEventListener('click', () => {
+    try { localStorage.setItem(SAFETY_ACK_KEY, '1'); } catch { /* ignore */ }
+    overlay.remove();
+  });
+}
+
+async function bootstrap(): Promise<void> {
+  absorbPinFromUrl();
+
+  // 1. 先检查宿主机是否开启了安全码保护
+  try {
+    const authRes = await authFetch('/api/auth/status');
+    if (authRes.ok) {
+      const auth = (await authRes.json()) as {
+        pinRequired?: boolean;
+        authenticated?: boolean;
+        lockedSeconds?: number;
+      };
+      if (auth.pinRequired && !auth.authenticated) {
+        await promptPinUnlock(auth.lockedSeconds || 0);
+      }
+    }
+  } catch {
+    // 离线降级
+  }
+
+  // 2. 拉取宿主状态与桌面配置
+  try {
+    const [infoRes, cfgRes] = await Promise.all([authFetch('/api/info'), authFetch('/api/config')]);
     if (infoRes.ok) currentInfo = (await infoRes.json()) as HostInfo;
     if (cfgRes.ok) currentConfig = normalizeConfig((await cfgRes.json()) as Partial<PortalConfig>);
   } catch {
@@ -86,6 +233,7 @@ async function bootstrap(): Promise<void> {
 
   ws.connect();
   mountRoute();
+  ensureDrivingSafetyNotice();
 }
 
 bootstrap();

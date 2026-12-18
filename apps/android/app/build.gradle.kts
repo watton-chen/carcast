@@ -13,7 +13,7 @@ android {
         applicationId = "com.carcast.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
+        versionCode = 100
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -21,9 +21,30 @@ android {
         }
     }
 
+    signingConfigs {
+        val ksPath = System.getenv("CARCAST_KEYSTORE_PATH")
+        if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("CARCAST_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("CARCAST_KEY_ALIAS") ?: ""
+                keyPassword = System.getenv("CARCAST_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            val relSigning = signingConfigs.findByName("release")
+            if (relSigning != null) {
+                signingConfig = relSigning
+            }
         }
     }
 

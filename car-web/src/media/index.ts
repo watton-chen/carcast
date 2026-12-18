@@ -1,4 +1,5 @@
 import type { MediaItem, MediaListResponse, MediaRoot } from '../types';
+import { appendPinQuery, authFetch } from '../utils/auth';
 
 export interface MediaViewOptions {
   container: HTMLElement;
@@ -100,7 +101,7 @@ export class MediaView {
 
   private async loadRoots(): Promise<void> {
     try {
-      const res = await fetch('/api/media/roots');
+      const res = await authFetch('/api/media/roots');
       this.roots = (await res.json()) as MediaRoot[];
       this.renderRoots();
       if (this.roots.length > 0) {
@@ -136,7 +137,7 @@ export class MediaView {
 
   private async loadList(): Promise<void> {
     const q = new URLSearchParams({ rootId: this.activeRootId, path: this.currentPath });
-    const res = await fetch(`/api/media/list?${q.toString()}`);
+    const res = await authFetch(`/api/media/list?${q.toString()}`);
     const data = (await res.json()) as MediaListResponse;
     this.items = data.items || [];
     this.renderList();
@@ -171,7 +172,7 @@ export class MediaView {
   private playItem(item: MediaItem): void {
     this.currentPlayingPath = item.path;
     const q = new URLSearchParams({ rootId: this.activeRootId, path: item.path });
-    this.videoEl.src = `/api/media/stream?${q.toString()}`;
+    this.videoEl.src = appendPinQuery(`/api/media/stream?${q.toString()}`);
     this.videoEl.play().catch(() => {});
     this.nowTitleEl.textContent = item.name;
     if ('mediaSession' in navigator) {

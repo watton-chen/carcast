@@ -1,3 +1,5 @@
+import { appendPinQuery } from './auth';
+
 export type WsJsonListener = (msg: Record<string, unknown>) => void;
 export type WsBinaryListener = (buf: ArrayBuffer) => void;
 export type WsStateListener = (connected: boolean) => void;
@@ -70,7 +72,7 @@ export class CarCastWsClient {
   private openSocket(): void {
     if (this.closedByUser) return;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/ws`;
+    const url = appendPinQuery(`${proto}//${window.location.host}/ws`);
 
     try {
       const ws = new WebSocket(url);

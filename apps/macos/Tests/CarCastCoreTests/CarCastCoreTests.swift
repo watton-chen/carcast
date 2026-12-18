@@ -118,7 +118,49 @@ final class CarCastCoreTests: XCTestCase {
         let (chunk, rangeResp) = try await URLSession.shared.data(for: rangeReq)
         let httpResp = rangeResp as? HTTPURLResponse
         XCTAssertEqual(httpResp?.statusCode, 206)
+        XCTAssertEqual(httpResp?.value(forHTTPHeaderField: "X-Content-Type-Options"), "nosniff")
         XCTAssertEqual(chunk.count, 100)
         XCTAssertEqual(chunk, sampleData[100..<200])
+    }
+
+    func testSecurityGuardAndPinProtectedServer() async throws {
+        var now: TimeInterval = 1000
+        let guardObj = SecurityGuard(maxFailures: 5, lockDurationSec: 30, nowProvider: { now })
+        XCTAssertEqual(guardObj.verifyPin(clientKey: "10.0.0.2", providedPin: "000000", expectedPin: "654321"), .denied(remainingAttempts: 4))
+        for _ in 0..<3 {
+            _ = guardObj.verifyPin(clientKey: "10.0.0.2", providedPin: "111111", expectedPin: "654321")
+        }
+        XCTAssertEqual(guardObj.verifyPin(clientKey: "10.0.0.2", providedPin: "222222", expectedPin: "654321"), .locked(retryAfterSeconds: 30))
+        now += 31
+        XCTAssertEqual(guardObj.verifyPin(clientKey: "10.0.0.2", providedPin: "654321", expectedPin: "654321"), .allowed)
+
+        XCTAssertTrue(SecurityGuard.isOriginAllowed(originHeader: "http://10.0.0.1:8889", hostHeader: "10.0.0.1:8889"))
+        XCTAssertFalse(SecurityGuard.isOriginAllowed(originHeader: "https://attacker.invalid", hostHeader: "10.0.0.1:8889"))
+
+        // 集成测试：开启安全码后无 PIN 返回 401，携带正确 PIN 返回 200
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("carcast-sec-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try Data("<html>ok</html>".utf8).write(to: tmpDir.appendingPathComponent("index.html"))
+
+        let store = ConfigStore(storageURL: tmpDir.appendingPathComponent("prefs.json"))
+        var prefs = store.load()
+        prefs.pinEnabled = true
+        prefs.accessPin = "246810"
+        store.save(prefs)
+
+        let server = LocalHttpWsServer(configStore: store, webRootURL: tmpDir)
+        let testPort: UInt16 = 18890
+        try server.start(port: testPort)
+        defer { server.stop() }
+        try await Task.sleep(nanoseconds: 250_000_000)
+
+        let (_, unauthResp) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(testPort)/api/info")!)
+        XCTAssertEqual((unauthResp as? HTTPURLResponse)?.statusCode, 401)
+
+        var authedReq = URLRequest(url: URL(string: "http://127.0.0.1:\(testPort)/api/info")!)
+        authedReq.setValue("246810", forHTTPHeaderField: "X-CarCast-Pin")
+        let (_, authedResp) = try await URLSession.shared.data(for: authedReq)
+        XCTAssertEqual((authedResp as? HTTPURLResponse)?.statusCode, 200)
     }
 }

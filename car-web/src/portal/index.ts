@@ -1,4 +1,5 @@
 import type { HostInfo, PortalConfig, PortalWidget } from '../types';
+import { WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 
 export interface PortalViewOptions {
@@ -72,7 +73,7 @@ export class PortalView {
           <span class="dock-icon-label">全屏</span>
         </button>
       </div>
-      <div class="dock-brand-badge">${BRAND_WING_SVG}</div>
+      <button class="dock-brand-badge" id="dockAboutBtn" title="关于 CarCast · 帮助与合规">${BRAND_WING_SVG}</button>
     `;
     shell.appendChild(dock);
 
@@ -184,6 +185,7 @@ export class PortalView {
         document.exitFullscreen?.().catch(() => {});
       }
     });
+    dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
       const order: Array<'dark' | 'light' | 'amoled'> = ['dark', 'light', 'amoled'];
@@ -317,6 +319,41 @@ export class PortalView {
       }
     };
     return card;
+  }
+
+  private openAboutModal(info: HostInfo | null): void {
+    document.getElementById('carcastAboutModal')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'carcastAboutModal';
+    overlay.className = 'cos-modal-backdrop';
+    const secStatus = info?.pinRequired ? '🔒 已开启 6 位局域网访问安全码' : '局域网直连（可在手机/Mac 端开启安全码）';
+    overlay.innerHTML = `
+      <div class="cos-modal-card">
+        <div class="cos-modal-head">
+          <div>
+            <div class="cos-modal-title">CarCast 智联座舱 · v${escapeHtml(info?.version || WEB_APP_VERSION)}</div>
+            <div class="cos-modal-sub">ColorOS 17 光场座舱 · 纯局域网零云端上传</div>
+          </div>
+          <button class="cast-pop-close" id="aboutCloseBtn" aria-label="关闭">✕</button>
+        </div>
+        <div class="cos-modal-body">
+          <p><strong>连接安全：</strong>${escapeHtml(secStatus)}</p>
+          <p><strong>操控技巧：</strong>投屏页的紫色悬浮球支持<strong>全屏自由拖动并自动吸附四边</strong>；点击画面反控时面板自动收起不挡屏。</p>
+          <p><strong>行车安全须知：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控或观看视频，请仅在安全驻车或由副驾/后排操作。</p>
+          <p><strong>隐私与开源声明：</strong>本软件零云端服务器、零第三方统计 SDK，遵循《隐私政策》《用户服务协议》及 WebRTC / Vite / Ktor / Shizuku 开源许可。</p>
+        </div>
+        <div class="cos-modal-actions">
+          <button class="cos-primary-btn" id="aboutOkBtn" style="height:44px;padding:0 24px;font-size:14px;">关闭</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    overlay.querySelector('#aboutCloseBtn')?.addEventListener('click', close);
+    overlay.querySelector('#aboutOkBtn')?.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
   }
 
   private updateClock(): void {

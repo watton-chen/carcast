@@ -3,12 +3,16 @@ package com.carcast
 import com.carcast.model.AppPreferences
 import com.carcast.model.PortalConfig
 import com.carcast.rtc.AndroidScreenRtcEngine
+import com.carcast.security.PinCheckResult
+import com.carcast.security.SecurityGuard
 import com.carcast.util.NetworkUtils
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -75,5 +79,28 @@ class ProtocolAndCoordTest {
             "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;x-google-min-bitrate=2500;x-google-start-bitrate=6000;x-google-max-bitrate=12000",
             lines.first { it.startsWith("a=fmtp:102 ") }
         )
+    }
+
+    @Test
+    fun securityGuardEnforcesConstantTimePinLockoutAndOriginCheck() {
+        var now = 1_000_000L
+        val guard = SecurityGuard(maxFailures = 5, lockDurationMs = 30_000L, nowProvider = { now })
+
+        assertEquals(PinCheckResult.Denied(4), guard.verifyPin("192.168.43.10", "000000", "482916"))
+        assertEquals(PinCheckResult.Denied(3), guard.verifyPin("192.168.43.10", "111111", "482916"))
+        assertEquals(PinCheckResult.Denied(2), guard.verifyPin("192.168.43.10", "222222", "482916"))
+        assertEquals(PinCheckResult.Denied(1), guard.verifyPin("192.168.43.10", "333333", "482916"))
+        assertEquals(PinCheckResult.Locked(30), guard.verifyPin("192.168.43.10", "444444", "482916"))
+        // 锁定期间即使输对也必须拒绝
+        assertTrue(guard.verifyPin("192.168.43.10", "482916", "482916") is PinCheckResult.Locked)
+
+        // 30 秒后解锁放行
+        now += 31_000L
+        assertEquals(PinCheckResult.Allowed, guard.verifyPin("192.168.43.10", "482916", "482916"))
+
+        // WebSocket Origin 同源防 CSWSH 校验
+        assertTrue(SecurityGuard.isOriginAllowed(null, "192.168.43.1:8889"))
+        assertTrue(SecurityGuard.isOriginAllowed("http://192.168.43.1:8889", "192.168.43.1:8889"))
+        assertFalse(SecurityGuard.isOriginAllowed("https://evil.example.com", "192.168.43.1:8889"))
     }
 }

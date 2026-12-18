@@ -270,7 +270,8 @@ enum class JiyueGlyph {
     TUNE,
     CHEVRON_RIGHT,
     SUN,
-    MOON
+    MOON,
+    SHIELD
 }
 
 @Composable
@@ -417,6 +418,24 @@ fun JiyueLineIcon(
                     close()
                 }
                 drawPath(p, tint, style = stroke)
+            }
+            JiyueGlyph.SHIELD -> {
+                val p = Path().apply {
+                    moveTo(w * 0.50f, h * 0.14f)
+                    lineTo(w * 0.82f, h * 0.26f)
+                    lineTo(w * 0.82f, h * 0.52f)
+                    cubicTo(w * 0.82f, h * 0.70f, w * 0.68f, h * 0.82f, w * 0.50f, h * 0.88f)
+                    cubicTo(w * 0.32f, h * 0.82f, w * 0.18f, h * 0.70f, w * 0.18f, h * 0.52f)
+                    lineTo(w * 0.18f, h * 0.26f)
+                    close()
+                }
+                drawPath(p, tint, style = stroke)
+                val check = Path().apply {
+                    moveTo(w * 0.37f, h * 0.51f)
+                    lineTo(w * 0.47f, h * 0.61f)
+                    lineTo(w * 0.65f, h * 0.42f)
+                }
+                drawPath(check, tint, style = stroke)
             }
         }
     }
@@ -1023,13 +1042,14 @@ fun ColorOSFloatingNavBar(
     val items = listOf(
         Triple(0, "智联", JiyueGlyph.MIRROR_CAST),
         Triple(1, "页面", JiyueGlyph.PORTAL),
-        Triple(2, "影音", JiyueGlyph.MEDIA)
+        Triple(2, "影音", JiyueGlyph.MEDIA),
+        Triple(3, "安全", JiyueGlyph.SHIELD)
     )
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -1077,13 +1097,14 @@ fun ColorOSFloatingNavBar(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        JiyueLineIcon(glyph = glyph, tint = contentColor, size = 20.dp)
-                        Spacer(Modifier.width(6.dp))
+                        JiyueLineIcon(glyph = glyph, tint = contentColor, size = 18.dp)
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = label,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor
+                            color = contentColor,
+                            maxLines = 1
                         )
                     }
                 }

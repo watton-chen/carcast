@@ -31,7 +31,7 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
     @Published public var selectedSourceId: String = ""
     @Published public var isCasting = false
     @Published public var targetHeight = 1080
-    @Published public var targetFps = 30
+    @Published public var targetFps = 60
     @Published public var audioEnabled = true
     @Published public var controlEnabled = true
     @Published public var accessibilityGranted = false
@@ -62,7 +62,8 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
             controlEnabled: false,
             sourceName: "",
             customSiteConfigured: initialPrefs.customSiteDir != nil,
-            connectedClients: 0
+            connectedClients: 0,
+            pinRequired: initialPrefs.pinEnabled
         ))
 
         let webRoot = Self.resolveBundledWebRoot()
@@ -96,7 +97,7 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
         rtc.onControlPayload = { [weak self] payload in
             guard let self else { return }
             Task { @MainActor in
-                guard self.controlEnabled, self.isCasting else { return }
+                guard self.controlEnabled, self.prefs.allowRemoteControl, self.isCasting else { return }
                 self.inputController.handle(payload, targetFrame: self.capture.activeSourceFrame)
             }
         }
@@ -105,6 +106,25 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
     public var primaryURL: String {
         let host = ips.first ?? "127.0.0.1"
         return "http://\(host):\(prefs.port)"
+    }
+
+    public var primaryShareURL: String {
+        if prefs.pinEnabled && !prefs.accessPin.isEmpty {
+            return "\(primaryURL)/?pin=\(prefs.accessPin)"
+        }
+        return primaryURL
+    }
+
+    public func regenerateAccessPin() {
+        prefs.accessPin = SecurityGuard.generatePin(digits: 6)
+        savePreferencesAndBroadcast()
+        statusMessage = "已生成新的 6 位访问安全码"
+    }
+
+    public func acceptPrivacyPolicy() {
+        prefs.privacyAccepted = true
+        prefs.privacyPolicyVersion = AppMeta.policyVersion
+        savePreferencesAndBroadcast()
     }
 
     public func refreshNetwork() {
@@ -273,15 +293,17 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
         HostInfo(
             platform: "macos",
             deviceName: Host.current().localizedName ?? "Mac",
+            version: AppMeta.versionName,
             port: prefs.port,
             ips: ips,
             casting: isCasting,
             audioEnabled: audioEnabled,
             audioMode: "ws_pcm",
-            controlEnabled: controlEnabled && accessibilityGranted,
+            controlEnabled: controlEnabled && prefs.allowRemoteControl && accessibilityGranted,
             sourceName: capture.activeSourceName,
             customSiteConfigured: prefs.customSiteDir != nil,
-            connectedClients: connectedClients
+            connectedClients: connectedClients,
+            pinRequired: prefs.pinEnabled
         )
     }
 
@@ -313,7 +335,7 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
 
     public nonisolated func serverDidReceiveControl(clientId: UUID, payload: ControlPayload) {
         Task { @MainActor in
-            guard self.controlEnabled, self.isCasting else { return }
+            guard self.controlEnabled, self.prefs.allowRemoteControl, self.isCasting else { return }
             self.inputController.handle(payload, targetFrame: self.capture.activeSourceFrame)
         }
     }
