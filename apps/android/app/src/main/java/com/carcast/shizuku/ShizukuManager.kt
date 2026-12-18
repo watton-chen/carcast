@@ -12,6 +12,7 @@ import com.carcast.model.ControlPayload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuProvider
 
 enum class ShizukuStatus {
     NOT_INSTALLED,
@@ -119,11 +120,16 @@ object ShizukuManager {
 
     fun refreshStatus() {
         val ctx = appContext
-        if (ctx != null && !isShizukuAppInstalled(ctx) && !runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
+        val binderAlive = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (!binderAlive && ctx != null) {
+            runCatching { ShizukuProvider.requestBinderForNonProviderProcess(ctx) }
+        }
+        val aliveAfter = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (ctx != null && !isShizukuAppInstalled(ctx) && !aliveAfter) {
             _status.value = ShizukuStatus.NOT_INSTALLED
             return
         }
-        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
+        if (!aliveAfter) {
             _status.value = ShizukuStatus.NOT_RUNNING
             return
         }
