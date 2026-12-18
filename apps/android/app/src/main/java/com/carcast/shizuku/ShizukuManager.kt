@@ -178,6 +178,10 @@ object ShizukuManager {
         return id
     }
 
+    fun getLastBridgeError(): String {
+        return runCatching { bridge?.getLastError().orEmpty() }.getOrDefault("")
+    }
+
     fun resizeVirtualDisplay(width: Int, height: Int, dpi: Int) {
         runCatching { bridge?.resizeVirtualDisplay(width, height, dpi) }
     }

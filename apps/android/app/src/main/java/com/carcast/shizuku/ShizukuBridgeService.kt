@@ -1,8 +1,11 @@
 package com.carcast.shizuku
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.InputEvent
@@ -15,10 +18,9 @@ import java.io.InputStreamReader
 import kotlin.system.exitProcess
 
 /**
- * 运行在 Shizuku UID 2000 (shell) 独立进程中的远程服务：
- * 1. 创建高权限独立虚拟副屏 VirtualDisplay（支持启动任意 App、手机主屏锁屏/操作互不干扰）
- * 2. 通过反射 InputManager(Global).injectInputEvent + setDisplayId 毫秒级注入虚拟副屏触摸与按键
- * 3. 以 shell 权限执行 dumpsys / am start --display 穿透扫描并强拉 OPPO Car+ 隐藏组件
+ * 运行在 Shizuku UID 2000 (com.android.shell) 独立进程中的远程服务。
+ * 关键点：通过 ShellFakeContext (packageName="com.android.shell") + 反射 DisplayManager(Context)
+ * 绕过 Android 12~15 DisplayManagerService 对 callingUid(2000) 与 packageName 的一致性校验。
  */
 @Keep
 class ShizukuBridgeService : IShizukuBridge.Stub {
@@ -26,6 +28,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     private var appContext: Context? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var activeDownTime: Long = 0L
+
+    @Volatile
+    private var lastErrorMsg: String = ""
 
     @Keep
     constructor() : super()
@@ -42,6 +47,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
 
     override fun ping(): Int = 2000
 
+    override fun getLastError(): String = lastErrorMsg
+
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     override fun createVirtualDisplay(
         name: String,
         width: Int,
@@ -50,39 +58,99 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         surface: Surface?
     ): Int {
         releaseVirtualDisplay()
-        if (surface == null) return -1
+        lastErrorMsg = ""
+        if (surface == null) {
+            lastErrorMsg = "surface 为空"
+            return -1
+        }
 
-        val ctx = appContext ?: resolveSystemContext() ?: return -1
-        val dm = ctx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return -1
+        val errors = mutableListOf<String>()
+        val dmList = buildShellDisplayManagers(errors)
+        if (dmList.isEmpty()) {
+            lastErrorMsg = "无法构建 shell DisplayManager: ${errors.joinToString(" | ")}"
+            return -1
+        }
 
         // VIRTUAL_DISPLAY_FLAG_PUBLIC (1)
         // VIRTUAL_DISPLAY_FLAG_PRESENTATION (2)
         // VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY (8)
         // VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH (64)
         // VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT (128)
+        // VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL (256)
         // VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)
         val flagCandidates = intArrayOf(
-            1 or 2 or 8 or 64 or 128 or 1024,
-            1 or 2 or 8 or 64 or 128,
-            1 or 2 or 8
+            1 or 2 or 8 or 64 or 128 or 256 or 1024,
+            1 or 2 or 8 or 64 or 128 or 256,
+            1 or 8 or 64,
+            1 or 2
         )
 
-        for (flags in flagCandidates) {
-            val vd = runCatching {
-                dm.createVirtualDisplay(name, width, height, dpi, surface, flags)
-            }.getOrNull()
-            if (vd != null) {
-                virtualDisplay = vd
-                return vd.display.displayId
+        for ((dmIdx, dm) in dmList.withIndex()) {
+            for (flags in flagCandidates) {
+                try {
+                    val vd = dm.createVirtualDisplay(name, width, height, dpi, surface, flags)
+                    if (vd != null) {
+                        virtualDisplay = vd
+                        lastErrorMsg = ""
+                        return vd.display.displayId
+                    } else {
+                        errors += "dm#$dmIdx(flags=$flags)->null"
+                    }
+                } catch (t: Throwable) {
+                    val root = t.cause ?: t
+                    errors += "dm#$dmIdx(flags=$flags)->${root.javaClass.simpleName}:${root.message}"
+                }
             }
         }
+
+        lastErrorMsg = errors.take(4).joinToString(" ; ")
         return -1
     }
 
-    override fun resizeVirtualDisplay(width: Int, height: Int, dpi: Int) {
-        runCatching {
-            virtualDisplay?.resize(width, height, dpi)
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun buildShellDisplayManagers(errors: MutableList<String>): List<DisplayManager> {
+        val result = mutableListOf<DisplayManager>()
+        val baseCtx = resolveSystemContext() ?: appContext
+        if (baseCtx == null) {
+            errors += "baseCtx=null"
+            return result
         }
+
+        // 策略 1：正牌 com.android.shell PackageContext + ShellFakeContext
+        runCatching {
+            val shellPkgCtx = baseCtx.createPackageContext(
+                "com.android.shell",
+                Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY
+            )
+            val wrapped = ShellFakeContext(shellPkgCtx)
+            val ctor = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
+            ctor.isAccessible = true
+            result += ctor.newInstance(wrapped)
+        }.onFailure {
+            errors += "pkgCtx:${it.javaClass.simpleName}:${it.message}"
+        }
+
+        // 策略 2：直接对 systemContext 套 ShellFakeContext + DisplayManager(Context)
+        runCatching {
+            val wrapped = ShellFakeContext(baseCtx)
+            val ctor = DisplayManager::class.java.getDeclaredConstructor(Context::class.java)
+            ctor.isAccessible = true
+            result += ctor.newInstance(wrapped)
+        }.onFailure {
+            errors += "fakeCtx:${it.javaClass.simpleName}:${it.message}"
+        }
+
+        // 策略 3：systemContext 默认 DisplayManager
+        runCatching {
+            (baseCtx.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)?.let {
+                result += it
+            }
+        }
+        return result
+    }
+
+    override fun resizeVirtualDisplay(width: Int, height: Int, dpi: Int) {
+        runCatching { virtualDisplay?.resize(width, height, dpi) }
     }
 
     override fun releaseVirtualDisplay() {
@@ -148,7 +216,6 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     private fun injectInputEvent(event: InputEvent): Boolean {
-        // Android 14+ 使用 InputManagerGlobal，Android 10~13 使用 InputManager
         val classNames = arrayOf(
             "android.hardware.input.InputManagerGlobal",
             "android.hardware.input.InputManager"
@@ -162,7 +229,6 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                     InputEvent::class.java,
                     Int::class.javaPrimitiveType
                 )
-                // INJECT_INPUT_EVENT_MODE_ASYNC = 0
                 (method.invoke(instance, event, 0) as? Boolean) ?: true
             }.getOrDefault(false)
             if (injected) return true
@@ -170,6 +236,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return false
     }
 
+    @SuppressLint("PrivateApi")
     private fun resolveSystemContext(): Context? {
         return runCatching {
             val atClass = Class.forName("android.app.ActivityThread")
@@ -177,5 +244,12 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                 ?: atClass.getMethod("systemMain").invoke(null)
             atClass.getMethod("getSystemContext").invoke(current) as? Context
         }.getOrNull()
+    }
+
+    private class ShellFakeContext(base: Context) : ContextWrapper(base) {
+        override fun getPackageName(): String = "com.android.shell"
+        override fun getOpPackageName(): String = "com.android.shell"
+        override fun getApplicationContext(): Context = this
+        override fun getAttributionTag(): String? = null
     }
 }

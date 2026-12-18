@@ -263,8 +263,9 @@ class AndroidScreenRtcEngine(
             surface = surface
         )
         if (displayId <= 0) {
+            val detail = ShizukuManager.getLastBridgeError()
             stopCapture()
-            throw IllegalStateException("Shizuku 创建独立虚拟副屏失败 (displayId=$displayId)")
+            throw IllegalStateException("Shizuku 创建独立虚拟副屏失败 (displayId=$displayId)${if (detail.isNotBlank()) "：$detail" else ""}")
         }
 
         vSource.capturerObserver.onCapturerStarted(true)

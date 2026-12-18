@@ -31,4 +31,9 @@ interface IShizukuBridge {
      * 以 shell 权限执行命令并返回输出（用于 dumpsys 穿透扫描与 am start --display 强拉组件）。
      */
     String execShell(String command) = 7;
+
+    /**
+     * 返回最近一次虚拟屏创建等操作的底层详细错误信息，便于排查。
+     */
+    String getLastError() = 8;
 }
