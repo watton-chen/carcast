@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -18,10 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
@@ -36,8 +31,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -56,7 +51,6 @@ object JiyueColors {
     val TextPrimary = Color(0xFF14151A)
     val TextSecondary = Color(0xFF8A8D99)
     val IconDark = Color(0xFF20222B)
-    val Success = Color(0xFF16A34A)
     val Danger = Color(0xFFDC2626)
 }
 
@@ -73,6 +67,138 @@ val JiyueLightColorScheme = lightColorScheme(
     onSurfaceVariant = JiyueColors.TextSecondary,
     outline = JiyueColors.Border
 )
+
+/**
+ * 超轻量自绘极越细线图标（零 material-icons-extended 22MB 依赖，严格还原极越 1.6dp 线性轮廓美学）
+ */
+enum class JiyueGlyph {
+    POWER,
+    VIRTUAL_SCREEN,
+    MIRROR_CAST,
+    COPY,
+    REFRESH,
+    KEY,
+    QUALITY,
+    TOUCH,
+    PORTAL,
+    MEDIA,
+    FOLDER,
+    TUNE
+}
+
+@Composable
+fun JiyueLineIcon(
+    glyph: JiyueGlyph,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 24.dp
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val sw = w * 0.075f
+        val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        when (glyph) {
+            JiyueGlyph.POWER -> {
+                drawLine(tint, Offset(w * 0.5f, h * 0.14f), Offset(w * 0.5f, h * 0.48f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawArc(
+                    color = tint,
+                    startAngle = -52f,
+                    sweepAngle = 284f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.18f, h * 0.22f),
+                    size = Size(w * 0.64f, h * 0.64f),
+                    style = stroke
+                )
+            }
+            JiyueGlyph.VIRTUAL_SCREEN -> {
+                drawRoundRect(tint, Offset(w * 0.12f, h * 0.18f), Size(w * 0.76f, h * 0.50f), CornerRadius(w * 0.10f), style = stroke)
+                drawLine(tint, Offset(w * 0.34f, h * 0.82f), Offset(w * 0.66f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+            JiyueGlyph.MIRROR_CAST -> {
+                drawRoundRect(tint, Offset(w * 0.12f, h * 0.20f), Size(w * 0.76f, h * 0.58f), CornerRadius(w * 0.10f), style = stroke)
+                drawArc(tint, -90f, 90f, false, Offset(w * 0.02f, h * 0.56f), Size(w * 0.36f, h * 0.36f), style = stroke)
+                drawArc(tint, -90f, 90f, false, Offset(w * 0.08f, h * 0.64f), Size(w * 0.22f, h * 0.22f), style = stroke)
+            }
+            JiyueGlyph.COPY -> {
+                drawRoundRect(tint, Offset(w * 0.32f, h * 0.30f), Size(w * 0.52f, h * 0.56f), CornerRadius(w * 0.09f), style = stroke)
+                val p = Path().apply {
+                    moveTo(w * 0.28f, h * 0.70f)
+                    lineTo(w * 0.20f, h * 0.70f)
+                    lineTo(w * 0.20f, h * 0.18f)
+                    lineTo(w * 0.68f, h * 0.18f)
+                    lineTo(w * 0.68f, h * 0.26f)
+                }
+                drawPath(p, tint, style = stroke)
+            }
+            JiyueGlyph.REFRESH -> {
+                drawArc(tint, -30f, 290f, false, Offset(w * 0.18f, h * 0.18f), Size(w * 0.64f, h * 0.64f), style = stroke)
+                val arrow = Path().apply {
+                    moveTo(w * 0.72f, h * 0.16f)
+                    lineTo(w * 0.82f, h * 0.32f)
+                    lineTo(w * 0.64f, h * 0.32f)
+                }
+                drawPath(arrow, tint, style = stroke)
+            }
+            JiyueGlyph.KEY -> {
+                drawCircle(tint, radius = w * 0.17f, center = Offset(w * 0.32f, h * 0.50f), style = stroke)
+                drawLine(tint, Offset(w * 0.49f, h * 0.50f), Offset(w * 0.86f, h * 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.72f, h * 0.50f), Offset(w * 0.72f, h * 0.66f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.84f, h * 0.50f), Offset(w * 0.84f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+            JiyueGlyph.QUALITY -> {
+                drawRoundRect(tint, Offset(w * 0.14f, h * 0.22f), Size(w * 0.72f, h * 0.56f), CornerRadius(w * 0.12f), style = stroke)
+                drawLine(tint, Offset(w * 0.32f, h * 0.38f), Offset(w * 0.32f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.52f, h * 0.38f), Offset(w * 0.52f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.32f, h * 0.50f), Offset(w * 0.52f, h * 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.05f, center = Offset(w * 0.68f, h * 0.50f))
+            }
+            JiyueGlyph.TOUCH -> {
+                drawCircle(tint, radius = w * 0.24f, center = Offset(w * 0.50f, h * 0.42f), style = stroke)
+                drawCircle(tint, radius = w * 0.08f, center = Offset(w * 0.50f, h * 0.42f))
+                drawLine(tint, Offset(w * 0.50f, h * 0.66f), Offset(w * 0.50f, h * 0.86f), strokeWidth = sw, cap = StrokeCap.Round)
+            }
+            JiyueGlyph.PORTAL -> {
+                val r = CornerRadius(w * 0.08f)
+                drawRoundRect(tint, Offset(w * 0.15f, h * 0.15f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
+                drawRoundRect(tint, Offset(w * 0.56f, h * 0.15f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
+                drawRoundRect(tint, Offset(w * 0.15f, h * 0.56f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
+                drawRoundRect(tint, Offset(w * 0.56f, h * 0.56f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
+            }
+            JiyueGlyph.MEDIA -> {
+                drawRoundRect(tint, Offset(w * 0.14f, h * 0.20f), Size(w * 0.72f, h * 0.60f), CornerRadius(w * 0.12f), style = stroke)
+                val tri = Path().apply {
+                    moveTo(w * 0.42f, h * 0.38f)
+                    lineTo(w * 0.64f, h * 0.50f)
+                    lineTo(w * 0.42f, h * 0.62f)
+                    close()
+                }
+                drawPath(tri, tint, style = stroke)
+            }
+            JiyueGlyph.FOLDER -> {
+                val p = Path().apply {
+                    moveTo(w * 0.14f, h * 0.30f)
+                    lineTo(w * 0.14f, h * 0.78f)
+                    lineTo(w * 0.86f, h * 0.78f)
+                    lineTo(w * 0.86f, h * 0.34f)
+                    lineTo(w * 0.48f, h * 0.34f)
+                    lineTo(w * 0.40f, h * 0.24f)
+                    lineTo(w * 0.14f, h * 0.24f)
+                    close()
+                }
+                drawPath(p, tint, style = stroke)
+            }
+            JiyueGlyph.TUNE -> {
+                drawLine(tint, Offset(w * 0.16f, h * 0.32f), Offset(w * 0.84f, h * 0.32f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.08f, center = Offset(w * 0.36f, h * 0.32f))
+                drawLine(tint, Offset(w * 0.16f, h * 0.68f), Offset(w * 0.84f, h * 0.68f), strokeWidth = sw, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.08f, center = Offset(w * 0.64f, h * 0.68f))
+            }
+        }
+    }
+}
 
 /**
  * 极越紫变形折翼 + 双屏投射光弧矢量 Logo
@@ -147,14 +273,11 @@ fun JiyueSurfaceCard(
     }
 }
 
-/**
- * 仿极越 App 截图「29°C」卡片右上角圆形电源大按钮
- */
 @Composable
 fun JiyuePowerCircleButton(
     active: Boolean,
     onClick: () -> Unit,
-    icon: ImageVector = Icons.Outlined.PowerSettingsNew,
+    glyph: JiyueGlyph = JiyueGlyph.POWER,
     size: Dp = 48.dp
 ) {
     Box(
@@ -165,21 +288,17 @@ fun JiyuePowerCircleButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
+        JiyueLineIcon(
+            glyph = glyph,
             tint = if (active) Color.White else JiyueColors.IconDark,
-            modifier = Modifier.size(22.dp)
+            size = 22.dp
         )
     }
 }
 
-/**
- * 仿极越 App 顶部 5 格无框细线快捷图标
- */
 @Composable
 fun JiyueQuickActionButton(
-    icon: ImageVector,
+    glyph: JiyueGlyph,
     label: String,
     active: Boolean,
     onClick: () -> Unit
@@ -198,11 +317,10 @@ fun JiyueQuickActionButton(
                 .background(if (active) JiyueColors.PurpleSoft else Color.Transparent),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
+            JiyueLineIcon(
+                glyph = glyph,
                 tint = if (active) JiyueColors.Purple else JiyueColors.IconDark,
-                modifier = Modifier.size(26.dp)
+                size = 25.dp
             )
         }
         Spacer(Modifier.height(2.dp))
@@ -216,12 +334,9 @@ fun JiyueQuickActionButton(
     }
 }
 
-/**
- * 仿极越 App 右侧胶囊横卡（左细线图标 + 右主/副文案）
- */
 @Composable
 fun JiyueCapsuleTile(
-    icon: ImageVector,
+    glyph: JiyueGlyph,
     title: String,
     subtitle: String? = null,
     active: Boolean = false,
@@ -240,11 +355,10 @@ fun JiyueCapsuleTile(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
+            JiyueLineIcon(
+                glyph = glyph,
                 tint = if (active) JiyueColors.Purple else JiyueColors.IconDark,
-                modifier = Modifier.size(24.dp)
+                size = 23.dp
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -271,9 +385,6 @@ fun JiyueCapsuleTile(
     }
 }
 
-/**
- * 仿极越 App「车辆位置」卡片底部的浅灰几何路网微纹 + 极越紫脉冲点
- */
 @Composable
 fun JiyueRadarGridBg(
     active: Boolean,

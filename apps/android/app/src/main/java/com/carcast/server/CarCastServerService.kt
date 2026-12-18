@@ -15,7 +15,6 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import com.carcast.MainActivity
-import com.carcast.carmode.CarModeActivity
 import com.carcast.control.CarCastAccessibilityService
 import com.carcast.data.ConfigStore
 import com.carcast.model.ControlPayload
@@ -235,11 +234,6 @@ class CarCastServerService : Service() {
                     _virtualDisplayId.value = displayId
                     updateNotification()
                     broadcastStatus()
-
-                    // 自动将仿 Car+ 横屏车载桌面启动到独立虚拟副屏
-                    scope.launch {
-                        ShizukuManager.launchComponent(packageName, CarModeActivity::class.java.name, displayId)
-                    }
                 }.onFailure { err ->
                     stopCastingInternal()
                     _lastError.value = "启动独立虚拟副屏失败：${err.message}"
@@ -289,21 +283,6 @@ class CarCastServerService : Service() {
     }
 
     private fun dispatchControlPayload(payload: ControlPayload) {
-        if (payload.t == "key" && payload.code == "CAR_MODE") {
-            if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
-                scope.launch {
-                    ShizukuManager.launchComponent(packageName, CarModeActivity::class.java.name, rtcEngine.activeDisplayId)
-                }
-            } else {
-                runCatching {
-                    val i = Intent(applicationContext, CarModeActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    }
-                    startActivity(i)
-                }
-            }
-            return
-        }
         if (!controlEnabled) return
 
         if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {

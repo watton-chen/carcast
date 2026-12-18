@@ -22,12 +22,6 @@ enum class ShizukuStatus {
     READY
 }
 
-data class DeepOppoComponent(
-    val packageName: String,
-    val className: String,
-    val shortName: String
-)
-
 object ShizukuManager {
 
     private const val REQUEST_CODE = 10086
@@ -194,63 +188,6 @@ object ShizukuManager {
     fun execShell(command: String): String {
         val svc = bridge ?: return "ERR: Shizuku 服务未就绪"
         return runCatching { svc.execShell(command) }.getOrElse { "ERR: ${it.message}" }
-    }
-
-    /**
-     * 通过 Shizuku shell 强拉任意组件到指定 displayId（-1 表示默认主屏）。
-     * 若 className 为空，自动解析该包主入口 Activity 后用 am start --display 精确启动。
-     */
-    fun launchComponent(packageName: String, className: String? = null, displayId: Int = -1): String {
-        val displayFlag = if (displayId > 0) "--display $displayId" else ""
-        val component = if (!className.isNullOrBlank()) {
-            val fullClass = if (className.startsWith(".")) "$packageName$className" else className
-            "$packageName/$fullClass"
-        } else {
-            val resolved = execShell("cmd package resolve-activity --brief '$packageName' | tail -n 1").trim()
-            if (resolved.contains("/")) resolved else return execShell("monkey -p '$packageName' -c android.intent.category.LAUNCHER 1")
-        }
-        return execShell("am start $displayFlag --activity-reorder-to-front -f 0x10000000 -n '$component'")
-    }
-
-    /**
-     * 使用 Shizuku 穿透扫描 OPPO 车联全部 Activity（含 exported=false 隐藏入口）。
-     */
-    fun dumpDeepOppoActivities(): List<DeepOppoComponent> {
-        val targetPkgs = listOf(
-            "com.heytap.opluscarlink",
-            "com.oplus.ocar",
-            "com.oplus.carlink",
-            "com.heytap.carlink",
-            "com.baidu.carlife"
-        )
-        val out = mutableListOf<DeepOppoComponent>()
-        for (pkg in targetPkgs) {
-            val raw = execShell("dumpsys package $pkg")
-            if (raw.contains("Unable to find package") || raw.startsWith("ERR:")) continue
-            out.addAll(parseActivitiesFromDumpsys(pkg, raw))
-        }
-        return out
-    }
-
-    fun parseActivitiesFromDumpsys(packageName: String, dumpsysOutput: String): List<DeepOppoComponent> {
-        val regex = Regex("""\b${Regex.escape(packageName)}/([A-Za-z0-9_.$]+)""")
-        val seen = LinkedHashSet<String>()
-        val result = mutableListOf<DeepOppoComponent>()
-        for (match in regex.findAll(dumpsysOutput)) {
-            val clsRaw = match.groupValues[1]
-            if (!clsRaw.contains("Activity", ignoreCase = true) && !clsRaw.contains("Car", ignoreCase = true)) {
-                continue
-            }
-            val fullCls = if (clsRaw.startsWith(".")) "$packageName$clsRaw" else clsRaw
-            if (seen.add(fullCls)) {
-                result += DeepOppoComponent(
-                    packageName = packageName,
-                    className = fullCls,
-                    shortName = fullCls.removePrefix(packageName).ifEmpty { fullCls }
-                )
-            }
-        }
-        return result.sortedBy { it.shortName }
     }
 
     /**
