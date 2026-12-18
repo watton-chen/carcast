@@ -3,13 +3,20 @@ package com.carcast.carmode
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Display
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.rememberCoroutineScope
+import com.carcast.shizuku.ShizukuManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,14 +83,26 @@ class CarModeActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enterImmersiveMode()
 
+        val hostDisplayId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.displayId ?: Display.DEFAULT_DISPLAY
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.displayId
+        }
+
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 CarModeScreen(
+                    currentDisplayId = hostDisplayId,
                     onBackToConsole = {
-                        startActivity(Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                        })
-                        finish()
+                        if (hostDisplayId == Display.DEFAULT_DISPLAY) {
+                            startActivity(Intent(this, MainActivity::class.java).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                            })
+                            finish()
+                        } else {
+                            Toast.makeText(this, "当前运行在独立虚拟副屏 #$hostDisplayId，请在手机主屏操作控制台", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 )
             }
@@ -104,8 +123,9 @@ class CarModeActivity : ComponentActivity() {
 }
 
 @Composable
-private fun CarModeScreen(onBackToConsole: () -> Unit) {
+private fun CarModeScreen(currentDisplayId: Int, onBackToConsole: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val store = remember { ConfigStore(ctx) }
     val allApps = remember { OppoCarLinkInspector.loadLaunchableApps(ctx) }
     val navApp = remember(allApps) { allApps.firstOrNull { it.category == "nav" } }
@@ -140,6 +160,17 @@ private fun CarModeScreen(onBackToConsole: () -> Unit) {
     }
 
     fun launchPkg(pkg: String, label: String) {
+        if (currentDisplayId != Display.DEFAULT_DISPLAY && ShizukuManager.isReady()) {
+            scope.launch(Dispatchers.IO) {
+                val out = ShizukuManager.launchComponent(pkg, null, currentDisplayId)
+                if (out.startsWith("ERR:") || out.contains("Error", ignoreCase = true)) {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(ctx, "虚拟屏启动 $label：$out", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            return
+        }
         OppoCarLinkInspector.launchPackageDefault(ctx, pkg).onFailure {
             Toast.makeText(ctx, "无法打开 $label：${it.message}", Toast.LENGTH_SHORT).show()
         }

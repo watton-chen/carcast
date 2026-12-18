@@ -4,6 +4,7 @@ import com.carcast.model.AppPreferences
 import com.carcast.model.PortalConfig
 import com.carcast.oppo.CarLifeHeadUnitProbe
 import com.carcast.rtc.AndroidScreenRtcEngine
+import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.NetworkUtils
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -61,5 +62,21 @@ class ProtocolAndCoordTest {
         assertEquals(payload.size, header.payloadLength)
         assertEquals(CarLifeHeadUnitProbe.MSG_CMD_HU_PROTOCOL_VERSION, header.serviceType)
         assertArrayEquals(payload, frame.copyOfRange(8, frame.size))
+    }
+
+    @Test
+    fun parseActivitiesFromDumpsysExtractsHiddenComponents() {
+        val sample = """
+          Activity Resolver Table:
+            Non-Data Actions:
+              android.intent.action.MAIN:
+                12ab34 com.heytap.opluscarlink/.ui.CarLinkMainActivity filter 9988
+                56cd78 com.heytap.opluscarlink/com.heytap.opluscarlink.car.CarDesktopActivity filter 7766
+                aa11bb com.heytap.opluscarlink/.service.KeepAliveService filter 1122
+        """.trimIndent()
+        val parsed = ShizukuManager.parseActivitiesFromDumpsys("com.heytap.opluscarlink", sample)
+        assertEquals(2, parsed.size)
+        assertEquals("com.heytap.opluscarlink.car.CarDesktopActivity", parsed[0].className)
+        assertEquals("com.heytap.opluscarlink.ui.CarLinkMainActivity", parsed[1].className)
     }
 }

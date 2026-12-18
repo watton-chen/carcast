@@ -25,6 +25,7 @@ import com.carcast.model.MediaListDTO
 import com.carcast.model.MediaRootDTO
 import com.carcast.model.PortalConfig
 import com.carcast.rtc.AndroidScreenRtcEngine
+import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.NetworkUtils
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
@@ -75,12 +76,15 @@ class CarCastServerService : Service() {
         const val ACTION_START_SERVER = "com.carcast.START_SERVER"
         const val ACTION_STOP_SERVER = "com.carcast.STOP_SERVER"
         const val ACTION_START_CAST = "com.carcast.START_CAST"
+        const val ACTION_START_VIRTUAL_CAST = "com.carcast.START_VIRTUAL_CAST"
         const val ACTION_STOP_CAST = "com.carcast.STOP_CAST"
         const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
 
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA_INTENT = "dataIntent"
+        const val EXTRA_WIDTH = "width"
         const val EXTRA_HEIGHT = "height"
+        const val EXTRA_DPI = "dpi"
         const val EXTRA_FPS = "fps"
         const val EXTRA_AUDIO = "audio"
         const val EXTRA_CONTROL = "control"
@@ -93,6 +97,12 @@ class CarCastServerService : Service() {
 
         private val _casting = MutableStateFlow(false)
         val casting: StateFlow<Boolean> = _casting
+
+        private val _virtualMode = MutableStateFlow(false)
+        val virtualMode: StateFlow<Boolean> = _virtualMode
+
+        private val _virtualDisplayId = MutableStateFlow(-1)
+        val virtualDisplayId: StateFlow<Int> = _virtualDisplayId
 
         private val _clientCount = MutableStateFlow(0)
         val clientCount: StateFlow<Int> = _clientCount
@@ -149,6 +159,8 @@ class CarCastServerService : Service() {
             },
             onCaptureStopped = { reason ->
                 _casting.value = false
+                _virtualMode.value = false
+                _virtualDisplayId.value = -1
                 if (!reason.isNullOrBlank()) _lastError.value = reason
                 updateNotification()
                 broadcastStatus()
@@ -194,11 +206,43 @@ class CarCastServerService : Service() {
                     val (outW, outH) = computeCaptureDimensions(targetHeight)
                     rtcEngine.startCapture(resultCode, dataIntent, outW, outH, fps, audioEnabled)
                     _casting.value = true
+                    _virtualMode.value = false
+                    _virtualDisplayId.value = -1
                     updateNotification()
                     broadcastStatus()
                 }.onFailure { err ->
                     stopCastingInternal()
                     _lastError.value = "启动投屏失败：${err.javaClass.simpleName}: ${err.message}"
+                    updateNotification()
+                    broadcastStatus()
+                }
+            }
+            ACTION_START_VIRTUAL_CAST -> {
+                _lastError.value = null
+                runCatching {
+                    promoteForeground(includeMediaProjection = false)
+                    if (ktorServer == null) startHttpServer()
+                    ShizukuManager.init(applicationContext)
+                    val w = intent.getIntExtra(EXTRA_WIDTH, 1920)
+                    val h = intent.getIntExtra(EXTRA_HEIGHT, 960)
+                    val dpi = intent.getIntExtra(EXTRA_DPI, 240)
+                    val fps = intent.getIntExtra(EXTRA_FPS, 30)
+                    controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
+
+                    val displayId = rtcEngine.startVirtualDisplayCapture(w, h, dpi, fps)
+                    _casting.value = true
+                    _virtualMode.value = true
+                    _virtualDisplayId.value = displayId
+                    updateNotification()
+                    broadcastStatus()
+
+                    // 自动将仿 Car+ 横屏车载桌面启动到独立虚拟副屏
+                    scope.launch {
+                        ShizukuManager.launchComponent(packageName, CarModeActivity::class.java.name, displayId)
+                    }
+                }.onFailure { err ->
+                    stopCastingInternal()
+                    _lastError.value = "启动独立虚拟副屏失败：${err.message}"
                     updateNotification()
                     broadcastStatus()
                 }
@@ -220,7 +264,7 @@ class CarCastServerService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (rtcEngine.isCasting) {
+        if (rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
             val (outW, outH) = computeCaptureDimensions(lastTargetHeight)
             rtcEngine.updateOrientation(outW, outH, lastFps)
         }
@@ -246,15 +290,41 @@ class CarCastServerService : Service() {
 
     private fun dispatchControlPayload(payload: ControlPayload) {
         if (payload.t == "key" && payload.code == "CAR_MODE") {
-            runCatching {
-                val i = Intent(applicationContext, CarModeActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
+                scope.launch {
+                    ShizukuManager.launchComponent(packageName, CarModeActivity::class.java.name, rtcEngine.activeDisplayId)
                 }
-                startActivity(i)
+            } else {
+                runCatching {
+                    val i = Intent(applicationContext, CarModeActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    }
+                    startActivity(i)
+                }
             }
             return
         }
-        if (controlEnabled) {
+        if (!controlEnabled) return
+
+        if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
+            scope.launch {
+                ShizukuManager.handleControl(
+                    payload = payload,
+                    displayId = rtcEngine.activeDisplayId,
+                    width = rtcEngine.currentWidth,
+                    height = rtcEngine.currentHeight
+                )
+            }
+            return
+        }
+
+        // 主屏模式：优先走 Shizuku 免无障碍注入，未激活时自动回退无障碍服务
+        if (ShizukuManager.isReady()) {
+            val dm = resources.displayMetrics
+            scope.launch {
+                ShizukuManager.handleControl(payload, 0, dm.widthPixels, dm.heightPixels)
+            }
+        } else {
             CarCastAccessibilityService.instance?.handleControl(payload)
         }
     }
@@ -523,6 +593,8 @@ class CarCastServerService : Service() {
     private fun stopCastingInternal() {
         rtcEngine.stopCapture()
         _casting.value = false
+        _virtualMode.value = false
+        _virtualDisplayId.value = -1
     }
 
     private fun stopHttpServer() {
@@ -543,8 +615,8 @@ class CarCastServerService : Service() {
             casting = rtcEngine.isCasting,
             audioEnabled = rtcEngine.activeAudioCapturing,
             audioMode = "ws_pcm",
-            controlEnabled = controlEnabled && CarCastAccessibilityService.isEnabled(),
-            sourceName = "手机屏幕",
+            controlEnabled = controlEnabled && (ShizukuManager.isReady() || CarCastAccessibilityService.isEnabled()),
+            sourceName = if (rtcEngine.isVirtualMode) "Shizuku 独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
             customSiteConfigured = prefs.customSiteConfigured,
             connectedClients = wsClients.size
         )

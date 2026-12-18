@@ -18,6 +18,7 @@ import android.os.Looper
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.carcast.model.ControlPayload
+import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.NetworkUtils
 import kotlinx.serialization.json.Json
 import org.webrtc.DataChannel
@@ -84,10 +85,20 @@ class AndroidScreenRtcEngine(
         private set
 
     @Volatile
-    private var currentWidth: Int = 0
+    var isVirtualMode: Boolean = false
+        private set
 
     @Volatile
-    private var currentHeight: Int = 0
+    var activeDisplayId: Int = 0
+        private set
+
+    @Volatile
+    var currentWidth: Int = 0
+        private set
+
+    @Volatile
+    var currentHeight: Int = 0
+        private set
 
     private data class PeerSession(
         val clientId: String,
@@ -188,8 +199,90 @@ class AndroidScreenRtcEngine(
         }
 
         isCasting = true
+        isVirtualMode = false
+        activeDisplayId = 0
         currentWidth = width
         currentHeight = height
+    }
+
+    /**
+     * Shizuku 独立虚拟车载副屏模式（一机双屏）：
+     * 通过 UID 2000 进程创建独立 VirtualDisplay，无需 MediaProjection 弹窗、不录手机主屏、手机锁屏照样推流！
+     */
+    fun startVirtualDisplayCapture(
+        rawWidth: Int,
+        rawHeight: Int,
+        dpi: Int,
+        fps: Int
+    ): Int {
+        stopCapture()
+
+        if (!ShizukuManager.isReady()) {
+            throw IllegalStateException("Shizuku 服务未就绪，请先激活并授权 Shizuku")
+        }
+
+        val width = align16(rawWidth)
+        val height = align16(rawHeight)
+
+        if (webrtcInitialized.compareAndSet(false, true)) {
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                    .setEnableInternalTracer(false)
+                    .createInitializationOptions()
+            )
+        }
+
+        val egl = EglBase.create()
+        eglBase = egl
+
+        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
+        val pcf = PeerConnectionFactory.builder()
+            .setVideoEncoderFactory(encoderFactory)
+            .setVideoDecoderFactory(decoderFactory)
+            .createPeerConnectionFactory()
+        factory = pcf
+
+        val helper = SurfaceTextureHelper.create("CarCastVirtualThread", egl.eglBaseContext)
+            ?: throw IllegalStateException("无法创建 SurfaceTextureHelper")
+        surfaceHelper = helper
+        helper.setTextureSize(width, height)
+
+        val vSource = pcf.createVideoSource(true)
+        videoSource = vSource
+        vSource.adaptOutputFormat(width, height, fps.coerceIn(15, 60))
+
+        val surface = Surface(helper.surfaceTexture)
+        virtualSurface = surface
+
+        val displayId = ShizukuManager.createVirtualDisplay(
+            name = "CarCastVirtualCar",
+            width = width,
+            height = height,
+            dpi = dpi.coerceIn(140, 420),
+            surface = surface
+        )
+        if (displayId <= 0) {
+            stopCapture()
+            throw IllegalStateException("Shizuku 创建独立虚拟副屏失败 (displayId=$displayId)")
+        }
+
+        vSource.capturerObserver.onCapturerStarted(true)
+        helper.startListening { frame ->
+            if (isCasting) {
+                vSource.capturerObserver.onFrameCaptured(frame)
+            }
+        }
+
+        videoTrack = pcf.createVideoTrack("carcast_video_0", vSource).apply { setEnabled(true) }
+
+        isCasting = true
+        isVirtualMode = true
+        activeDisplayId = displayId
+        activeAudioCapturing = false
+        currentWidth = width
+        currentHeight = height
+        return displayId
     }
 
     /**
@@ -367,8 +460,15 @@ class AndroidScreenRtcEngine(
     }
 
     fun stopCapture() {
+        val wasVirtual = isVirtualMode
         isCasting = false
+        isVirtualMode = false
+        activeDisplayId = 0
         activeAudioCapturing = false
+
+        if (wasVirtual) {
+            ShizukuManager.releaseVirtualDisplay()
+        }
 
         audioRunning = false
         runCatching { audioRecord?.stop() }

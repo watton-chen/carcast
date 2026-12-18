@@ -33,6 +33,8 @@ android {
     }
     buildFeatures {
         compose = true
+        aidl = true
+        buildConfig = true
     }
     packaging {
         resources {
@@ -60,8 +62,12 @@ dependencies {
     implementation("io.ktor:ktor-server-partial-content:$ktorVersion")
     implementation("io.ktor:ktor-server-auto-head-response:$ktorVersion")
 
-    // 硬件 H.264 WebRTC (含 ScreenCapturerAndroid + JavaAudioDeviceModule)
+    // 硬件 H.264 WebRTC
     implementation("io.getstream:stream-webrtc-android:1.3.4")
+
+    // Shizuku SDK (UID 2000 shell 权限：独立虚拟副屏 + displayId 触摸注入 + 强拉组件)
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     // Kotlin 序列化与协程
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
