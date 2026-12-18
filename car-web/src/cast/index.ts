@@ -1,6 +1,7 @@
 import type { ControlMessage, HostInfo } from '../types';
 import { mapClientToNormalizedVideo } from '../utils/coord';
 import {
+  barSizeForEdge,
   clamp,
   computePopoverPosition,
   resolveFabPosition,
@@ -17,10 +18,16 @@ export interface CastViewOptions {
   navigate: (path: string) => void;
 }
 
-const FAB_SIZE = 54;
-const FAB_STORAGE_KEY = 'carcast_fab_dock_v1';
+const BAR_SHORT = 54;
+const BAR_LONG = 212;
+const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
+
+const ICON_BACK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+const ICON_HOME = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/></svg>`;
+const ICON_RECENTS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`;
+const ICON_MORE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg>`;
 
 export class CastView {
   private readonly opts: CastViewOptions;
@@ -31,10 +38,9 @@ export class CastView {
   private videoEl!: HTMLVideoElement;
   private placeholderEl!: HTMLElement;
   private statsEl!: HTMLElement;
-  private fabEl!: HTMLButtonElement;
+  private barEl!: HTMLElement;
+  private moreBtnEl!: HTMLButtonElement;
   private hudEl!: HTMLElement;
-  private moreBodyEl!: HTMLElement;
-  private moreArrowEl!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
   private controlBtn!: HTMLButtonElement;
   private fitBtn!: HTMLButtonElement;
@@ -46,13 +52,14 @@ export class CastView {
   private soundUnlocked = false;
   private showStats = false;
   private hudOpen = false;
-  private moreOpen = false;
   private hudTimer: number | null = null;
   private statsTimer: number | null = null;
 
   private dockState: FabDockState = loadDockState();
-  private fabX = 10;
-  private fabY = 400;
+  private barX = 10;
+  private barY = 360;
+  private barW = BAR_SHORT;
+  private barH = BAR_LONG;
 
   private lastFrames = 0;
   private lastStatsTs = performance.now();
@@ -79,7 +86,7 @@ export class CastView {
 
   private buildDom(): void {
     const info = this.opts.getInfo();
-    const isAndroidHost = info?.platform === 'android';
+    const isAndroidHost = info?.platform !== 'macos';
 
     this.opts.container.innerHTML = `
       <div class="cast-shell" id="castShell">
@@ -95,36 +102,24 @@ export class CastView {
 
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
 
-        <!-- JY Cast 可自由拖动四边自动磁吸悬浮球 -->
-        <button class="cast-fab" id="castFab" title="拖动可吸附四边，点击展开控制" aria-label="悬浮控制球">
-          <span class="cast-fab-mark">${BRAND_WING_SVG}</span>
-        </button>
+        <!-- 自由拖动 + 四边自动磁吸悬浮导航条：3 枚导航键 + 1 枚三点更多键 -->
+        <div class="cast-dock-bar" id="castDockBar" data-edge="left">
+          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'BACK' : 'ESC'}" title="${isAndroidHost ? '返回' : 'ESC'}" aria-label="返回">${ICON_BACK}</button>
+          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'HOME' : 'SPACE'}" title="${isAndroidHost ? '桌面' : '空格/暂停'}" aria-label="桌面">${ICON_HOME}</button>
+          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'RECENTS' : 'PORTAL'}" title="${isAndroidHost ? '多任务' : '返回座舱'}" aria-label="多任务">${ICON_RECENTS}</button>
+          <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多">${ICON_MORE}</button>
+        </div>
 
-        <!-- JY Cast 分层级悬浮控制面板（一级高频 + 二级画面与更多设置） -->
+        <!-- 点击三点「更多」展开的精简控制气泡 -->
         <div class="cast-popover dim" id="castHud">
           <div class="cast-pop-head">
             <div class="cast-pop-title-wrap">
               <span class="cast-pop-dot"></span>
-              <span class="cast-pop-title">智联控制</span>
+              <span class="cast-pop-title">更多控制</span>
             </div>
             <button class="cast-pop-close" id="hudCloseBtn" aria-label="收起">✕</button>
           </div>
 
-          <!-- 一级区域 1：高频系统导航键 -->
-          <div class="cast-tier-label">快捷导航</div>
-          <div class="cast-nav-row" id="hudKeysGroup">
-            ${
-              isAndroidHost
-                ? `<button class="cast-key-btn" data-key="BACK">◀ 返回</button>
-                   <button class="cast-key-btn" data-key="HOME">● 桌面</button>
-                   <button class="cast-key-btn" data-key="RECENTS">■ 任务</button>`
-                : `<button class="cast-key-btn" data-key="ESC">ESC</button>
-                   <button class="cast-key-btn" data-key="SPACE">空格 / 暂停</button>`
-            }
-          </div>
-
-          <!-- 一级区域 2：核心开关双磁贴 -->
-          <div class="cast-tier-label">核心控制</div>
           <div class="cast-primary-grid">
             <button class="cast-tile-btn warn" id="hudMuteBtn">
               <span class="tile-ico">🔇</span>
@@ -136,15 +131,7 @@ export class CastView {
             </button>
           </div>
 
-          <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
-
-          <!-- 二级折叠区：画面与进阶设置 -->
-          <button class="cast-more-toggle" id="hudMoreToggle">
-            <span>画面与进阶设置</span>
-            <span class="cast-more-arrow" id="hudMoreArrow">▾</span>
-          </button>
-
-          <div class="cast-more-body" id="hudMoreBody" style="display:none;">
+          <div class="cast-more-body">
             <div class="cast-sub-row">
               <span class="sub-label">画面比例</span>
               <button class="cast-pill-btn" id="hudFitBtn">完整显示</button>
@@ -158,10 +145,12 @@ export class CastView {
               <button class="cast-pill-btn" id="hudStatsBtn">关闭</button>
             </div>
             <div class="cast-sub-row">
-              <span class="sub-label">悬浮球归位</span>
+              <span class="sub-label">悬浮条归位</span>
               <button class="cast-pill-btn" id="hudResetFabBtn">重置左侧</button>
             </div>
           </div>
+
+          <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
         </div>
       </div>
     `;
@@ -169,10 +158,9 @@ export class CastView {
     this.videoEl = document.getElementById('castVideo') as HTMLVideoElement;
     this.placeholderEl = document.getElementById('castPlaceholder') as HTMLElement;
     this.statsEl = document.getElementById('castStats') as HTMLElement;
-    this.fabEl = document.getElementById('castFab') as HTMLButtonElement;
+    this.barEl = document.getElementById('castDockBar') as HTMLElement;
+    this.moreBtnEl = document.getElementById('castMoreBtn') as HTMLButtonElement;
     this.hudEl = document.getElementById('castHud') as HTMLElement;
-    this.moreBodyEl = document.getElementById('hudMoreBody') as HTMLElement;
-    this.moreArrowEl = document.getElementById('hudMoreArrow') as HTMLElement;
     this.muteBtn = document.getElementById('hudMuteBtn') as HTMLButtonElement;
     this.controlBtn = document.getElementById('hudControlBtn') as HTMLButtonElement;
     this.fitBtn = document.getElementById('hudFitBtn') as HTMLButtonElement;
@@ -208,14 +196,6 @@ export class CastView {
       this.controlBtn.innerHTML = this.controlActive
         ? '<span class="tile-ico">👆</span><span class="tile-txt">反控: 开</span>'
         : '<span class="tile-ico">🚫</span><span class="tile-txt">反控: 关</span>';
-      this.bumpHud();
-    });
-
-    document.getElementById('hudMoreToggle')?.addEventListener('click', () => {
-      this.moreOpen = !this.moreOpen;
-      this.moreBodyEl.style.display = this.moreOpen ? 'flex' : 'none';
-      this.moreArrowEl.textContent = this.moreOpen ? '▴' : '▾';
-      this.positionPopover();
       this.bumpHud();
     });
 
@@ -256,16 +236,8 @@ export class CastView {
       this.bumpHud();
     });
 
-    document.getElementById('hudKeysGroup')?.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest('button[data-key]') as HTMLButtonElement | null;
-      if (!btn) return;
-      const code = btn.dataset.key as ControlMessage extends { t: 'key'; code: infer C } ? C : never;
-      this.sendControl({ t: 'key', code });
-      this.bumpHud();
-    });
-
     this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
-    this.bindDraggableFab();
+    this.bindDraggableDockBar();
     this.bindTouchControl();
     window.addEventListener('resize', this.handleResizeBound);
     document.addEventListener('fullscreenchange', this.handleResizeBound);
@@ -285,30 +257,32 @@ export class CastView {
   }
 
   /**
-   * 悬浮球自由拖动 + 松手自动吸附四边（左 / 右 / 上 / 下）
+   * 4 键胶囊条：短按（<8px）直接触发对应导航键或「⋯」更多气泡，拖动（>=8px）自由移动并松手磁吸四边（自动横竖排）
    */
-  private bindDraggableFab(): void {
+  private bindDraggableDockBar(): void {
     let dragging = false;
     let moved = false;
     let startClientX = 0;
     let startClientY = 0;
     let originX = 0;
     let originY = 0;
+    let pressedBtn: HTMLButtonElement | null = null;
 
-    this.fabEl.addEventListener('pointerdown', (ev) => {
+    this.barEl.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
       dragging = true;
       moved = false;
       startClientX = ev.clientX;
       startClientY = ev.clientY;
-      originX = this.fabX;
-      originY = this.fabY;
-      this.fabEl.setPointerCapture?.(ev.pointerId);
-      this.fabEl.classList.add('dragging');
-      this.fabEl.classList.remove('snapping');
+      originX = this.barX;
+      originY = this.barY;
+      pressedBtn = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+      this.barEl.setPointerCapture?.(ev.pointerId);
+      this.barEl.classList.add('dragging');
+      this.barEl.classList.remove('snapping');
     });
 
-    this.fabEl.addEventListener('pointermove', (ev) => {
+    this.barEl.addEventListener('pointermove', (ev) => {
       if (!dragging) return;
       const dx = ev.clientX - startClientX;
       const dy = ev.clientY - startClientY;
@@ -319,45 +293,68 @@ export class CastView {
       if (!moved) return;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      this.fabX = clamp(originX + dx, 4, Math.max(4, vw - FAB_SIZE - 4));
-      this.fabY = clamp(originY + dy, 4, Math.max(4, vh - FAB_SIZE - 4));
-      this.fabEl.style.transform = `translate3d(${this.fabX}px, ${this.fabY}px, 0)`;
+      this.barX = clamp(originX + dx, 4, Math.max(4, vw - this.barW - 4));
+      this.barY = clamp(originY + dy, 4, Math.max(4, vh - this.barH - 4));
+      this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
     });
 
     const endDrag = (ev: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
-      this.fabEl.classList.remove('dragging');
-      try { this.fabEl.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+      this.barEl.classList.remove('dragging');
+      try { this.barEl.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
 
       if (!moved) {
-        this.setHudOpen(!this.hudOpen);
+        this.handleBarButtonClick(pressedBtn);
+        pressedBtn = null;
         return;
       }
+      pressedBtn = null;
 
-      const cx = this.fabX + FAB_SIZE / 2;
-      const cy = this.fabY + FAB_SIZE / 2;
-      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, FAB_SIZE);
+      const cx = this.barX + this.barW / 2;
+      const cy = this.barY + this.barH / 2;
+      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, BAR_LONG);
       this.dockState = { edge: snapped.edge, ratio: snapped.ratio };
-      this.fabX = snapped.x;
-      this.fabY = snapped.y;
+      this.barX = snapped.x;
+      this.barY = snapped.y;
+      this.barW = snapped.width;
+      this.barH = snapped.height;
       saveDockState(this.dockState);
-      this.fabEl.dataset.edge = snapped.edge;
-      this.fabEl.classList.add('snapping');
-      this.fabEl.style.transform = `translate3d(${this.fabX}px, ${this.fabY}px, 0)`;
+      this.barEl.dataset.edge = snapped.edge;
+      this.barEl.classList.add('snapping');
+      this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
     };
 
-    this.fabEl.addEventListener('pointerup', endDrag);
-    this.fabEl.addEventListener('pointercancel', endDrag);
+    this.barEl.addEventListener('pointerup', endDrag);
+    this.barEl.addEventListener('pointercancel', endDrag);
+  }
+
+  private handleBarButtonClick(btn: HTMLButtonElement | null): void {
+    if (!btn) return;
+    if (btn.dataset.action === 'more') {
+      this.setHudOpen(!this.hudOpen);
+      return;
+    }
+    const nav = btn.dataset.nav;
+    if (!nav) return;
+    if (nav === 'PORTAL') {
+      this.opts.navigate('/portal');
+      return;
+    }
+    const code = nav as ControlMessage extends { t: 'key'; code: infer C } ? C : never;
+    this.sendControl({ t: 'key', code });
   }
 
   private applyDockedPosition(animate: boolean): void {
-    const pos = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, FAB_SIZE);
-    this.fabX = pos.x;
-    this.fabY = pos.y;
-    this.fabEl.dataset.edge = this.dockState.edge;
-    this.fabEl.classList.toggle('snapping', animate);
-    this.fabEl.style.transform = `translate3d(${this.fabX}px, ${this.fabY}px, 0)`;
+    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, BAR_SHORT, BAR_LONG);
+    this.barX = rect.x;
+    this.barY = rect.y;
+    const sz = barSizeForEdge(this.dockState.edge, BAR_SHORT, BAR_LONG);
+    this.barW = sz.width;
+    this.barH = sz.height;
+    this.barEl.dataset.edge = this.dockState.edge;
+    this.barEl.classList.toggle('snapping', animate);
+    this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
     if (this.hudOpen) {
       this.positionPopover();
     }
@@ -365,13 +362,14 @@ export class CastView {
 
   private positionPopover(): void {
     const rect = this.hudEl.getBoundingClientRect();
-    const popW = rect.width > 40 ? rect.width : 292;
+    const popW = rect.width > 40 ? rect.width : 284;
     const popH = rect.height > 40 ? rect.height : 320;
     const pos = computePopoverPosition(
       this.dockState.edge,
-      this.fabX,
-      this.fabY,
-      FAB_SIZE,
+      this.barX,
+      this.barY,
+      this.barW,
+      this.barH,
       popW,
       popH,
       window.innerWidth,
@@ -400,7 +398,6 @@ export class CastView {
     };
 
     layer.addEventListener('pointerdown', (ev) => {
-      // 点击投屏画面反控时绝不弹出控件；若控制面板当前展开则自动收起
       if (this.hudOpen) this.setHudOpen(false);
       this.pointerDown = true;
       layer.setPointerCapture?.(ev.pointerId);
@@ -573,7 +570,7 @@ export class CastView {
 
   private setHudOpen(open: boolean): void {
     this.hudOpen = open;
-    this.fabEl.classList.toggle('open', open);
+    this.moreBtnEl.classList.toggle('active', open);
     if (open) {
       this.hudEl.classList.remove('dim');
       this.positionPopover();

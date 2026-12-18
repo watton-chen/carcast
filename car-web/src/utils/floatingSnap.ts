@@ -11,11 +11,16 @@ export interface Point2D {
   y: number;
 }
 
-export interface SnapResult {
-  edge: DockEdge;
-  ratio: number;
+export interface BarRect {
   x: number;
   y: number;
+  width: number;
+  height: number;
+}
+
+export interface SnapResult extends BarRect {
+  edge: DockEdge;
+  ratio: number;
 }
 
 export function clamp(val: number, min: number, max: number): number {
@@ -23,21 +28,28 @@ export function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
 
+export function barSizeForEdge(edge: DockEdge, shortSide: number, longSide: number): { width: number; height: number } {
+  return edge === 'top' || edge === 'bottom'
+    ? { width: longSide, height: shortSide }
+    : { width: shortSide, height: longSide };
+}
+
 /**
- * Given the center (cx, cy) of a floating button on release, snap to the nearest
- * of the 4 viewport edges (left, right, top, bottom) with safe margins.
+ * Given the center (cx, cy) of the floating control bar on release, snap to the nearest
+ * of the 4 viewport edges (left, right, top, bottom) and auto-orient (vertical on L/R, horizontal on T/B).
  */
 export function snapFabToNearestEdge(
   cx: number,
   cy: number,
   vw: number,
   vh: number,
-  fabSize: number,
+  shortSide: number,
+  longSide: number = shortSide,
   edgeInset = 10,
-  axisMargin = 24
+  axisMargin = 20
 ): SnapResult {
-  const safeVw = Math.max(vw, fabSize + axisMargin * 2);
-  const safeVh = Math.max(vh, fabSize + axisMargin * 2);
+  const safeVw = Math.max(vw, longSide + axisMargin * 2);
+  const safeVh = Math.max(vh, longSide + axisMargin * 2);
 
   const distLeft = Math.max(0, cx);
   const distRight = Math.max(0, safeVw - cx);
@@ -51,72 +63,76 @@ export function snapFabToNearestEdge(
   else if (minDist === distTop) edge = 'top';
   else edge = 'bottom';
 
+  const { width, height } = barSizeForEdge(edge, shortSide, longSide);
   const minX = axisMargin;
-  const maxX = Math.max(minX, safeVw - fabSize - axisMargin);
+  const maxX = Math.max(minX, safeVw - width - axisMargin);
   const minY = axisMargin;
-  const maxY = Math.max(minY, safeVh - fabSize - axisMargin);
+  const maxY = Math.max(minY, safeVh - height - axisMargin);
 
   let x = edgeInset;
-  let y = clamp(cy - fabSize / 2, minY, maxY);
+  let y = clamp(cy - height / 2, minY, maxY);
   let ratio = maxY > minY ? (y - minY) / (maxY - minY) : 0.5;
 
   if (edge === 'right') {
-    x = safeVw - fabSize - edgeInset;
-    y = clamp(cy - fabSize / 2, minY, maxY);
+    x = safeVw - width - edgeInset;
+    y = clamp(cy - height / 2, minY, maxY);
     ratio = maxY > minY ? (y - minY) / (maxY - minY) : 0.5;
   } else if (edge === 'top') {
-    x = clamp(cx - fabSize / 2, minX, maxX);
+    x = clamp(cx - width / 2, minX, maxX);
     y = edgeInset;
     ratio = maxX > minX ? (x - minX) / (maxX - minX) : 0.5;
   } else if (edge === 'bottom') {
-    x = clamp(cx - fabSize / 2, minX, maxX);
-    y = safeVh - fabSize - edgeInset;
+    x = clamp(cx - width / 2, minX, maxX);
+    y = safeVh - height - edgeInset;
     ratio = maxX > minX ? (x - minX) / (maxX - minX) : 0.5;
   }
 
-  return { edge, ratio: clamp(ratio, 0, 1), x, y };
+  return { edge, ratio: clamp(ratio, 0, 1), x, y, width, height };
 }
 
 /**
- * Convert a persisted { edge, ratio } dock state into pixel (x, y) coordinates for the current viewport.
+ * Convert a persisted { edge, ratio } dock state into pixel rect for the current viewport.
  */
 export function resolveFabPosition(
   dock: FabDockState,
   vw: number,
   vh: number,
-  fabSize: number,
+  shortSide: number,
+  longSide: number = shortSide,
   edgeInset = 10,
-  axisMargin = 24
-): Point2D {
-  const safeVw = Math.max(vw, fabSize + axisMargin * 2);
-  const safeVh = Math.max(vh, fabSize + axisMargin * 2);
+  axisMargin = 20
+): BarRect {
+  const safeVw = Math.max(vw, longSide + axisMargin * 2);
+  const safeVh = Math.max(vh, longSide + axisMargin * 2);
+  const { width, height } = barSizeForEdge(dock.edge, shortSide, longSide);
   const minX = axisMargin;
-  const maxX = Math.max(minX, safeVw - fabSize - axisMargin);
+  const maxX = Math.max(minX, safeVw - width - axisMargin);
   const minY = axisMargin;
-  const maxY = Math.max(minY, safeVh - fabSize - axisMargin);
+  const maxY = Math.max(minY, safeVh - height - axisMargin);
   const r = clamp(dock.ratio, 0, 1);
 
   switch (dock.edge) {
     case 'left':
-      return { x: edgeInset, y: minY + r * (maxY - minY) };
+      return { x: edgeInset, y: minY + r * (maxY - minY), width, height };
     case 'right':
-      return { x: safeVw - fabSize - edgeInset, y: minY + r * (maxY - minY) };
+      return { x: safeVw - width - edgeInset, y: minY + r * (maxY - minY), width, height };
     case 'top':
-      return { x: minX + r * (maxX - minX), y: edgeInset };
+      return { x: minX + r * (maxX - minX), y: edgeInset, width, height };
     case 'bottom':
-      return { x: minX + r * (maxX - minX), y: safeVh - fabSize - edgeInset };
+      return { x: minX + r * (maxX - minX), y: safeVh - height - edgeInset, width, height };
   }
 }
 
 /**
- * Place the hierarchical control popover inward from whichever edge the FAB is docked to,
+ * Place the "More" popover inward from whichever edge the floating bar is docked to,
  * clamping strictly within viewport bounds so it never clips off-screen.
  */
 export function computePopoverPosition(
   edge: DockEdge,
-  fabX: number,
-  fabY: number,
-  fabSize: number,
+  barX: number,
+  barY: number,
+  barW: number,
+  barH: number,
   popW: number,
   popH: number,
   vw: number,
@@ -128,17 +144,17 @@ export function computePopoverPosition(
   let y = pad;
 
   if (edge === 'left') {
-    x = fabX + fabSize + gap;
-    y = fabY + fabSize / 2 - popH / 2;
+    x = barX + barW + gap;
+    y = barY + barH / 2 - popH / 2;
   } else if (edge === 'right') {
-    x = fabX - popW - gap;
-    y = fabY + fabSize / 2 - popH / 2;
+    x = barX - popW - gap;
+    y = barY + barH / 2 - popH / 2;
   } else if (edge === 'top') {
-    x = fabX + fabSize / 2 - popW / 2;
-    y = fabY + fabSize + gap;
+    x = barX + barW / 2 - popW / 2;
+    y = barY + barH + gap;
   } else {
-    x = fabX + fabSize / 2 - popW / 2;
-    y = fabY - popH - gap;
+    x = barX + barW / 2 - popW / 2;
+    y = barY - popH - gap;
   }
 
   return {
