@@ -69,7 +69,7 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
 
   return {
     portalMode: input.portalMode === 'custom_site' ? 'custom_site' : 'dashboard',
-    theme: input.theme === 'amoled' ? 'amoled' : 'dark',
+    theme: input.theme === 'amoled' ? 'amoled' : input.theme === 'light' ? 'light' : 'dark',
     showClock: input.showClock !== false,
     showStatusBar: input.showStatusBar !== false,
     customSiteEntry: typeof input.customSiteEntry === 'string' && input.customSiteEntry.trim()

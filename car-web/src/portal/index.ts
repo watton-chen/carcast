@@ -20,7 +20,7 @@ const ARROW_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" s
 
 export class PortalView {
   private clockTimer: number | null = null;
-  private localAmoled: boolean | null = null;
+  private localTheme: 'dark' | 'light' | 'amoled' | null = null;
   private readonly opts: PortalViewOptions;
 
   constructor(opts: PortalViewOptions) {
@@ -34,9 +34,10 @@ export class PortalView {
     const info = this.opts.getInfo();
     const wsOk = this.opts.isWsConnected();
     const widgets = getVisibleWidgets(config);
-    const isAmoled = this.localAmoled !== null ? this.localAmoled : config.theme === 'amoled';
+    const activeTheme = this.localTheme ?? config.theme;
 
-    document.body.classList.toggle('amoled', isAmoled);
+    document.body.classList.toggle('amoled', activeTheme === 'amoled');
+    document.body.classList.toggle('light', activeTheme === 'light');
 
     const root = this.opts.container;
     root.innerHTML = '';
@@ -90,6 +91,7 @@ export class PortalView {
           : '正在搜索宿主机...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
 
+      const themeLabel = activeTheme === 'light' ? '☀️ 凝光浅色' : activeTheme === 'amoled' ? '🌑 纯黑 AMOLED' : '🌙 光场深色';
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
@@ -101,7 +103,7 @@ export class PortalView {
         </div>
         <div class="cos-top-right">
           <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
-          <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${isAmoled ? '纯黑 AMOLED' : '光场深色'}</button>
+          <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeLabel}</button>
           <div class="cos-chip" id="topDateChip">${formatDateShortCN()}</div>
         </div>
       `;
@@ -184,7 +186,9 @@ export class PortalView {
     });
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
-      this.localAmoled = !isAmoled;
+      const order: Array<'dark' | 'light' | 'amoled'> = ['dark', 'light', 'amoled'];
+      const next = order[(order.indexOf(activeTheme) + 1) % order.length];
+      this.localTheme = next;
       this.render();
     });
   }

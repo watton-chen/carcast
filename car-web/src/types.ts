@@ -15,7 +15,7 @@ export interface PortalWidget {
 
 export interface PortalConfig {
   portalMode: PortalMode;
-  theme: 'dark' | 'amoled';
+  theme: 'dark' | 'light' | 'amoled';
   showClock: boolean;
   showStatusBar: boolean;
   customSiteEntry: string;

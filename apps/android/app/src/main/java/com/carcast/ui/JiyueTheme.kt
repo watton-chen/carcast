@@ -1,9 +1,20 @@
 package com.carcast.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +30,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,51 +61,199 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * ColorOS 17 光场视觉规范色板（保留极越紫 #6B21D9 主题强调色）
+ * ColorOS 17 光场品牌常量色（保留极越紫 #6B21D9，与车机 Web 座舱 100% 统一）
  */
 object JiyueColors {
     val Purple = Color(0xFF6B21D9)
     val PurpleLight = Color(0xFF8B46F7)
     val PurpleDeep = Color(0xFF430D9A)
-    val PurpleSoft = Color(0xFFF3EEFF)
+    val PurpleSoftLight = Color(0xFFF3EEFF)
+    val PurpleSoftDark = Color(0x388B46F7)
     val Indigo = Color(0xFF4F46E5)
     val Emerald = Color(0xFF10B981)
-    val EmeraldSoft = Color(0xFFE8FBF3)
-    val CyanSoft = Color(0xFFEAF6FF)
-    val Cyan = Color(0xFF0284C7)
+    val EmeraldSoftLight = Color(0xFFE8FBF3)
+    val EmeraldSoftDark = Color(0x2E10B981)
+    val Cyan = Color(0xFF38BDF8)
+    val CyanSoftLight = Color(0xFFEAF6FF)
+    val CyanSoftDark = Color(0x2B38BDF8)
+    val Danger = Color(0xFFEF4444)
 
-    // ColorOS 17 凝霜白灰画布与分组卡片表面
-    val Bg = Color(0xFFF6F7F9)
-    val Card = Color(0xFFFFFFFF)
-    val CardSubtle = Color(0xFFF1F3F7)
-    val Border = Color(0xFFECEFF4)
-    val Divider = Color(0xFFF0F2F6)
-    val TextPrimary = Color(0xFF12151C)
-    val TextSecondary = Color(0xFF7B8190)
-    val IconDark = Color(0xFF1E222D)
-    val Danger = Color(0xFFDC2626)
-
-    // ColorOS 17 流体云深色凝光胶囊
-    val FluidDarkStart = Color(0xFF141824)
-    val FluidDarkEnd = Color(0xFF211738)
+    val FluidDarkStart = Color(0xFF141826)
+    val FluidDarkEnd = Color(0xFF23183D)
 }
 
-val JiyueLightColorScheme = lightColorScheme(
-    primary = JiyueColors.Purple,
-    onPrimary = Color.White,
-    primaryContainer = JiyueColors.PurpleSoft,
-    onPrimaryContainer = JiyueColors.PurpleDeep,
-    background = JiyueColors.Bg,
-    onBackground = JiyueColors.TextPrimary,
-    surface = JiyueColors.Card,
-    onSurface = JiyueColors.TextPrimary,
-    surfaceVariant = JiyueColors.CardSubtle,
-    onSurfaceVariant = JiyueColors.TextSecondary,
-    outline = JiyueColors.Border
+@Immutable
+data class ColorOSPalette(
+    val isDark: Boolean,
+    val bg: Color,
+    val card: Color,
+    val cardSubtle: Color,
+    val border: Color,
+    val divider: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val iconPrimary: Color,
+    val accentSoft: Color,
+    val emeraldSoft: Color,
+    val cyanSoft: Color,
+    val navBg: Color,
+    val navSelectedBg: Color,
+    val heroStart: Color,
+    val heroEnd: Color,
+    val orbRing1: Color,
+    val orbRing2: Color
 )
 
+private val DarkPalette = ColorOSPalette(
+    isDark = true,
+    bg = Color(0xFF080B12),
+    card = Color(0xFF131724),
+    cardSubtle = Color(0xFF1C2133),
+    border = Color(0x24FFFFFF),
+    divider = Color(0x14FFFFFF),
+    textPrimary = Color(0xFFF7F8FC),
+    textSecondary = Color(0xA8E8ECF8),
+    iconPrimary = Color(0xFFF1F3FA),
+    accentSoft = JiyueColors.PurpleSoftDark,
+    emeraldSoft = JiyueColors.EmeraldSoftDark,
+    cyanSoft = JiyueColors.CyanSoftDark,
+    navBg = Color(0xEE131724),
+    navSelectedBg = Color(0x428B46F7),
+    heroStart = Color(0xFF19152E),
+    heroEnd = Color(0xFF101420),
+    orbRing1 = Color(0x48B991FF),
+    orbRing2 = Color(0x28FFFFFF)
+)
+
+private val LightPalette = ColorOSPalette(
+    isDark = false,
+    bg = Color(0xFFF4F6FB),
+    card = Color(0xFFFFFFFF),
+    cardSubtle = Color(0xFFF0F2F7),
+    border = Color(0x1712151C),
+    divider = Color(0x1012151C),
+    textPrimary = Color(0xFF12151C),
+    textSecondary = Color(0xFF727888),
+    iconPrimary = Color(0xFF1E222D),
+    accentSoft = JiyueColors.PurpleSoftLight,
+    emeraldSoft = JiyueColors.EmeraldSoftLight,
+    cyanSoft = JiyueColors.CyanSoftLight,
+    navBg = Color(0xF8FFFFFF),
+    navSelectedBg = JiyueColors.PurpleSoftLight,
+    heroStart = Color(0xFFFFFFFF),
+    heroEnd = Color(0xFFF5F1FF),
+    orbRing1 = Color(0x406B21D9),
+    orbRing2 = Color(0x246B21D9)
+)
+
+val LocalColorOSPalette = staticCompositionLocalOf { DarkPalette }
+
+@Composable
+fun rememberAnimatedColorOSPalette(isDark: Boolean): ColorOSPalette {
+    val target = if (isDark) DarkPalette else LightPalette
+    val spec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
+    return ColorOSPalette(
+        isDark = isDark,
+        bg = animateColorAsState(target.bg, spec, label = "bg").value,
+        card = animateColorAsState(target.card, spec, label = "card").value,
+        cardSubtle = animateColorAsState(target.cardSubtle, spec, label = "cardSubtle").value,
+        border = animateColorAsState(target.border, spec, label = "border").value,
+        divider = animateColorAsState(target.divider, spec, label = "divider").value,
+        textPrimary = animateColorAsState(target.textPrimary, spec, label = "textPrimary").value,
+        textSecondary = animateColorAsState(target.textSecondary, spec, label = "textSecondary").value,
+        iconPrimary = animateColorAsState(target.iconPrimary, spec, label = "iconPrimary").value,
+        accentSoft = animateColorAsState(target.accentSoft, spec, label = "accentSoft").value,
+        emeraldSoft = animateColorAsState(target.emeraldSoft, spec, label = "emeraldSoft").value,
+        cyanSoft = animateColorAsState(target.cyanSoft, spec, label = "cyanSoft").value,
+        navBg = animateColorAsState(target.navBg, spec, label = "navBg").value,
+        navSelectedBg = animateColorAsState(target.navSelectedBg, spec, label = "navSelectedBg").value,
+        heroStart = animateColorAsState(target.heroStart, spec, label = "heroStart").value,
+        heroEnd = animateColorAsState(target.heroEnd, spec, label = "heroEnd").value,
+        orbRing1 = animateColorAsState(target.orbRing1, spec, label = "orbRing1").value,
+        orbRing2 = animateColorAsState(target.orbRing2, spec, label = "orbRing2").value
+    )
+}
+
+fun buildColorOSMaterialScheme(palette: ColorOSPalette): ColorScheme {
+    return if (palette.isDark) {
+        darkColorScheme(
+            primary = JiyueColors.PurpleLight,
+            onPrimary = Color.White,
+            primaryContainer = JiyueColors.PurpleSoftDark,
+            onPrimaryContainer = Color.White,
+            background = palette.bg,
+            onBackground = palette.textPrimary,
+            surface = palette.card,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.cardSubtle,
+            onSurfaceVariant = palette.textSecondary,
+            outline = palette.border
+        )
+    } else {
+        lightColorScheme(
+            primary = JiyueColors.Purple,
+            onPrimary = Color.White,
+            primaryContainer = JiyueColors.PurpleSoftLight,
+            onPrimaryContainer = JiyueColors.PurpleDeep,
+            background = palette.bg,
+            onBackground = palette.textPrimary,
+            surface = palette.card,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.cardSubtle,
+            onSurfaceVariant = palette.textSecondary,
+            outline = palette.border
+        )
+    }
+}
+
 /**
- * 超轻量自绘细线矢量图标（零 material-icons-extended 22MB 依赖，严格契合 ColorOS 17 圆润线性图标规范）
+ * 与车机 Web 座舱 1:1 对应的多层弥散光场背景画布（深色深空极光 / 浅色昼间凝光）
+ */
+@Composable
+fun ColorOSLightFieldCanvas(
+    palette: ColorOSPalette,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.fillMaxSize()) {
+        drawRect(color = palette.bg)
+        val w = size.width
+        val h = size.height
+        val cyanAlpha = if (palette.isDark) 0.13f else 0.11f
+        val purpleAlpha = if (palette.isDark) 0.28f else 0.10f
+        val violetAlpha = if (palette.isDark) 0.15f else 0.08f
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF38BDF8).copy(alpha = cyanAlpha), Color.Transparent),
+                center = Offset(w * 0.14f, h * 0.12f),
+                radius = w * 0.72f
+            ),
+            radius = w * 0.72f,
+            center = Offset(w * 0.14f, h * 0.12f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(JiyueColors.Purple.copy(alpha = purpleAlpha), Color.Transparent),
+                center = Offset(w * 0.78f, h * 0.16f),
+                radius = w * 0.85f
+            ),
+            radius = w * 0.85f,
+            center = Offset(w * 0.78f, h * 0.16f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(JiyueColors.PurpleLight.copy(alpha = violetAlpha), Color.Transparent),
+                center = Offset(w * 0.86f, h * 0.84f),
+                radius = w * 0.75f
+            ),
+            radius = w * 0.75f,
+            center = Offset(w * 0.86f, h * 0.84f)
+        )
+    }
+}
+
+/**
+ * 超轻量自绘细线矢量图标（零 22MB material-icons-extended 依赖）
  */
 enum class JiyueGlyph {
     POWER,
@@ -102,7 +268,9 @@ enum class JiyueGlyph {
     MEDIA,
     FOLDER,
     TUNE,
-    CHEVRON_RIGHT
+    CHEVRON_RIGHT,
+    SUN,
+    MOON
 }
 
 @Composable
@@ -223,6 +391,33 @@ fun JiyueLineIcon(
                 }
                 drawPath(p, tint, style = stroke)
             }
+            JiyueGlyph.SUN -> {
+                drawCircle(tint, radius = w * 0.20f, center = Offset(w * 0.50f, h * 0.50f), style = stroke)
+                val rays = listOf(
+                    Offset(0.50f, 0.12f) to Offset(0.50f, 0.21f),
+                    Offset(0.50f, 0.79f) to Offset(0.50f, 0.88f),
+                    Offset(0.12f, 0.50f) to Offset(0.21f, 0.50f),
+                    Offset(0.79f, 0.50f) to Offset(0.88f, 0.50f),
+                    Offset(0.23f, 0.23f) to Offset(0.30f, 0.30f),
+                    Offset(0.70f, 0.70f) to Offset(0.77f, 0.77f),
+                    Offset(0.77f, 0.23f) to Offset(0.70f, 0.30f),
+                    Offset(0.30f, 0.70f) to Offset(0.23f, 0.77f)
+                )
+                rays.forEach { (a, b) ->
+                    drawLine(tint, Offset(w * a.x, h * a.y), Offset(w * b.x, h * b.y), strokeWidth = sw, cap = StrokeCap.Round)
+                }
+            }
+            JiyueGlyph.MOON -> {
+                val p = Path().apply {
+                    moveTo(w * 0.62f, h * 0.18f)
+                    cubicTo(w * 0.34f, h * 0.22f, w * 0.22f, h * 0.52f, w * 0.38f, h * 0.74f)
+                    cubicTo(w * 0.52f, h * 0.90f, w * 0.78f, h * 0.84f, w * 0.84f, h * 0.64f)
+                    cubicTo(w * 0.64f, h * 0.70f, w * 0.48f, h * 0.52f, w * 0.56f, h * 0.32f)
+                    cubicTo(w * 0.58f, h * 0.26f, w * 0.60f, h * 0.22f, w * 0.62f, h * 0.18f)
+                    close()
+                }
+                drawPath(p, tint, style = stroke)
+            }
         }
     }
 }
@@ -281,7 +476,7 @@ fun JiyueLogoBadge(
 }
 
 /**
- * ColorOS 17 顶部「流体云 Fluid Cloud」深色凝光实况胶囊
+ * ColorOS 17 顶部「流体云 Fluid Cloud」胶囊（带 LIVE 呼吸脉动光点 + 弹性按压动效）
  */
 @Composable
 fun ColorOSFluidCloudBanner(
@@ -292,36 +487,59 @@ fun ColorOSFluidCloudBanner(
     onCopyUrl: () -> Unit,
     onToggleServer: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
+        label = "fluidScale"
+    )
+    val inf = rememberInfiniteTransition(label = "fluidPulse")
+    val dotScale by inf.animateFloat(
+        initialValue = 0.88f,
+        targetValue = if (casting) 1.32f else 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (casting) 1400 else 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dotScale"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (casting) JiyueColors.PurpleLight.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.16f),
+        animationSpec = tween(280),
+        label = "fluidBorder"
+    )
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onCopyUrl),
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onCopyUrl),
         shape = RoundedCornerShape(30.dp),
         color = Color.Transparent,
-        shadowElevation = 6.dp,
-        border = BorderStroke(
-            width = 0.8.dp,
-            color = if (casting) JiyueColors.PurpleLight.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.14f)
-        )
+        shadowElevation = if (casting) 10.dp else 5.dp,
+        border = BorderStroke(0.8.dp, borderColor)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(JiyueColors.FluidDarkStart, JiyueColors.FluidDarkEnd)
-                    )
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .background(Brush.linearGradient(colors = listOf(JiyueColors.FluidDarkStart, JiyueColors.FluidDarkEnd)))
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            JiyueLogoBadge(size = 40.dp)
+            JiyueLogoBadge(size = 38.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(
                         modifier = Modifier
                             .size(7.dp)
+                            .graphicsLayer {
+                                if (running || casting) {
+                                    scaleX = dotScale
+                                    scaleY = dotScale
+                                }
+                            }
                             .clip(CircleShape)
                             .background(
                                 when {
@@ -333,9 +551,9 @@ fun ColorOSFluidCloudBanner(
                     )
                     Text(
                         text = statusLabel,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.74f),
+                        color = Color.White.copy(alpha = 0.76f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -343,7 +561,7 @@ fun ColorOSFluidCloudBanner(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = url,
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                     maxLines = 1,
@@ -353,20 +571,153 @@ fun ColorOSFluidCloudBanner(
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(if (running) JiyueColors.Purple else Color.White.copy(alpha = 0.12f))
+                    .background(if (running) JiyueColors.Purple else Color.White.copy(alpha = 0.13f))
                     .clickable(onClick = onToggleServer),
                 contentAlignment = Alignment.Center
             ) {
-                JiyueLineIcon(JiyueGlyph.POWER, tint = Color.White, size = 21.dp)
+                JiyueLineIcon(JiyueGlyph.POWER, tint = Color.White, size = 20.dp)
             }
         }
     }
 }
 
 /**
- * ColorOS 17 控制中心大圆角光场磁贴（未激活纯白凝光 / 激活态极越紫光场渐变）
+ * 与车机 Web 座舱完全一致的「Flux 光场主舞台卡片」：呼吸双环光球 + 实时大时钟 + 状态胶囊
+ */
+@Composable
+fun ColorOSHeroStageCard(
+    timeText: String,
+    dateText: String,
+    running: Boolean,
+    casting: Boolean,
+    sourceLabel: String,
+    clientCount: Int,
+    onClick: () -> Unit
+) {
+    val palette = LocalColorOSPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.976f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "heroScale"
+    )
+    val inf = rememberInfiniteTransition(label = "orbBreath")
+    val ring1Scale by inf.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "r1"
+    )
+    val ring2Scale by inf.animateFloat(
+        initialValue = 1.04f,
+        targetValue = 0.94f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "r2"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (casting) JiyueColors.PurpleLight.copy(alpha = 0.68f) else palette.border,
+        animationSpec = tween(280),
+        label = "heroBorder"
+    )
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        shape = RoundedCornerShape(28.dp),
+        color = Color.Transparent,
+        shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+        border = BorderStroke(0.8.dp, borderColor)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(colors = listOf(palette.heroStart, palette.heroEnd)))
+        ) {
+            // 卡片内部右上紫晕 + 左下微青光场（同 Web .cos-hero-stage）
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            JiyueColors.PurpleLight.copy(alpha = if (palette.isDark) 0.28f else 0.14f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.84f, size.height * 0.34f),
+                        radius = size.width * 0.56f
+                    ),
+                    radius = size.width * 0.56f,
+                    center = Offset(size.width * 0.84f, size.height * 0.34f)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (casting) JiyueColors.Purple.copy(alpha = 0.35f) else palette.cardSubtle)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (casting) "● LIVE · $sourceLabel" else if (running) "● 已就绪 · 已连 $clientCount 台" else "● 待机 · H.264 60fps",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (casting) (if (palette.isDark) Color.White else JiyueColors.PurpleDeep) else palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = timeText,
+                        fontSize = 46.sp,
+                        fontWeight = FontWeight.ExtraLight,
+                        letterSpacing = (-1.2).sp,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = dateText,
+                        fontSize = 13.sp,
+                        color = palette.textSecondary
+                    )
+                }
+
+                // Web 座舱同款双环呼吸光球
+                Box(
+                    modifier = Modifier.size(92.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r1 = (size.minDimension / 2f) * ring1Scale
+                        val r2 = (size.minDimension * 0.39f) * ring2Scale
+                        drawCircle(color = palette.orbRing1, radius = r1, style = Stroke(width = 2f))
+                        drawCircle(color = palette.orbRing2, radius = r2, style = Stroke(width = 1.6f))
+                    }
+                    JiyueLogoBadge(size = 52.dp)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ColorOS 17 控制中心大圆角光场磁贴（支持深/浅双色 + 弹簧按压缩放 + 激活态光场渐变）
  */
 @Composable
 fun ColorOSControlTile(
@@ -380,17 +731,29 @@ fun ColorOSControlTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val palette = LocalColorOSPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.962f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 520f),
+        label = "tileScale"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (active) Color.White.copy(alpha = 0.32f) else palette.border,
+        animationSpec = tween(240),
+        label = "tileBorder"
+    )
+
     Surface(
         modifier = modifier
-            .height(if (tall) 128.dp else 88.dp)
-            .clickable(onClick = onClick),
+            .height(if (tall) 124.dp else 84.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
         shape = RoundedCornerShape(26.dp),
-        color = if (active) Color.Transparent else JiyueColors.Card,
-        shadowElevation = if (active) 6.dp else 1.5.dp,
-        border = BorderStroke(
-            width = 0.6.dp,
-            color = if (active) Color.White.copy(alpha = 0.25f) else JiyueColors.Border
-        )
+        color = if (active) Color.Transparent else palette.card,
+        shadowElevation = if (active) 8.dp else if (palette.isDark) 0.dp else 2.dp,
+        border = BorderStroke(0.6.dp, borderColor)
     ) {
         val bgMod = if (active) {
             Modifier
@@ -414,12 +777,12 @@ fun ColorOSControlTile(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (active) Color.White.copy(alpha = 0.20f) else JiyueColors.PurpleSoft),
+                            .background(if (active) Color.White.copy(alpha = 0.22f) else palette.accentSoft),
                         contentAlignment = Alignment.Center
                     ) {
                         JiyueLineIcon(
                             glyph = glyph,
-                            tint = if (active) Color.White else JiyueColors.Purple,
+                            tint = if (active) Color.White else if (palette.isDark) JiyueColors.PurpleLight else JiyueColors.Purple,
                             size = 22.dp
                         )
                     }
@@ -427,14 +790,14 @@ fun ColorOSControlTile(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (active) Color.White.copy(alpha = 0.22f) else JiyueColors.CardSubtle)
+                                .background(if (active) Color.White.copy(alpha = 0.22f) else palette.cardSubtle)
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = badge,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (active) Color.White else JiyueColors.TextSecondary
+                                color = if (active) Color.White else palette.textSecondary
                             )
                         }
                     }
@@ -444,7 +807,7 @@ fun ColorOSControlTile(
                         text = title,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (active) Color.White else JiyueColors.TextPrimary,
+                        color = if (active) Color.White else palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -452,7 +815,7 @@ fun ColorOSControlTile(
                     Text(
                         text = subtitle,
                         fontSize = 12.sp,
-                        color = if (active) Color.White.copy(alpha = 0.80f) else JiyueColors.TextSecondary,
+                        color = if (active) Color.White.copy(alpha = 0.82f) else palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -467,12 +830,12 @@ fun ColorOSControlTile(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(11.dp))
-                        .background(if (active) Color.White.copy(alpha = 0.20f) else JiyueColors.CardSubtle),
+                        .background(if (active) Color.White.copy(alpha = 0.22f) else palette.cardSubtle),
                     contentAlignment = Alignment.Center
                 ) {
                     JiyueLineIcon(
                         glyph = glyph,
-                        tint = if (active) Color.White else JiyueColors.IconDark,
+                        tint = if (active) Color.White else palette.iconPrimary,
                         size = 18.dp
                     )
                 }
@@ -482,7 +845,7 @@ fun ColorOSControlTile(
                         text = title,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (active) Color.White else JiyueColors.TextPrimary,
+                        color = if (active) Color.White else palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -490,7 +853,7 @@ fun ColorOSControlTile(
                     Text(
                         text = subtitle,
                         fontSize = 11.sp,
-                        color = if (active) Color.White.copy(alpha = 0.80f) else JiyueColors.TextSecondary,
+                        color = if (active) Color.White.copy(alpha = 0.82f) else palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -501,48 +864,60 @@ fun ColorOSControlTile(
 }
 
 /**
- * ColorOS 17 系统设置式圆角分组白卡容器
+ * ColorOS 17 圆角分组凝光卡片容器（自动跟随深色/浅色主题）
  */
 @Composable
 fun JiyueSurfaceCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 24.dp,
-    borderColor: Color = JiyueColors.Border,
+    borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val palette = LocalColorOSPalette.current
+    val resolvedBorder = borderColor ?: palette.border
     val clickMod = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
     Surface(
         modifier = clickMod,
         shape = RoundedCornerShape(cornerRadius),
-        color = JiyueColors.Card,
-        shadowElevation = 1.dp,
-        border = BorderStroke(0.5.dp, borderColor)
+        color = palette.card,
+        shadowElevation = if (palette.isDark) 0.dp else 1.5.dp,
+        border = BorderStroke(0.6.dp, resolvedBorder)
     ) {
         Column(content = content)
     }
 }
 
 /**
- * ColorOS 17 分组列表行项（带彩色圆角图标托底 + 右侧状态胶囊 + 轻盈右箭头）
+ * ColorOS 17 分组列表行项（弹性按压 + 自动深浅适配）
  */
 @Composable
 fun ColorOSListRow(
     glyph: JiyueGlyph,
     title: String,
     subtitle: String,
-    iconBg: Color = JiyueColors.PurpleSoft,
-    iconTint: Color = JiyueColors.Purple,
+    iconBg: Color,
+    iconTint: Color,
     statusPill: String? = null,
     statusActive: Boolean = false,
     showDivider: Boolean = false,
     onClick: () -> Unit
 ) {
+    val palette = LocalColorOSPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.985f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 540f),
+        label = "rowScale"
+    )
+
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -561,7 +936,7 @@ fun ColorOSListRow(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
-                    color = JiyueColors.TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -569,7 +944,7 @@ fun ColorOSListRow(
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = JiyueColors.TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -579,38 +954,72 @@ fun ColorOSListRow(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (statusActive) JiyueColors.PurpleSoft else JiyueColors.CardSubtle)
+                        .background(if (statusActive) palette.accentSoft else palette.cardSubtle)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = statusPill,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (statusActive) JiyueColors.Purple else JiyueColors.TextSecondary
+                        color = if (statusActive) (if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple) else palette.textSecondary
                     )
                 }
             }
             Spacer(Modifier.width(6.dp))
-            JiyueLineIcon(JiyueGlyph.CHEVRON_RIGHT, tint = JiyueColors.TextSecondary.copy(alpha = 0.6f), size = 16.dp)
+            JiyueLineIcon(JiyueGlyph.CHEVRON_RIGHT, tint = palette.textSecondary.copy(alpha = 0.6f), size = 16.dp)
         }
         if (showDivider) {
             HorizontalDivider(
                 modifier = Modifier.padding(start = 66.dp, end = 16.dp),
                 thickness = 0.5.dp,
-                color = JiyueColors.Divider
+                color = palette.divider
             )
         }
     }
 }
 
 /**
- * ColorOS 17 标志性底部悬浮药丸导航栏（Floating Capsule Navigation Bar）
+ * ColorOS 17 顶部圆形凝光图标按钮（用于深浅模式切换 & 刷新）
+ */
+@Composable
+fun ColorOSCircleIconButton(
+    glyph: JiyueGlyph,
+    onClick: () -> Unit,
+    tint: Color? = null
+) {
+    val palette = LocalColorOSPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
+        label = "circleBtnScale"
+    )
+    Surface(
+        modifier = Modifier
+            .size(40.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        shape = CircleShape,
+        color = palette.card,
+        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+        border = BorderStroke(0.6.dp, palette.border)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            JiyueLineIcon(glyph = glyph, tint = tint ?: palette.iconPrimary, size = 19.dp)
+        }
+    }
+}
+
+/**
+ * ColorOS 17 底部悬浮凝光药丸导航栏（深/浅模式平滑过渡 + 弹性按压）
  */
 @Composable
 fun ColorOSFloatingNavBar(
     currentTab: Int,
     onSelect: (Int) -> Unit
 ) {
+    val palette = LocalColorOSPalette.current
     val items = listOf(
         Triple(0, "智联", JiyueGlyph.MIRROR_CAST),
         Triple(1, "页面", JiyueGlyph.PORTAL),
@@ -626,9 +1035,9 @@ fun ColorOSFloatingNavBar(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(32.dp),
-            color = JiyueColors.Card,
-            shadowElevation = 10.dp,
-            border = BorderStroke(0.6.dp, JiyueColors.Border)
+            color = palette.navBg,
+            shadowElevation = if (palette.isDark) 8.dp else 10.dp,
+            border = BorderStroke(0.7.dp, palette.border)
         ) {
             Row(
                 modifier = Modifier
@@ -639,27 +1048,42 @@ fun ColorOSFloatingNavBar(
             ) {
                 items.forEach { (idx, label, glyph) ->
                     val selected = idx == currentTab
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) palette.navSelectedBg else Color.Transparent,
+                        animationSpec = tween(220),
+                        label = "navPillBg"
+                    )
+                    val activeTint = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                    val contentColor by animateColorAsState(
+                        targetValue = if (selected) activeTint else palette.textSecondary,
+                        animationSpec = tween(220),
+                        label = "navTint"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.94f else 1f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 540f),
+                        label = "navItemScale"
+                    )
                     Row(
                         modifier = Modifier
                             .weight(1f)
+                            .graphicsLayer { scaleX = scale; scaleY = scale }
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) JiyueColors.PurpleSoft else Color.Transparent)
-                            .clickable { onSelect(idx) }
+                            .background(pillBg)
+                            .clickable(interactionSource = interactionSource, indication = null) { onSelect(idx) }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        JiyueLineIcon(
-                            glyph = glyph,
-                            tint = if (selected) JiyueColors.Purple else JiyueColors.TextSecondary,
-                            size = 20.dp
-                        )
+                        JiyueLineIcon(glyph = glyph, tint = contentColor, size = 20.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = label,
                             fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) JiyueColors.Purple else JiyueColors.TextSecondary
+                            color = contentColor
                         )
                     }
                 }
