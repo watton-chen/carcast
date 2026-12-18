@@ -1,0 +1,100 @@
+package com.carcast.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class PortalWidget(
+    val id: String,
+    val type: String, // "cast" | "media" | "custom" | "link"
+    val title: String,
+    val subtitle: String = "",
+    val url: String? = null,
+    val color: String = "#0284c7",
+    val enabled: Boolean = true,
+    val order: Int = 0
+)
+
+@Serializable
+data class PortalConfig(
+    val portalMode: String = "dashboard", // "dashboard" | "custom_site"
+    val theme: String = "dark",           // "dark" | "amoled"
+    val showClock: Boolean = true,
+    val showStatusBar: Boolean = true,
+    val customSiteEntry: String = "index.html",
+    val widgets: List<PortalWidget> = defaultWidgets()
+) {
+    companion object {
+        fun defaultWidgets(): List<PortalWidget> = listOf(
+            PortalWidget("cast", "cast", "实时投屏", "低延迟音画同步 + 触摸反控", null, "#0284c7", true, 0),
+            PortalWidget("media", "media", "本地影音库", "60fps 硬件直解播放", null, "#16a34a", true, 1),
+            PortalWidget("custom", "custom", "自定义站点", "打开托管的本地 HTML 页面", null, "#7c3aed", true, 2),
+            PortalWidget("bili", "link", "B站极速版", "m.bilibili.com", "https://m.bilibili.com", "#db2777", true, 3)
+        )
+    }
+}
+
+@Serializable
+data class MediaRootConfig(
+    val id: String,
+    val name: String,
+    val treeUri: String
+)
+
+@Serializable
+data class AppPreferences(
+    val port: Int = 8889,
+    val customSiteConfigured: Boolean = false,
+    val mediaRoots: List<MediaRootConfig> = emptyList(),
+    val portalConfig: PortalConfig = PortalConfig()
+)
+
+@Serializable
+data class HostInfo(
+    val platform: String = "android",
+    val deviceName: String,
+    val version: String = "1.0.0",
+    val port: Int,
+    val ips: List<String>,
+    val casting: Boolean,
+    val audioEnabled: Boolean,
+    val audioMode: String = "webrtc",
+    val controlEnabled: Boolean,
+    val sourceName: String,
+    val customSiteConfigured: Boolean,
+    val connectedClients: Int
+)
+
+@Serializable
+data class MediaRootDTO(
+    val id: String,
+    val name: String
+)
+
+@Serializable
+data class MediaItemDTO(
+    val name: String,
+    val path: String,
+    val isDir: Boolean,
+    val size: Long,
+    val kind: String,
+    val mime: String? = null
+)
+
+@Serializable
+data class MediaListDTO(
+    val rootId: String,
+    val path: String,
+    val items: List<MediaItemDTO>
+)
+
+@Serializable
+data class ControlPayload(
+    val t: String,
+    val action: String? = null,
+    val x: Double? = null,
+    val y: Double? = null,
+    val id: Int? = null,
+    val dx: Double? = null,
+    val dy: Double? = null,
+    val code: String? = null
+)

@@ -1,0 +1,108 @@
+package com.carcast.control
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.PointF
+import android.util.DisplayMetrics
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import com.carcast.model.ControlPayload
+import kotlin.math.hypot
+
+class CarCastAccessibilityService : AccessibilityService() {
+
+    companion object {
+        @Volatile
+        var instance: CarCastAccessibilityService? = null
+            private set
+
+        fun isEnabled(): Boolean = instance != null
+    }
+
+    private val strokePoints = mutableListOf<PointF>()
+    private var strokeStartTime = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onInterrupt() = Unit
+
+    fun handleControl(payload: ControlPayload) {
+        when (payload.t) {
+            "touch" -> handleTouch(payload)
+            "key" -> handleKey(payload.code)
+        }
+    }
+
+    private fun handleKey(code: String?) {
+        when (code) {
+            "BACK", "ESC" -> performGlobalAction(GLOBAL_ACTION_BACK)
+            "HOME" -> performGlobalAction(GLOBAL_ACTION_HOME)
+            "RECENTS" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+        }
+    }
+
+    private fun handleTouch(payload: ControlPayload) {
+        val nx = (payload.x ?: return).coerceIn(0.0, 1.0)
+        val ny = (payload.y ?: return).coerceIn(0.0, 1.0)
+        val (w, h) = screenSize()
+        val px = (nx * w).toFloat()
+        val py = (ny * h).toFloat()
+
+        when (payload.action) {
+            "down" -> {
+                strokePoints.clear()
+                strokePoints += PointF(px, py)
+                strokeStartTime = System.currentTimeMillis()
+            }
+            "move" -> {
+                val last = strokePoints.lastOrNull()
+                if (last == null || hypot((px - last.x).toDouble(), (py - last.y).toDouble()) >= 6.0) {
+                    strokePoints += PointF(px, py)
+                }
+            }
+            "up" -> {
+                if (strokePoints.isEmpty()) strokePoints += PointF(px, py)
+                else strokePoints += PointF(px, py)
+                val duration = (System.currentTimeMillis() - strokeStartTime).coerceIn(40L, 1200L)
+                dispatchRecordedPath(strokePoints.toList(), duration)
+                strokePoints.clear()
+            }
+        }
+    }
+
+    private fun dispatchRecordedPath(points: List<PointF>, durationMs: Long) {
+        if (points.isEmpty()) return
+        val path = Path().apply {
+            moveTo(points.first().x, points.first().y)
+            for (i in 1 until points.size) {
+                lineTo(points[i].x, points[i].y)
+            }
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        dispatchGesture(gesture, null, null)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenSize(): Pair<Int, Int> {
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val dm = DisplayMetrics()
+        wm.defaultDisplay.getRealMetrics(dm)
+        return dm.widthPixels to dm.heightPixels
+    }
+}

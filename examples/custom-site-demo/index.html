@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的自定义车机主页示例</title>
+  <script src="/carcast-sdk.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #050811;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    }
+    h1 { margin: 0 0 8px; color: #38bdf8; }
+    .sub { color: #94a3b8; margin-bottom: 24px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 16px;
+    }
+    button {
+      background: #111827;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 24px;
+      font-size: 20px;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+    }
+    button:active { background: #1f2937; }
+  </style>
+</head>
+<body>
+  <h1>自定义车机主页（CarCast SDK 示例）</h1>
+  <div class="sub" id="hostStatus">正在读取宿主信息...</div>
+  <div class="grid">
+    <button onclick="CarCast.openCast()">📡 进入实时投屏</button>
+    <button onclick="CarCast.openMedia()">🎬 打开本地影音库</button>
+    <button onclick="CarCast.openPortal()">🏠 回到内置仪表盘</button>
+    <button onclick="location.href='https://m.bilibili.com'">📺 B站移动极速版</button>
+  </div>
+  <script>
+    CarCast.getInfo().then((info) => {
+      document.getElementById('hostStatus').textContent =
+        `已连接：${info.deviceName} (${info.platform}) · 投屏状态：${info.casting ? '直播中' : '待机'}`;
+    });
+  </script>
+</body>
+</html>

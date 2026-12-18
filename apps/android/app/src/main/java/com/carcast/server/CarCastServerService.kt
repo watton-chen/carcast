@@ -1,0 +1,525 @@
+package com.carcast.server
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.documentfile.provider.DocumentFile
+import com.carcast.MainActivity
+import com.carcast.control.CarCastAccessibilityService
+import com.carcast.data.ConfigStore
+import com.carcast.model.ControlPayload
+import com.carcast.model.HostInfo
+import com.carcast.model.MediaItemDTO
+import com.carcast.model.MediaListDTO
+import com.carcast.model.MediaRootDTO
+import com.carcast.model.PortalConfig
+import com.carcast.rtc.AndroidScreenRtcEngine
+import com.carcast.util.NetworkUtils
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.server.application.call
+import io.ktor.server.application.install
+import io.ktor.server.cio.CIO
+import io.ktor.server.engine.ApplicationEngine
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.plugins.autohead.AutoHeadResponse
+import io.ktor.server.plugins.partialcontent.PartialContent
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondFile
+import io.ktor.server.response.respondText
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
+import io.ktor.server.routing.get
+import io.ktor.server.routing.put
+import io.ktor.server.routing.routing
+import io.ktor.server.websocket.DefaultWebSocketServerSession
+import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.webSocket
+import io.ktor.websocket.Frame
+import io.ktor.websocket.readText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+class CarCastServerService : Service() {
+
+    companion object {
+        const val ACTION_START_SERVER = "com.carcast.START_SERVER"
+        const val ACTION_STOP_SERVER = "com.carcast.STOP_SERVER"
+        const val ACTION_START_CAST = "com.carcast.START_CAST"
+        const val ACTION_STOP_CAST = "com.carcast.STOP_CAST"
+        const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
+
+        const val EXTRA_RESULT_CODE = "resultCode"
+        const val EXTRA_DATA_INTENT = "dataIntent"
+        const val EXTRA_HEIGHT = "height"
+        const val EXTRA_FPS = "fps"
+        const val EXTRA_AUDIO = "audio"
+        const val EXTRA_CONTROL = "control"
+
+        private const val CHANNEL_ID = "carcast_service"
+        private const val NOTIFICATION_ID = 1001
+
+        private val _running = MutableStateFlow(false)
+        val running: StateFlow<Boolean> = _running
+
+        private val _casting = MutableStateFlow(false)
+        val casting: StateFlow<Boolean> = _casting
+
+        private val _clientCount = MutableStateFlow(0)
+        val clientCount: StateFlow<Int> = _clientCount
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private lateinit var configStore: ConfigStore
+    private lateinit var rtcEngine: AndroidScreenRtcEngine
+    private var ktorServer: ApplicationEngine? = null
+    private val wsClients = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
+
+    @Volatile
+    private var audioEnabled = true
+
+    @Volatile
+    private var controlEnabled = true
+
+    override fun onCreate() {
+        super.onCreate()
+        configStore = ConfigStore(applicationContext)
+        rtcEngine = AndroidScreenRtcEngine(
+            context = applicationContext,
+            onSendJson = { clientId, text ->
+                scope.launch {
+                    wsClients[clientId]?.let { runCatching { it.send(Frame.Text(text)) } }
+                }
+            },
+            onControlPayload = { payload ->
+                if (controlEnabled) {
+                    CarCastAccessibilityService.instance?.handleControl(payload)
+                }
+            }
+        )
+        ensureNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_START_SERVER -> {
+                promoteForeground(includeMediaProjection = false)
+                startHttpServer()
+            }
+            ACTION_STOP_SERVER -> {
+                stopCastingInternal()
+                stopHttpServer()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+            ACTION_START_CAST -> {
+                promoteForeground(includeMediaProjection = true)
+                if (ktorServer == null) startHttpServer()
+                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                @Suppress("DEPRECATION")
+                val dataIntent = intent.getParcelableExtra<Intent>(EXTRA_DATA_INTENT)
+                val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, 1080)
+                val fps = intent.getIntExtra(EXTRA_FPS, 30)
+                audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, true)
+                controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
+
+                if (dataIntent != null) {
+                    val dm = resources.displayMetrics
+                    val ratio = dm.widthPixels.toDouble() / dm.heightPixels.coerceAtLeast(1)
+                    val outH = (targetHeight / 2) * 2
+                    val outW = (((outH * ratio).toInt()) / 2) * 2
+                    rtcEngine.startCapture(resultCode, dataIntent, outW.coerceAtLeast(360), outH.coerceAtLeast(360), fps, audioEnabled)
+                    _casting.value = true
+                    updateNotification()
+                    broadcastStatus()
+                }
+            }
+            ACTION_STOP_CAST -> {
+                stopCastingInternal()
+                updateNotification()
+                broadcastStatus()
+            }
+            ACTION_RELOAD_CONFIG -> {
+                broadcastConfig()
+                broadcastStatus()
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        stopCastingInternal()
+        stopHttpServer()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun startHttpServer() {
+        if (ktorServer != null) return
+        val port = configStore.load().port
+
+        ktorServer = embeddedServer(CIO, port = port, host = "0.0.0.0") {
+            install(WebSockets)
+            install(AutoHeadResponse)
+            install(PartialContent)
+
+            routing {
+                get("/api/info") {
+                    call.respondText(json.encodeToString(buildHostInfo()), ContentType.Application.Json)
+                }
+
+                get("/api/config") {
+                    call.respondText(json.encodeToString(configStore.load().portalConfig), ContentType.Application.Json)
+                }
+
+                put("/api/config") {
+                    val body = call.receiveText()
+                    val updated = runCatching { json.decodeFromString<PortalConfig>(body) }.getOrNull()
+                    if (updated == null) {
+                        call.respondText("""{"error":"invalid config"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                    } else {
+                        configStore.updatePortalConfig(updated)
+                        broadcastConfig()
+                        call.respondText(json.encodeToString(updated), ContentType.Application.Json)
+                    }
+                }
+
+                get("/api/media/roots") {
+                    val roots = configStore.load().mediaRoots.map { MediaRootDTO(it.id, it.name) }
+                    call.respondText(json.encodeToString(roots), ContentType.Application.Json)
+                }
+
+                get("/api/media/list") {
+                    val rootId = call.request.queryParameters["rootId"] ?: ""
+                    val relPath = call.request.queryParameters["path"] ?: ""
+                    val root = configStore.load().mediaRoots.firstOrNull { it.id == rootId }
+                    if (root == null) {
+                        call.respondText("""{"error":"root not found"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
+                        return@get
+                    }
+                    val dir = resolveDocumentFile(Uri.parse(root.treeUri), relPath)
+                    if (dir == null || !dir.isDirectory) {
+                        call.respondText(json.encodeToString(MediaListDTO(rootId, relPath, emptyList())), ContentType.Application.Json)
+                        return@get
+                    }
+                    val items = dir.listFiles().mapNotNull { doc ->
+                        val name = doc.name ?: return@mapNotNull null
+                        val childRel = if (relPath.isEmpty()) name else "$relPath/$name"
+                        if (doc.isDirectory) {
+                            MediaItemDTO(name, childRel, true, 0L, "dir", null)
+                        } else {
+                            val kind = NetworkUtils.mediaKind(name)
+                            if (kind == "video" || kind == "audio") {
+                                MediaItemDTO(name, childRel, false, doc.length(), kind, NetworkUtils.mimeType(name))
+                            } else null
+                        }
+                    }.sortedWith(compareBy<MediaItemDTO> { !it.isDir }.thenBy { it.name.lowercase() })
+
+                    call.respondText(json.encodeToString(MediaListDTO(rootId, relPath, items)), ContentType.Application.Json)
+                }
+
+                get("/api/media/stream") {
+                    val rootId = call.request.queryParameters["rootId"] ?: ""
+                    val relPath = call.request.queryParameters["path"] ?: ""
+                    val root = configStore.load().mediaRoots.firstOrNull { it.id == rootId }
+                    val doc = root?.let { resolveDocumentFile(Uri.parse(it.treeUri), relPath) }
+                    if (doc == null || !doc.isFile) {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                        return@get
+                    }
+                    streamDocumentWithRange(doc, call.request.headers[HttpHeaders.Range], call)
+                }
+
+                webSocket("/ws") {
+                    val clientId = UUID.randomUUID().toString()
+                    wsClients[clientId] = this
+                    _clientCount.value = wsClients.size
+                    send(Frame.Text("""{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""))
+
+                    try {
+                        for (frame in incoming) {
+                            if (frame is Frame.Text) {
+                                handleWsMessage(clientId, frame.readText())
+                            }
+                        }
+                    } finally {
+                        wsClients.remove(clientId)
+                        rtcEngine.closeSession(clientId)
+                        _clientCount.value = wsClients.size
+                    }
+                }
+
+                get("/") {
+                    val prefs = configStore.load()
+                    if (prefs.portalConfig.portalMode == "custom_site" && prefs.customSiteConfigured) {
+                        val entry = NetworkUtils.resolveSafeFile(configStore.customSiteDir, prefs.portalConfig.customSiteEntry)
+                        if (entry != null && entry.isFile) {
+                            call.respondFile(entry)
+                            return@get
+                        }
+                    }
+                    serveAssetFile("car-web/index.html", call)
+                }
+
+                get("/portal") { serveAssetFile("car-web/index.html", call) }
+                get("/cast") { serveAssetFile("car-web/index.html", call) }
+                get("/media") { serveAssetFile("car-web/index.html", call) }
+
+                get("/custom/{path...}") {
+                    val rel = call.parameters.getAll("path")?.joinToString("/") ?: ""
+                    val effective = rel.ifEmpty { configStore.load().portalConfig.customSiteEntry }
+                    val target = NetworkUtils.resolveSafeFile(configStore.customSiteDir, effective)
+                    if (target != null && target.isFile) {
+                        call.respondFile(target)
+                    } else {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                    }
+                }
+
+                get("/{path...}") {
+                    val rel = call.parameters.getAll("path")?.joinToString("/") ?: "index.html"
+                    serveAssetFile("car-web/$rel", call)
+                }
+            }
+        }.start(wait = false)
+
+        _running.value = true
+        updateNotification()
+    }
+
+    private suspend fun serveAssetFile(assetPath: String, call: io.ktor.server.application.ApplicationCall) {
+        val bytes = runCatching { assets.open(assetPath).use { it.readBytes() } }.getOrNull()
+        if (bytes == null) {
+            call.respondText("Not Found", status = HttpStatusCode.NotFound)
+            return
+        }
+        val contentType = ContentType.parse(NetworkUtils.mimeType(assetPath))
+        call.respondBytes(bytes, contentType)
+    }
+
+    private suspend fun streamDocumentWithRange(
+        doc: DocumentFile,
+        rangeHeader: String?,
+        call: io.ktor.server.application.ApplicationCall
+    ) {
+        val totalSize = doc.length()
+        val mime = NetworkUtils.mimeType(doc.name ?: "video.mp4")
+        val ct = ContentType.parse(mime)
+
+        var start = 0L
+        var end = (totalSize - 1).coerceAtLeast(0L)
+        var partial = false
+
+        if (rangeHeader != null && rangeHeader.startsWith("bytes=") && totalSize > 0) {
+            val spec = rangeHeader.removePrefix("bytes=").substringBefore(",").trim()
+            val parts = spec.split("-", limit = 2)
+            if (parts.size == 2) {
+                val s = parts[0].toLongOrNull()
+                val e = parts[1].toLongOrNull()
+                if (s != null && s in 0 until totalSize) {
+                    start = s
+                    end = (e ?: (totalSize - 1)).coerceIn(start, totalSize - 1)
+                    partial = true
+                }
+            }
+        }
+
+        val length = (end - start + 1).coerceAtLeast(0L)
+        val respStatus = if (partial) HttpStatusCode.PartialContent else HttpStatusCode.OK
+        val respHeaders = Headers.build {
+            append(HttpHeaders.AcceptRanges, "bytes")
+            if (partial) {
+                append(HttpHeaders.ContentRange, "bytes $start-$end/$totalSize")
+            }
+        }
+
+        call.respond(object : OutgoingContent.WriteChannelContent() {
+            override val contentType: ContentType = ct
+            override val status: HttpStatusCode = respStatus
+            override val contentLength: Long = length
+            override val headers: Headers = respHeaders
+
+            override suspend fun writeTo(channel: ByteWriteChannel) {
+                contentResolver.openInputStream(doc.uri)?.use { input ->
+                    if (start > 0) {
+                        var skipped = 0L
+                        while (skipped < start) {
+                            val n = input.skip(start - skipped)
+                            if (n <= 0) break
+                            skipped += n
+                        }
+                    }
+                    val buf = ByteArray(65536)
+                    var remaining = length
+                    while (remaining > 0) {
+                        val read = input.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                        if (read <= 0) break
+                        channel.writeFully(buf, 0, read)
+                        remaining -= read
+                    }
+                }
+            }
+        })
+    }
+
+    private fun resolveDocumentFile(treeUri: Uri, relativePath: String): DocumentFile? {
+        var cursor = DocumentFile.fromTreeUri(applicationContext, treeUri) ?: return null
+        val segments = relativePath.split("/").filter { it.isNotBlank() && it != "." }
+        for (seg in segments) {
+            if (seg == "..") return null
+            cursor = cursor.findFile(seg) ?: return null
+        }
+        return cursor
+    }
+
+    private fun handleWsMessage(clientId: String, text: String) {
+        val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        when (obj["type"]?.jsonPrimitive?.content) {
+            "rtc_join" -> {
+                if (rtcEngine.isCasting) {
+                    rtcEngine.createOffer(clientId)
+                }
+            }
+            "rtc_leave" -> rtcEngine.closeSession(clientId)
+            "rtc_answer" -> {
+                val sid = obj["sessionId"]?.jsonPrimitive?.intOrNull ?: 0
+                val sdpObj = obj["sdp"]?.jsonObject ?: return
+                val sdpType = sdpObj["type"]?.jsonPrimitive?.content ?: return
+                val sdp = sdpObj["sdp"]?.jsonPrimitive?.content ?: return
+                rtcEngine.applyAnswer(clientId, sid, sdpType, sdp)
+            }
+            "rtc_ice" -> {
+                val sid = obj["sessionId"]?.jsonPrimitive?.intOrNull ?: 0
+                val candObj = obj["candidate"]?.jsonObject ?: return
+                val cand = candObj["candidate"]?.jsonPrimitive?.content ?: return
+                val mid = candObj["sdpMid"]?.jsonPrimitive?.content
+                val idx = candObj["sdpMLineIndex"]?.jsonPrimitive?.intOrNull ?: 0
+                rtcEngine.addRemoteCandidate(clientId, sid, cand, mid, idx)
+            }
+            "control" -> {
+                if (controlEnabled) {
+                    val payloadEl = obj["payload"] ?: return
+                    runCatching { json.decodeFromString<ControlPayload>(payloadEl.toString()) }
+                        .onSuccess { CarCastAccessibilityService.instance?.handleControl(it) }
+                }
+            }
+        }
+    }
+
+    private fun stopCastingInternal() {
+        rtcEngine.stopCapture()
+        _casting.value = false
+    }
+
+    private fun stopHttpServer() {
+        ktorServer?.stop(300, 1000)
+        ktorServer = null
+        wsClients.clear()
+        _clientCount.value = 0
+        _running.value = false
+    }
+
+    private fun buildHostInfo(): HostInfo {
+        val prefs = configStore.load()
+        return HostInfo(
+            platform = "android",
+            deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
+            port = prefs.port,
+            ips = NetworkUtils.localIPv4Addresses(),
+            casting = rtcEngine.isCasting,
+            audioEnabled = audioEnabled,
+            audioMode = "webrtc",
+            controlEnabled = controlEnabled && CarCastAccessibilityService.isEnabled(),
+            sourceName = "手机屏幕",
+            customSiteConfigured = prefs.customSiteConfigured,
+            connectedClients = wsClients.size
+        )
+    }
+
+    private fun broadcastStatus() {
+        val msg = """{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""
+        scope.launch {
+            wsClients.values.forEach { runCatching { it.send(Frame.Text(msg)) } }
+        }
+    }
+
+    private fun broadcastConfig() {
+        val msg = """{"type":"config_updated","config":${json.encodeToString(configStore.load().portalConfig)}}"""
+        scope.launch {
+            wsClients.values.forEach { runCatching { it.send(Frame.Text(msg)) } }
+        }
+    }
+
+    private fun ensureNotificationChannel() {
+        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val ch = NotificationChannel(CHANNEL_ID, "CarCast 车机智投服务", NotificationManager.IMPORTANCE_LOW)
+        mgr.createNotificationChannel(ch)
+    }
+
+    private fun promoteForeground(includeMediaProjection: Boolean) {
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val type = if (includeMediaProjection) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+            startForeground(NOTIFICATION_ID, notification, type)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification() {
+        val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        mgr.notify(NOTIFICATION_ID, buildNotification())
+    }
+
+    private fun buildNotification(): Notification {
+        val ip = NetworkUtils.localIPv4Addresses().firstOrNull() ?: "127.0.0.1"
+        val port = configStore.load().port
+        val pi = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setContentTitle(if (_casting.value) "CarCast 正在投屏到车机" else "CarCast 局域网服务在线")
+            .setContentText("车机浏览器访问：http://$ip:$port")
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .build()
+    }
+}

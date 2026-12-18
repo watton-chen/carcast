@@ -1,0 +1,368 @@
+import type { ControlMessage, HostInfo } from '../types';
+import { mapClientToNormalizedVideo } from '../utils/coord';
+import { PcmStreamPlayer } from '../utils/pcmPlayer';
+import type { CarCastWsClient } from '../utils/wsClient';
+
+export interface CastViewOptions {
+  container: HTMLElement;
+  ws: CarCastWsClient;
+  getInfo: () => HostInfo | null;
+  navigate: (path: string) => void;
+}
+
+export class CastView {
+  private readonly opts: CastViewOptions;
+  private pc: RTCPeerConnection | null = null;
+  private dc: RTCDataChannel | null = null;
+  private activeSessionId = 0;
+  private videoEl!: HTMLVideoElement;
+  private placeholderEl!: HTMLElement;
+  private statsEl!: HTMLElement;
+  private hudEl!: HTMLElement;
+  private muteBtn!: HTMLButtonElement;
+  private controlBtn!: HTMLButtonElement;
+  private fitBtn!: HTMLButtonElement;
+
+  private objectFit: 'contain' | 'cover' = 'contain';
+  private controlActive = true;
+  private soundUnlocked = false;
+  private showStats = true;
+  private hudTimer: number | null = null;
+  private statsTimer: number | null = null;
+  private lastFrames = 0;
+  private lastStatsTs = performance.now();
+  private lastMoveSentTs = 0;
+  private pointerDown = false;
+
+  private readonly pcmPlayer = new PcmStreamPlayer(48000, 2);
+  private unsubJson: (() => void) | null = null;
+  private unsubBin: (() => void) | null = null;
+  private unsubState: (() => void) | null = null;
+
+  constructor(opts: CastViewOptions) {
+    this.opts = opts;
+    this.buildDom();
+    this.bindEvents();
+    this.joinIfReady();
+  }
+
+  private buildDom(): void {
+    const info = this.opts.getInfo();
+    const isAndroidHost = info?.platform === 'android';
+
+    this.opts.container.innerHTML = `
+      <div class="cast-shell" id="castShell">
+        <video class="cast-video" id="castVideo" autoplay playsinline muted></video>
+        <div class="cast-touch-layer" id="castTouchLayer"></div>
+        <div class="cast-placeholder" id="castPlaceholder">
+          <h2>等待宿主端开始投屏...</h2>
+          <p>请在手机或 Mac 上的 CarCast App 点击「开始投屏」，画面会自动秒连</p>
+          <button class="btn primary" id="castBackHomeBtn">返回车机主页</button>
+        </div>
+        <div class="cast-stats-badge" id="castStats">等待视频流...</div>
+        <div class="cast-hud" id="castHud">
+          <div class="cast-hud-group">
+            <button class="btn" id="hudHomeBtn">← 主页</button>
+            <button class="btn warn" id="hudMuteBtn">🔇 点击开启声音</button>
+            <button class="btn ok" id="hudControlBtn">👆 反控: 开</button>
+            <button class="btn" id="hudFitBtn">比例: 完整</button>
+            <button class="btn" id="hudFsBtn">⛶ 全屏</button>
+            <button class="btn" id="hudStatsBtn">📊 指标</button>
+          </div>
+          <div class="cast-hud-group" id="hudKeysGroup">
+            ${
+              isAndroidHost
+                ? `<button class="btn" data-key="BACK">◀ 返回</button>
+                   <button class="btn" data-key="HOME">● 桌面</button>
+                   <button class="btn" data-key="RECENTS">■ 多任务</button>`
+                : `<button class="btn" data-key="ESC">ESC</button>
+                   <button class="btn" data-key="SPACE">空格/暂停</button>`
+            }
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.videoEl = document.getElementById('castVideo') as HTMLVideoElement;
+    this.placeholderEl = document.getElementById('castPlaceholder') as HTMLElement;
+    this.statsEl = document.getElementById('castStats') as HTMLElement;
+    this.hudEl = document.getElementById('castHud') as HTMLElement;
+    this.muteBtn = document.getElementById('hudMuteBtn') as HTMLButtonElement;
+    this.controlBtn = document.getElementById('hudControlBtn') as HTMLButtonElement;
+    this.fitBtn = document.getElementById('hudFitBtn') as HTMLButtonElement;
+  }
+
+  private bindEvents(): void {
+    document.getElementById('castBackHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
+    document.getElementById('hudHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
+
+    this.muteBtn.addEventListener('click', async () => {
+      this.soundUnlocked = !this.soundUnlocked;
+      this.videoEl.muted = !this.soundUnlocked;
+      if (this.soundUnlocked) {
+        this.videoEl.play().catch(() => {});
+        await this.pcmPlayer.enable().catch(() => {});
+        this.muteBtn.textContent = '🔊 声音已开启';
+        this.muteBtn.className = 'btn ok';
+      } else {
+        this.pcmPlayer.disable();
+        this.muteBtn.textContent = '🔇 点击开启声音';
+        this.muteBtn.className = 'btn warn';
+      }
+      this.bumpHud();
+    });
+
+    this.controlBtn.addEventListener('click', () => {
+      this.controlActive = !this.controlActive;
+      this.controlBtn.textContent = this.controlActive ? '👆 反控: 开' : '🚫 反控: 关';
+      this.controlBtn.className = this.controlActive ? 'btn ok' : 'btn';
+      this.bumpHud();
+    });
+
+    this.fitBtn.addEventListener('click', () => {
+      this.objectFit = this.objectFit === 'contain' ? 'cover' : 'contain';
+      this.videoEl.classList.toggle('cover', this.objectFit === 'cover');
+      this.fitBtn.textContent = this.objectFit === 'contain' ? '比例: 完整' : '比例: 铺满';
+      this.bumpHud();
+    });
+
+    document.getElementById('hudFsBtn')?.addEventListener('click', () => {
+      const shell = document.getElementById('castShell');
+      if (!document.fullscreenElement) {
+        shell?.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      this.bumpHud();
+    });
+
+    document.getElementById('hudStatsBtn')?.addEventListener('click', () => {
+      this.showStats = !this.showStats;
+      this.statsEl.style.display = this.showStats ? 'block' : 'none';
+      this.bumpHud();
+    });
+
+    document.getElementById('hudKeysGroup')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest('button[data-key]') as HTMLButtonElement | null;
+      if (!btn) return;
+      const code = btn.dataset.key as ControlMessage extends { t: 'key'; code: infer C } ? C : never;
+      this.sendControl({ t: 'key', code });
+      this.bumpHud();
+    });
+
+    this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
+    this.bindTouchControl();
+
+    this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
+    this.unsubBin = this.opts.ws.onBinary((buf) => {
+      if (this.soundUnlocked) {
+        this.pcmPlayer.pushInt16Interleaved(buf);
+      }
+    });
+    this.unsubState = this.opts.ws.onState((connected) => {
+      if (connected) this.joinIfReady();
+    });
+
+    this.statsTimer = window.setInterval(() => this.updateStats(), 1000);
+    this.bumpHud();
+  }
+
+  private bindTouchControl(): void {
+    const layer = document.getElementById('castTouchLayer') as HTMLElement;
+
+    const sendTouch = (action: 'down' | 'move' | 'up', ev: PointerEvent) => {
+      if (!this.controlActive) return;
+      const rect = this.videoEl.getBoundingClientRect();
+      const mapped = mapClientToNormalizedVideo(
+        ev.clientX,
+        ev.clientY,
+        rect,
+        this.videoEl.videoWidth,
+        this.videoEl.videoHeight,
+        this.objectFit
+      );
+      if (!mapped.inside && action === 'down') return;
+      this.sendControl({ t: 'touch', action, x: mapped.x, y: mapped.y, id: ev.pointerId || 0 });
+    };
+
+    layer.addEventListener('pointerdown', (ev) => {
+      this.bumpHud();
+      this.pointerDown = true;
+      layer.setPointerCapture?.(ev.pointerId);
+      sendTouch('down', ev);
+    });
+
+    layer.addEventListener('pointermove', (ev) => {
+      if (!this.pointerDown) return;
+      const now = performance.now();
+      if (now - this.lastMoveSentTs < 16) return;
+      this.lastMoveSentTs = now;
+      sendTouch('move', ev);
+    });
+
+    const endTouch = (ev: PointerEvent) => {
+      if (!this.pointerDown) return;
+      this.pointerDown = false;
+      sendTouch('up', ev);
+    };
+    layer.addEventListener('pointerup', endTouch);
+    layer.addEventListener('pointercancel', endTouch);
+
+    layer.addEventListener(
+      'wheel',
+      (ev) => {
+        if (!this.controlActive) return;
+        ev.preventDefault();
+        const rect = this.videoEl.getBoundingClientRect();
+        const mapped = mapClientToNormalizedVideo(
+          ev.clientX,
+          ev.clientY,
+          rect,
+          this.videoEl.videoWidth,
+          this.videoEl.videoHeight,
+          this.objectFit
+        );
+        if (!mapped.inside) return;
+        this.sendControl({ t: 'wheel', dx: ev.deltaX, dy: ev.deltaY, x: mapped.x, y: mapped.y });
+      },
+      { passive: false }
+    );
+  }
+
+  private sendControl(msg: ControlMessage): void {
+    const raw = JSON.stringify(msg);
+    if (this.dc && this.dc.readyState === 'open') {
+      this.dc.send(raw);
+    } else {
+      this.opts.ws.sendJson({ type: 'control', payload: msg });
+    }
+  }
+
+  private joinIfReady(): void {
+    if (this.opts.ws.isConnected()) {
+      this.opts.ws.sendJson({ type: 'rtc_join', wantAudio: true });
+    }
+  }
+
+  private async handleWsMessage(msg: Record<string, unknown>): Promise<void> {
+    const type = msg.type;
+    if (type === 'status') {
+      const info = msg.info as HostInfo | undefined;
+      if (info?.casting && !this.pc) {
+        this.joinIfReady();
+      } else if (info && !info.casting) {
+        this.closePeer();
+      }
+      return;
+    }
+
+    if (type === 'rtc_offer') {
+      const sessionId = Number(msg.sessionId || 0);
+      const sdp = msg.sdp as RTCSessionDescriptionInit | undefined;
+      if (!sdp) return;
+      await this.acceptOffer(sessionId, sdp);
+      return;
+    }
+
+    if (type === 'rtc_ice') {
+      const sessionId = Number(msg.sessionId || 0);
+      const cand = msg.candidate as RTCIceCandidateInit | undefined;
+      if (this.pc && sessionId === this.activeSessionId && cand) {
+        this.pc.addIceCandidate(cand).catch(() => {});
+      }
+      return;
+    }
+
+    if (type === 'rtc_closed') {
+      this.closePeer();
+    }
+  }
+
+  private async acceptOffer(sessionId: number, offerSdp: RTCSessionDescriptionInit): Promise<void> {
+    this.closePeer();
+    this.activeSessionId = sessionId;
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    this.pc = pc;
+
+    pc.ondatachannel = (ev) => {
+      if (ev.channel.label === 'control') this.dc = ev.channel;
+    };
+
+    pc.ontrack = (ev) => {
+      const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+      this.videoEl.srcObject = stream;
+      this.videoEl.muted = !this.soundUnlocked;
+      this.videoEl.play().catch(() => {});
+      this.placeholderEl.style.display = 'none';
+    };
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        this.opts.ws.sendJson({ type: 'rtc_ice', sessionId, candidate: ev.candidate });
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        this.placeholderEl.style.display = 'flex';
+      }
+    };
+
+    await pc.setRemoteDescription(offerSdp);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    this.opts.ws.sendJson({ type: 'rtc_answer', sessionId, sdp: pc.localDescription });
+  }
+
+  private closePeer(): void {
+    if (this.dc) {
+      try { this.dc.close(); } catch { /* ignore */ }
+      this.dc = null;
+    }
+    if (this.pc) {
+      try { this.pc.close(); } catch { /* ignore */ }
+      this.pc = null;
+    }
+    this.videoEl.srcObject = null;
+    this.placeholderEl.style.display = 'flex';
+  }
+
+  private bumpHud(): void {
+    this.hudEl.classList.remove('dim');
+    if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
+    this.hudTimer = window.setTimeout(() => {
+      if (this.pc) this.hudEl.classList.add('dim');
+    }, 3500);
+  }
+
+  private updateStats(): void {
+    if (!this.showStats) return;
+    const q = this.videoEl.getVideoPlaybackQuality?.();
+    const now = performance.now();
+    let fps = '--';
+    let dropStr = '0/0';
+    if (q) {
+      const dt = (now - this.lastStatsTs) / 1000;
+      if (dt > 0.2 && q.totalVideoFrames >= this.lastFrames) {
+        fps = ((q.totalVideoFrames - this.lastFrames) / dt).toFixed(1);
+      }
+      this.lastFrames = q.totalVideoFrames;
+      this.lastStatsTs = now;
+      dropStr = `${q.droppedVideoFrames}/${q.totalVideoFrames}`;
+    }
+    const res = this.videoEl.videoWidth ? `${this.videoEl.videoWidth}x${this.videoEl.videoHeight}` : '--';
+    const dcState = this.dc?.readyState === 'open' ? 'DC就绪' : 'WS反控';
+    this.statsEl.textContent = `${res} · ${fps} FPS · 丢帧 ${dropStr} · ${dcState}`;
+  }
+
+  destroy(): void {
+    this.opts.ws.sendJson({ type: 'rtc_leave' });
+    this.closePeer();
+    this.pcmPlayer.destroy();
+    if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
+    if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
+    this.unsubJson?.();
+    this.unsubBin?.();
+    this.unsubState?.();
+  }
+}
