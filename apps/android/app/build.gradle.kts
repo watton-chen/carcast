@@ -42,9 +42,7 @@ android {
                 "proguard-rules.pro"
             )
             val relSigning = signingConfigs.findByName("release")
-            if (relSigning != null) {
-                signingConfig = relSigning
-            }
+            signingConfig = relSigning ?: signingConfigs.getByName("debug")
         }
     }
 
