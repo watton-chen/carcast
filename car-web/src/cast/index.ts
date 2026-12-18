@@ -50,24 +50,28 @@ export class CastView {
     const info = this.opts.getInfo();
     const isAndroidHost = info?.platform === 'android';
 
+    const brandWing = `<svg viewBox="0 0 1024 1024" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
+
     this.opts.container.innerHTML = `
       <div class="cast-shell" id="castShell">
         <video class="cast-video" id="castVideo" autoplay playsinline muted></video>
         <div class="cast-touch-layer" id="castTouchLayer"></div>
         <div class="cast-placeholder" id="castPlaceholder">
-          <h2>等待宿主端开始投屏...</h2>
-          <p>请在手机或 Mac 上的 CarCast App 点击「开始投屏」，画面会自动秒连</p>
-          <button class="btn primary" id="castBackHomeBtn">返回车机主页</button>
+          <div class="cast-placeholder-logo">${brandWing}</div>
+          <h2>等待宿主机开始投屏</h2>
+          <p>请在手机或 Mac 的 CarCast App 中启动独立虚拟副屏或主屏投屏</p>
+          <button class="btn primary" id="castBackHomeBtn">返回座舱主页</button>
         </div>
         <div class="cast-stats-badge" id="castStats">等待视频流...</div>
+        <div class="cast-home-indicator" id="castHomeIndicator" title="展开控制条"></div>
         <div class="cast-hud" id="castHud">
           <div class="cast-hud-group">
             <button class="btn" id="hudHomeBtn">← 主页</button>
-            <button class="btn warn" id="hudMuteBtn">🔇 点击开启声音</button>
+            <button class="btn warn" id="hudMuteBtn">🔇 开启声音</button>
             <button class="btn ok" id="hudControlBtn">👆 反控: 开</button>
             <button class="btn" id="hudFitBtn">比例: 完整</button>
             <button class="btn" id="hudFsBtn">⛶ 全屏</button>
-            <button class="btn" id="hudStatsBtn">📊 指标</button>
+            <button class="btn" id="hudStatsBtn">指标</button>
           </div>
           <div class="cast-hud-group" id="hudKeysGroup">
             ${
@@ -152,6 +156,7 @@ export class CastView {
     });
 
     this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
+    document.getElementById('castHomeIndicator')?.addEventListener('click', () => this.bumpHud());
     this.bindTouchControl();
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));

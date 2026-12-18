@@ -23,33 +23,49 @@ export class MediaView {
 
   private buildDom(): void {
     this.opts.container.innerHTML = `
-      <div class="media-shell">
-        <div class="topbar">
-          <div class="brand-wrap">
-            <button class="btn" id="mediaBackBtn">← 返回主页</button>
-            <div class="brand-title">本地影音库</div>
+      <div class="ios-shell">
+        <aside class="ios-dock">
+          <div class="dock-clock-wrap">
+            <div class="dock-clock" style="font-size:18px;">影音</div>
+            <div class="dock-pulse"><span class="dot on"></span><span>60fps</span></div>
           </div>
-          <div class="brand-wrap">
-            <button class="btn" id="mediaUpBtn">⬆ 上级目录</button>
-            <button class="btn" id="mediaFsBtn">⛶ 全屏播放</button>
+          <div class="dock-nav">
+            <button class="dock-icon-btn" id="mediaBackBtn" title="返回主页">
+              <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              <span class="dock-icon-label">主页</span>
+            </button>
+            <button class="dock-icon-btn" id="mediaUpBtn" title="上级目录">
+              <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+              <span class="dock-icon-label">上级</span>
+            </button>
+            <button class="dock-icon-btn active" id="mediaFsBtn" title="全屏播放">
+              <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              <span class="dock-icon-label">全屏</span>
+            </button>
           </div>
-        </div>
-        <div class="media-body">
-          <div class="media-sidebar">
-            <div class="media-roots" id="mediaRoots"></div>
-            <div class="media-list" id="mediaList"></div>
+          <div style="font-size:11px;color:rgba(255,255,255,0.5)">HARD</div>
+        </aside>
+        <main class="ios-main">
+          <div class="dynamic-pill-row">
+            <div class="dynamic-pill"><span>🎬 本地影音库 · HTTP 206 硬件直解</span></div>
           </div>
-          <div class="media-player-pane">
-            <video id="mediaPlayer" controls playsinline></video>
-            <div class="media-now-bar">
-              <span id="mediaNowTitle">请选择左侧视频或音乐文件</span>
-              <div class="brand-wrap">
-                <button class="btn" id="mediaPrevBtn">⏮ 上一首</button>
-                <button class="btn" id="mediaNextBtn">⏭ 下一首</button>
+          <div class="media-body">
+            <div class="media-sidebar">
+              <div class="media-roots" id="mediaRoots"></div>
+              <div class="media-list" id="mediaList"></div>
+            </div>
+            <div class="media-player-pane">
+              <video id="mediaPlayer" controls playsinline></video>
+              <div class="media-now-bar">
+                <span id="mediaNowTitle">请选择左侧视频或音乐文件</span>
+                <div class="cast-hud-group">
+                  <button class="btn" id="mediaPrevBtn">⏮ 上一首</button>
+                  <button class="btn primary" id="mediaNextBtn">⏭ 下一首</button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </main>
       </div>
     `;
 

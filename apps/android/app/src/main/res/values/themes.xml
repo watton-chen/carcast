@@ -1,3 +1,7 @@
 <resources>
-    <style name="Theme.CarCast" parent="android:Theme.Material.NoActionBar" />
+    <style name="Theme.CarCast" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#F4F5F8</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
 </resources>

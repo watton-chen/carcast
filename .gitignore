@@ -6,6 +6,8 @@ car-web/dist/
 apps/macos/.build/
 apps/macos/.swiftpm/
 apps/macos/dist/
+apps/macos/Sources/CarCastApp/Resources/AppIcon.icns
+assets/brand/*.png
 
 # Android Gradle
 apps/android/.gradle/

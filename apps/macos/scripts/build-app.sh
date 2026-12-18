@@ -22,9 +22,12 @@ for b in "$BIN_PATH"/*.bundle; do
   [ -d "$b" ] && cp -R "$b" "$APP_BUNDLE/Contents/Resources/"
 done
 
-# 同步裸 car-web 作为后备资源
+# 同步裸 car-web 与 AppIcon.icns
 if [ -d "$MAC_DIR/Sources/CarCastApp/Resources/car-web" ]; then
   cp -R "$MAC_DIR/Sources/CarCastApp/Resources/car-web" "$APP_BUNDLE/Contents/Resources/"
+fi
+if [ -f "$MAC_DIR/Sources/CarCastApp/Resources/AppIcon.icns" ]; then
+  cp "$MAC_DIR/Sources/CarCastApp/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 fi
 
 # 嵌入 WebRTC.framework（如果为动态框架）
@@ -43,6 +46,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <string>zh_CN</string>
   <key>CFBundleExecutable</key>
   <string>CarCastApp</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.carcast.macos</string>
   <key>CFBundleInfoDictionaryVersion</key>
