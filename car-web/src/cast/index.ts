@@ -31,6 +31,10 @@ export class CastView {
   private statsTimer: number | null = null;
   private lastFrames = 0;
   private lastStatsTs = performance.now();
+  private lastBytesReceived = 0;
+  private lastBytesTs = performance.now();
+  private activeCodec = '';
+  private activeBitrateMbps = '';
   private lastMoveSentTs = 0;
   private pointerDown = false;
 
@@ -103,6 +107,7 @@ export class CastView {
     this.muteBtn.addEventListener('click', async () => {
       this.soundUnlocked = !this.soundUnlocked;
       this.videoEl.muted = !this.soundUnlocked;
+      this.opts.ws.sendJson({ type: 'rtc_audio', enabled: this.soundUnlocked });
       if (this.soundUnlocked) {
         this.videoEl.play().catch(() => {});
         await this.pcmPlayer.enable().catch(() => {});
@@ -168,7 +173,7 @@ export class CastView {
       if (connected) this.joinIfReady();
     });
 
-    this.statsTimer = window.setInterval(() => this.updateStats(), 1000);
+    this.statsTimer = window.setInterval(() => { void this.updateStats(); }, 1500);
     this.bumpHud();
   }
 
@@ -245,7 +250,8 @@ export class CastView {
 
   private joinIfReady(): void {
     if (this.opts.ws.isConnected()) {
-      this.opts.ws.sendJson({ type: 'rtc_join', wantAudio: true });
+      // 静音状态下不拉取 ws_pcm 原始音频，避免 1.5Mbps TCP 音频流抢占热点带宽和 JS 主线程
+      this.opts.ws.sendJson({ type: 'rtc_join', wantAudio: this.soundUnlocked });
     }
   }
 
@@ -294,9 +300,21 @@ export class CastView {
     };
 
     pc.ontrack = (ev) => {
+      // 关闭浏览器端 WebRTC 抖动缓冲延迟，确保实时画面与触摸反控零滞后
+      const receiver = ev.receiver as RTCRtpReceiver & {
+        playoutDelayHint?: number;
+        jitterBufferTarget?: number;
+      };
+      if (receiver) {
+        try { receiver.playoutDelayHint = 0; } catch { /* ignore */ }
+        try {
+          if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
+        } catch { /* ignore */ }
+      }
       const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
       this.videoEl.srcObject = stream;
       this.videoEl.muted = !this.soundUnlocked;
+      this.videoEl.disablePictureInPicture = true;
       this.videoEl.play().catch(() => {});
       this.placeholderEl.style.display = 'none';
     };
@@ -314,6 +332,21 @@ export class CastView {
     };
 
     await pc.setRemoteDescription(offerSdp);
+    // 客户端也显式将 H.264 置顶，确保车机 8295 走硬件解码管线
+    try {
+      const caps = RTCRtpReceiver.getCapabilities?.('video');
+      if (caps?.codecs?.length) {
+        const h264 = caps.codecs.filter((c) => c.mimeType.toLowerCase() === 'video/h264');
+        const others = caps.codecs.filter((c) => c.mimeType.toLowerCase() !== 'video/h264');
+        if (h264.length > 0) {
+          pc.getTransceivers().forEach((tr) => {
+            if (tr.receiver?.track?.kind === 'video' && typeof tr.setCodecPreferences === 'function') {
+              tr.setCodecPreferences([...h264, ...others]);
+            }
+          });
+        }
+      }
+    } catch { /* ignore unsupported browsers */ }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     this.opts.ws.sendJson({ type: 'rtc_answer', sessionId, sdp: pc.localDescription });
@@ -329,6 +362,9 @@ export class CastView {
       this.pc = null;
     }
     this.videoEl.srcObject = null;
+    this.lastBytesReceived = 0;
+    this.activeCodec = '';
+    this.activeBitrateMbps = '';
     this.placeholderEl.style.display = 'flex';
   }
 
@@ -340,7 +376,7 @@ export class CastView {
     }, 3500);
   }
 
-  private updateStats(): void {
+  private async updateStats(): Promise<void> {
     if (!this.showStats) return;
     const q = this.videoEl.getVideoPlaybackQuality?.();
     const now = performance.now();
@@ -355,9 +391,40 @@ export class CastView {
       this.lastStatsTs = now;
       dropStr = `${q.droppedVideoFrames}/${q.totalVideoFrames}`;
     }
+
+    if (this.pc) {
+      try {
+        const report = await this.pc.getStats();
+        const codecs = new Map<string, string>();
+        let videoInbound: Record<string, unknown> | null = null;
+        report.forEach((stat) => {
+          if (stat.type === 'codec' && typeof stat.mimeType === 'string') {
+            codecs.set(stat.id, stat.mimeType.replace(/^video\//i, '').toUpperCase());
+          } else if (stat.type === 'inbound-rtp' && (stat.kind === 'video' || stat.mediaType === 'video')) {
+            videoInbound = stat as unknown as Record<string, unknown>;
+          }
+        });
+        if (videoInbound) {
+          const codecId = videoInbound['codecId'];
+          if (typeof codecId === 'string' && codecs.has(codecId)) {
+            this.activeCodec = codecs.get(codecId) || '';
+          }
+          const bytes = Number(videoInbound['bytesReceived'] || 0);
+          const dtB = (now - this.lastBytesTs) / 1000;
+          if (this.lastBytesReceived > 0 && dtB > 0.2 && bytes >= this.lastBytesReceived) {
+            const mbps = ((bytes - this.lastBytesReceived) * 8) / (dtB * 1_000_000);
+            this.activeBitrateMbps = `${mbps.toFixed(1)}Mbps`;
+          }
+          this.lastBytesReceived = bytes;
+          this.lastBytesTs = now;
+        }
+      } catch { /* ignore */ }
+    }
+
     const res = this.videoEl.videoWidth ? `${this.videoEl.videoWidth}x${this.videoEl.videoHeight}` : '--';
     const dcState = this.dc?.readyState === 'open' ? 'DC就绪' : 'WS反控';
-    this.statsEl.textContent = `${res} · ${fps} FPS · 丢帧 ${dropStr} · ${dcState}`;
+    const parts = [this.activeCodec, res, `${fps} FPS`, this.activeBitrateMbps, `丢帧 ${dropStr}`, dcState].filter(Boolean);
+    this.statsEl.textContent = parts.join(' · ');
   }
 
   destroy(): void {

@@ -47,4 +47,33 @@ class ProtocolAndCoordTest {
         assertEquals(480, AndroidScreenRtcEngine.align16(486))
         assertEquals(320, AndroidScreenRtcEngine.align16(100))
     }
+
+    @Test
+    fun optimizeVideoSdpPrioritizesH264BaselineAndInjectsBitrate() {
+        val sample = listOf(
+            "v=0",
+            "m=video 9 UDP/TLS/RTP/SAVPF 96 97 100 101 102 103",
+            "c=IN IP4 0.0.0.0",
+            "a=rtpmap:96 VP8/90000",
+            "a=rtpmap:97 rtx/90000",
+            "a=fmtp:97 apt=96",
+            "a=rtpmap:100 H264/90000",
+            "a=fmtp:100 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f",
+            "a=rtpmap:101 rtx/90000",
+            "a=fmtp:101 apt=100",
+            "a=rtpmap:102 H264/90000",
+            "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+            "a=rtpmap:103 rtx/90000",
+            "a=fmtp:103 apt=102"
+        ).joinToString("\r\n")
+
+        val out = NetworkUtils.optimizeVideoSdp(sample, 2500, 6000, 12000)
+        val lines = out.split("\r\n")
+        assertEquals("m=video 9 UDP/TLS/RTP/SAVPF 102 103 100 101 96 97", lines[1])
+        assertEquals("b=AS:12000", lines[3])
+        assertEquals(
+            "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;x-google-min-bitrate=2500;x-google-start-bitrate=6000;x-google-max-bitrate=12000",
+            lines.first { it.startsWith("a=fmtp:102 ") }
+        )
+    }
 }

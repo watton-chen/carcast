@@ -445,8 +445,11 @@ public final class LocalHttpWsServer {
 
         switch type {
         case "rtc_join":
-            client.wantAudio = (obj["wantAudio"] as? Bool) ?? true
+            client.wantAudio = (obj["wantAudio"] as? Bool) ?? false
             delegate?.serverDidReceiveClientJoin(clientId: client.id, wantAudio: client.wantAudio)
+
+        case "rtc_audio":
+            client.wantAudio = (obj["enabled"] as? Bool) ?? false
 
         case "rtc_leave":
             client.wantAudio = false

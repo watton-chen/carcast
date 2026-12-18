@@ -9,12 +9,14 @@ public final class WebRtcStreamer: NSObject {
     private let factory: RTCPeerConnectionFactory
     private let videoSource: RTCVideoSource
     private let videoTrack: RTCVideoTrack
+    private let dummyCapturer = RTCVideoCapturer()
     private let lock = NSLock()
 
     private final class PeerSession: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
         let clientId: UUID
         let sessionId: Int
         let pc: RTCPeerConnection
+        var videoSender: RTCRtpSender?
         var dataChannel: RTCDataChannel?
         weak var owner: WebRtcStreamer?
 
@@ -72,7 +74,7 @@ public final class WebRtcStreamer: NSObject {
     public func pushPixelBuffer(_ pixelBuffer: CVPixelBuffer, timeStampNs: Int64) {
         let rtcBuffer = RTCCVPixelBuffer(pixelBuffer: pixelBuffer)
         let frame = RTCVideoFrame(buffer: rtcBuffer, rotation: ._0, timeStampNs: timeStampNs)
-        videoSource.capturer(RTCVideoCapturer(), didCapture: frame)
+        videoSource.capturer(dummyCapturer, didCapture: frame)
     }
 
     public func createOffer(for clientId: UUID) {
@@ -92,7 +94,9 @@ public final class WebRtcStreamer: NSObject {
         sessions[clientId] = session
         lock.unlock()
 
-        _ = pc.add(videoTrack, streamIds: ["carcast_stream"])
+        let sender = pc.add(videoTrack, streamIds: ["carcast_stream"])
+        session.videoSender = sender
+        applyEncodingParams(sender)
 
         let dcConfig = RTCDataChannelConfiguration()
         dcConfig.isOrdered = true
@@ -107,14 +111,16 @@ public final class WebRtcStreamer: NSObject {
         )
         pc.offer(for: offerConstraints) { [weak self] sdp, error in
             guard let self, let sdp, error == nil else { return }
-            pc.setLocalDescription(sdp) { err in
+            let optimizedSdpStr = NetworkUtils.optimizeVideoSdp(sdp.sdp, minBitrateKbps: 2500, startBitrateKbps: 6000, maxBitrateKbps: 12000)
+            let optimizedDesc = RTCSessionDescription(type: sdp.type, sdp: optimizedSdpStr)
+            pc.setLocalDescription(optimizedDesc) { err in
                 guard err == nil else { return }
                 self.onSendJsonToClient?(clientId, [
                     "type": "rtc_offer",
                     "sessionId": sid,
                     "sdp": [
-                        "type": RTCSessionDescription.string(for: sdp.type),
-                        "sdp": sdp.sdp
+                        "type": RTCSessionDescription.string(for: optimizedDesc.type),
+                        "sdp": optimizedDesc.sdp
                     ]
                 ])
             }
@@ -129,7 +135,23 @@ public final class WebRtcStreamer: NSObject {
 
         let type = RTCSessionDescription.type(for: sdpType)
         let desc = RTCSessionDescription(type: type, sdp: sdp)
-        session.pc.setRemoteDescription(desc) { _ in }
+        session.pc.setRemoteDescription(desc) { [weak self] err in
+            guard err == nil else { return }
+            self?.applyEncodingParams(session.videoSender)
+        }
+    }
+
+    private func applyEncodingParams(_ sender: RTCRtpSender?) {
+        guard let sender else { return }
+        let params = sender.parameters
+        params.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainFramerate.rawValue)
+        for enc in params.encodings {
+            enc.maxBitrateBps = NSNumber(value: 12_000_000)
+            enc.minBitrateBps = NSNumber(value: 2_500_000)
+            enc.maxFramerate = NSNumber(value: 60)
+            enc.scaleResolutionDownBy = NSNumber(value: 1.0)
+        }
+        sender.parameters = params
     }
 
     public func addRemoteCandidate(clientId: UUID, sessionId: Int, candidate: String, sdpMid: String?, sdpMLineIndex: Int32) {

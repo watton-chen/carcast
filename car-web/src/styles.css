@@ -317,6 +317,8 @@ body.amoled, body.amoled #app {
   display: block;
   object-fit: contain;
   background: #000;
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 .cast-video.cover {
@@ -382,6 +384,8 @@ body.amoled, body.amoled #app {
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #e4d4ff;
+  pointer-events: none;
+  contain: layout style;
 }
 
 /* iOS 27 悬浮液态玻璃控制胶囊（自动收拢为极越紫 Home Indicator） */
@@ -403,6 +407,8 @@ body.amoled, body.amoled #app {
   border-radius: 999px;
   padding: 8px 14px;
   transition: opacity 0.22s ease, transform 0.22s ease;
+  will-change: opacity, transform;
+  contain: layout style;
 }
 
 .cast-hud.dim {

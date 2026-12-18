@@ -47,6 +47,98 @@ object NetworkUtils {
         return if (regex.containsMatchIn(candidate)) regex.replace(candidate, lanIP) else null
     }
 
+    /**
+     * 针对局域网车机低延迟投屏优化 WebRTC Offer SDP：
+     * 1. 将硬件 H.264（优先无 B 帧的 Constrained Baseline 42e0）及对应 RTX 重排到 m=video 最前，避免回退 VP8/VP9 软编软解；
+     * 2. 注入局域网高起始/峰值码率提示（b=AS + x-google-*-bitrate），避免初始 300kbps 糊画与帧率抖动。
+     */
+    fun optimizeVideoSdp(
+        sdp: String,
+        minBitrateKbps: Int = 2500,
+        startBitrateKbps: Int = 6000,
+        maxBitrateKbps: Int = 12000
+    ): String {
+        val lineSep = if (sdp.contains("\r\n")) "\r\n" else "\n"
+        val lines = sdp.split(Regex("\\r?\\n")).toMutableList()
+        val mVideoIdx = lines.indexOfFirst { it.startsWith("m=video ") }
+        if (mVideoIdx < 0) return sdp
+
+        val sectionEnd = (mVideoIdx + 1 until lines.size)
+            .firstOrNull { lines[it].startsWith("m=") } ?: lines.size
+
+        val h264Pts = mutableListOf<String>()
+        val fmtpByPt = mutableMapOf<String, String>()
+        val rtxByApt = mutableMapOf<String, String>()
+
+        val rtpmapRegex = Regex("^a=rtpmap:(\\d+)\\s+H264/", RegexOption.IGNORE_CASE)
+        val fmtpRegex = Regex("^a=fmtp:(\\d+)\\s+(.*)$")
+        val aptRegex = Regex("apt=(\\d+)")
+
+        for (i in mVideoIdx + 1 until sectionEnd) {
+            val line = lines[i]
+            rtpmapRegex.find(line)?.let { h264Pts += it.groupValues[1] }
+            fmtpRegex.find(line)?.let { m ->
+                val pt = m.groupValues[1]
+                val params = m.groupValues[2]
+                fmtpByPt[pt] = params
+                aptRegex.find(params)?.let { apt ->
+                    rtxByApt[apt.groupValues[1]] = pt
+                }
+            }
+        }
+
+        // 1. 重排 m=video 编解码优先级：H264 Baseline (42e0) -> 其余 H264 -> 其余编解码
+        if (h264Pts.isNotEmpty()) {
+            val parts = lines[mVideoIdx].split(" ")
+            if (parts.size > 3) {
+                val header = parts.take(3)
+                val existingPts = parts.drop(3)
+                val orderedH264 = h264Pts.sortedBy { pt ->
+                    val fmtp = fmtpByPt[pt]?.lowercase().orEmpty()
+                    when {
+                        fmtp.contains("profile-level-id=42e0") -> 0
+                        fmtp.contains("profile-level-id=4200") -> 1
+                        else -> 2
+                    }
+                }
+                val preferred = mutableListOf<String>()
+                for (pt in orderedH264) {
+                    if (pt in existingPts && pt !in preferred) preferred += pt
+                    val rtx = rtxByApt[pt]
+                    if (rtx != null && rtx in existingPts && rtx !in preferred) preferred += rtx
+                }
+                val rest = existingPts.filter { it !in preferred }
+                lines[mVideoIdx] = (header + preferred + rest).joinToString(" ")
+            }
+        }
+
+        // 2. 给 H.264 的 a=fmtp 注入局域网码率提示
+        val h264Set = h264Pts.toSet()
+        for (i in mVideoIdx + 1 until sectionEnd) {
+            val m = fmtpRegex.find(lines[i]) ?: continue
+            val pt = m.groupValues[1]
+            if (pt in h264Set) {
+                val params = m.groupValues[2]
+                if (!params.contains("x-google-max-bitrate")) {
+                    val suffix = "x-google-min-bitrate=$minBitrateKbps;x-google-start-bitrate=$startBitrateKbps;x-google-max-bitrate=$maxBitrateKbps"
+                    lines[i] = if (params.isBlank()) "a=fmtp:$pt $suffix" else "a=fmtp:$pt $params;$suffix"
+                }
+            }
+        }
+
+        // 3. 在 video 段注入/更新 b=AS 带宽上限
+        val existingBIdx = (mVideoIdx + 1 until sectionEnd).firstOrNull { lines[it].startsWith("b=AS:") }
+        if (existingBIdx != null) {
+            lines[existingBIdx] = "b=AS:$maxBitrateKbps"
+        } else {
+            val cLineIdx = (mVideoIdx + 1 until sectionEnd).firstOrNull { lines[it].startsWith("c=") }
+            val insertAt = if (cLineIdx != null) cLineIdx + 1 else mVideoIdx + 1
+            lines.add(insertAt, "b=AS:$maxBitrateKbps")
+        }
+
+        return lines.joinToString(lineSep)
+    }
+
     fun mediaKind(fileName: String): String {
         return when (fileName.substringAfterLast('.', "").lowercase()) {
             "mp4", "m4v", "mkv", "webm", "mov" -> "video"

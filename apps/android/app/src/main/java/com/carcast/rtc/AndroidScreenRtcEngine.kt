@@ -30,7 +30,9 @@ import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpParameters
 import org.webrtc.RtpReceiver
+import org.webrtc.RtpSender
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
@@ -100,10 +102,15 @@ class AndroidScreenRtcEngine(
     var currentHeight: Int = 0
         private set
 
+    @Volatile
+    var currentFps: Int = 60
+        private set
+
     private data class PeerSession(
         val clientId: String,
         val sessionId: Int,
         val pc: PeerConnection,
+        var videoSender: RtpSender? = null,
         var dc: DataChannel? = null
     )
 
@@ -163,9 +170,11 @@ class AndroidScreenRtcEngine(
         surfaceHelper = helper
         helper.setTextureSize(width, height)
 
-        val vSource = pcf.createVideoSource(true)
+        // isScreencast = false：关闭 WebRTC 静态 PPT 降帧率策略，启用实时运动视频流管线
+        val vSource = pcf.createVideoSource(false)
         videoSource = vSource
-        vSource.adaptOutputFormat(width, height, fps.coerceIn(15, 60))
+        val safeFps = fps.coerceIn(24, 60)
+        vSource.adaptOutputFormat(width, height, safeFps)
 
         val surface = Surface(helper.surfaceTexture)
         virtualSurface = surface
@@ -203,6 +212,7 @@ class AndroidScreenRtcEngine(
         activeDisplayId = 0
         currentWidth = width
         currentHeight = height
+        currentFps = safeFps
     }
 
     /**
@@ -248,9 +258,11 @@ class AndroidScreenRtcEngine(
         surfaceHelper = helper
         helper.setTextureSize(width, height)
 
-        val vSource = pcf.createVideoSource(true)
+        // isScreencast = false：关闭 WebRTC 静态 PPT 降帧率策略，启用实时运动视频流管线
+        val vSource = pcf.createVideoSource(false)
         videoSource = vSource
-        vSource.adaptOutputFormat(width, height, fps.coerceIn(15, 60))
+        val safeFps = fps.coerceIn(24, 60)
+        vSource.adaptOutputFormat(width, height, safeFps)
 
         val surface = Surface(helper.surfaceTexture)
         virtualSurface = surface
@@ -283,26 +295,35 @@ class AndroidScreenRtcEngine(
         activeAudioCapturing = false
         currentWidth = width
         currentHeight = height
+        currentFps = safeFps
         return displayId
     }
 
     /**
-     * 投屏期间响应手机横竖屏切换：动态调整 SurfaceTextureHelper、VirtualDisplay 与编码输出尺寸，
-     * 无需断开 WebRTC 重连，车机浏览器瞬间自适应撑满横屏。
+     * 投屏期间响应手机横竖屏切换或画质/帧率实时切换：动态调整采集与编码输出参数，无需断流重连。
      */
     fun updateOrientation(rawWidth: Int, rawHeight: Int, fps: Int) {
         if (!isCasting) return
         val newW = align16(rawWidth)
         val newH = align16(rawHeight)
-        if (newW == currentWidth && newH == currentHeight) return
+        val safeFps = fps.coerceIn(24, 60)
+        if (newW == currentWidth && newH == currentHeight && safeFps == currentFps) return
 
         val dpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
         runCatching {
-            surfaceHelper?.setTextureSize(newW, newH)
-            virtualDisplay?.resize(newW, newH, dpi)
-            videoSource?.adaptOutputFormat(newW, newH, fps.coerceIn(15, 60))
+            if (newW != currentWidth || newH != currentHeight) {
+                surfaceHelper?.setTextureSize(newW, newH)
+                if (isVirtualMode) {
+                    ShizukuManager.resizeVirtualDisplay(newW, newH, dpi)
+                } else {
+                    virtualDisplay?.resize(newW, newH, dpi)
+                }
+            }
+            videoSource?.adaptOutputFormat(newW, newH, safeFps)
             currentWidth = newW
             currentHeight = newH
+            currentFps = safeFps
+            sessions.values.forEach { applySenderEncodingParams(it.videoSender) }
         }
     }
 
@@ -392,7 +413,8 @@ class AndroidScreenRtcEngine(
             override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) = Unit
         }) ?: return
 
-        pc.addTrack(vTrack, listOf("carcast_stream"))
+        val videoSender = pc.addTrack(vTrack, listOf("carcast_stream"))
+        applySenderEncodingParams(videoSender)
 
         val dcInit = DataChannel.Init().apply { ordered = true }
         val dc = pc.createDataChannel("control", dcInit)
@@ -409,7 +431,7 @@ class AndroidScreenRtcEngine(
             }
         })
 
-        session = PeerSession(clientId, sid, pc, dc)
+        session = PeerSession(clientId, sid, pc, videoSender, dc)
         sessions[clientId] = session
 
         val constraints = MediaConstraints().apply {
@@ -417,17 +439,25 @@ class AndroidScreenRtcEngine(
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
         }
 
+        val maxKbps = targetMaxBitrateKbps()
         pc.createOffer(object : SdpObserver {
             override fun onCreateSuccess(desc: SessionDescription) {
+                val optimizedSdp = NetworkUtils.optimizeVideoSdp(
+                    sdp = desc.description,
+                    minBitrateKbps = 2500,
+                    startBitrateKbps = (maxKbps * 0.6).toInt().coerceAtLeast(4000),
+                    maxBitrateKbps = maxKbps
+                )
+                val optimizedDesc = SessionDescription(desc.type, optimizedSdp)
                 pc.setLocalDescription(object : SdpObserver {
                     override fun onSetSuccess() {
-                        val payload = """{"type":"rtc_offer","sessionId":$sid,"sdp":{"type":"${desc.type.canonicalForm()}","sdp":${jsonString(desc.description)}}}"""
+                        val payload = """{"type":"rtc_offer","sessionId":$sid,"sdp":{"type":"${optimizedDesc.type.canonicalForm()}","sdp":${jsonString(optimizedDesc.description)}}}"""
                         onSendJson(clientId, payload)
                     }
                     override fun onCreateSuccess(p0: SessionDescription?) = Unit
                     override fun onCreateFailure(p0: String?) = Unit
                     override fun onSetFailure(p0: String?) = Unit
-                }, desc)
+                }, optimizedDesc)
             }
             override fun onSetSuccess() = Unit
             override fun onCreateFailure(error: String?) = Unit
@@ -441,10 +471,38 @@ class AndroidScreenRtcEngine(
         val desc = SessionDescription(SessionDescription.Type.fromCanonicalForm(sdpType), sdp)
         session.pc.setRemoteDescription(object : SdpObserver {
             override fun onCreateSuccess(p0: SessionDescription?) = Unit
-            override fun onSetSuccess() = Unit
+            override fun onSetSuccess() {
+                applySenderEncodingParams(session.videoSender)
+            }
             override fun onCreateFailure(p0: String?) = Unit
             override fun onSetFailure(p0: String?) = Unit
         }, desc)
+    }
+
+    private fun targetMaxBitrateKbps(): Int {
+        val pixels = currentWidth.toLong() * currentHeight.toLong()
+        return when {
+            pixels >= 1_800_000L -> 12000
+            pixels >= 1_200_000L -> 10000
+            else -> 8000
+        }
+    }
+
+    private fun applySenderEncodingParams(sender: RtpSender?) {
+        if (sender == null) return
+        runCatching {
+            val params = sender.parameters ?: return
+            params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
+            val maxBps = targetMaxBitrateKbps() * 1000
+            val minBps = 2_000_000
+            params.encodings?.forEach { enc ->
+                enc.maxBitrateBps = maxBps
+                enc.minBitrateBps = minBps
+                enc.maxFramerate = currentFps.coerceIn(24, 60)
+                enc.scaleResolutionDownBy = 1.0
+            }
+            sender.parameters = params
+        }
     }
 
     fun addRemoteCandidate(clientId: String, sessionId: Int, candidate: String, sdpMid: String?, sdpMLineIndex: Int) {

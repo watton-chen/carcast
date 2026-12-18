@@ -120,8 +120,8 @@ private fun CarCastMainScreen() {
     val lastError by CarCastServerService.lastError.collectAsState()
     val shizukuStatus by ShizukuManager.status.collectAsState()
 
-    var targetHeight by remember { mutableIntStateOf(1080) }
-    var targetFps by remember { mutableIntStateOf(30) }
+    var targetHeight by remember { mutableIntStateOf(800) }
+    var targetFps by remember { mutableIntStateOf(60) }
     var audioEnabled by remember { mutableStateOf(true) }
     var controlEnabled by remember { mutableStateOf(true) }
     var virtualPreset by remember { mutableIntStateOf(0) }
@@ -234,9 +234,10 @@ private fun CarCastMainScreen() {
             }
         } else {
             val (vw, vh) = when (virtualPreset) {
-                0 -> 1920 to 960
-                1 -> 1920 to 1080
-                else -> 1280 to 720
+                0 -> 1600 to 800
+                1 -> 1920 to 960
+                2 -> 1280 to 720
+                else -> 1920 to 1080
             }
             val intent = Intent(ctx, CarCastServerService::class.java).apply {
                 action = CarCastServerService.ACTION_START_VIRTUAL_CAST
@@ -325,12 +326,22 @@ private fun CarCastMainScreen() {
                     }
                 },
                 onCycleQuality = {
-                    virtualPreset = (virtualPreset + 1) % 3
-                    targetHeight = if (virtualPreset == 2) 720 else 1080
-                    val label = when (virtualPreset) {
-                        0 -> "1920×960 极越宽屏"
-                        1 -> "1920×1080 16:9"
-                        else -> "1280×720 极速"
+                    virtualPreset = (virtualPreset + 1) % 4
+                    val (vw, vh, fps, label) = when (virtualPreset) {
+                        0 -> Quadruple(1600, 800, 60, "1600×800 · 60fps（极速宽屏）")
+                        1 -> Quadruple(1920, 960, 60, "1920×960 · 60fps（高清宽屏）")
+                        2 -> Quadruple(1280, 720, 60, "1280×720 · 60fps（16:9 极速）")
+                        else -> Quadruple(1920, 1080, 30, "1920×1080 · 30fps（16:9 超清）")
+                    }
+                    targetHeight = vh
+                    targetFps = fps
+                    if (casting) {
+                        ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                            action = CarCastServerService.ACTION_UPDATE_QUALITY
+                            putExtra(CarCastServerService.EXTRA_WIDTH, vw)
+                            putExtra(CarCastServerService.EXTRA_HEIGHT, vh)
+                            putExtra(CarCastServerService.EXTRA_FPS, fps)
+                        })
                     }
                     Toast.makeText(ctx, "画质已切换为：$label", Toast.LENGTH_SHORT).show()
                 },
@@ -406,9 +417,10 @@ private fun JiyueHomeDashboard(
         ShizukuStatus.NOT_INSTALLED -> "未安装"
     }
     val presetText = when (virtualPreset) {
-        0 -> "1920×960 · ${targetFps}fps"
-        1 -> "1920×1080 · ${targetFps}fps"
-        else -> "1280×720 · ${targetFps}fps"
+        0 -> "1600×800 · ${targetFps}fps"
+        1 -> "1920×960 · ${targetFps}fps"
+        2 -> "1280×720 · ${targetFps}fps"
+        else -> "1920×1080 · ${targetFps}fps"
     }
 
     LazyColumn(
@@ -919,6 +931,8 @@ private fun MediaRootsTab(
         }
     }
 }
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->

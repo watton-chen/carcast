@@ -76,6 +76,7 @@ class CarCastServerService : Service() {
         const val ACTION_STOP_SERVER = "com.carcast.STOP_SERVER"
         const val ACTION_START_CAST = "com.carcast.START_CAST"
         const val ACTION_START_VIRTUAL_CAST = "com.carcast.START_VIRTUAL_CAST"
+        const val ACTION_UPDATE_QUALITY = "com.carcast.UPDATE_QUALITY"
         const val ACTION_STOP_CAST = "com.carcast.STOP_CAST"
         const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
 
@@ -129,10 +130,10 @@ class CarCastServerService : Service() {
     private var controlEnabled = true
 
     @Volatile
-    private var lastTargetHeight = 1080
+    private var lastTargetHeight = 800
 
     @Volatile
-    private var lastFps = 30
+    private var lastFps = 60
 
     override fun onCreate() {
         super.onCreate()
@@ -145,10 +146,12 @@ class CarCastServerService : Service() {
                 }
             },
             onAudioPcm = { pcm ->
-                scope.launch {
-                    wsClients.values.forEach { peer ->
-                        if (peer.wantAudio) {
-                            runCatching { peer.session.send(Frame.Binary(true, pcm)) }
+                if (wsClients.values.any { it.wantAudio }) {
+                    scope.launch {
+                        wsClients.values.forEach { peer ->
+                            if (peer.wantAudio) {
+                                runCatching { peer.session.send(Frame.Binary(true, pcm)) }
+                            }
                         }
                     }
                 }
@@ -192,8 +195,8 @@ class CarCastServerService : Service() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(EXTRA_DATA_INTENT)
                     }
-                    val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, 1080)
-                    val fps = intent.getIntExtra(EXTRA_FPS, 30)
+                    val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, 800)
+                    val fps = intent.getIntExtra(EXTRA_FPS, 60)
                     lastTargetHeight = targetHeight
                     lastFps = fps
                     audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, true)
@@ -222,10 +225,11 @@ class CarCastServerService : Service() {
                     promoteForeground(includeMediaProjection = false)
                     if (ktorServer == null) startHttpServer()
                     ShizukuManager.init(applicationContext)
-                    val w = intent.getIntExtra(EXTRA_WIDTH, 1920)
-                    val h = intent.getIntExtra(EXTRA_HEIGHT, 960)
+                    val w = intent.getIntExtra(EXTRA_WIDTH, 1600)
+                    val h = intent.getIntExtra(EXTRA_HEIGHT, 800)
                     val dpi = intent.getIntExtra(EXTRA_DPI, 240)
-                    val fps = intent.getIntExtra(EXTRA_FPS, 30)
+                    val fps = intent.getIntExtra(EXTRA_FPS, 60)
+                    lastFps = fps
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
 
                     val displayId = rtcEngine.startVirtualDisplayCapture(w, h, dpi, fps)
@@ -239,6 +243,22 @@ class CarCastServerService : Service() {
                     _lastError.value = "启动独立虚拟副屏失败：${err.message}"
                     updateNotification()
                     broadcastStatus()
+                }
+            }
+            ACTION_UPDATE_QUALITY -> {
+                val fps = intent.getIntExtra(EXTRA_FPS, lastFps)
+                lastFps = fps
+                if (rtcEngine.isCasting) {
+                    if (rtcEngine.isVirtualMode) {
+                        val w = intent.getIntExtra(EXTRA_WIDTH, rtcEngine.currentWidth)
+                        val h = intent.getIntExtra(EXTRA_HEIGHT, rtcEngine.currentHeight)
+                        rtcEngine.updateOrientation(w, h, fps)
+                    } else {
+                        val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, lastTargetHeight)
+                        lastTargetHeight = targetHeight
+                        val (outW, outH) = computeCaptureDimensions(targetHeight)
+                        rtcEngine.updateOrientation(outW, outH, fps)
+                    }
                 }
             }
             ACTION_STOP_CAST -> {
@@ -268,16 +288,23 @@ class CarCastServerService : Service() {
         val dm = resources.displayMetrics
         val w = dm.widthPixels.coerceAtLeast(1)
         val h = dm.heightPixels.coerceAtLeast(1)
-        val clampedTarget = shortSideTarget.coerceAtLeast(360)
+        val clampedTarget = shortSideTarget.coerceIn(480, 1080)
+        val maxLongSide = if (clampedTarget <= 800) 1600 else 1920
         return if (w >= h) {
-            // 横屏：高度锁定为 targetHeight (720/1080)，宽度按比例放大（适配带鱼屏）
-            val outH = clampedTarget
-            val outW = (outH.toDouble() * w / h).toInt().coerceAtMost(2560)
+            // 横屏：限制最大长边为 1600/1920，防止 20:9 手机产生 2400x1080 压垮编码器
+            val ratio = w.toDouble() / h.toDouble()
+            var outH = clampedTarget
+            var outW = (outH * ratio).toInt()
+            if (outW > maxLongSide) {
+                outW = maxLongSide
+                outH = (outW / ratio).toInt().coerceAtLeast(360)
+            }
             outW to outH
         } else {
-            // 竖屏：高度锁定为 targetHeight，宽度按比例缩小
-            val outH = clampedTarget
-            val outW = (outH.toDouble() * w / h).toInt().coerceAtLeast(360)
+            // 竖屏：高度限制在 clampedTarget（如 800/960/1080），宽度等比缩放
+            val ratio = w.toDouble() / h.toDouble()
+            val outH = clampedTarget.coerceAtMost(maxLongSide)
+            val outW = (outH * ratio).toInt().coerceAtLeast(360)
             outW to outH
         }
     }
@@ -537,10 +564,13 @@ class CarCastServerService : Service() {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         when (obj["type"]?.jsonPrimitive?.content) {
             "rtc_join" -> {
-                wsClients[clientId]?.wantAudio = obj["wantAudio"]?.jsonPrimitive?.content != "false"
+                wsClients[clientId]?.wantAudio = obj["wantAudio"]?.jsonPrimitive?.content == "true"
                 if (rtcEngine.isCasting) {
                     rtcEngine.createOffer(clientId)
                 }
+            }
+            "rtc_audio" -> {
+                wsClients[clientId]?.wantAudio = obj["enabled"]?.jsonPrimitive?.content == "true"
             }
             "rtc_leave" -> {
                 wsClients[clientId]?.wantAudio = false

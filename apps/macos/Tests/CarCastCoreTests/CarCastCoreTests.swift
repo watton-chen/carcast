@@ -47,6 +47,31 @@ final class CarCastCoreTests: XCTestCase {
         XCTAssertNil(NetworkUtils.patchMdnsCandidate(normal, lanIP: "10.119.57.159"))
     }
 
+    func testOptimizeVideoSdpPrefersH264BaselineAndBitrate() {
+        let sample = [
+            "v=0",
+            "m=video 9 UDP/TLS/RTP/SAVPF 96 97 100 101 102 103",
+            "c=IN IP4 0.0.0.0",
+            "a=rtpmap:96 VP8/90000",
+            "a=rtpmap:97 rtx/90000",
+            "a=fmtp:97 apt=96",
+            "a=rtpmap:100 H264/90000",
+            "a=fmtp:100 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=640c1f",
+            "a=rtpmap:101 rtx/90000",
+            "a=fmtp:101 apt=100",
+            "a=rtpmap:102 H264/90000",
+            "a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f",
+            "a=rtpmap:103 rtx/90000",
+            "a=fmtp:103 apt=102"
+        ].joined(separator: "\r\n")
+
+        let out = NetworkUtils.optimizeVideoSdp(sample, minBitrateKbps: 2500, startBitrateKbps: 6000, maxBitrateKbps: 12000)
+        let lines = out.components(separatedBy: "\r\n")
+        XCTAssertEqual(lines[1], "m=video 9 UDP/TLS/RTP/SAVPF 102 103 100 101 96 97")
+        XCTAssertEqual(lines[3], "b=AS:12000")
+        XCTAssertTrue(lines.contains("a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;x-google-min-bitrate=2500;x-google-start-bitrate=6000;x-google-max-bitrate=12000"))
+    }
+
     func testConfigStoreRoundTrip() {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("carcast-test-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: tmp) }
