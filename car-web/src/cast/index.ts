@@ -1,5 +1,12 @@
 import type { ControlMessage, HostInfo } from '../types';
 import { mapClientToNormalizedVideo } from '../utils/coord';
+import {
+  clamp,
+  computePopoverPosition,
+  resolveFabPosition,
+  snapFabToNearestEdge,
+  type FabDockState
+} from '../utils/floatingSnap';
 import { PcmStreamPlayer } from '../utils/pcmPlayer';
 import type { CarCastWsClient } from '../utils/wsClient';
 
@@ -10,26 +17,43 @@ export interface CastViewOptions {
   navigate: (path: string) => void;
 }
 
+const FAB_SIZE = 54;
+const FAB_STORAGE_KEY = 'carcast_fab_dock_v1';
+
+const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
+
 export class CastView {
   private readonly opts: CastViewOptions;
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
   private activeSessionId = 0;
+
   private videoEl!: HTMLVideoElement;
   private placeholderEl!: HTMLElement;
   private statsEl!: HTMLElement;
+  private fabEl!: HTMLButtonElement;
   private hudEl!: HTMLElement;
+  private moreBodyEl!: HTMLElement;
+  private moreArrowEl!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
   private controlBtn!: HTMLButtonElement;
   private fitBtn!: HTMLButtonElement;
+  private fsBtn!: HTMLButtonElement;
+  private statsBtn!: HTMLButtonElement;
 
   private objectFit: 'contain' | 'cover' = 'contain';
   private controlActive = true;
   private soundUnlocked = false;
   private showStats = false;
   private hudOpen = false;
+  private moreOpen = false;
   private hudTimer: number | null = null;
   private statsTimer: number | null = null;
+
+  private dockState: FabDockState = loadDockState();
+  private fabX = 10;
+  private fabY = 400;
+
   private lastFrames = 0;
   private lastStatsTs = performance.now();
   private lastBytesReceived = 0;
@@ -43,11 +67,13 @@ export class CastView {
   private unsubJson: (() => void) | null = null;
   private unsubBin: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
+  private readonly handleResizeBound = () => this.applyDockedPosition(false);
 
   constructor(opts: CastViewOptions) {
     this.opts = opts;
     this.buildDom();
     this.bindEvents();
+    this.applyDockedPosition(false);
     this.joinIfReady();
   }
 
@@ -55,45 +81,86 @@ export class CastView {
     const info = this.opts.getInfo();
     const isAndroidHost = info?.platform === 'android';
 
-    const brandWing = `<svg viewBox="0 0 1024 1024" width="54" height="54" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
-
     this.opts.container.innerHTML = `
       <div class="cast-shell" id="castShell">
         <video class="cast-video" id="castVideo" autoplay playsinline muted></video>
         <div class="cast-touch-layer" id="castTouchLayer"></div>
+
         <div class="cast-placeholder" id="castPlaceholder">
-          <div class="cast-placeholder-logo">${brandWing}</div>
+          <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
           <h2>等待宿主机开始投屏</h2>
           <p>请在手机或 Mac 的 CarCast App 中启动独立虚拟副屏或主屏投屏</p>
-          <button class="btn primary" id="castBackHomeBtn">返回座舱主页</button>
+          <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
         </div>
+
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
-        <button class="cast-edge-handle" id="castEdgeHandle" title="展开控制栏" aria-label="展开控制栏">
-          <span class="cast-edge-pill"></span>
+
+        <!-- ColorOS 17 可自由拖动四边自动磁吸悬浮球 -->
+        <button class="cast-fab" id="castFab" title="拖动可吸附四边，点击展开控制" aria-label="悬浮控制球">
+          <span class="cast-fab-mark">${BRAND_WING_SVG}</span>
         </button>
-        <div class="cast-hud dim" id="castHud">
-          <div class="cast-hud-head">
-            <span class="cast-hud-title">控制栏</span>
-            <button class="btn cast-hud-close" id="hudCloseBtn">✕</button>
+
+        <!-- ColorOS 17 分层级悬浮控制面板（一级高频 + 二级画面与更多设置） -->
+        <div class="cast-popover dim" id="castHud">
+          <div class="cast-pop-head">
+            <div class="cast-pop-title-wrap">
+              <span class="cast-pop-dot"></span>
+              <span class="cast-pop-title">智联控制</span>
+            </div>
+            <button class="cast-pop-close" id="hudCloseBtn" aria-label="收起">✕</button>
           </div>
-          <div class="cast-hud-group">
-            <button class="btn" id="hudHomeBtn">← 桌面</button>
-            <button class="btn warn" id="hudMuteBtn">🔇 声音</button>
-            <button class="btn ok" id="hudControlBtn">👆 反控: 开</button>
-            <button class="btn" id="hudFitBtn">比例: 完整</button>
-            <button class="btn" id="hudFsBtn">⛶ 全屏</button>
-            <button class="btn" id="hudStatsBtn">指标: 关</button>
-          </div>
-          <div class="cast-hud-divider"></div>
-          <div class="cast-hud-group" id="hudKeysGroup">
+
+          <!-- 一级区域 1：高频系统导航键 -->
+          <div class="cast-tier-label">快捷导航</div>
+          <div class="cast-nav-row" id="hudKeysGroup">
             ${
               isAndroidHost
-                ? `<button class="btn" data-key="BACK">◀ 返回</button>
-                   <button class="btn" data-key="HOME">● 桌面</button>
-                   <button class="btn" data-key="RECENTS">■ 多任务</button>`
-                : `<button class="btn" data-key="ESC">ESC</button>
-                   <button class="btn" data-key="SPACE">空格/暂停</button>`
+                ? `<button class="cast-key-btn" data-key="BACK">◀ 返回</button>
+                   <button class="cast-key-btn" data-key="HOME">● 桌面</button>
+                   <button class="cast-key-btn" data-key="RECENTS">■ 任务</button>`
+                : `<button class="cast-key-btn" data-key="ESC">ESC</button>
+                   <button class="cast-key-btn" data-key="SPACE">空格 / 暂停</button>`
             }
+          </div>
+
+          <!-- 一级区域 2：核心开关双磁贴 -->
+          <div class="cast-tier-label">核心控制</div>
+          <div class="cast-primary-grid">
+            <button class="cast-tile-btn warn" id="hudMuteBtn">
+              <span class="tile-ico">🔇</span>
+              <span class="tile-txt">开启声音</span>
+            </button>
+            <button class="cast-tile-btn ok" id="hudControlBtn">
+              <span class="tile-ico">👆</span>
+              <span class="tile-txt">反控: 开</span>
+            </button>
+          </div>
+
+          <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
+
+          <!-- 二级折叠区：画面与进阶设置 -->
+          <button class="cast-more-toggle" id="hudMoreToggle">
+            <span>画面与进阶设置</span>
+            <span class="cast-more-arrow" id="hudMoreArrow">▾</span>
+          </button>
+
+          <div class="cast-more-body" id="hudMoreBody" style="display:none;">
+            <div class="cast-sub-row">
+              <span class="sub-label">画面比例</span>
+              <button class="cast-pill-btn" id="hudFitBtn">完整显示</button>
+            </div>
+            <div class="cast-sub-row">
+              <span class="sub-label">浏览器全屏</span>
+              <button class="cast-pill-btn" id="hudFsBtn">进入全屏</button>
+            </div>
+            <div class="cast-sub-row">
+              <span class="sub-label">性能指标浮层</span>
+              <button class="cast-pill-btn" id="hudStatsBtn">关闭</button>
+            </div>
+            <div class="cast-sub-row">
+              <span class="sub-label">悬浮球归位</span>
+              <button class="cast-pill-btn" id="hudResetFabBtn">重置左侧</button>
+            </div>
           </div>
         </div>
       </div>
@@ -102,15 +169,21 @@ export class CastView {
     this.videoEl = document.getElementById('castVideo') as HTMLVideoElement;
     this.placeholderEl = document.getElementById('castPlaceholder') as HTMLElement;
     this.statsEl = document.getElementById('castStats') as HTMLElement;
+    this.fabEl = document.getElementById('castFab') as HTMLButtonElement;
     this.hudEl = document.getElementById('castHud') as HTMLElement;
+    this.moreBodyEl = document.getElementById('hudMoreBody') as HTMLElement;
+    this.moreArrowEl = document.getElementById('hudMoreArrow') as HTMLElement;
     this.muteBtn = document.getElementById('hudMuteBtn') as HTMLButtonElement;
     this.controlBtn = document.getElementById('hudControlBtn') as HTMLButtonElement;
     this.fitBtn = document.getElementById('hudFitBtn') as HTMLButtonElement;
+    this.fsBtn = document.getElementById('hudFsBtn') as HTMLButtonElement;
+    this.statsBtn = document.getElementById('hudStatsBtn') as HTMLButtonElement;
   }
 
   private bindEvents(): void {
     document.getElementById('castBackHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     document.getElementById('hudHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
+    document.getElementById('hudCloseBtn')?.addEventListener('click', () => this.setHudOpen(false));
 
     this.muteBtn.addEventListener('click', async () => {
       this.soundUnlocked = !this.soundUnlocked;
@@ -119,45 +192,67 @@ export class CastView {
       if (this.soundUnlocked) {
         this.videoEl.play().catch(() => {});
         await this.pcmPlayer.enable().catch(() => {});
-        this.muteBtn.textContent = '🔊 声音已开启';
-        this.muteBtn.className = 'btn ok';
+        this.muteBtn.className = 'cast-tile-btn ok';
+        this.muteBtn.innerHTML = '<span class="tile-ico">🔊</span><span class="tile-txt">声音已开</span>';
       } else {
         this.pcmPlayer.disable();
-        this.muteBtn.textContent = '🔇 点击开启声音';
-        this.muteBtn.className = 'btn warn';
+        this.muteBtn.className = 'cast-tile-btn warn';
+        this.muteBtn.innerHTML = '<span class="tile-ico">🔇</span><span class="tile-txt">开启声音</span>';
       }
       this.bumpHud();
     });
 
     this.controlBtn.addEventListener('click', () => {
       this.controlActive = !this.controlActive;
-      this.controlBtn.textContent = this.controlActive ? '👆 反控: 开' : '🚫 反控: 关';
-      this.controlBtn.className = this.controlActive ? 'btn ok' : 'btn';
+      this.controlBtn.className = this.controlActive ? 'cast-tile-btn ok' : 'cast-tile-btn';
+      this.controlBtn.innerHTML = this.controlActive
+        ? '<span class="tile-ico">👆</span><span class="tile-txt">反控: 开</span>'
+        : '<span class="tile-ico">🚫</span><span class="tile-txt">反控: 关</span>';
+      this.bumpHud();
+    });
+
+    document.getElementById('hudMoreToggle')?.addEventListener('click', () => {
+      this.moreOpen = !this.moreOpen;
+      this.moreBodyEl.style.display = this.moreOpen ? 'flex' : 'none';
+      this.moreArrowEl.textContent = this.moreOpen ? '▴' : '▾';
+      this.positionPopover();
       this.bumpHud();
     });
 
     this.fitBtn.addEventListener('click', () => {
       this.objectFit = this.objectFit === 'contain' ? 'cover' : 'contain';
       this.videoEl.classList.toggle('cover', this.objectFit === 'cover');
-      this.fitBtn.textContent = this.objectFit === 'contain' ? '比例: 完整' : '比例: 铺满';
+      this.fitBtn.textContent = this.objectFit === 'contain' ? '完整显示' : '铺满画面';
+      this.fitBtn.classList.toggle('active', this.objectFit === 'cover');
       this.bumpHud();
     });
 
-    document.getElementById('hudFsBtn')?.addEventListener('click', () => {
+    this.fsBtn.addEventListener('click', () => {
       const shell = document.getElementById('castShell');
       if (!document.fullscreenElement) {
         shell?.requestFullscreen?.().catch(() => {});
+        this.fsBtn.textContent = '退出全屏';
+        this.fsBtn.classList.add('active');
       } else {
         document.exitFullscreen?.().catch(() => {});
+        this.fsBtn.textContent = '进入全屏';
+        this.fsBtn.classList.remove('active');
       }
       this.bumpHud();
     });
 
-    document.getElementById('hudStatsBtn')?.addEventListener('click', (e) => {
+    this.statsBtn.addEventListener('click', () => {
       this.showStats = !this.showStats;
       this.statsEl.style.display = this.showStats ? 'block' : 'none';
-      const btn = e.currentTarget as HTMLButtonElement | null;
-      if (btn) btn.textContent = this.showStats ? '指标: 开' : '指标: 关';
+      this.statsBtn.textContent = this.showStats ? '已开启' : '关闭';
+      this.statsBtn.classList.toggle('active', this.showStats);
+      this.bumpHud();
+    });
+
+    document.getElementById('hudResetFabBtn')?.addEventListener('click', () => {
+      this.dockState = { edge: 'left', ratio: 0.5 };
+      saveDockState(this.dockState);
+      this.applyDockedPosition(true);
       this.bumpHud();
     });
 
@@ -170,9 +265,10 @@ export class CastView {
     });
 
     this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
-    document.getElementById('hudCloseBtn')?.addEventListener('click', () => this.setHudOpen(false));
-    document.getElementById('castEdgeHandle')?.addEventListener('click', () => this.setHudOpen(!this.hudOpen));
+    this.bindDraggableFab();
     this.bindTouchControl();
+    window.addEventListener('resize', this.handleResizeBound);
+    document.addEventListener('fullscreenchange', this.handleResizeBound);
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
     this.unsubBin = this.opts.ws.onBinary((buf) => {
@@ -186,6 +282,103 @@ export class CastView {
 
     this.statsTimer = window.setInterval(() => { void this.updateStats(); }, 1500);
     this.setHudOpen(false);
+  }
+
+  /**
+   * 悬浮球自由拖动 + 松手自动吸附四边（左 / 右 / 上 / 下）
+   */
+  private bindDraggableFab(): void {
+    let dragging = false;
+    let moved = false;
+    let startClientX = 0;
+    let startClientY = 0;
+    let originX = 0;
+    let originY = 0;
+
+    this.fabEl.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      dragging = true;
+      moved = false;
+      startClientX = ev.clientX;
+      startClientY = ev.clientY;
+      originX = this.fabX;
+      originY = this.fabY;
+      this.fabEl.setPointerCapture?.(ev.pointerId);
+      this.fabEl.classList.add('dragging');
+      this.fabEl.classList.remove('snapping');
+    });
+
+    this.fabEl.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      const dx = ev.clientX - startClientX;
+      const dy = ev.clientY - startClientY;
+      if (!moved && Math.hypot(dx, dy) > 8) {
+        moved = true;
+        if (this.hudOpen) this.setHudOpen(false);
+      }
+      if (!moved) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      this.fabX = clamp(originX + dx, 4, Math.max(4, vw - FAB_SIZE - 4));
+      this.fabY = clamp(originY + dy, 4, Math.max(4, vh - FAB_SIZE - 4));
+      this.fabEl.style.transform = `translate3d(${this.fabX}px, ${this.fabY}px, 0)`;
+    });
+
+    const endDrag = (ev: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      this.fabEl.classList.remove('dragging');
+      try { this.fabEl.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+
+      if (!moved) {
+        this.setHudOpen(!this.hudOpen);
+        return;
+      }
+
+      const cx = this.fabX + FAB_SIZE / 2;
+      const cy = this.fabY + FAB_SIZE / 2;
+      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, FAB_SIZE);
+      this.dockState = { edge: snapped.edge, ratio: snapped.ratio };
+      this.fabX = snapped.x;
+      this.fabY = snapped.y;
+      saveDockState(this.dockState);
+      this.fabEl.dataset.edge = snapped.edge;
+      this.fabEl.classList.add('snapping');
+      this.fabEl.style.transform = `translate3d(${this.fabX}px, ${this.fabY}px, 0)`;
+    };
+
+    this.fabEl.addEventListener('pointerup', endDrag);
+    this.fabEl.addEventListener('pointercancel', endDrag);
+  }
+
+  private applyDockedPosition(animate: boolean): void {
+    const pos = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, FAB_SIZE);
+    this.fabX = pos.x;
+    this.fabY = pos.y;
+    this.fabEl.dataset.edge = this.dockState.edge;
+    this.fabEl.classList.toggle('snapping', animate);
+    this.fabEl.style.transform = `translate3d(${this.fabX}px, ${this.fabY}px, 0)`;
+    if (this.hudOpen) {
+      this.positionPopover();
+    }
+  }
+
+  private positionPopover(): void {
+    const rect = this.hudEl.getBoundingClientRect();
+    const popW = rect.width > 40 ? rect.width : 292;
+    const popH = rect.height > 40 ? rect.height : 320;
+    const pos = computePopoverPosition(
+      this.dockState.edge,
+      this.fabX,
+      this.fabY,
+      FAB_SIZE,
+      popW,
+      popH,
+      window.innerWidth,
+      window.innerHeight
+    );
+    this.hudEl.style.left = `${pos.x}px`;
+    this.hudEl.style.top = `${pos.y}px`;
   }
 
   private bindTouchControl(): void {
@@ -207,7 +400,7 @@ export class CastView {
     };
 
     layer.addEventListener('pointerdown', (ev) => {
-      // 点击投屏画面反控时绝不弹出控件；若控制栏当前展开则立即自动收起
+      // 点击投屏画面反控时绝不弹出控件；若控制面板当前展开则自动收起
       if (this.hudOpen) this.setHudOpen(false);
       this.pointerDown = true;
       layer.setPointerCapture?.(ev.pointerId);
@@ -262,7 +455,6 @@ export class CastView {
 
   private joinIfReady(): void {
     if (this.opts.ws.isConnected()) {
-      // 静音状态下不拉取 ws_pcm 原始音频，避免 1.5Mbps TCP 音频流抢占热点带宽和 JS 主线程
       this.opts.ws.sendJson({ type: 'rtc_join', wantAudio: this.soundUnlocked });
     }
   }
@@ -312,7 +504,6 @@ export class CastView {
     };
 
     pc.ontrack = (ev) => {
-      // 关闭浏览器端 WebRTC 抖动缓冲延迟，确保实时画面与触摸反控零滞后
       const receiver = ev.receiver as RTCRtpReceiver & {
         playoutDelayHint?: number;
         jitterBufferTarget?: number;
@@ -345,7 +536,6 @@ export class CastView {
     };
 
     await pc.setRemoteDescription(offerSdp);
-    // 客户端也显式将 H.264 置顶，确保车机 8295 走硬件解码管线
     try {
       const caps = RTCRtpReceiver.getCapabilities?.('video');
       if (caps?.codecs?.length) {
@@ -359,7 +549,7 @@ export class CastView {
           });
         }
       }
-    } catch { /* ignore unsupported browsers */ }
+    } catch { /* ignore */ }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     this.opts.ws.sendJson({ type: 'rtc_answer', sessionId, sdp: pc.localDescription });
@@ -383,7 +573,13 @@ export class CastView {
 
   private setHudOpen(open: boolean): void {
     this.hudOpen = open;
-    this.hudEl.classList.toggle('dim', !open);
+    this.fabEl.classList.toggle('open', open);
+    if (open) {
+      this.hudEl.classList.remove('dim');
+      this.positionPopover();
+    } else {
+      this.hudEl.classList.add('dim');
+    }
     if (this.hudTimer !== null) {
       window.clearTimeout(this.hudTimer);
       this.hudTimer = null;
@@ -391,7 +587,7 @@ export class CastView {
     if (open) {
       this.hudTimer = window.setTimeout(() => {
         if (this.pc) this.setHudOpen(false);
-      }, 5000);
+      }, 6500);
     }
   }
 
@@ -454,10 +650,31 @@ export class CastView {
     this.opts.ws.sendJson({ type: 'rtc_leave' });
     this.closePeer();
     this.pcmPlayer.destroy();
+    window.removeEventListener('resize', this.handleResizeBound);
+    document.removeEventListener('fullscreenchange', this.handleResizeBound);
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
     if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
     this.unsubJson?.();
     this.unsubBin?.();
     this.unsubState?.();
   }
+}
+
+function loadDockState(): FabDockState {
+  try {
+    const raw = localStorage.getItem(FAB_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<FabDockState>;
+      if (parsed.edge === 'left' || parsed.edge === 'right' || parsed.edge === 'top' || parsed.edge === 'bottom') {
+        return { edge: parsed.edge, ratio: typeof parsed.ratio === 'number' ? clamp(parsed.ratio, 0, 1) : 0.5 };
+      }
+    }
+  } catch { /* ignore */ }
+  return { edge: 'left', ratio: 0.5 };
+}
+
+function saveDockState(state: FabDockState): void {
+  try {
+    localStorage.setItem(FAB_STORAGE_KEY, JSON.stringify(state));
+  } catch { /* ignore */ }
 }
