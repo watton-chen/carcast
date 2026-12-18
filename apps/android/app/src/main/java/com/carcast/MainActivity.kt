@@ -54,10 +54,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
+import com.carcast.carmode.CarModeActivity
 import com.carcast.control.CarCastAccessibilityService
 import com.carcast.data.ConfigStore
 import com.carcast.model.MediaRootConfig
 import com.carcast.model.PortalWidget
+import com.carcast.oppo.CarLifeHeadUnitProbe
+import com.carcast.oppo.OppoCarLinkInspector
 import com.carcast.server.CarCastServerService
 import com.carcast.util.NetworkUtils
 import java.util.UUID
@@ -170,9 +173,10 @@ private fun CarCastMainScreen() {
     Scaffold(
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Text("📡") }, label = { Text("投屏与服务") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Text("🎨") }, label = { Text("自定义主页") })
-                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Text("🎬") }, label = { Text("本地影音") })
+                NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Text("📡") }, label = { Text("投屏") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Text("🚗") }, label = { Text("车联桌面") })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Text("🎨") }, label = { Text("自定义页") })
+                NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Text("🎬") }, label = { Text("本地影音") })
             }
         }
     ) { innerPadding ->
@@ -247,7 +251,19 @@ private fun CarCastMainScreen() {
                 onControlChange = { controlEnabled = it }
             )
 
-            1 -> PortalEditorTab(
+            1 -> OppoAndCarModeTab(
+                modifier = mod,
+                onLaunchCarMode = {
+                    ctx.startActivity(Intent(ctx, CarModeActivity::class.java))
+                },
+                onCopyText = { text, tip ->
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("CarCast Report", text))
+                    Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+                }
+            )
+
+            2 -> PortalEditorTab(
                 modifier = mod,
                 prefs = prefs,
                 onUpdate = { saveAndNotify(it) },
@@ -258,7 +274,7 @@ private fun CarCastMainScreen() {
                 }
             )
 
-            2 -> MediaRootsTab(
+            3 -> MediaRootsTab(
                 modifier = mod,
                 roots = prefs.mediaRoots,
                 onAddRoot = { mediaDirLauncher.launch(null) },
@@ -453,6 +469,121 @@ private fun PortalEditorTab(
                             newUrl = "https://"
                         }
                     }) { Text("添加到车机主页") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OppoAndCarModeTab(
+    modifier: Modifier,
+    onLaunchCarMode: () -> Unit,
+    onCopyText: (String, String) -> Unit
+) {
+    val ctx = LocalContext.current
+    var scanned by remember { mutableStateOf(OppoCarLinkInspector.scanOppoCarPackages(ctx)) }
+    val probeRunning by CarLifeHeadUnitProbe.running.collectAsState()
+    val probeLogs by CarLifeHeadUnitProbe.logs.collectAsState()
+
+    LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("仿 OPPO Car+ 横屏车载桌面（100% 免 Root 可用）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("开启投屏后点击下方按钮，手机将自动切强制横屏沉浸桌面，车机大屏自动撑满无黑边；车机底栏点「🚗 车载桌面」可随时切回。", style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = onLaunchCarMode,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🚗 进入仿 Car+ 横屏车载桌面")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("OPPO Car+ 车联组件探测与一键调起", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            OppoCarLinkInspector.launchBestOppoCarEntry(ctx)
+                                .onSuccess { Toast.makeText(ctx, "已调起：$it", Toast.LENGTH_SHORT).show() }
+                                .onFailure { Toast.makeText(ctx, "调起失败：${it.message}", Toast.LENGTH_LONG).show() }
+                        }) { Text("一键调起 Car+") }
+                        OutlinedButton(onClick = { scanned = OppoCarLinkInspector.scanOppoCarPackages(ctx) }) { Text("重新扫描") }
+                        OutlinedButton(onClick = {
+                            onCopyText(OppoCarLinkInspector.exportReport(scanned), "已复制 OPPO 车联扫描报告")
+                        }) { Text("复制报告") }
+                    }
+                    if (scanned.isEmpty()) {
+                        Text("未检测到已知 OPPO 车联或 CarLife 包。", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("检测到 ${scanned.size} 个相关车联组件包：", style = MaterialTheme.typography.bodySmall, color = Color(0xFF38BDF8))
+                    }
+                }
+            }
+        }
+
+        items(scanned, key = { it.packageName }) { pkg ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${pkg.label} (v${pkg.versionName})", fontWeight = FontWeight.Bold)
+                            Text(pkg.packageName, style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedButton(onClick = {
+                            OppoCarLinkInspector.launchPackageDefault(ctx, pkg.packageName)
+                                .onFailure { Toast.makeText(ctx, "拉起失败：${it.message}", Toast.LENGTH_SHORT).show() }
+                        }) { Text("打开") }
+                    }
+                    if (pkg.exportedActivities.isEmpty()) {
+                        Text("无 exported=true Activity", style = MaterialTheme.typography.bodySmall, color = Color(0xFF94A3B8))
+                    } else {
+                        pkg.exportedActivities.take(12).forEach { act ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = act.shortName + if (act.permission.isNullOrBlank()) "" else " [需权限]",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(onClick = {
+                                    OppoCarLinkInspector.launchActivity(ctx, act.packageName, act.className)
+                                        .onFailure { Toast.makeText(ctx, "失败：${it.javaClass.simpleName}: ${it.message}", Toast.LENGTH_LONG).show() }
+                                }) { Text("拉起") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("本机 CarLife 协议握手实验 (TCP 7240~7245)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("开启后在本机模拟 CarLife 车机端口，再点上方「一键调起 Car+」观察是否触发回环连接。", style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            if (probeRunning) CarLifeHeadUnitProbe.stop() else CarLifeHeadUnitProbe.start()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = if (probeRunning) Color(0xFFDC2626) else Color(0xFF16A34A))
+                    ) {
+                        Text(if (probeRunning) "⏹ 停止 CarLife 实验监听" else "▶ 开启 CarLife 实验监听")
+                    }
+                    if (probeLogs.isNotEmpty()) {
+                        Text(
+                            probeLogs.take(10).joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF7DD3FC)
+                        )
+                    }
                 }
             }
         }

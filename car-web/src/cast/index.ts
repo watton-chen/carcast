@@ -72,7 +72,8 @@ export class CastView {
           <div class="cast-hud-group" id="hudKeysGroup">
             ${
               isAndroidHost
-                ? `<button class="btn" data-key="BACK">◀ 返回</button>
+                ? `<button class="btn primary" data-key="CAR_MODE">🚗 车载桌面</button>
+                   <button class="btn" data-key="BACK">◀ 返回</button>
                    <button class="btn" data-key="HOME">● 桌面</button>
                    <button class="btn" data-key="RECENTS">■ 多任务</button>`
                 : `<button class="btn" data-key="ESC">ESC</button>

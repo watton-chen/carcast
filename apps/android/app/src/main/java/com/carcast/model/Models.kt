@@ -45,6 +45,7 @@ data class AppPreferences(
     val port: Int = 8889,
     val customSiteConfigured: Boolean = false,
     val mediaRoots: List<MediaRootConfig> = emptyList(),
+    val carModePackages: List<String> = emptyList(),
     val portalConfig: PortalConfig = PortalConfig()
 )
 

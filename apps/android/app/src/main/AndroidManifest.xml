@@ -11,6 +11,23 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Android 11+ 包可见性声明：扫描手机桌面应用与 OPPO Car+ / CarLife 车联包 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <package android:name="com.heytap.opluscarlink" />
+        <package android:name="com.heytap.carlink" />
+        <package android:name="com.oplus.carlink" />
+        <package android:name="com.oplus.ocar" />
+        <package android:name="com.oplus.carplus" />
+        <package android:name="com.coloros.carplus" />
+        <package android:name="com.baidu.carlife" />
+        <package android:name="com.baidu.carlifevehicle" />
+        <package android:name="com.heytap.speechassist" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:label="@string/app_name"
@@ -28,6 +45,13 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".carmode.CarModeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape" />
+
         <service
             android:name=".server.CarCastServerService"
             android:enabled="true"
@@ -43,7 +67,7 @@
                 <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
             <meta-data
-                android:name="android.accessibilityservice"
+                android:name="android.accessibilityservice.AccessibilityService"
                 android:resource="@xml/accessibility_service_config" />
         </service>
     </application>

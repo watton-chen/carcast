@@ -8,12 +8,14 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import com.carcast.MainActivity
+import com.carcast.carmode.CarModeActivity
 import com.carcast.control.CarCastAccessibilityService
 import com.carcast.data.ConfigStore
 import com.carcast.model.ControlPayload
@@ -117,6 +119,12 @@ class CarCastServerService : Service() {
     @Volatile
     private var controlEnabled = true
 
+    @Volatile
+    private var lastTargetHeight = 1080
+
+    @Volatile
+    private var lastFps = 30
+
     override fun onCreate() {
         super.onCreate()
         configStore = ConfigStore(applicationContext)
@@ -137,9 +145,7 @@ class CarCastServerService : Service() {
                 }
             },
             onControlPayload = { payload ->
-                if (controlEnabled) {
-                    CarCastAccessibilityService.instance?.handleControl(payload)
-                }
+                dispatchControlPayload(payload)
             },
             onCaptureStopped = { reason ->
                 _casting.value = false
@@ -177,16 +183,15 @@ class CarCastServerService : Service() {
                     }
                     val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, 1080)
                     val fps = intent.getIntExtra(EXTRA_FPS, 30)
+                    lastTargetHeight = targetHeight
+                    lastFps = fps
                     audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, true)
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
 
                     if (dataIntent == null) {
                         throw IllegalStateException("未收到录屏授权数据")
                     }
-                    val dm = resources.displayMetrics
-                    val ratio = dm.widthPixels.toDouble() / dm.heightPixels.coerceAtLeast(1)
-                    val outH = targetHeight.coerceAtLeast(360)
-                    val outW = (outH * ratio).toInt().coerceAtLeast(360)
+                    val (outW, outH) = computeCaptureDimensions(targetHeight)
                     rtcEngine.startCapture(resultCode, dataIntent, outW, outH, fps, audioEnabled)
                     _casting.value = true
                     updateNotification()
@@ -212,6 +217,47 @@ class CarCastServerService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (rtcEngine.isCasting) {
+            val (outW, outH) = computeCaptureDimensions(lastTargetHeight)
+            rtcEngine.updateOrientation(outW, outH, lastFps)
+        }
+    }
+
+    private fun computeCaptureDimensions(shortSideTarget: Int): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        val w = dm.widthPixels.coerceAtLeast(1)
+        val h = dm.heightPixels.coerceAtLeast(1)
+        val clampedTarget = shortSideTarget.coerceAtLeast(360)
+        return if (w >= h) {
+            // 横屏：高度锁定为 targetHeight (720/1080)，宽度按比例放大（适配带鱼屏）
+            val outH = clampedTarget
+            val outW = (outH.toDouble() * w / h).toInt().coerceAtMost(2560)
+            outW to outH
+        } else {
+            // 竖屏：高度锁定为 targetHeight，宽度按比例缩小
+            val outH = clampedTarget
+            val outW = (outH.toDouble() * w / h).toInt().coerceAtLeast(360)
+            outW to outH
+        }
+    }
+
+    private fun dispatchControlPayload(payload: ControlPayload) {
+        if (payload.t == "key" && payload.code == "CAR_MODE") {
+            runCatching {
+                val i = Intent(applicationContext, CarModeActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                }
+                startActivity(i)
+            }
+            return
+        }
+        if (controlEnabled) {
+            CarCastAccessibilityService.instance?.handleControl(payload)
+        }
+    }
 
     override fun onDestroy() {
         stopCastingInternal()
@@ -467,11 +513,9 @@ class CarCastServerService : Service() {
                 rtcEngine.addRemoteCandidate(clientId, sid, cand, mid, idx)
             }
             "control" -> {
-                if (controlEnabled) {
-                    val payloadEl = obj["payload"] ?: return
-                    runCatching { json.decodeFromString<ControlPayload>(payloadEl.toString()) }
-                        .onSuccess { CarCastAccessibilityService.instance?.handleControl(it) }
-                }
+                val payloadEl = obj["payload"] ?: return
+                runCatching { json.decodeFromString<ControlPayload>(payloadEl.toString()) }
+                    .onSuccess { dispatchControlPayload(it) }
             }
         }
     }

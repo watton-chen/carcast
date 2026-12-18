@@ -60,4 +60,4 @@ export interface MediaListResponse {
 export type ControlMessage =
   | { t: 'touch'; action: 'down' | 'move' | 'up'; x: number; y: number; id: number }
   | { t: 'wheel'; dx: number; dy: number; x: number; y: number }
-  | { t: 'key'; code: 'BACK' | 'HOME' | 'RECENTS' | 'VOL_UP' | 'VOL_DOWN' | 'ESC' | 'SPACE' };
+  | { t: 'key'; code: 'BACK' | 'HOME' | 'RECENTS' | 'VOL_UP' | 'VOL_DOWN' | 'ESC' | 'SPACE' | 'CAR_MODE' };

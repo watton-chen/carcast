@@ -83,6 +83,12 @@ class AndroidScreenRtcEngine(
     var activeAudioCapturing: Boolean = false
         private set
 
+    @Volatile
+    private var currentWidth: Int = 0
+
+    @Volatile
+    private var currentHeight: Int = 0
+
     private data class PeerSession(
         val clientId: String,
         val sessionId: Int,
@@ -182,6 +188,28 @@ class AndroidScreenRtcEngine(
         }
 
         isCasting = true
+        currentWidth = width
+        currentHeight = height
+    }
+
+    /**
+     * 投屏期间响应手机横竖屏切换：动态调整 SurfaceTextureHelper、VirtualDisplay 与编码输出尺寸，
+     * 无需断开 WebRTC 重连，车机浏览器瞬间自适应撑满横屏。
+     */
+    fun updateOrientation(rawWidth: Int, rawHeight: Int, fps: Int) {
+        if (!isCasting) return
+        val newW = align16(rawWidth)
+        val newH = align16(rawHeight)
+        if (newW == currentWidth && newH == currentHeight) return
+
+        val dpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+        runCatching {
+            surfaceHelper?.setTextureSize(newW, newH)
+            virtualDisplay?.resize(newW, newH, dpi)
+            videoSource?.adaptOutputFormat(newW, newH, fps.coerceIn(15, 60))
+            currentWidth = newW
+            currentHeight = newH
+        }
     }
 
     private fun startSystemAudioCapture(projection: MediaProjection) {
