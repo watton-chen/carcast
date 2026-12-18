@@ -16,8 +16,11 @@ const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" 
   <circle cx="512" cy="456" r="28" fill="#FFFFFF"/>
 </svg>`;
 
+const ARROW_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>`;
+
 export class PortalView {
   private clockTimer: number | null = null;
+  private localAmoled: boolean | null = null;
   private readonly opts: PortalViewOptions;
 
   constructor(opts: PortalViewOptions) {
@@ -31,28 +34,29 @@ export class PortalView {
     const info = this.opts.getInfo();
     const wsOk = this.opts.isWsConnected();
     const widgets = getVisibleWidgets(config);
+    const isAmoled = this.localAmoled !== null ? this.localAmoled : config.theme === 'amoled';
 
-    document.body.classList.toggle('amoled', config.theme === 'amoled');
+    document.body.classList.toggle('amoled', isAmoled);
 
     const root = this.opts.container;
     root.innerHTML = '';
 
     const shell = document.createElement('div');
-    shell.className = 'ios-shell';
+    shell.className = 'cos-shell';
 
-    // ===== 左侧 iOS 27 悬浮液态玻璃 Dock =====
+    // ===== 1. 左侧 ColorOS 17 悬浮凝光 Dock =====
     const dock = document.createElement('aside');
-    dock.className = 'ios-dock';
+    dock.className = 'cos-dock';
     const dotClass = !wsOk ? 'dot' : info?.casting ? 'dot live' : 'dot on';
     dock.innerHTML = `
       <div class="dock-clock-wrap">
-        ${config.showClock ? `<div class="dock-clock" id="portalClock">${formatNow()}</div>` : ''}
+        ${config.showClock ? `<div class="dock-clock" id="dockClock">${formatNow()}</div>` : ''}
         <div class="dock-pulse"><span class="${dotClass}"></span><span>${info?.casting ? 'LIVE' : wsOk ? '在线' : '离线'}</span></div>
       </div>
       <div class="dock-nav">
         <button class="dock-icon-btn active" id="dockHomeBtn" title="座舱主页">
           <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
-          <span class="dock-icon-label">主页</span>
+          <span class="dock-icon-label">桌面</span>
         </button>
         <button class="dock-icon-btn" id="dockCastBtn" title="实时投屏">
           <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
@@ -67,43 +71,108 @@ export class PortalView {
           <span class="dock-icon-label">全屏</span>
         </button>
       </div>
-      <div class="brand-mark-sm" style="width:36px;height:36px;border-radius:12px;">${BRAND_WING_SVG}</div>
+      <div class="dock-brand-badge">${BRAND_WING_SVG}</div>
     `;
     shell.appendChild(dock);
 
-    // ===== 右侧 iOS 27 主区域 =====
+    // ===== 2. 右侧 ColorOS 17 主工作区 =====
     const main = document.createElement('main');
-    main.className = 'ios-main';
+    main.className = 'cos-main';
 
+    // 2.1 顶部流体云状态栏
     if (config.showStatusBar) {
-      const topRow = document.createElement('div');
-      topRow.className = 'dynamic-pill-row';
+      const topBar = document.createElement('div');
+      topBar.className = 'cos-topbar';
       const hostLabel = info
-        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '投屏直播中') : 'CarCast 智联已就绪'}`
+        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '正在实时投屏') : 'CarCast 智联已就绪'}`
         : wsOk
           ? 'CarCast 宿主机已连接'
           : '正在搜索宿主机...';
+      const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
 
-      topRow.innerHTML = `
-        <div class="dynamic-pill">
-          <span class="brand-mark-sm">${BRAND_WING_SVG}</span>
-          <span class="${dotClass}"></span>
-          <span>${escapeHtml(hostLabel)}</span>
+      topBar.innerHTML = `
+        <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
+          <span class="fluid-mark">${BRAND_WING_SVG}</span>
+          <div class="fluid-text-group">
+            <span class="${dotClass}"></span>
+            <span>${escapeHtml(hostLabel)}</span>
+          </div>
+          <span class="fluid-cta">${info?.casting ? '立即观看 →' : '打开投屏 →'}</span>
         </div>
-        <div class="pill-date" id="portalDate">${formatDateCN()}</div>
+        <div class="cos-top-right">
+          <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
+          <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${isAmoled ? '纯黑 AMOLED' : '光场深色'}</button>
+          <div class="cos-chip" id="topDateChip">${formatDateShortCN()}</div>
+        </div>
       `;
-      main.appendChild(topRow);
+      main.appendChild(topBar);
     }
 
-    const grid = document.createElement('div');
-    grid.className = 'bento-grid';
-    for (const w of widgets) {
-      grid.appendChild(this.buildCard(w, info));
+    // 2.2 核心三区满格座舱网格（左主舞台 + 右上影音 + 右下快捷应用）
+    const castWidget = widgets.find((w) => w.type === 'cast') || {
+      id: 'cast',
+      type: 'cast' as const,
+      title: '实时投屏',
+      subtitle: '低延迟硬解音画同步 · 独立副屏 / 主屏镜像 · 触摸反控',
+      enabled: true,
+      order: 0
+    };
+    const mediaWidget = widgets.find((w) => w.type === 'media');
+    const secondaryWidgets = widgets.filter((w) => w.type !== 'cast' && w.type !== 'media');
+
+    const cockpit = document.createElement('div');
+    cockpit.className = 'cos-cockpit-grid';
+
+    // 左主舞台
+    cockpit.appendChild(this.buildHeroStage(castWidget, info, config.showClock));
+
+    // 右功能舱
+    const rightStack = document.createElement('div');
+    rightStack.className = 'cos-right-stack';
+
+    if (mediaWidget) {
+      rightStack.appendChild(this.buildMediaHeroCard(mediaWidget));
+    } else if (secondaryWidgets.length > 0) {
+      // 如果用户隐藏了影音卡片，把第一张次级卡片提升到右上大卡位，避免留空
+      const promoted = secondaryWidgets.shift()!;
+      rightStack.appendChild(this.buildMiniCard(promoted, info));
     }
-    main.appendChild(grid);
+
+    const miniGrid = document.createElement('div');
+    miniGrid.className = 'cos-mini-grid';
+    const count = secondaryWidgets.length;
+    const layoutAttr = count <= 1 ? '1' : count === 2 ? '2' : count <= 4 ? '4' : 'many';
+    miniGrid.setAttribute('data-layout', layoutAttr);
+
+    if (secondaryWidgets.length === 0) {
+      const emptyCard = document.createElement('div');
+      emptyCard.className = 'cos-mini-card';
+      emptyCard.innerHTML = `
+        <div class="card-head">
+          <div class="card-icon-squircle">✨</div>
+          <span class="card-tag">自定义扩展</span>
+        </div>
+        <div class="mini-card-foot">
+          <div>
+            <div class="card-title">自定义快捷卡片</div>
+            <div class="card-sub">可在手机 CarCast App「页面」中随时添加快捷网址或 HTML 站点</div>
+          </div>
+        </div>
+      `;
+      miniGrid.appendChild(emptyCard);
+    } else {
+      for (const w of secondaryWidgets) {
+        miniGrid.appendChild(this.buildMiniCard(w, info));
+      }
+    }
+
+    rightStack.appendChild(miniGrid);
+    cockpit.appendChild(rightStack);
+    main.appendChild(cockpit);
     shell.appendChild(main);
     root.appendChild(shell);
 
+    // 事件绑定
     dock.querySelector('#dockCastBtn')?.addEventListener('click', () => this.opts.navigate('/cast'));
     dock.querySelector('#dockMediaBtn')?.addEventListener('click', () => this.opts.navigate('/media'));
     dock.querySelector('#dockFsBtn')?.addEventListener('click', () => {
@@ -113,67 +182,145 @@ export class PortalView {
         document.exitFullscreen?.().catch(() => {});
       }
     });
+    main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
+    main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
+      this.localAmoled = !isAmoled;
+      this.render();
+    });
   }
 
-  private buildCard(widget: PortalWidget, info: HostInfo | null): HTMLElement {
+  private buildHeroStage(widget: PortalWidget, info: HostInfo | null, showClock: boolean): HTMLElement {
+    const isLive = Boolean(info?.casting);
+    const stage = document.createElement('section');
+    stage.className = 'cos-hero-stage' + (isLive ? ' live' : '');
+
+    const statusText = isLive
+      ? `LIVE 投屏中 · ${info?.sourceName || '实时画面'}`
+      : '待机就绪 · 60fps H.264 硬件管线';
+    const hostLine = info
+      ? `${info.deviceName} · ${info.controlEnabled ? '触摸反控已就绪' : '反控待授权'}`
+      : '请保持车机与手机处于同一热点或局域网';
+
+    stage.innerHTML = `
+      <div class="hero-top-row">
+        <span class="cos-badge ${isLive ? 'live' : ''}">
+          <span class="dot ${isLive ? 'live' : 'on'}"></span>
+          <span>${escapeHtml(statusText)}</span>
+        </span>
+        <div class="hero-specs">
+          <span class="spec-pill">H.264 硬解</span>
+          <span class="spec-pill">零缓冲反控</span>
+        </div>
+      </div>
+
+      <div class="hero-center">
+        <div class="hero-flux-clock-wrap">
+          ${showClock ? `<div class="hero-flux-time" id="heroFluxClock">${formatNow()}</div>` : ''}
+          <div class="hero-flux-date" id="heroFluxDate">${formatDateLongCN()}</div>
+          <div class="hero-flux-host">${escapeHtml(hostLine)}</div>
+        </div>
+        <div class="hero-orb">
+          <div class="hero-orb-ring r1"></div>
+          <div class="hero-orb-ring r2"></div>
+          <div class="hero-orb-core">${BRAND_WING_SVG}</div>
+        </div>
+      </div>
+
+      <div class="hero-bottom-bar">
+        <div>
+          <div class="hero-title">${escapeHtml(widget.title)}</div>
+          <div class="hero-sub">${escapeHtml(widget.subtitle || '低延迟音画同步 · 独立副屏 / 主屏镜像 · 触摸精准反控')}</div>
+        </div>
+        <button class="cos-primary-btn" id="heroEnterCastBtn">
+          <span>${isLive ? '进入直播画面' : '进入实时投屏'}</span>
+          <span>→</span>
+        </button>
+      </div>
+    `;
+
+    stage.onclick = () => this.opts.navigate('/cast');
+    return stage;
+  }
+
+  private buildMediaHeroCard(widget: PortalWidget): HTMLElement {
+    const card = document.createElement('section');
+    card.className = 'cos-media-hero';
+    const mediaSvg = `<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 16 12 10 15 10 9"/></svg>`;
+
+    card.innerHTML = `
+      <div class="card-head">
+        <div class="card-icon-squircle" style="background:linear-gradient(145deg,#10b981cc,#05966988);border-color:rgba(167,243,208,0.42);">
+          ${mediaSvg}
+        </div>
+        <span class="card-tag">60fps 硬件直解</span>
+      </div>
+
+      <div class="media-hero-mid">
+        <div class="card-title">${escapeHtml(widget.title)}</div>
+        <div class="card-sub">${escapeHtml(widget.subtitle || 'HTTP 206 范围流 · 手机与 Mac 本地高清影片、无损音乐秒开播放')}</div>
+      </div>
+
+      <div class="media-hero-foot">
+        <div class="hero-specs">
+          <span class="spec-pill">MP4 / MKV</span>
+          <span class="spec-pill">无损音乐</span>
+        </div>
+        <span class="cos-soft-btn">打开影音库 →</span>
+      </div>
+    `;
+
+    card.onclick = () => this.opts.navigate('/media');
+    return card;
+  }
+
+  private buildMiniCard(widget: PortalWidget, info: HostInfo | null): HTMLElement {
     const card = document.createElement('div');
-    const isCast = widget.type === 'cast';
-    card.className = 'glass-card' + (isCast ? ' hero-cast' : '');
+    card.className = 'cos-mini-card';
 
     let tagText = '快捷应用';
     let tagLive = false;
-    let iconSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
+    let iconSvg = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`;
 
-    if (isCast) {
-      tagText = info?.casting ? '● LIVE 投屏中' : '等待开启投屏';
-      tagLive = Boolean(info?.casting);
-      iconSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/></svg>`;
-    } else if (widget.type === 'media') {
-      tagText = '60fps 硬解';
-      iconSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 16 12 10 15 10 9"/></svg>`;
-    } else if (widget.type === 'custom') {
-      tagText = info?.customSiteConfigured ? '已挂载站点' : '未配置目录';
+    if (widget.type === 'custom') {
+      tagText = info?.customSiteConfigured ? '已挂载站点' : '本地 HTML';
       tagLive = Boolean(info?.customSiteConfigured);
-      iconSvg = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
+      iconSvg = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
     }
 
-    const iconBg = isCast
-      ? 'background: linear-gradient(145deg, #8b46f7, #6b21d9); border-color: rgba(255,255,255,0.45);'
-      : widget.color
-        ? `background: linear-gradient(145deg, ${escapeHtml(widget.color)}cc, ${escapeHtml(widget.color)}66);`
-        : '';
+    const accent = widget.color || '#6b21d9';
+    const iconBg = `background:linear-gradient(145deg,${escapeHtml(accent)}d8,${escapeHtml(accent)}68);border-color:rgba(255,255,255,0.28);`;
 
     card.innerHTML = `
       <div class="card-head">
         <div class="card-icon-squircle" style="${iconBg}">${iconSvg}</div>
         <span class="card-tag ${tagLive ? 'live' : ''}">${escapeHtml(tagText)}</span>
       </div>
-      <div class="card-body">
-        <div class="card-title">${escapeHtml(widget.title)}</div>
-        <div class="card-sub">${escapeHtml(widget.subtitle || widget.url || '')}</div>
+      <div class="mini-card-foot">
+        <div style="min-width:0;">
+          <div class="card-title">${escapeHtml(widget.title)}</div>
+          <div class="card-sub">${escapeHtml(widget.subtitle || widget.url || '')}</div>
+        </div>
+        <span class="mini-arrow">${ARROW_SVG}</span>
       </div>
-      ${isCast ? `<div class="hero-watermark">${BRAND_WING_SVG}</div>` : ''}
     `;
 
     card.onclick = () => {
-      if (isCast) {
-        this.opts.navigate('/cast');
-      } else if (widget.type === 'media') {
-        this.opts.navigate('/media');
-      } else if (widget.type === 'custom') {
+      if (widget.type === 'custom') {
         const entry = this.opts.getConfig().customSiteEntry || 'index.html';
         window.location.href = `/custom/${encodeURI(entry)}`;
       } else if (widget.url) {
         window.location.href = widget.url;
       }
     };
-
     return card;
   }
 
   private updateClock(): void {
-    const el = document.getElementById('portalClock');
-    if (el) el.textContent = formatNow();
+    const nowStr = formatNow();
+    const dockEl = document.getElementById('dockClock');
+    if (dockEl) dockEl.textContent = nowStr;
+    const heroEl = document.getElementById('heroFluxClock');
+    if (heroEl) heroEl.textContent = nowStr;
   }
 
   destroy(): void {
@@ -189,9 +336,15 @@ function formatNow(): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function formatDateCN(): string {
+function formatDateShortCN(): string {
   const d = new Date();
   const weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+  return `${d.getMonth() + 1}月${d.getDate()}日 · ${weeks[d.getDay()]}`;
+}
+
+function formatDateLongCN(): string {
+  const d = new Date();
+  const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
   return `${d.getMonth() + 1}月${d.getDate()}日 · ${weeks[d.getDay()]}`;
 }
 

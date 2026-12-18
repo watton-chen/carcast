@@ -1,23 +1,32 @@
 :root {
-  --jy-purple: #6b21d9;
-  --jy-purple-bright: #8b46f7;
-  --jy-purple-deep: #430d9a;
-  --jy-glow: rgba(107, 33, 217, 0.42);
-  --bg-deep: #070410;
-  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.05) 55%, rgba(107, 33, 217, 0.12) 100%);
-  --glass-bg-strong: linear-gradient(155deg, rgba(139, 70, 247, 0.34) 0%, rgba(107, 33, 217, 0.18) 55%, rgba(255, 255, 255, 0.08) 100%);
-  --glass-border: rgba(255, 255, 255, 0.22);
-  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.36), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-  --text: #f8f7ff;
-  --muted: rgba(235, 232, 255, 0.64);
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --danger: #f87171;
+  /* ===== ColorOS 17 光场设计 Tokens（保留极越紫 #6B21D9 主题强调色） ===== */
+  --cos-accent: #6b21d9;
+  --cos-accent-bright: #8b46f7;
+  --cos-accent-soft: rgba(139, 70, 247, 0.22);
+  --cos-accent-deep: #430d9a;
+  --cos-cyan-mist: rgba(56, 189, 248, 0.14);
+  --cos-emerald-mist: rgba(16, 185, 129, 0.16);
+
+  --cos-bg: #080b12;
+  --cos-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.032) 100%);
+  --cos-surface-elevated: linear-gradient(148deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(107, 33, 217, 0.09) 100%);
+  --cos-border: rgba(255, 255, 255, 0.13);
+  --cos-border-strong: rgba(255, 255, 255, 0.22);
+  --cos-specular: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  --cos-shadow: 0 20px 48px rgba(0, 0, 0, 0.42);
+
+  --cos-text: #f7f8fc;
+  --cos-text-sub: rgba(232, 236, 248, 0.66);
+  --cos-text-muted: rgba(232, 236, 248, 0.44);
+  --cos-ok: #34d399;
+  --cos-warn: #fbbf24;
+  --cos-danger: #f87171;
 }
 
 body.amoled {
-  --bg-deep: #000000;
-  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+  --cos-bg: #000000;
+  --cos-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.02) 100%);
+  --cos-surface-elevated: linear-gradient(148deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.025) 100%);
 }
 
 * {
@@ -31,42 +40,43 @@ html, body, #app {
   width: 100%;
   height: 100%;
   background:
-    radial-gradient(ellipse 68% 72% at 14% 12%, rgba(107, 33, 217, 0.48) 0%, rgba(107, 33, 217, 0) 64%),
-    radial-gradient(ellipse 56% 64% at 86% 88%, rgba(139, 70, 247, 0.30) 0%, rgba(67, 13, 154, 0) 68%),
-    radial-gradient(ellipse 40% 45% at 62% 18%, rgba(56, 189, 248, 0.14) 0%, rgba(7, 4, 16, 0) 65%),
-    var(--bg-deep);
-  color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", Roboto, sans-serif;
+    radial-gradient(ellipse 52% 62% at 14% 16%, rgba(56, 189, 248, 0.11) 0%, rgba(8, 11, 18, 0) 62%),
+    radial-gradient(ellipse 54% 64% at 44% 14%, rgba(107, 33, 217, 0.26) 0%, rgba(8, 11, 18, 0) 64%),
+    radial-gradient(ellipse 46% 54% at 88% 86%, rgba(139, 70, 247, 0.15) 0%, rgba(8, 11, 18, 0) 68%),
+    var(--cos-bg);
+  color: var(--cos-text);
+  font-family: "OPPOSans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
   user-select: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 body.amoled, body.amoled #app {
   background: #000000;
 }
 
-/* ===== iOS 27 Liquid Glass 公共外框 ===== */
-.ios-shell {
+/* ===== ColorOS 17 Car+ 座舱主框架（专为 2032×960 宽屏校准） ===== */
+.cos-shell {
   display: flex;
   width: 100%;
   height: 100%;
-  padding: 18px 22px;
-  gap: 18px;
+  padding: 24px;
+  gap: 20px;
 }
 
-/* 左侧悬浮液态玻璃胶囊 Dock */
-.ios-dock {
-  width: 96px;
+/* 左侧 ColorOS 17 悬浮凝光 Dock */
+.cos-dock {
+  width: 92px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 10px;
-  border-radius: 34px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), 0 18px 40px rgba(0, 0, 0, 0.36);
+  padding: 20px 10px;
+  border-radius: 32px;
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
+  box-shadow: var(--cos-specular), var(--cos-shadow);
 }
 
 .dock-clock-wrap {
@@ -77,29 +87,40 @@ body.amoled, body.amoled #app {
 }
 
 .dock-clock {
-  font-size: 25px;
-  font-weight: 300;
-  letter-spacing: 0.5px;
+  font-size: 21px;
+  font-weight: 400;
+  letter-spacing: 0.4px;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
 }
 
 .dock-pulse {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   font-size: 10px;
-  color: var(--muted);
+  color: var(--cos-text-sub);
 }
 
 .dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--danger);
+  background: var(--cos-danger);
+  flex-shrink: 0;
 }
-.dot.on { background: var(--ok); }
-.dot.live { background: #a855f7; box-shadow: 0 0 10px #a855f7; }
+.dot.on {
+  background: var(--cos-ok);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+.dot.live {
+  background: #a855f7;
+  box-shadow: 0 0 12px #a855f7;
+}
 
 .dock-nav {
   display: flex;
@@ -112,128 +133,403 @@ body.amoled, body.amoled #app {
   width: 62px;
   height: 62px;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.84);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, border-color 0.16s ease;
 }
 
 .dock-icon-btn:active {
-  transform: scale(0.93);
+  transform: scale(0.92);
 }
 
 .dock-icon-btn.active {
-  background: linear-gradient(150deg, #8b46f7, #6b21d9);
-  border-color: rgba(255, 255, 255, 0.45);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 8px 22px rgba(107, 33, 217, 0.55);
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent));
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 10px 24px rgba(107, 33, 217, 0.50);
 }
 
 .dock-icon-svg {
-  width: 24px;
-  height: 24px;
+  width: 23px;
+  height: 23px;
 }
 
 .dock-icon-label {
   font-size: 10px;
   font-weight: 500;
-  color: rgba(255, 255, 255, 0.88);
+  letter-spacing: 0.2px;
 }
 
-/* 右侧主内容区 */
-.ios-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-/* 顶部居中 Dynamic Pill 灵动状态岛 */
-.dynamic-pill-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.dynamic-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 18px;
-  border-radius: 999px;
-  background: linear-gradient(160deg, rgba(20, 14, 36, 0.88), rgba(45, 20, 92, 0.58));
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: var(--glass-highlight), 0 10px 26px rgba(0, 0, 0, 0.34);
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.92);
-}
-
-.brand-mark-sm {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
+.dock-brand-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, #8b46f7, #6b21d9);
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent), var(--cos-accent-deep));
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 20px rgba(107, 33, 217, 0.42);
+  padding: 5px;
 }
 
-.pill-date {
-  font-size: 14px;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-/* Bento 空间感卡片网格 */
-.bento-grid {
+/* 右侧座舱主工作区 */
+.cos-main {
   flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  grid-auto-rows: minmax(156px, 1fr);
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ===== 顶部 ColorOS 17 流体云（Fluid Cloud）状态栏 ===== */
+.cos-topbar {
+  height: 54px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  overflow-y: auto;
+}
+
+.cos-fluid-cloud {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: 50px;
+  padding: 6px 8px 6px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(18, 22, 34, 0.94), rgba(30, 22, 54, 0.88));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: var(--cos-specular), 0 12px 28px rgba(0, 0, 0, 0.36);
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.94);
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.cos-fluid-cloud:active {
+  transform: scale(0.985);
+}
+
+.cos-fluid-cloud.live {
+  border-color: rgba(168, 85, 247, 0.56);
+  box-shadow: var(--cos-specular), 0 0 24px rgba(107, 33, 217, 0.36);
+}
+
+.fluid-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent));
+  flex-shrink: 0;
+}
+
+.fluid-text-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   padding-right: 4px;
 }
 
-.glass-card {
+.fluid-cta {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.cos-fluid-cloud.live .fluid-cta {
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent));
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.cos-top-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cos-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  font-size: 13px;
+  color: var(--cos-text-sub);
+}
+
+.cos-chip-btn {
+  cursor: pointer;
+  color: rgba(255, 255, 255, 0.88);
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.cos-chip-btn:active {
+  transform: scale(0.96);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* ===== 核心 2032×960 三区黄金比例座舱桌面 ===== */
+.cos-cockpit-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+/* 左侧主舞台：ColorOS 17 Flux 灵感时钟 + 实时投屏超级光场卡 */
+.cos-hero-stage {
   position: relative;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 22px 24px;
-  border-radius: 28px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight), 0 14px 32px rgba(0, 0, 0, 0.28);
-  cursor: pointer;
+  padding: 36px 40px;
+  border-radius: 34px;
+  background:
+    radial-gradient(ellipse 68% 68% at 84% 18%, rgba(139, 70, 247, 0.32) 0%, rgba(107, 33, 217, 0.08) 44%, rgba(14, 17, 28, 0) 74%),
+    radial-gradient(ellipse 56% 52% at 14% 92%, rgba(56, 189, 248, 0.14) 0%, rgba(14, 17, 28, 0) 70%),
+    linear-gradient(155deg, rgba(255, 255, 255, 0.095) 0%, rgba(255, 255, 255, 0.032) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: var(--cos-specular), var(--cos-shadow);
   overflow: hidden;
-  transition: transform 0.14s ease, border-color 0.16s ease;
+  cursor: pointer;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease;
 }
 
-.glass-card:active {
-  transform: scale(0.97);
+.cos-hero-stage:active {
+  transform: scale(0.988);
 }
 
-.glass-card.hero-cast {
-  grid-column: span 2;
-  background: var(--glass-bg-strong);
-  border-color: rgba(185, 145, 255, 0.42);
+.cos-hero-stage.live {
+  border-color: rgba(168, 85, 247, 0.52);
+  box-shadow: var(--cos-specular), 0 22px 54px rgba(107, 33, 217, 0.32);
 }
 
-@media (max-width: 900px) {
-  .glass-card.hero-cast {
-    grid-column: span 1;
-  }
+.hero-top-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cos-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.90);
+}
+
+.cos-badge.live {
+  background: rgba(107, 33, 217, 0.48);
+  border-color: rgba(196, 155, 255, 0.58);
+  color: #ffffff;
+}
+
+.hero-specs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spec-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  font-size: 12px;
+  color: var(--cos-text-sub);
+}
+
+/* ColorOS 17 Flux 大时钟艺术视觉中心 */
+.hero-center {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  margin: auto 0;
+  padding: 18px 0;
+}
+
+.hero-flux-clock-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hero-flux-time {
+  font-size: 108px;
+  font-weight: 200;
+  line-height: 0.95;
+  letter-spacing: -3px;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #ffffff 10%, rgba(226, 216, 255, 0.78) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero-flux-date {
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--cos-text-sub);
+  letter-spacing: 0.4px;
+}
+
+.hero-flux-host {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: rgba(214, 194, 255, 0.85);
+}
+
+/* 右侧光场波纹装饰徽标（填补宽屏视觉重心） */
+.hero-orb {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-orb-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(185, 145, 255, 0.22);
+}
+
+.hero-orb-ring.r1 {
+  inset: 0;
+  background: radial-gradient(circle, rgba(107, 33, 217, 0.18) 0%, rgba(107, 33, 217, 0) 70%);
+}
+
+.hero-orb-ring.r2 {
+  inset: 28px;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.hero-orb-core {
+  width: 120px;
+  height: 120px;
+  border-radius: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent), var(--cos-accent-deep));
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 18px 46px rgba(107, 33, 217, 0.52);
+}
+
+.hero-bottom-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.hero-title {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: #ffffff;
+}
+
+.hero-sub {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--cos-text-sub);
+}
+
+.cos-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 58px;
+  padding: 0 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.46), 0 14px 32px rgba(107, 33, 217, 0.48);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.14s ease;
+}
+
+.cos-primary-btn:active {
+  transform: scale(0.95);
+}
+
+/* ===== 右侧功能舱（严格 2 行均分，杜绝拉长竖条） ===== */
+.cos-right-stack {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  min-height: 0;
+}
+
+/* 右上：ColorOS 17 本地影音硬解大卡 */
+.cos-media-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 28px 32px;
+  border-radius: 30px;
+  background:
+    radial-gradient(ellipse 64% 72% at 92% 18%, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0) 68%),
+    radial-gradient(ellipse 52% 58% at 18% 92%, rgba(107, 33, 217, 0.14) 0%, rgba(107, 33, 217, 0) 70%),
+    var(--cos-surface);
+  border: 1px solid var(--cos-border);
+  box-shadow: var(--cos-specular), var(--cos-shadow);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease;
+}
+
+.cos-media-hero:active {
+  transform: scale(0.984);
 }
 
 .card-head {
@@ -244,41 +540,43 @@ body.amoled, body.amoled #app {
 }
 
 .card-icon-squircle {
-  width: 48px;
-  height: 48px;
-  border-radius: 16px;
+  width: 52px;
+  height: 52px;
+  border-radius: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.06));
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  font-size: 22px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  color: #ffffff;
   flex-shrink: 0;
 }
 
 .card-tag {
   font-size: 12px;
   font-weight: 600;
-  padding: 5px 12px;
+  padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.10);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.86);
+  white-space: nowrap;
 }
 
 .card-tag.live {
-  background: rgba(107, 33, 217, 0.52);
-  border-color: rgba(196, 155, 255, 0.65);
+  background: rgba(107, 33, 217, 0.46);
+  border-color: rgba(196, 155, 255, 0.56);
   color: #ffffff;
 }
 
-.card-body {
-  margin-top: 14px;
+.media-hero-mid {
+  margin: auto 0;
+  padding: 12px 0;
 }
 
 .card-title {
-  font-size: 23px;
+  font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.2px;
   color: #ffffff;
@@ -287,21 +585,119 @@ body.amoled, body.amoled #app {
 .card-sub {
   margin-top: 6px;
   font-size: 14px;
-  color: var(--muted);
+  color: var(--cos-text-sub);
+  line-height: 1.45;
   word-break: break-all;
 }
 
-.hero-watermark {
-  position: absolute;
-  right: 22px;
-  bottom: 12px;
-  width: 112px;
-  height: 112px;
-  opacity: 0.16;
-  pointer-events: none;
+.media-hero-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-/* ===== 全屏投屏视图（视频层上零 backdrop-filter，保 60fps） ===== */
+.cos-soft-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 右下：快捷应用与自定义站点自适应网格（1/2/4 格黄金比例） */
+.cos-mini-grid {
+  display: grid;
+  gap: 18px;
+  min-height: 0;
+}
+
+.cos-mini-grid[data-layout="1"] {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+
+.cos-mini-grid[data-layout="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: 1fr;
+}
+
+.cos-mini-grid[data-layout="4"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.cos-mini-grid[data-layout="many"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 186px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.cos-mini-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px 26px;
+  border-radius: 28px;
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
+  box-shadow: var(--cos-specular), 0 14px 32px rgba(0, 0, 0, 0.30);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease;
+}
+
+.cos-mini-card:active {
+  transform: scale(0.975);
+}
+
+.cos-mini-grid[data-layout="4"] .cos-mini-card,
+.cos-mini-grid[data-layout="many"] .cos-mini-card {
+  padding: 18px 20px;
+  border-radius: 24px;
+}
+
+.cos-mini-grid[data-layout="4"] .card-icon-squircle,
+.cos-mini-grid[data-layout="many"] .card-icon-squircle {
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+}
+
+.cos-mini-grid[data-layout="4"] .card-title,
+.cos-mini-grid[data-layout="many"] .card-title {
+  font-size: 19px;
+}
+
+.mini-card-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.mini-arrow {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.78);
+  flex-shrink: 0;
+}
+
+/* ===== 全屏投屏视图（视频层上严格零 backdrop-filter，保 60fps 硬解） ===== */
 .cast-shell {
   position: relative;
   width: 100%;
@@ -339,22 +735,22 @@ body.amoled, body.amoled #app {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 18px;
   background:
-    radial-gradient(ellipse 60% 60% at 50% 42%, rgba(107, 33, 217, 0.36) 0%, rgba(7, 4, 16, 0.96) 72%),
-    #070410;
+    radial-gradient(ellipse 55% 58% at 50% 42%, rgba(107, 33, 217, 0.28) 0%, rgba(8, 11, 18, 0.96) 72%),
+    #080b12;
   z-index: 4;
   text-align: center;
   padding: 24px;
 }
 
 .cast-placeholder-logo {
-  width: 84px;
-  height: 84px;
-  border-radius: 24px;
-  background: linear-gradient(145deg, #8b46f7, #6b21d9, #430d9a);
-  border: 1px solid rgba(255, 255, 255, 0.32);
-  box-shadow: 0 18px 46px rgba(107, 33, 217, 0.55);
+  width: 88px;
+  height: 88px;
+  border-radius: 26px;
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent), var(--cos-accent-deep));
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 18px 46px rgba(107, 33, 217, 0.50);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -362,25 +758,25 @@ body.amoled, body.amoled #app {
 
 .cast-placeholder h2 {
   margin: 0;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 600;
 }
 
 .cast-placeholder p {
   margin: 0;
-  color: var(--muted);
+  color: var(--cos-text-sub);
   font-size: 15px;
 }
 
 .cast-stats-badge {
   position: absolute;
-  top: 14px;
-  left: 16px;
+  top: 16px;
+  left: 18px;
   z-index: 20;
-  background: rgba(12, 8, 24, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(14, 17, 26, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  padding: 6px 14px;
+  padding: 7px 16px;
   font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #e4d4ff;
@@ -388,24 +784,24 @@ body.amoled, body.amoled #app {
   contain: layout style;
 }
 
-/* iOS 27 悬浮液态玻璃控制胶囊（自动收拢为极越紫 Home Indicator） */
+/* ColorOS 17 流体云悬浮控制岛（自动收拢为底边光条） */
 .cast-hud {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: 20px;
   transform: translateX(-50%);
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 36px);
   z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: linear-gradient(160deg, rgba(24, 16, 44, 0.90), rgba(14, 10, 26, 0.92));
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 14px 36px rgba(0, 0, 0, 0.55);
+  background: linear-gradient(160deg, rgba(20, 23, 34, 0.94), rgba(12, 14, 22, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 16px 40px rgba(0, 0, 0, 0.56);
   border-radius: 999px;
-  padding: 8px 14px;
+  padding: 9px 15px;
   transition: opacity 0.22s ease, transform 0.22s ease;
   will-change: opacity, transform;
   contain: layout style;
@@ -423,8 +819,8 @@ body.amoled, body.amoled #app {
   bottom: 10px;
   transform: translateX(-50%);
   z-index: 19;
-  width: 148px;
-  height: 18px;
+  width: 156px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -433,10 +829,10 @@ body.amoled, body.amoled #app {
 
 .cast-home-indicator::after {
   content: '';
-  width: 112px;
+  width: 116px;
   height: 5px;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(139, 70, 247, 0.72), rgba(255, 255, 255, 0.85), rgba(139, 70, 247, 0.72));
+  background: linear-gradient(90deg, rgba(139, 70, 247, 0.65), rgba(255, 255, 255, 0.90), rgba(139, 70, 247, 0.65));
 }
 
 .cast-hud-group {
@@ -447,38 +843,55 @@ body.amoled, body.amoled #app {
 }
 
 .btn {
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.09);
   color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 999px;
-  padding: 9px 15px;
+  padding: 9px 16px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.12s ease;
 }
 
-.btn:active { transform: scale(0.95); background: rgba(255, 255, 255, 0.20); }
-.btn.primary { background: linear-gradient(145deg, #8b46f7, #6b21d9); border-color: rgba(255, 255, 255, 0.36); }
-.btn.ok { background: rgba(34, 197, 94, 0.26); border-color: rgba(74, 222, 128, 0.55); color: #dcfce7; }
-.btn.warn { background: rgba(245, 158, 11, 0.26); border-color: rgba(251, 191, 36, 0.55); color: #fef3c7; }
+.btn:active {
+  transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.18);
+}
 
-/* ===== 本地影音 iOS 27 播放舱 ===== */
+.btn.primary {
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent));
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.btn.ok {
+  background: rgba(34, 197, 94, 0.24);
+  border-color: rgba(74, 222, 128, 0.50);
+  color: #dcfce7;
+}
+
+.btn.warn {
+  background: rgba(245, 158, 11, 0.24);
+  border-color: rgba(251, 191, 36, 0.50);
+  color: #fef3c7;
+}
+
+/* ===== 本地影音 ColorOS 17 影院舱（2032×960 宽屏比例优化） ===== */
 .media-body {
   flex: 1;
   display: grid;
-  grid-template-columns: 340px 1fr;
-  gap: 16px;
+  grid-template-columns: 420px 1fr;
+  gap: 20px;
   min-height: 0;
 }
 
 .media-sidebar {
   display: flex;
   flex-direction: column;
-  border-radius: 26px;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-highlight);
+  border-radius: 30px;
+  background: var(--cos-surface);
+  border: 1px solid var(--cos-border);
+  box-shadow: var(--cos-specular), var(--cos-shadow);
   overflow: hidden;
   min-height: 0;
 }
@@ -486,44 +899,46 @@ body.amoled, body.amoled #app {
 .media-roots {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  gap: 8px;
+  padding: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .media-list {
   flex: 1;
   overflow-y: auto;
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .media-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
+  gap: 10px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
   cursor: pointer;
   font-size: 14px;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .media-item.active {
-  border-color: rgba(185, 145, 255, 0.65);
-  background: rgba(107, 33, 217, 0.34);
+  border-color: rgba(185, 145, 255, 0.58);
+  background: rgba(107, 33, 217, 0.30);
 }
 
 .media-player-pane {
   display: flex;
   flex-direction: column;
   background: #000;
-  border: 1px solid var(--glass-border);
-  border-radius: 26px;
+  border: 1px solid var(--cos-border);
+  border-radius: 30px;
+  box-shadow: var(--cos-shadow);
   overflow: hidden;
   min-height: 0;
 }
@@ -539,18 +954,63 @@ body.amoled, body.amoled #app {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px 18px;
-  background: linear-gradient(180deg, rgba(20, 14, 36, 0.92), rgba(10, 7, 20, 0.98));
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  font-size: 14px;
+  gap: 12px;
+  padding: 14px 22px;
+  background: linear-gradient(180deg, rgba(18, 22, 34, 0.94), rgba(10, 12, 20, 0.98));
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  font-size: 15px;
+}
+
+/* ===== 常规小屏 / 竖屏响应式降级 ===== */
+@media (max-width: 1200px) {
+  .cos-cockpit-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .hero-flux-time {
+    font-size: 72px;
+  }
+  .hero-orb {
+    width: 160px;
+    height: 160px;
+  }
+  .hero-orb-core {
+    width: 88px;
+    height: 88px;
+  }
+  .media-body {
+    grid-template-columns: 320px 1fr;
+  }
 }
 
 @media (max-width: 900px) {
-  .ios-shell { flex-direction: column; padding: 12px; }
-  .ios-dock { width: 100%; height: 74px; flex-direction: row; padding: 8px 14px; border-radius: 24px; }
-  .dock-nav { flex-direction: row; }
-  .dock-icon-btn { width: 48px; height: 48px; border-radius: 14px; }
-  .dock-icon-label { display: none; }
-  .media-body { grid-template-columns: 1fr; grid-template-rows: 200px 1fr; }
+  .cos-shell {
+    flex-direction: column;
+    padding: 12px;
+    gap: 12px;
+  }
+  .cos-dock {
+    width: 100%;
+    height: 72px;
+    flex-direction: row;
+    padding: 8px 14px;
+    border-radius: 24px;
+  }
+  .dock-nav {
+    flex-direction: row;
+  }
+  .dock-icon-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+  .dock-icon-label,
+  .dock-brand-badge,
+  .hero-orb {
+    display: none;
+  }
+  .media-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: 220px 1fr;
+  }
 }

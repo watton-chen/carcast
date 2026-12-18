@@ -23,16 +23,16 @@ export class MediaView {
 
   private buildDom(): void {
     this.opts.container.innerHTML = `
-      <div class="ios-shell">
-        <aside class="ios-dock">
+      <div class="cos-shell">
+        <aside class="cos-dock">
           <div class="dock-clock-wrap">
-            <div class="dock-clock" style="font-size:18px;">影音</div>
+            <div class="dock-clock" style="font-size:17px;">影音</div>
             <div class="dock-pulse"><span class="dot on"></span><span>60fps</span></div>
           </div>
           <div class="dock-nav">
-            <button class="dock-icon-btn" id="mediaBackBtn" title="返回主页">
+            <button class="dock-icon-btn" id="mediaBackBtn" title="返回桌面">
               <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-              <span class="dock-icon-label">主页</span>
+              <span class="dock-icon-label">桌面</span>
             </button>
             <button class="dock-icon-btn" id="mediaUpBtn" title="上级目录">
               <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
@@ -43,11 +43,19 @@ export class MediaView {
               <span class="dock-icon-label">全屏</span>
             </button>
           </div>
-          <div style="font-size:11px;color:rgba(255,255,255,0.5)">HARD</div>
+          <div style="font-size:10px;color:rgba(255,255,255,0.45);letter-spacing:0.6px;">H.264</div>
         </aside>
-        <main class="ios-main">
-          <div class="dynamic-pill-row">
-            <div class="dynamic-pill"><span>🎬 本地影音库 · HTTP 206 硬件直解</span></div>
+        <main class="cos-main">
+          <div class="cos-topbar">
+            <div class="cos-fluid-cloud" style="cursor:default;">
+              <div class="fluid-text-group" style="padding-left:6px;">
+                <span class="dot on"></span>
+                <span>本地影音库 · HTTP 206 硬件直解</span>
+              </div>
+            </div>
+            <div class="cos-top-right">
+              <div class="cos-chip">60fps 原画直出</div>
+            </div>
           </div>
           <div class="media-body">
             <div class="media-sidebar">
