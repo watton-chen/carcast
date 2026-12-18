@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MAC_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="$MAC_DIR/dist"
-APP_BUNDLE="$DIST_DIR/CarCast.app"
+APP_BUNDLE="$DIST_DIR/JY Cast.app"
 
 cd "$MAC_DIR"
 swift build -c release
@@ -53,7 +53,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>CarCast</string>
+  <string>JY Cast</string>
+  <key>CFBundleDisplayName</key>
+  <string>JY Cast</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -65,15 +67,15 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>NSHumanReadableCopyright</key>
-  <string>© 2026 CarCast Project. All rights reserved.</string>
+  <string>© 2026 JY Cast. All rights reserved.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>CarCast 需要录屏与系统录音权限以将 Mac 画面和声音投屏到车机浏览器（仅局域网点对点传输，不上传云端）。</string>
+  <string>JY Cast 需要录屏与系统录音权限以将 Mac 画面和声音投屏到车机浏览器（仅局域网点对点传输，不上传云端）。</string>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>CarCast 需要在局域网内运行本地服务器供车机浏览器直连。</string>
+  <string>JY Cast 需要在局域网内运行本地服务器供车机浏览器直连。</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>CarCast 仅在您主动启用车机反控时用于响应触控与按键操作。</string>
+  <string>JY Cast 仅在您主动启用车机反控时用于响应触控与按键操作。</string>
 </dict>
 </plist>
 PLIST

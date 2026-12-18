@@ -3,7 +3,7 @@ import Foundation
 
 enum MacLegalDocs {
     static let privacyPolicy = """
-    CarCast 隐私政策
+    JY Cast 隐私政策
     生效日期：2026 年 12 月 19 日 ｜ 版本：\(AppMeta.policyVersion)
 
     一、100% 本地局域网直连、零云端采集
@@ -23,7 +23,7 @@ enum MacLegalDocs {
     """
 
     static let termsOfService = """
-    CarCast 用户服务协议与行车安全须知
+    JY Cast 用户服务协议与行车安全须知
     生效日期：2026 年 12 月 19 日 ｜ 版本：\(AppMeta.policyVersion)
 
     一、行车安全红线（请务必遵守）
@@ -40,19 +40,19 @@ enum MacLegalDocs {
     """
 
     static let quickGuide = """
-    CarCast macOS 极速上手指南
+    JY Cast macOS 极速上手指南
     版本：v\(AppMeta.versionName) (Build \(AppMeta.versionCode))
 
     1. 将 Mac 与车机连入同一局域网（推荐使用手机 5GHz 热点或 Mac 互联网共享）。
-    2. 打开 CarCast 后，自动在 8889 端口启动局域网服务，顶部显示车机访问地址。
+    2. 打开 JY Cast 后，自动在 8889 端口启动局域网服务，顶部显示车机访问地址。
     3. 选择要投屏的整个显示器或单个应用窗口，点击「开始投屏」（首次请在系统设置授予录屏权限）。
-    4. 在车机浏览器输入该地址即可进入 ColorOS 17 座舱桌面；如需车机反向点控 Mac，请在「辅助功能」中勾选 CarCast。
+    4. 在车机浏览器输入该地址即可进入 JY Cast 座舱桌面；如需车机反向点控 Mac，请在「辅助功能」中勾选 JY Cast。
     5. 如需在公共 Wi-Fi 防止他人访问，可在「安全与关于」一键开启 6 位访问安全码并复制直连安全链接。
     """
 
     static let openSourceNotices = """
     第三方开源软件许可声明
-    CarCast macOS v\(AppMeta.versionName) (Build \(AppMeta.versionCode))
+    JY Cast macOS v\(AppMeta.versionName) (Build \(AppMeta.versionCode))
 
     1. WebRTC (WebRTC-M159.xcframework)
        License: BSD 3-Clause License

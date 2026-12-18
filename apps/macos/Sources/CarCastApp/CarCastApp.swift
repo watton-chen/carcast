@@ -5,11 +5,11 @@ struct CarCastMacApp: App {
     @StateObject private var vm = AppViewModel()
 
     var body: some Scene {
-        WindowGroup("CarCast 车机智投") {
+        WindowGroup("JY Cast") {
             ContentView(vm: vm)
         }
 
-        MenuBarExtra("CarCast", systemImage: vm.isCasting ? "tv.fill" : "tv") {
+        MenuBarExtra("JY Cast", systemImage: vm.isCasting ? "tv.fill" : "tv") {
             Text("车机地址：\(vm.primaryURL)")
             Divider()
             Button(vm.isCasting ? "停止投屏" : "开始投屏") {
@@ -22,7 +22,7 @@ struct CarCastMacApp: App {
                 NSPasteboard.general.setString(vm.primaryURL, forType: .string)
             }
             Divider()
-            Button("退出 CarCast") {
+            Button("退出 JY Cast") {
                 vm.stopServer()
                 NSApplication.shared.terminate(nil)
             }

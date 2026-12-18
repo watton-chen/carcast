@@ -1,11 +1,11 @@
 ---
-description: CarCast monorepo guardrails (car-web, Android, macOS) for architecture, APK size, performance, and release hygiene.
+description: JY Cast monorepo guardrails (car-web, Android, macOS) for architecture, APK size, performance, and release hygiene.
 ---
 
-# CarCast Workspace Rules
+# JY Cast Workspace Rules
 
 - **Active Repository Only**: Work strictly inside `/Users/watton/.gemini/antigravity/scratch/carcast-v2`. Never modify `/Users/watton/.gemini/antigravity/scratch/carcast`.
-- **Removed Features (Do Not Reintroduce)**: OPPO Car+ (`com.heytap.opluscarlink`), CarLife probing, and `CarModeActivity` ("车联桌面") were intentionally removed.
+- **Removed Features (Do Not Reintroduce)**: Legacy car-link probing (`com.heytap.*` / CarLife) and `CarModeActivity` were intentionally removed.
 - **Asset Sync & Testing**: After editing `car-web/`, always run `pnpm test && pnpm build && bash scripts/sync-assets.sh` to sync built assets into both `apps/android` and `apps/macos`.
 - **Car Browser 60fps Invariant**: Keep zero `backdrop-filter` on `/cast` video overlays (Jiyue TBS X5 Chrome 109 drops frames with blur over video), and never auto-open floating controls when tapping the video touch layer.
 - **APK Size & Security Invariants**:

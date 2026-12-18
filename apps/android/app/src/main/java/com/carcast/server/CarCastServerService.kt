@@ -752,7 +752,7 @@ class CarCastServerService : Service() {
 
     private fun ensureNotificationChannel() {
         val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ch = NotificationChannel(CHANNEL_ID, "CarCast 车机智投服务", NotificationManager.IMPORTANCE_LOW)
+        val ch = NotificationChannel(CHANNEL_ID, "JY Cast 智联服务", NotificationManager.IMPORTANCE_LOW)
         mgr.createNotificationChannel(ch)
     }
 
@@ -786,7 +786,7 @@ class CarCastServerService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentTitle(if (_casting.value) "CarCast 正在投屏到车机" else "CarCast 局域网服务在线")
+            .setContentTitle(if (_casting.value) "JY Cast 正在投屏到车机" else "JY Cast 局域网服务在线")
             .setContentText("车机浏览器访问：http://$ip:$port")
             .setContentIntent(pi)
             .setOngoing(true)

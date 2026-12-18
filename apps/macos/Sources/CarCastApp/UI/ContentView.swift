@@ -2,7 +2,7 @@ import AppKit
 import CarCastCore
 import SwiftUI
 
-private struct MacColorOSPalette {
+private struct MacLuminousPalette {
     let isDark: Bool
     static let purple = Color(red: 0x6B / 255.0, green: 0x21 / 255.0, blue: 0xD9 / 255.0)
     static let purpleLight = Color(red: 0x8B / 255.0, green: 0x46 / 255.0, blue: 0xF7 / 255.0)
@@ -29,7 +29,7 @@ private struct JiyueMacLogo: View {
             ctx.fill(
                 bgPath,
                 with: .linearGradient(
-                    Gradient(colors: [MacColorOSPalette.purpleLight, MacColorOSPalette.purple, MacColorOSPalette.purpleDeep]),
+                    Gradient(colors: [MacLuminousPalette.purpleLight, MacLuminousPalette.purple, MacLuminousPalette.purpleDeep]),
                     startPoint: .zero,
                     endPoint: CGPoint(x: sz.width, y: sz.height)
                 )
@@ -92,8 +92,8 @@ public struct ContentView: View {
         }
     }
 
-    private var pal: MacColorOSPalette {
-        MacColorOSPalette(isDark: isDark)
+    private var pal: MacLuminousPalette {
+        MacLuminousPalette(isDark: isDark)
     }
 
     private var needsPrivacyConsent: Bool {
@@ -106,7 +106,7 @@ public struct ContentView: View {
 
             if isDark {
                 RadialGradient(
-                    colors: [MacColorOSPalette.purple.opacity(0.22), Color.clear],
+                    colors: [MacLuminousPalette.purple.opacity(0.22), Color.clear],
                     center: .topLeading,
                     startRadius: 20,
                     endRadius: 520
@@ -119,7 +119,7 @@ public struct ContentView: View {
                 sectionAnchorBar
                 Group {
                     switch selectedTab {
-                    case 0: colorOSHomeTab
+                    case 0: luminousHomeTab
                     case 1: portalEditorTab
                     case 2: mediaRootsTab
                     default: securityAndAboutTab
@@ -139,7 +139,7 @@ public struct ContentView: View {
                     Spacer()
                     Button("关闭") { activeDoc = nil }
                         .buttonStyle(.borderedProminent)
-                        .tint(MacColorOSPalette.purple)
+                        .tint(MacLuminousPalette.purple)
                 }
                 Divider()
                 ScrollView {
@@ -169,10 +169,10 @@ public struct ContentView: View {
                     .font(.system(size: 13))
                 Text("行车安全红线：车辆行驶期间驾驶员严禁操作投屏、反控或观看视频，请仅在安全驻车或由副驾/后排操作。")
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(MacColorOSPalette.purpleLight)
+                    .foregroundColor(MacLuminousPalette.purpleLight)
                 HStack(spacing: 14) {
                     Button("阅读《隐私政策》") {
-                        activeDoc = LegalDocItem(title: "CarCast 隐私政策", content: MacLegalDocs.privacyPolicy)
+                        activeDoc = LegalDocItem(title: "JY Cast 隐私政策", content: MacLegalDocs.privacyPolicy)
                     }
                     Button("阅读《用户服务协议》") {
                         activeDoc = LegalDocItem(title: "用户服务协议与行车安全", content: MacLegalDocs.termsOfService)
@@ -184,7 +184,7 @@ public struct ContentView: View {
                     Spacer()
                     Button("同意并开始使用") { vm.acceptPrivacyPolicy() }
                         .buttonStyle(.borderedProminent)
-                        .tint(MacColorOSPalette.purple)
+                        .tint(MacLuminousPalette.purple)
                 }
             }
             .padding(24)
@@ -277,14 +277,14 @@ public struct ContentView: View {
                     .font(.system(size: 15, weight: selectedTab == idx ? .semibold : .regular))
                     .foregroundColor(selectedTab == idx ? pal.textPrimary : pal.textSecondary)
                 Capsule()
-                    .fill(selectedTab == idx ? MacColorOSPalette.purpleLight : Color.clear)
+                    .fill(selectedTab == idx ? MacLuminousPalette.purpleLight : Color.clear)
                     .frame(width: 26, height: 3)
             }
         }
         .buttonStyle(.plain)
     }
 
-    private var colorOSHomeTab: some View {
+    private var luminousHomeTab: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 0) {
@@ -316,7 +316,7 @@ public struct ContentView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(vm.isCasting ? "LIVE" : "\(vm.prefs.port)")
                                             .font(.system(size: 38, weight: .light))
-                                            .foregroundColor(vm.isCasting ? MacColorOSPalette.purpleLight : pal.textPrimary)
+                                            .foregroundColor(vm.isCasting ? MacLuminousPalette.purpleLight : pal.textPrimary)
                                         Text(vm.serverRunning ? "局域网服务在线 · H.264 60fps" : "服务已暂停")
                                             .font(.system(size: 14))
                                             .foregroundColor(pal.textPrimary)
@@ -329,7 +329,7 @@ public struct ContentView: View {
                                             .font(.system(size: 18, weight: .medium))
                                             .foregroundColor(vm.serverRunning ? .white : pal.textPrimary)
                                             .frame(width: 48, height: 48)
-                                            .background(vm.serverRunning ? MacColorOSPalette.purple : pal.subtle)
+                                            .background(vm.serverRunning ? MacLuminousPalette.purple : pal.subtle)
                                             .clipShape(Circle())
                                     }
                                     .buttonStyle(.plain)
@@ -341,7 +341,7 @@ public struct ContentView: View {
                                     Spacer()
                                     HStack(spacing: 5) {
                                         Circle().fill(vm.serverRunning ? Color.green : Color.gray.opacity(0.3)).frame(width: 6, height: 6)
-                                        Circle().fill(vm.isCasting ? MacColorOSPalette.purpleLight : Color.gray.opacity(0.2)).frame(width: 6, height: 6)
+                                        Circle().fill(vm.isCasting ? MacLuminousPalette.purpleLight : Color.gray.opacity(0.2)).frame(width: 6, height: 6)
                                     }
                                 }
                             }
@@ -455,7 +455,7 @@ public struct ContentView: View {
                             .font(.system(size: 14, weight: .semibold))
                             .foregroundColor(pal.textPrimary)
                         Picker("首页模式", selection: $vm.prefs.portalConfig.portalMode) {
-                            Text("ColorOS 17 宽屏座舱").tag("dashboard")
+                            Text("JY Cast 宽屏座舱").tag("dashboard")
                             Text("自定义 HTML 静态站点").tag("custom_site")
                         }
                         .pickerStyle(.segmented)
@@ -561,7 +561,7 @@ public struct ContentView: View {
                         ForEach(vm.prefs.mediaRoots) { root in
                             surfaceCard(activeBorder: false) {
                                 HStack {
-                                    Image(systemName: "folder.fill").foregroundColor(MacColorOSPalette.purpleLight)
+                                    Image(systemName: "folder.fill").foregroundColor(MacLuminousPalette.purpleLight)
                                     VStack(alignment: .leading) {
                                         Text(root.name).font(.system(size: 14, weight: .medium)).foregroundColor(pal.textPrimary)
                                         Text(root.path).font(.caption).foregroundColor(pal.textSecondary)
@@ -645,10 +645,10 @@ public struct ContentView: View {
                             .foregroundColor(pal.textPrimary)
                         HStack(spacing: 10) {
                             pillBtn(title: "使用指南", icon: "book", primary: false) {
-                                activeDoc = LegalDocItem(title: "CarCast macOS 极速上手指南", content: MacLegalDocs.quickGuide)
+                                activeDoc = LegalDocItem(title: "JY Cast macOS 极速上手指南", content: MacLegalDocs.quickGuide)
                             }
                             pillBtn(title: "隐私政策", icon: "hand.raised", primary: false) {
-                                activeDoc = LegalDocItem(title: "CarCast 隐私政策", content: MacLegalDocs.privacyPolicy)
+                                activeDoc = LegalDocItem(title: "JY Cast 隐私政策", content: MacLegalDocs.privacyPolicy)
                             }
                             pillBtn(title: "用户协议与行车安全", icon: "doc.text", primary: false) {
                                 activeDoc = LegalDocItem(title: "用户服务协议与行车安全", content: MacLegalDocs.termsOfService)
@@ -709,7 +709,7 @@ public struct ContentView: View {
             .cornerRadius(22)
             .overlay(
                 RoundedRectangle(cornerRadius: 22)
-                    .stroke(activeBorder ? MacColorOSPalette.purpleLight.opacity(0.48) : pal.border, lineWidth: 1)
+                    .stroke(activeBorder ? MacLuminousPalette.purpleLight.opacity(0.48) : pal.border, lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(isDark ? 0.25 : 0.04), radius: 8, x: 0, y: 3)
     }
@@ -765,7 +765,7 @@ public struct ContentView: View {
                 .foregroundColor(primary ? .white : pal.textPrimary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(primary ? MacColorOSPalette.purple : pal.subtle)
+                .background(primary ? MacLuminousPalette.purple : pal.subtle)
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)

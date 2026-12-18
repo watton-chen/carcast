@@ -178,7 +178,7 @@ export class MediaView {
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: item.name,
-        artist: 'CarCast 本地影音'
+        artist: 'JY Cast 本地影音'
       });
     }
     this.renderList();

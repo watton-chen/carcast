@@ -62,7 +62,7 @@ jobs:
 
       - name: Report APK sizes
         run: |
-          echo "### CarCast Android Build Summary (v1.0.0 / Build 100)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### JY Cast Android Build Summary (v1.0.0 / Build 100)" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "${CARCAST_KEYSTORE_PATH:-}" ]; then
             echo "- Release Signing: **Official Release Keystore**" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -70,14 +70,14 @@ jobs:
           fi
           ls -lh apps/android/app/build/outputs/apk/debug/*.apk apps/android/app/build/outputs/apk/release/*.apk | awk '{print "- `" $9 "` : **" $5 "**"}' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload CarCast-debug-apk
+      - name: Upload JYCast-debug-apk
         uses: actions/upload-artifact@v4
         with:
-          name: CarCast-debug-apk
+          name: JYCast-debug-apk
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload CarCast-release-apk
+      - name: Upload JYCast-release-apk
         uses: actions/upload-artifact@v4
         with:
-          name: CarCast-release-apk
+          name: JYCast-release-apk
           path: apps/android/app/build/outputs/apk/release/*.apk

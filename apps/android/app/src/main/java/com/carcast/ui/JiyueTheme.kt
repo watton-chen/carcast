@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * ColorOS 17 光场品牌常量色（保留极越紫 #6B21D9，与车机 Web 座舱 100% 统一）
+ * 光场流体 光场品牌常量色（保留极越紫 #6B21D9，与车机 Web 座舱 100% 统一）
  */
 object JiyueColors {
     val Purple = Color(0xFF6B21D9)
@@ -83,7 +83,7 @@ object JiyueColors {
 }
 
 @Immutable
-data class ColorOSPalette(
+data class LuminousPalette(
     val isDark: Boolean,
     val bg: Color,
     val card: Color,
@@ -104,7 +104,7 @@ data class ColorOSPalette(
     val orbRing2: Color
 )
 
-private val DarkPalette = ColorOSPalette(
+private val DarkPalette = LuminousPalette(
     isDark = true,
     bg = Color(0xFF080B12),
     card = Color(0xFF131724),
@@ -125,7 +125,7 @@ private val DarkPalette = ColorOSPalette(
     orbRing2 = Color(0x28FFFFFF)
 )
 
-private val LightPalette = ColorOSPalette(
+private val LightPalette = LuminousPalette(
     isDark = false,
     bg = Color(0xFFF4F6FB),
     card = Color(0xFFFFFFFF),
@@ -146,13 +146,13 @@ private val LightPalette = ColorOSPalette(
     orbRing2 = Color(0x246B21D9)
 )
 
-val LocalColorOSPalette = staticCompositionLocalOf { DarkPalette }
+val LocalLuminousPalette = staticCompositionLocalOf { DarkPalette }
 
 @Composable
-fun rememberAnimatedColorOSPalette(isDark: Boolean): ColorOSPalette {
+fun rememberAnimatedLuminousPalette(isDark: Boolean): LuminousPalette {
     val target = if (isDark) DarkPalette else LightPalette
     val spec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
-    return ColorOSPalette(
+    return LuminousPalette(
         isDark = isDark,
         bg = animateColorAsState(target.bg, spec, label = "bg").value,
         card = animateColorAsState(target.card, spec, label = "card").value,
@@ -174,7 +174,7 @@ fun rememberAnimatedColorOSPalette(isDark: Boolean): ColorOSPalette {
     )
 }
 
-fun buildColorOSMaterialScheme(palette: ColorOSPalette): ColorScheme {
+fun buildLuminousMaterialScheme(palette: LuminousPalette): ColorScheme {
     return if (palette.isDark) {
         darkColorScheme(
             primary = JiyueColors.PurpleLight,
@@ -210,8 +210,8 @@ fun buildColorOSMaterialScheme(palette: ColorOSPalette): ColorScheme {
  * 与车机 Web 座舱 1:1 对应的多层弥散光场背景画布（深色深空极光 / 浅色昼间凝光）
  */
 @Composable
-fun ColorOSLightFieldCanvas(
-    palette: ColorOSPalette,
+fun LuminousLightFieldCanvas(
+    palette: LuminousPalette,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
@@ -495,10 +495,10 @@ fun JiyueLogoBadge(
 }
 
 /**
- * ColorOS 17 顶部「流体云 Fluid Cloud」胶囊（带 LIVE 呼吸脉动光点 + 弹性按压动效）
+ * 光场流体 顶部「流体云 Fluid Cloud」胶囊（带 LIVE 呼吸脉动光点 + 弹性按压动效）
  */
 @Composable
-fun ColorOSFluidCloudBanner(
+fun LuminousFluidBanner(
     running: Boolean,
     casting: Boolean,
     url: String,
@@ -606,7 +606,7 @@ fun ColorOSFluidCloudBanner(
  * 与车机 Web 座舱完全一致的「Flux 光场主舞台卡片」：呼吸双环光球 + 实时大时钟 + 状态胶囊
  */
 @Composable
-fun ColorOSHeroStageCard(
+fun LuminousHeroStageCard(
     timeText: String,
     dateText: String,
     running: Boolean,
@@ -615,7 +615,7 @@ fun ColorOSHeroStageCard(
     clientCount: Int,
     onClick: () -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -736,10 +736,10 @@ fun ColorOSHeroStageCard(
 }
 
 /**
- * ColorOS 17 控制中心大圆角光场磁贴（支持深/浅双色 + 弹簧按压缩放 + 激活态光场渐变）
+ * 光场流体 控制中心大圆角光场磁贴（支持深/浅双色 + 弹簧按压缩放 + 激活态光场渐变）
  */
 @Composable
-fun ColorOSControlTile(
+fun LuminousControlTile(
     glyph: JiyueGlyph,
     title: String,
     subtitle: String,
@@ -750,7 +750,7 @@ fun ColorOSControlTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -883,7 +883,7 @@ fun ColorOSControlTile(
 }
 
 /**
- * ColorOS 17 圆角分组凝光卡片容器（自动跟随深色/浅色主题）
+ * 光场流体 圆角分组凝光卡片容器（自动跟随深色/浅色主题）
  */
 @Composable
 fun JiyueSurfaceCard(
@@ -893,7 +893,7 @@ fun JiyueSurfaceCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val resolvedBorder = borderColor ?: palette.border
     val clickMod = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
     Surface(
@@ -908,10 +908,10 @@ fun JiyueSurfaceCard(
 }
 
 /**
- * ColorOS 17 分组列表行项（弹性按压 + 自动深浅适配）
+ * 光场流体 分组列表行项（弹性按压 + 自动深浅适配）
  */
 @Composable
-fun ColorOSListRow(
+fun LuminousListRow(
     glyph: JiyueGlyph,
     title: String,
     subtitle: String,
@@ -922,7 +922,7 @@ fun ColorOSListRow(
     showDivider: Boolean = false,
     onClick: () -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -998,15 +998,15 @@ fun ColorOSListRow(
 }
 
 /**
- * ColorOS 17 顶部圆形凝光图标按钮（用于深浅模式切换 & 刷新）
+ * 光场流体 顶部圆形凝光图标按钮（用于深浅模式切换 & 刷新）
  */
 @Composable
-fun ColorOSCircleIconButton(
+fun LuminousCircleIconButton(
     glyph: JiyueGlyph,
     onClick: () -> Unit,
     tint: Color? = null
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1031,14 +1031,14 @@ fun ColorOSCircleIconButton(
 }
 
 /**
- * ColorOS 17 底部悬浮凝光药丸导航栏（深/浅模式平滑过渡 + 弹性按压）
+ * 光场流体 底部悬浮凝光药丸导航栏（深/浅模式平滑过渡 + 弹性按压）
  */
 @Composable
-fun ColorOSFloatingNavBar(
+fun LuminousFloatingNavBar(
     currentTab: Int,
     onSelect: (Int) -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val items = listOf(
         Triple(0, "智联", JiyueGlyph.MIRROR_CAST),
         Triple(1, "页面", JiyueGlyph.PORTAL),

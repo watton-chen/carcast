@@ -91,21 +91,21 @@ import com.carcast.security.LegalDocs
 import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
-import com.carcast.ui.ColorOSCircleIconButton
-import com.carcast.ui.ColorOSControlTile
-import com.carcast.ui.ColorOSFloatingNavBar
-import com.carcast.ui.ColorOSFluidCloudBanner
-import com.carcast.ui.ColorOSHeroStageCard
-import com.carcast.ui.ColorOSLightFieldCanvas
-import com.carcast.ui.ColorOSListRow
+import com.carcast.ui.LuminousCircleIconButton
+import com.carcast.ui.LuminousControlTile
+import com.carcast.ui.LuminousFloatingNavBar
+import com.carcast.ui.LuminousFluidBanner
+import com.carcast.ui.LuminousHeroStageCard
+import com.carcast.ui.LuminousLightFieldCanvas
+import com.carcast.ui.LuminousListRow
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
 import com.carcast.ui.JiyueLineIcon
 import com.carcast.ui.JiyueLogoBadge
 import com.carcast.ui.JiyueSurfaceCard
-import com.carcast.ui.LocalColorOSPalette
-import com.carcast.ui.buildColorOSMaterialScheme
-import com.carcast.ui.rememberAnimatedColorOSPalette
+import com.carcast.ui.LocalLuminousPalette
+import com.carcast.ui.buildLuminousMaterialScheme
+import com.carcast.ui.rememberAnimatedLuminousPalette
 import com.carcast.util.NetworkUtils
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -141,7 +141,7 @@ private fun CarCastAppRoot() {
         "system" -> systemDark
         else -> true // 默认与车机 Web 座舱一致的深色光场
     }
-    val palette = rememberAnimatedColorOSPalette(isDark = isDark)
+    val palette = rememberAnimatedLuminousPalette(isDark = isDark)
 
     SideEffect {
         val window = (ctx as? Activity)?.window ?: return@SideEffect
@@ -154,11 +154,11 @@ private fun CarCastAppRoot() {
         controller.isAppearanceLightNavigationBars = !isDark
     }
 
-    CompositionLocalProvider(LocalColorOSPalette provides palette) {
-        MaterialTheme(colorScheme = buildColorOSMaterialScheme(palette)) {
+    CompositionLocalProvider(LocalLuminousPalette provides palette) {
+        MaterialTheme(colorScheme = buildLuminousMaterialScheme(palette)) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // 与车机 Web 座舱 1:1 对应的光场弥散背景画布
-                ColorOSLightFieldCanvas(palette = palette)
+                LuminousLightFieldCanvas(palette = palette)
                 CarCastMainScreen(
                     prefs = prefs,
                     isDark = isDark,
@@ -390,7 +390,7 @@ private fun CarCastMainScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
-        bottomBar = { ColorOSFloatingNavBar(currentTab = tab, onSelect = { tab = it }) }
+        bottomBar = { LuminousFloatingNavBar(currentTab = tab, onSelect = { tab = it }) }
     ) { innerPadding ->
         val mod = Modifier
             .fillMaxSize()
@@ -407,7 +407,7 @@ private fun CarCastMainScreen(
             label = "tabTransition"
         ) { activeTab ->
             when (activeTab) {
-                0 -> ColorOSHomeDashboard(
+                0 -> LuminousHomeDashboard(
                     modifier = mod,
                     isDark = isDark,
                     appTheme = prefs.appTheme,
@@ -589,7 +589,7 @@ private fun CarCastMainScreen(
 }
 
 @Composable
-private fun ColorOSHomeDashboard(
+private fun LuminousHomeDashboard(
     modifier: Modifier,
     isDark: Boolean,
     appTheme: String,
@@ -620,7 +620,7 @@ private fun ColorOSHomeDashboard(
     onOpenAccessibility: () -> Unit,
     onJumpTab: (Int) -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val primaryUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
     val shizukuSub = when (shizukuStatus) {
         ShizukuStatus.READY -> "UID 2000 硬件级副屏与反控已就绪"
@@ -668,7 +668,7 @@ private fun ColorOSHomeDashboard(
             ) {
                 Column {
                     Text(
-                        text = "CarCast 智联",
+                        text = "JY Cast",
                         fontSize = 26.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.4).sp,
@@ -682,12 +682,12 @@ private fun ColorOSHomeDashboard(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ColorOSCircleIconButton(
+                    LuminousCircleIconButton(
                         glyph = if (isDark) JiyueGlyph.SUN else JiyueGlyph.MOON,
                         tint = if (isDark) Color(0xFFFDE68A) else JiyueColors.Purple,
                         onClick = onToggleTheme
                     )
-                    ColorOSCircleIconButton(
+                    LuminousCircleIconButton(
                         glyph = JiyueGlyph.REFRESH,
                         onClick = onRefresh
                     )
@@ -695,9 +695,9 @@ private fun ColorOSHomeDashboard(
             }
         }
 
-        // 2. 顶部 ColorOS 17「流体云 Fluid Cloud」实况胶囊（与 Web 顶部完全统一）
+        // 2. 顶部 光场流体「流体云 Fluid Cloud」实况胶囊（与 Web 顶部完全统一）
         item {
-            ColorOSFluidCloudBanner(
+            LuminousFluidBanner(
                 running = running,
                 casting = casting,
                 url = primaryUrl,
@@ -709,7 +709,7 @@ private fun ColorOSHomeDashboard(
 
         // 3. 与 Web 座舱 1:1 呼应的「Flux 光场主舞台」（呼吸双环光球 + 细体大时钟）
         item {
-            ColorOSHeroStageCard(
+            LuminousHeroStageCard(
                 timeText = timeText,
                 dateText = dateText,
                 running = running,
@@ -720,14 +720,14 @@ private fun ColorOSHomeDashboard(
             )
         }
 
-        // 4. ColorOS 17 控制中心 2×2 凝光功能磁贴区
+        // 4. 光场流体 控制中心 2×2 凝光功能磁贴区
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ColorOSControlTile(
+                    LuminousControlTile(
                         glyph = JiyueGlyph.MIRROR_CAST,
                         title = "主屏镜像",
                         subtitle = if (casting && !virtualMode) "正在推流 · 点此停止" else "同步手机屏幕与声音",
@@ -738,7 +738,7 @@ private fun ColorOSHomeDashboard(
                         modifier = Modifier.weight(1f),
                         onClick = onToggleMirrorCast
                     )
-                    ColorOSControlTile(
+                    LuminousControlTile(
                         glyph = JiyueGlyph.VIRTUAL_SCREEN,
                         title = "独立副屏",
                         subtitle = if (casting && virtualMode) "副屏 #$virtualDisplayId 运行中" else "一机双屏 · 免录屏弹窗",
@@ -754,7 +754,7 @@ private fun ColorOSHomeDashboard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ColorOSControlTile(
+                    LuminousControlTile(
                         glyph = JiyueGlyph.QUALITY,
                         title = "画质帧率",
                         subtitle = presetText,
@@ -763,7 +763,7 @@ private fun ColorOSHomeDashboard(
                         modifier = Modifier.weight(1f),
                         onClick = onCycleQuality
                     )
-                    ColorOSControlTile(
+                    LuminousControlTile(
                         glyph = JiyueGlyph.TOUCH,
                         title = "反控声音",
                         subtitle = (if (shizukuStatus == ShizukuStatus.READY) "硬件反控" else if (accessibilityReady) "无障碍" else "待授权") +
@@ -801,7 +801,7 @@ private fun ColorOSHomeDashboard(
                 )
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                     val showAcc = shizukuStatus != ShizukuStatus.READY && !accessibilityReady
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.KEY,
                         title = "Shizuku 服务",
                         subtitle = shizukuSub,
@@ -813,7 +813,7 @@ private fun ColorOSHomeDashboard(
                         onClick = onShizukuAction
                     )
                     if (showAcc) {
-                        ColorOSListRow(
+                        LuminousListRow(
                             glyph = JiyueGlyph.TUNE,
                             title = "无障碍触摸反控",
                             subtitle = "未激活 Shizuku 时的主屏备选触摸反控",
@@ -838,7 +838,7 @@ private fun ColorOSHomeDashboard(
                     modifier = Modifier.padding(start = 6.dp)
                 )
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.PORTAL,
                         title = "自定义车机页面",
                         subtitle = "管理 2032×960 座舱卡片或导入本地 HTML 站点",
@@ -847,7 +847,7 @@ private fun ColorOSHomeDashboard(
                         showDivider = true,
                         onClick = { onJumpTab(1) }
                     )
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.MEDIA,
                         title = "本地影音媒体库",
                         subtitle = "授权手机电影与音乐文件夹，车机 60fps 硬解直播",
@@ -871,7 +871,7 @@ private fun PortalEditorTab(
     onImportCustomSite: () -> Unit,
     onClearCustomSite: () -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     var newTitle by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("https://") }
     val cfg = prefs.portalConfig
@@ -951,7 +951,7 @@ private fun PortalEditorTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "ColorOS 17 座舱",
+                                "JY Cast 座舱",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isDash) Color.White else palette.textSecondary
@@ -1073,7 +1073,7 @@ private fun MediaRootsTab(
     onAddRoot: () -> Unit,
     onRemoveRoot: (String) -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
@@ -1083,7 +1083,7 @@ private fun MediaRootsTab(
             }
         }
         item {
-            ColorOSControlTile(
+            LuminousControlTile(
                 glyph = JiyueGlyph.FOLDER,
                 title = "添加本地电影 / 无损音乐目录",
                 subtitle = "点击通过系统文件授权添加文件夹",
@@ -1146,7 +1146,7 @@ private fun SecurityAndAboutTab(
     onCopyText: (String, String) -> Unit,
     onOpenDoc: (String, String) -> Unit
 ) {
-    val palette = LocalColorOSPalette.current
+    val palette = LocalLuminousPalette.current
     val baseUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:${prefs.port}"
     val pinUrl = "$baseUrl/?pin=${prefs.accessPin}"
 
@@ -1232,7 +1232,7 @@ private fun SecurityAndAboutTab(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("权限状态透明清单", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.SHIELD,
                         title = "系统音频内录（仅捕获媒体音）",
                         subtitle = "绝不用于麦克风通话录音，仅局域网点对点播放",
@@ -1243,7 +1243,7 @@ private fun SecurityAndAboutTab(
                         showDivider = true,
                         onClick = { onOpenDoc("隐私政策", LegalDocs.PRIVACY_POLICY) }
                     )
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.KEY,
                         title = "Shizuku / 无障碍反控权限",
                         subtitle = "仅注入点击与滑动坐标，不读取屏幕文字与密码",
@@ -1266,7 +1266,7 @@ private fun SecurityAndAboutTab(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("帮助、协议与隐私政策", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.PORTAL,
                         title = "使用指南与常见问题",
                         subtitle = "5GHz 热点连接、独立副屏与流畅度优化建议",
@@ -1275,16 +1275,16 @@ private fun SecurityAndAboutTab(
                         showDivider = true,
                         onClick = { onOpenDoc("使用指南与常见问题", LegalDocs.QUICK_GUIDE) }
                     )
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.SHIELD,
                         title = "隐私政策",
                         subtitle = "100% 本地局域网直连 · 零云端上传 · 版本 ${AppMeta.POLICY_VERSION}",
                         iconBg = palette.accentSoft,
                         iconTint = JiyueColors.PurpleLight,
                         showDivider = true,
-                        onClick = { onOpenDoc("CarCast 隐私政策", LegalDocs.PRIVACY_POLICY) }
+                        onClick = { onOpenDoc("JY Cast 隐私政策", LegalDocs.PRIVACY_POLICY) }
                     )
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.TUNE,
                         title = "用户服务协议与行车安全须知",
                         subtitle = "驻车使用规范、网络安全提醒与免责条款",
@@ -1293,7 +1293,7 @@ private fun SecurityAndAboutTab(
                         showDivider = true,
                         onClick = { onOpenDoc("用户服务协议与行车安全", LegalDocs.TERMS_OF_SERVICE) }
                     )
-                    ColorOSListRow(
+                    LuminousListRow(
                         glyph = JiyueGlyph.FOLDER,
                         title = "第三方开源软件许可",
                         subtitle = "WebRTC · Ktor · Shizuku · Jetpack Compose · Vite",

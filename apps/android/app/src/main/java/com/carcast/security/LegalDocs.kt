@@ -3,10 +3,10 @@ package com.carcast.security
 object LegalDocs {
 
     val PRIVACY_POLICY = """
-CarCast 隐私政策
+JY Cast 隐私政策
 生效日期：2026 年 12 月 19 日 ｜ 版本：${AppMeta.POLICY_VERSION}
 
-感谢您使用 CarCast（含 Android 端、macOS 端及内嵌车机 Web 端）。我们采用「100% 本地局域网直连、零云端采集」架构：
+感谢您使用 JY Cast（含 Android 端、macOS 端及内嵌车机 Web 端）。我们采用「100% 本地局域网直连、零云端采集」架构：
 
 一、零个人数据上传承诺
 1. 本应用不设账号体系，不向任何云端服务器上传您的个人身份信息、屏幕画面、音频内容或本地文件。
@@ -32,7 +32,7 @@ ${AppMeta.REPO_URL}
     """.trimIndent()
 
     val TERMS_OF_SERVICE = """
-CarCast 用户服务协议与行车安全须知
+JY Cast 用户服务协议与行车安全须知
 生效日期：2026 年 12 月 19 日 ｜ 版本：${AppMeta.POLICY_VERSION}
 
 一、行车安全红线（重要提醒）
@@ -54,7 +54,7 @@ CarCast 用户服务协议与行车安全须知
 
     val OPEN_SOURCE_NOTICES = """
 第三方开源软件许可声明
-CarCast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
+JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
 
 本应用使用了以下开源组件，谨致谢意并遵守各自许可条款：
 
@@ -84,12 +84,12 @@ CarCast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
     """.trimIndent()
 
     val QUICK_GUIDE = """
-CarCast 极速上手与常见问题
+JY Cast 极速上手与常见问题
 版本：v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
 
 一、3 步连接车机
 1. 手机开启「5GHz 个人热点」（比 2.4GHz 更稳更快），车机连接该热点。
-2. 在 CarCast 首页点击顶部黑色流体云右侧的电源键启动局域网服务。
+2. 在 JY Cast 首页点击顶部黑色流体云右侧的电源键启动局域网服务。
 3. 在车机浏览器输入显示的局域网地址（如 http://192.168.43.1:8889），即可进入座舱桌面。
 
 二、投屏模式选择

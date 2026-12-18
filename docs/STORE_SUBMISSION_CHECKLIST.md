@@ -1,6 +1,6 @@
-# CarCast 应用商店上架检查清单
+# JY Cast 应用商店上架检查清单
 
-本文档面向 **国内安卓应用市场（OPPO 软件商店 / 华为应用市场 / 小米 / vivo / 应用宝）**、**Google Play** 及 **macOS 分发（Developer ID 公证 / Mac App Store）**，逐项对照当前工程准备状态与发布前人工步骤。
+本文档面向 **国内安卓应用市场（华为应用市场 / 小米 / vivo / 应用宝）**、**Google Play** 及 **macOS 分发（Developer ID 公证 / Mac App Store）**，逐项对照当前工程准备状态与发布前人工步骤。
 
 ---
 

@@ -1,5 +1,5 @@
 :root {
-  /* ===== ColorOS 17 光场设计 Tokens（保留极越紫 #6B21D9 主题强调色） ===== */
+  /* ===== JY Cast 光场设计 Tokens（保留极越紫 #6B21D9 主题强调色） ===== */
   --cos-accent: #6b21d9;
   --cos-accent-bright: #8b46f7;
   --cos-accent-soft: rgba(139, 70, 247, 0.22);
@@ -29,7 +29,7 @@ body.amoled {
   --cos-surface-elevated: linear-gradient(148deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.025) 100%);
 }
 
-/* ===== ColorOS 17 凝光浅色模式（与手机端浅色模式 100% 统一） ===== */
+/* ===== JY Cast 凝光浅色模式（与手机端浅色模式 100% 统一） ===== */
 body.light {
   --cos-bg: #f4f6fb;
   --cos-surface: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 255, 0.92) 100%);
@@ -169,7 +169,7 @@ html, body, #app {
     radial-gradient(ellipse 46% 54% at 88% 86%, rgba(139, 70, 247, 0.15) 0%, rgba(8, 11, 18, 0) 68%),
     var(--cos-bg);
   color: var(--cos-text);
-  font-family: "OPPOSans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "Segoe UI", Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "Segoe UI", Roboto, sans-serif;
   overflow: hidden;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -179,7 +179,7 @@ body.amoled, body.amoled #app {
   background: #000000;
 }
 
-/* ===== ColorOS 17 Car+ 座舱主框架（专为 2032×960 宽屏校准） ===== */
+/* ===== JY Cast 座舱主框架（专为 2032×960 宽屏校准） ===== */
 .cos-shell {
   display: flex;
   width: 100%;
@@ -188,7 +188,7 @@ body.amoled, body.amoled #app {
   gap: 20px;
 }
 
-/* 左侧 ColorOS 17 悬浮凝光 Dock */
+/* 左侧 JY Cast 悬浮凝光 Dock */
 .cos-dock {
   width: 92px;
   flex-shrink: 0;
@@ -316,7 +316,7 @@ body.amoled, body.amoled #app {
   gap: 18px;
 }
 
-/* ===== 顶部 ColorOS 17 流体云（Fluid Cloud）状态栏 ===== */
+/* ===== 顶部 JY Cast 流体云（Fluid Cloud）状态栏 ===== */
 .cos-topbar {
   height: 54px;
   flex-shrink: 0;
@@ -424,7 +424,7 @@ body.amoled, body.amoled #app {
   gap: 20px;
 }
 
-/* 左侧主舞台：ColorOS 17 Flux 灵感时钟 + 实时投屏超级光场卡 */
+/* 左侧主舞台：JY Cast Flux 灵感时钟 + 实时投屏超级光场卡 */
 .cos-hero-stage {
   position: relative;
   display: flex;
@@ -495,7 +495,7 @@ body.amoled, body.amoled #app {
   color: var(--cos-text-sub);
 }
 
-/* ColorOS 17 Flux 大时钟艺术视觉中心 */
+/* JY Cast Flux 大时钟艺术视觉中心 */
 .hero-center {
   position: relative;
   z-index: 2;
@@ -636,7 +636,7 @@ body.amoled, body.amoled #app {
   min-height: 0;
 }
 
-/* 右上：ColorOS 17 本地影音硬解大卡 */
+/* 右上：JY Cast 本地影音硬解大卡 */
 .cos-media-hero {
   position: relative;
   display: flex;
@@ -915,7 +915,7 @@ body.amoled, body.amoled #app {
   contain: layout style;
 }
 
-/* ColorOS 17 可自由拖动四边自动磁吸悬浮球 + 分层级控制面板（零 backdrop-filter 保 60fps） */
+/* JY Cast 可自由拖动四边自动磁吸悬浮球 + 分层级控制面板（零 backdrop-filter 保 60fps） */
 .cast-fab {
   position: absolute;
   left: 0;
@@ -1230,7 +1230,7 @@ body.amoled, body.amoled #app {
   color: #fef3c7;
 }
 
-/* ===== 本地影音 ColorOS 17 影院舱（2032×960 宽屏比例优化） ===== */
+/* ===== 本地影音 JY Cast 影院舱（2032×960 宽屏比例优化） ===== */
 .media-body {
   flex: 1;
   display: grid;
@@ -1315,7 +1315,7 @@ body.amoled, body.amoled #app {
   font-size: 15px;
 }
 
-/* ===== ColorOS 17 弹窗、行车须知与 6 位安全码解锁键盘 ===== */
+/* ===== JY Cast 弹窗、行车须知与 6 位安全码解锁键盘 ===== */
 .cos-modal-backdrop {
   position: fixed;
   inset: 0;

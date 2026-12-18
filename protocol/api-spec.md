@@ -1,4 +1,4 @@
-# CarCast 统一协议规范 (v1.0.0)
+# JY Cast 统一协议规范 (v1.0.0)
 
 本文档定义 `car-web`（车机浏览器前端）与宿主端（`apps/macos` / `apps/android`）之间的全部 HTTP、安全鉴权、WebSocket 与 WebRTC DataChannel 契约。
 

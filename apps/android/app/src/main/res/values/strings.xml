@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">CarCast 车机智投</string>
-    <string name="accessibility_service_label">CarCast 车机触摸反控</string>
+    <string name="app_name">JY Cast</string>
+    <string name="accessibility_service_label">JY Cast 触摸反控</string>
     <string name="accessibility_service_desc">允许车机浏览器在投屏时反向触控手机屏幕与执行返回/主页操作（仅局域网直连，不上传数据）。</string>
 </resources>

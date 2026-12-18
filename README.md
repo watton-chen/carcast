@@ -1,9 +1,9 @@
-# CarCast 智联座舱
+# JY Cast
 
 > 面向智能车机浏览器的 **零 Root · 纯局域网 · 60fps 硬件编解码** 跨端投屏与自定义座舱服务（支持 **Android 手机 + macOS + 车机 Web**）。
 
 - **当前版本**：`v1.0.0`（Build `100`）
-- **设计语言**：ColorOS 17 光场美学（凝光视效 + 流体云 + 深色/浅色双模式，极越紫 `#6B21D9` 强调色）
+- **设计语言**：光场流体美学（凝光视效 + 流体云 + 深色/浅色双模式，极越紫 `#6B21D9` 强调色）
 - **隐私承诺**：100% 本地局域网点对点直连，**零云端服务器、零账号体系、零第三方统计 SDK、零数据外传**
 
 ---
@@ -32,11 +32,11 @@
 - **推荐**：手机开启 **5GHz 个人热点**，车机连接该热点；或手机/Mac 与车机接入同一局域网 Wi-Fi。
 
 ### 2. 启动宿主机服务
-- **Android 端**：安装 `CarCast` APK，阅读并同意隐私政策后点击顶部流体云电源键开启服务，记录访问地址（如 `http://192.168.43.1:8889`）。
-- **macOS 端**：打开 `/Applications/CarCast.app`（首次需在「系统设置 → 隐私与安全性」授予录屏与辅助功能权限）。
+- **Android 端**：安装 `JY Cast` APK，阅读并同意隐私政策后点击顶部流体云电源键开启服务，记录访问地址（如 `http://192.168.43.1:8889`）。
+- **macOS 端**：打开 `/Applications/JY Cast.app`（首次需在「系统设置 → 隐私与安全性」授予录屏与辅助功能权限）。
 
 ### 3. 车机浏览器打开
-- 在车机浏览器地址栏输入上述局域网地址即可进入 ColorOS 17 座舱桌面；如开启了安全码保护，输入 6 位安全码或直接访问带 `?pin=` 参数的链接。
+- 在车机浏览器地址栏输入上述局域网地址即可进入 JY Cast 座舱桌面；如开启了安全码保护，输入 6 位安全码或直接访问带 `?pin=` 参数的链接。
 
 ---
 
@@ -69,7 +69,7 @@ cd car-web && pnpm test && pnpm build && bash scripts/sync-assets.sh
 cd apps/macos && swift test && ./scripts/build-app.sh
 
 # 3. Android 云端自动测试与双包构建（Debug + R8 压缩 Release）
-# 推送至 GitHub main 分支，在 GitHub Actions 下载 CarCast-debug-apk / CarCast-release-apk
+# 推送至 GitHub main 分支，在 GitHub Actions 下载 JYCast-debug-apk / JYCast-release-apk
 ```
 
 ---

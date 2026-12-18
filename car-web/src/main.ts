@@ -60,7 +60,7 @@ function mountRoute(): void {
 }
 
 /**
- * ColorOS 17 车机大键 6 位安全码解锁面板（当宿主机开启 PIN 保护且尚未鉴权时显示）
+ * JY Cast 车机大键 6 位安全码解锁面板（当宿主机开启 PIN 保护且尚未鉴权时显示）
  */
 function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
   return new Promise((resolve) => {
@@ -169,7 +169,7 @@ function ensureDrivingSafetyNotice(): void {
       <div class="cos-modal-title">🚗 行车安全与隐私须知</div>
       <div class="cos-modal-body">
         <p><strong>安全驾驶红线：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频。请在<strong>安全驻车（P 挡）</strong>状态下，或由副驾驶/后排乘客操作。</p>
-        <p><strong>隐私保护声明：</strong>CarCast v${WEB_APP_VERSION} 采用 100% 本地局域网点对点直连，零云端服务器、零个人数据上传。</p>
+        <p><strong>隐私保护声明：</strong>JY Cast v${WEB_APP_VERSION} 采用 100% 本地局域网点对点直连，零云端服务器、零个人数据上传。</p>
       </div>
       <div class="cos-modal-actions">
         <button class="cos-primary-btn" id="safetyAckBtn" style="height:46px;padding:0 26px;font-size:15px;">我已了解并遵守安全规范</button>

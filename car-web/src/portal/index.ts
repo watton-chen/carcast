@@ -46,7 +46,7 @@ export class PortalView {
     const shell = document.createElement('div');
     shell.className = 'cos-shell';
 
-    // ===== 1. 左侧 ColorOS 17 悬浮凝光 Dock =====
+    // ===== 1. 左侧 JY Cast 悬浮凝光 Dock =====
     const dock = document.createElement('aside');
     dock.className = 'cos-dock';
     const dotClass = !wsOk ? 'dot' : info?.casting ? 'dot live' : 'dot on';
@@ -73,11 +73,11 @@ export class PortalView {
           <span class="dock-icon-label">全屏</span>
         </button>
       </div>
-      <button class="dock-brand-badge" id="dockAboutBtn" title="关于 CarCast · 帮助与合规">${BRAND_WING_SVG}</button>
+      <button class="dock-brand-badge" id="dockAboutBtn" title="关于 JY Cast · 帮助与合规">${BRAND_WING_SVG}</button>
     `;
     shell.appendChild(dock);
 
-    // ===== 2. 右侧 ColorOS 17 主工作区 =====
+    // ===== 2. 右侧 JY Cast 主工作区 =====
     const main = document.createElement('main');
     main.className = 'cos-main';
 
@@ -86,9 +86,9 @@ export class PortalView {
       const topBar = document.createElement('div');
       topBar.className = 'cos-topbar';
       const hostLabel = info
-        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '正在实时投屏') : 'CarCast 智联已就绪'}`
+        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '正在实时投屏') : 'JY Cast 已就绪'}`
         : wsOk
-          ? 'CarCast 宿主机已连接'
+          ? 'JY Cast 宿主机已连接'
           : '正在搜索宿主机...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
 
@@ -158,7 +158,7 @@ export class PortalView {
         <div class="mini-card-foot">
           <div>
             <div class="card-title">自定义快捷卡片</div>
-            <div class="card-sub">可在手机 CarCast App「页面」中随时添加快捷网址或 HTML 站点</div>
+            <div class="card-sub">可在手机 JY Cast App「页面」中随时添加快捷网址或 HTML 站点</div>
           </div>
         </div>
       `;
@@ -331,8 +331,8 @@ export class PortalView {
       <div class="cos-modal-card">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title">CarCast 智联座舱 · v${escapeHtml(info?.version || WEB_APP_VERSION)}</div>
-            <div class="cos-modal-sub">ColorOS 17 光场座舱 · 纯局域网零云端上传</div>
+            <div class="cos-modal-title">JY Cast · v${escapeHtml(info?.version || WEB_APP_VERSION)}</div>
+            <div class="cos-modal-sub">JY Cast 光场座舱 · 纯局域网零云端上传</div>
           </div>
           <button class="cast-pop-close" id="aboutCloseBtn" aria-label="关闭">✕</button>
         </div>

@@ -89,18 +89,18 @@ export class CastView {
         <div class="cast-placeholder" id="castPlaceholder">
           <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
           <h2>等待宿主机开始投屏</h2>
-          <p>请在手机或 Mac 的 CarCast App 中启动独立虚拟副屏或主屏投屏</p>
+          <p>请在手机或 Mac 的 JY Cast App 中启动独立虚拟副屏或主屏投屏</p>
           <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
         </div>
 
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
 
-        <!-- ColorOS 17 可自由拖动四边自动磁吸悬浮球 -->
+        <!-- JY Cast 可自由拖动四边自动磁吸悬浮球 -->
         <button class="cast-fab" id="castFab" title="拖动可吸附四边，点击展开控制" aria-label="悬浮控制球">
           <span class="cast-fab-mark">${BRAND_WING_SVG}</span>
         </button>
 
-        <!-- ColorOS 17 分层级悬浮控制面板（一级高频 + 二级画面与更多设置） -->
+        <!-- JY Cast 分层级悬浮控制面板（一级高频 + 二级画面与更多设置） -->
         <div class="cast-popover dim" id="castHud">
           <div class="cast-pop-head">
             <div class="cast-pop-title-wrap">
