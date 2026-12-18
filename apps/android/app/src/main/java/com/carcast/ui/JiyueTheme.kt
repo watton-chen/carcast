@@ -460,27 +460,27 @@ fun ColorOSControlTile(
             }
         } else {
             Row(
-                modifier = bgMod.padding(horizontal = 15.dp, vertical = 14.dp),
+                modifier = bgMod.padding(horizontal = 12.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(if (active) Color.White.copy(alpha = 0.20f) else JiyueColors.CardSubtle),
                     contentAlignment = Alignment.Center
                 ) {
                     JiyueLineIcon(
                         glyph = glyph,
                         tint = if (active) Color.White else JiyueColors.IconDark,
-                        size = 20.dp
+                        size = 18.dp
                     )
                 }
-                Spacer(Modifier.width(11.dp))
+                Spacer(Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (active) Color.White else JiyueColors.TextPrimary,
                         maxLines = 1,

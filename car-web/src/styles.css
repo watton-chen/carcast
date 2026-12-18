@@ -784,25 +784,56 @@ body.amoled, body.amoled #app {
   contain: layout style;
 }
 
-/* ColorOS 17 流体云悬浮控制岛（自动收拢为底边光条） */
+/* ColorOS 17 左侧边缘折叠式控制抽屉（彻底不遮挡手机底部导航与居中画面） */
+.cast-edge-handle {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 21;
+  width: 28px;
+  height: 112px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 6px;
+  cursor: pointer;
+}
+
+.cast-edge-pill {
+  width: 6px;
+  height: 68px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(139, 70, 247, 0.72), rgba(255, 255, 255, 0.88), rgba(139, 70, 247, 0.72));
+  box-shadow: 0 0 14px rgba(107, 33, 217, 0.55);
+  transition: width 0.16s ease, opacity 0.16s ease;
+}
+
+.cast-edge-handle:active .cast-edge-pill {
+  width: 9px;
+}
+
 .cast-hud {
   position: absolute;
-  left: 50%;
-  bottom: 20px;
-  transform: translateX(-50%);
-  max-width: calc(100% - 36px);
-  z-index: 20;
+  left: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 156px;
+  max-height: calc(100% - 48px);
+  overflow-y: auto;
+  z-index: 22;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  background: linear-gradient(160deg, rgba(20, 23, 34, 0.94), rgba(12, 14, 22, 0.96));
-  border: 1px solid rgba(255, 255, 255, 0.20);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 16px 40px rgba(0, 0, 0, 0.56);
-  border-radius: 999px;
-  padding: 9px 15px;
-  transition: opacity 0.22s ease, transform 0.22s ease;
+  background: linear-gradient(160deg, rgba(18, 22, 34, 0.95), rgba(12, 14, 22, 0.97));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 18px 42px rgba(0, 0, 0, 0.62);
+  border-radius: 26px;
+  padding: 12px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
   will-change: opacity, transform;
   contain: layout style;
 }
@@ -810,29 +841,46 @@ body.amoled, body.amoled #app {
 .cast-hud.dim {
   opacity: 0;
   pointer-events: none;
-  transform: translateX(-50%) translateY(16px);
+  transform: translateY(-50%) translateX(-20px);
 }
 
-.cast-home-indicator {
-  position: absolute;
-  left: 50%;
-  bottom: 10px;
-  transform: translateX(-50%);
-  z-index: 19;
-  width: 156px;
-  height: 20px;
+.cast-hud-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  justify-content: space-between;
+  padding: 0 2px 4px;
 }
 
-.cast-home-indicator::after {
-  content: '';
-  width: 116px;
-  height: 5px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(139, 70, 247, 0.65), rgba(255, 255, 255, 0.90), rgba(139, 70, 247, 0.65));
+.cast-hud-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cos-text-sub);
+  letter-spacing: 0.4px;
+}
+
+.cast-hud-close {
+  padding: 4px 9px !important;
+  font-size: 12px !important;
+}
+
+.cast-hud-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.10);
+  margin: 2px 4px;
+}
+
+.cast-hud .cast-hud-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.cast-hud .btn {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  font-size: 12.5px;
 }
 
 .cast-hud-group {

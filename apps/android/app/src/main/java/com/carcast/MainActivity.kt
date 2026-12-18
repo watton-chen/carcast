@@ -517,7 +517,7 @@ private fun ColorOSHomeDashboard(
                 ) {
                     ColorOSControlTile(
                         glyph = JiyueGlyph.QUALITY,
-                        title = "画质与帧率",
+                        title = "画质帧率",
                         subtitle = presetText,
                         active = false,
                         tall = false,
@@ -526,9 +526,9 @@ private fun ColorOSHomeDashboard(
                     )
                     ColorOSControlTile(
                         glyph = JiyueGlyph.TOUCH,
-                        title = "反控与声音",
-                        subtitle = (if (shizukuStatus == ShizukuStatus.READY) "硬件反控" else if (accessibilityReady) "无障碍反控" else "待授权") +
-                            if (audioEnabled) " · 音频开" else " · 静音",
+                        title = "反控声音",
+                        subtitle = (if (shizukuStatus == ShizukuStatus.READY) "硬件反控" else if (accessibilityReady) "无障碍" else "待授权") +
+                            if (audioEnabled) "·音开" else "·静音",
                         active = audioEnabled && (shizukuStatus == ShizukuStatus.READY || accessibilityReady),
                         tall = false,
                         modifier = Modifier.weight(1f),
@@ -564,7 +564,7 @@ private fun ColorOSHomeDashboard(
                     val showAcc = shizukuStatus != ShizukuStatus.READY && !accessibilityReady
                     ColorOSListRow(
                         glyph = JiyueGlyph.KEY,
-                        title = "Shizuku 硬件级服务",
+                        title = "Shizuku 服务",
                         subtitle = shizukuSub,
                         iconBg = if (shizukuStatus == ShizukuStatus.READY) JiyueColors.EmeraldSoft else JiyueColors.PurpleSoft,
                         iconTint = if (shizukuStatus == ShizukuStatus.READY) JiyueColors.Emerald else JiyueColors.Purple,

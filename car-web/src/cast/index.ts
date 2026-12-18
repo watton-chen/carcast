@@ -26,7 +26,8 @@ export class CastView {
   private objectFit: 'contain' | 'cover' = 'contain';
   private controlActive = true;
   private soundUnlocked = false;
-  private showStats = true;
+  private showStats = false;
+  private hudOpen = false;
   private hudTimer: number | null = null;
   private statsTimer: number | null = null;
   private lastFrames = 0;
@@ -66,17 +67,24 @@ export class CastView {
           <p>请在手机或 Mac 的 CarCast App 中启动独立虚拟副屏或主屏投屏</p>
           <button class="btn primary" id="castBackHomeBtn">返回座舱主页</button>
         </div>
-        <div class="cast-stats-badge" id="castStats">等待视频流...</div>
-        <div class="cast-home-indicator" id="castHomeIndicator" title="展开控制条"></div>
-        <div class="cast-hud" id="castHud">
+        <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
+        <button class="cast-edge-handle" id="castEdgeHandle" title="展开控制栏" aria-label="展开控制栏">
+          <span class="cast-edge-pill"></span>
+        </button>
+        <div class="cast-hud dim" id="castHud">
+          <div class="cast-hud-head">
+            <span class="cast-hud-title">控制栏</span>
+            <button class="btn cast-hud-close" id="hudCloseBtn">✕</button>
+          </div>
           <div class="cast-hud-group">
-            <button class="btn" id="hudHomeBtn">← 主页</button>
-            <button class="btn warn" id="hudMuteBtn">🔇 开启声音</button>
+            <button class="btn" id="hudHomeBtn">← 桌面</button>
+            <button class="btn warn" id="hudMuteBtn">🔇 声音</button>
             <button class="btn ok" id="hudControlBtn">👆 反控: 开</button>
             <button class="btn" id="hudFitBtn">比例: 完整</button>
             <button class="btn" id="hudFsBtn">⛶ 全屏</button>
-            <button class="btn" id="hudStatsBtn">指标</button>
+            <button class="btn" id="hudStatsBtn">指标: 关</button>
           </div>
+          <div class="cast-hud-divider"></div>
           <div class="cast-hud-group" id="hudKeysGroup">
             ${
               isAndroidHost
@@ -145,9 +153,11 @@ export class CastView {
       this.bumpHud();
     });
 
-    document.getElementById('hudStatsBtn')?.addEventListener('click', () => {
+    document.getElementById('hudStatsBtn')?.addEventListener('click', (e) => {
       this.showStats = !this.showStats;
       this.statsEl.style.display = this.showStats ? 'block' : 'none';
+      const btn = e.currentTarget as HTMLButtonElement | null;
+      if (btn) btn.textContent = this.showStats ? '指标: 开' : '指标: 关';
       this.bumpHud();
     });
 
@@ -160,7 +170,8 @@ export class CastView {
     });
 
     this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
-    document.getElementById('castHomeIndicator')?.addEventListener('click', () => this.bumpHud());
+    document.getElementById('hudCloseBtn')?.addEventListener('click', () => this.setHudOpen(false));
+    document.getElementById('castEdgeHandle')?.addEventListener('click', () => this.setHudOpen(!this.hudOpen));
     this.bindTouchControl();
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
@@ -174,7 +185,7 @@ export class CastView {
     });
 
     this.statsTimer = window.setInterval(() => { void this.updateStats(); }, 1500);
-    this.bumpHud();
+    this.setHudOpen(false);
   }
 
   private bindTouchControl(): void {
@@ -196,7 +207,8 @@ export class CastView {
     };
 
     layer.addEventListener('pointerdown', (ev) => {
-      this.bumpHud();
+      // 点击投屏画面反控时绝不弹出控件；若控制栏当前展开则立即自动收起
+      if (this.hudOpen) this.setHudOpen(false);
       this.pointerDown = true;
       layer.setPointerCapture?.(ev.pointerId);
       sendTouch('down', ev);
@@ -317,6 +329,7 @@ export class CastView {
       this.videoEl.disablePictureInPicture = true;
       this.videoEl.play().catch(() => {});
       this.placeholderEl.style.display = 'none';
+      this.setHudOpen(false);
     };
 
     pc.onicecandidate = (ev) => {
@@ -368,12 +381,22 @@ export class CastView {
     this.placeholderEl.style.display = 'flex';
   }
 
+  private setHudOpen(open: boolean): void {
+    this.hudOpen = open;
+    this.hudEl.classList.toggle('dim', !open);
+    if (this.hudTimer !== null) {
+      window.clearTimeout(this.hudTimer);
+      this.hudTimer = null;
+    }
+    if (open) {
+      this.hudTimer = window.setTimeout(() => {
+        if (this.pc) this.setHudOpen(false);
+      }, 5000);
+    }
+  }
+
   private bumpHud(): void {
-    this.hudEl.classList.remove('dim');
-    if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
-    this.hudTimer = window.setTimeout(() => {
-      if (this.pc) this.hudEl.classList.add('dim');
-    }, 3500);
+    this.setHudOpen(true);
   }
 
   private async updateStats(): Promise<void> {

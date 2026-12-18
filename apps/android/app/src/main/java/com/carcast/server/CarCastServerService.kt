@@ -301,10 +301,10 @@ class CarCastServerService : Service() {
             }
             outW to outH
         } else {
-            // 竖屏：高度限制在 clampedTarget（如 800/960/1080），宽度等比缩放
+            // 竖屏：高度放宽至 1280（如 ~592×1280），保证竖屏镜像文字清晰锐利
             val ratio = w.toDouble() / h.toDouble()
-            val outH = clampedTarget.coerceAtMost(maxLongSide)
-            val outW = (outH * ratio).toInt().coerceAtLeast(360)
+            val outH = clampedTarget.coerceAtLeast(1280).coerceAtMost(1440)
+            val outW = (outH * ratio).toInt().coerceAtLeast(480)
             outW to outH
         }
     }
