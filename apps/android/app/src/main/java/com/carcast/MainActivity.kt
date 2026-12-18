@@ -84,6 +84,7 @@ private fun CarCastMainScreen() {
     val running by CarCastServerService.running.collectAsState()
     val casting by CarCastServerService.casting.collectAsState()
     val clientCount by CarCastServerService.clientCount.collectAsState()
+    val lastError by CarCastServerService.lastError.collectAsState()
 
     var targetHeight by remember { mutableIntStateOf(1080) }
     var targetFps by remember { mutableIntStateOf(30) }
@@ -100,9 +101,7 @@ private fun CarCastMainScreen() {
         }
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {}
+    var pendingCastAfterPerm by remember { mutableStateOf(false) }
 
     val projectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -118,6 +117,20 @@ private fun CarCastMainScreen() {
                 putExtra(CarCastServerService.EXTRA_CONTROL, controlEnabled)
             }
             ContextCompat.startForegroundService(ctx, intent)
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (pendingCastAfterPerm) {
+            pendingCastAfterPerm = false
+            runCatching {
+                val mp = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                projectionLauncher.launch(mp.createScreenCaptureIntent())
+            }.onFailure {
+                Toast.makeText(ctx, "请求录屏失败：${it.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -174,6 +187,7 @@ private fun CarCastMainScreen() {
                 running = running,
                 casting = casting,
                 clientCount = clientCount,
+                lastError = lastError,
                 port = prefs.port,
                 ips = ips,
                 targetHeight = targetHeight,
@@ -203,8 +217,25 @@ private fun CarCastMainScreen() {
                             action = CarCastServerService.ACTION_STOP_CAST
                         })
                     } else {
-                        val mp = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                        projectionLauncher.launch(mp.createScreenCaptureIntent())
+                        val missingPerms = mutableListOf<String>()
+                        if (audioEnabled && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            missingPerms += Manifest.permission.RECORD_AUDIO
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            missingPerms += Manifest.permission.POST_NOTIFICATIONS
+                        }
+                        if (missingPerms.isNotEmpty()) {
+                            pendingCastAfterPerm = true
+                            permissionLauncher.launch(missingPerms.toTypedArray())
+                        } else {
+                            runCatching {
+                                val mp = ctx.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                                projectionLauncher.launch(mp.createScreenCaptureIntent())
+                            }.onFailure {
+                                Toast.makeText(ctx, "请求录屏失败：${it.message}", Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                 },
                 onOpenAccessibility = {
@@ -245,6 +276,7 @@ private fun ServerAndCastTab(
     running: Boolean,
     casting: Boolean,
     clientCount: Int,
+    lastError: String?,
     port: Int,
     ips: List<String>,
     targetHeight: Int,
@@ -317,6 +349,9 @@ private fun ServerAndCastTab(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(if (casting) "⏹ 停止投屏" else "▶ 开始投屏到车机")
+                    }
+                    if (!lastError.isNullOrBlank()) {
+                        Text("⚠️ $lastError", color = Color(0xFFF87171), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

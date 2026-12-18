@@ -94,14 +94,22 @@ class CarCastServerService : Service() {
 
         private val _clientCount = MutableStateFlow(0)
         val clientCount: StateFlow<Int> = _clientCount
+
+        private val _lastError = MutableStateFlow<String?>(null)
+        val lastError: StateFlow<String?> = _lastError
     }
+
+    private data class WsPeer(
+        val session: DefaultWebSocketServerSession,
+        @Volatile var wantAudio: Boolean = false
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var configStore: ConfigStore
     private lateinit var rtcEngine: AndroidScreenRtcEngine
     private var ktorServer: ApplicationEngine? = null
-    private val wsClients = ConcurrentHashMap<String, DefaultWebSocketServerSession>()
+    private val wsClients = ConcurrentHashMap<String, WsPeer>()
 
     @Volatile
     private var audioEnabled = true
@@ -116,13 +124,28 @@ class CarCastServerService : Service() {
             context = applicationContext,
             onSendJson = { clientId, text ->
                 scope.launch {
-                    wsClients[clientId]?.let { runCatching { it.send(Frame.Text(text)) } }
+                    wsClients[clientId]?.session?.let { runCatching { it.send(Frame.Text(text)) } }
+                }
+            },
+            onAudioPcm = { pcm ->
+                scope.launch {
+                    wsClients.values.forEach { peer ->
+                        if (peer.wantAudio) {
+                            runCatching { peer.session.send(Frame.Binary(true, pcm)) }
+                        }
+                    }
                 }
             },
             onControlPayload = { payload ->
                 if (controlEnabled) {
                     CarCastAccessibilityService.instance?.handleControl(payload)
                 }
+            },
+            onCaptureStopped = { reason ->
+                _casting.value = false
+                if (!reason.isNullOrBlank()) _lastError.value = reason
+                updateNotification()
+                broadcastStatus()
             }
         )
         ensureNotificationChannel()
@@ -141,23 +164,36 @@ class CarCastServerService : Service() {
                 stopSelf()
             }
             ACTION_START_CAST -> {
-                promoteForeground(includeMediaProjection = true)
-                if (ktorServer == null) startHttpServer()
-                val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
-                @Suppress("DEPRECATION")
-                val dataIntent = intent.getParcelableExtra<Intent>(EXTRA_DATA_INTENT)
-                val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, 1080)
-                val fps = intent.getIntExtra(EXTRA_FPS, 30)
-                audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, true)
-                controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
+                _lastError.value = null
+                runCatching {
+                    promoteForeground(includeMediaProjection = true)
+                    if (ktorServer == null) startHttpServer()
+                    val resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0)
+                    val dataIntent: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(EXTRA_DATA_INTENT, Intent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(EXTRA_DATA_INTENT)
+                    }
+                    val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, 1080)
+                    val fps = intent.getIntExtra(EXTRA_FPS, 30)
+                    audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, true)
+                    controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
 
-                if (dataIntent != null) {
+                    if (dataIntent == null) {
+                        throw IllegalStateException("未收到录屏授权数据")
+                    }
                     val dm = resources.displayMetrics
                     val ratio = dm.widthPixels.toDouble() / dm.heightPixels.coerceAtLeast(1)
-                    val outH = (targetHeight / 2) * 2
-                    val outW = (((outH * ratio).toInt()) / 2) * 2
-                    rtcEngine.startCapture(resultCode, dataIntent, outW.coerceAtLeast(360), outH.coerceAtLeast(360), fps, audioEnabled)
+                    val outH = targetHeight.coerceAtLeast(360)
+                    val outW = (outH * ratio).toInt().coerceAtLeast(360)
+                    rtcEngine.startCapture(resultCode, dataIntent, outW, outH, fps, audioEnabled)
                     _casting.value = true
+                    updateNotification()
+                    broadcastStatus()
+                }.onFailure { err ->
+                    stopCastingInternal()
+                    _lastError.value = "启动投屏失败：${err.javaClass.simpleName}: ${err.message}"
                     updateNotification()
                     broadcastStatus()
                 }
@@ -262,7 +298,7 @@ class CarCastServerService : Service() {
 
                 webSocket("/ws") {
                     val clientId = UUID.randomUUID().toString()
-                    wsClients[clientId] = this
+                    wsClients[clientId] = WsPeer(this, wantAudio = false)
                     _clientCount.value = wsClients.size
                     send(Frame.Text("""{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""))
 
@@ -406,11 +442,15 @@ class CarCastServerService : Service() {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         when (obj["type"]?.jsonPrimitive?.content) {
             "rtc_join" -> {
+                wsClients[clientId]?.wantAudio = obj["wantAudio"]?.jsonPrimitive?.content != "false"
                 if (rtcEngine.isCasting) {
                     rtcEngine.createOffer(clientId)
                 }
             }
-            "rtc_leave" -> rtcEngine.closeSession(clientId)
+            "rtc_leave" -> {
+                wsClients[clientId]?.wantAudio = false
+                rtcEngine.closeSession(clientId)
+            }
             "rtc_answer" -> {
                 val sid = obj["sessionId"]?.jsonPrimitive?.intOrNull ?: 0
                 val sdpObj = obj["sdp"]?.jsonObject ?: return
@@ -457,8 +497,8 @@ class CarCastServerService : Service() {
             port = prefs.port,
             ips = NetworkUtils.localIPv4Addresses(),
             casting = rtcEngine.isCasting,
-            audioEnabled = audioEnabled,
-            audioMode = "webrtc",
+            audioEnabled = rtcEngine.activeAudioCapturing,
+            audioMode = "ws_pcm",
             controlEnabled = controlEnabled && CarCastAccessibilityService.isEnabled(),
             sourceName = "手机屏幕",
             customSiteConfigured = prefs.customSiteConfigured,
@@ -469,14 +509,14 @@ class CarCastServerService : Service() {
     private fun broadcastStatus() {
         val msg = """{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""
         scope.launch {
-            wsClients.values.forEach { runCatching { it.send(Frame.Text(msg)) } }
+            wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
         }
     }
 
     private fun broadcastConfig() {
         val msg = """{"type":"config_updated","config":${json.encodeToString(configStore.load().portalConfig)}}"""
         scope.launch {
-            wsClients.values.forEach { runCatching { it.send(Frame.Text(msg)) } }
+            wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
         }
     }
 

@@ -1,7 +1,11 @@
 package com.carcast.rtc
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
@@ -9,10 +13,13 @@ import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
+import androidx.core.content.ContextCompat
 import com.carcast.model.ControlPayload
 import com.carcast.util.NetworkUtils
 import kotlinx.serialization.json.Json
-import org.webrtc.AudioTrack
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
@@ -23,36 +30,57 @@ import org.webrtc.MediaStream
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
-import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
-import org.webrtc.audio.JavaAudioDeviceModule
-import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class AndroidScreenRtcEngine(
     private val context: Context,
     private val onSendJson: (clientId: String, jsonText: String) -> Unit,
-    private val onControlPayload: (ControlPayload) -> Unit
+    private val onAudioPcm: (ByteArray) -> Unit,
+    private val onControlPayload: (ControlPayload) -> Unit,
+    private val onCaptureStopped: (reason: String?) -> Unit
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
-    private val eglBase: EglBase = EglBase.create()
-    private val sessionCounter = AtomicInteger(1)
+    companion object {
+        private val webrtcInitialized = AtomicBoolean(false)
 
+        fun align16(value: Int): Int {
+            val aligned = ((value + 8) / 16) * 16
+            return aligned.coerceAtLeast(320)
+        }
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val sessionCounter = AtomicInteger(1)
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
-    private var videoCapturer: ScreenCapturerAndroid? = null
     private var surfaceHelper: SurfaceTextureHelper? = null
+    private var virtualSurface: Surface? = null
+    private var virtualDisplay: VirtualDisplay? = null
     private var videoSource: VideoSource? = null
     private var videoTrack: VideoTrack? = null
-    private var audioTrack: AudioTrack? = null
     private var mediaProjection: MediaProjection? = null
+    private var projectionCallback: MediaProjection.Callback? = null
+
+    private var audioRecord: AudioRecord? = null
+    private var audioThread: Thread? = null
+
+    @Volatile
+    private var audioRunning = false
 
     @Volatile
     var isCasting: Boolean = false
+        private set
+
+    @Volatile
+    var activeAudioCapturing: Boolean = false
         private set
 
     private data class PeerSession(
@@ -67,85 +95,152 @@ class AndroidScreenRtcEngine(
     fun startCapture(
         resultCode: Int,
         permissionData: Intent,
-        width: Int,
-        height: Int,
+        rawWidth: Int,
+        rawHeight: Int,
         fps: Int,
         captureAudio: Boolean
     ) {
         stopCapture()
 
-        PeerConnectionFactory.initialize(
-            PeerConnectionFactory.InitializationOptions.builder(context)
-                .setEnableInternalTracer(false)
-                .createInitializationOptions()
-        )
+        val width = align16(rawWidth)
+        val height = align16(rawHeight)
+
+        if (webrtcInitialized.compareAndSet(false, true)) {
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                    .setEnableInternalTracer(false)
+                    .createInitializationOptions()
+            )
+        }
 
         val mpManager = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = mpManager.getMediaProjection(resultCode, permissionData)
+            ?: throw IllegalStateException("无法获取 MediaProjection 实例，请重新授权录屏")
         mediaProjection = projection
 
-        val audioModuleBuilder = JavaAudioDeviceModule.builder(context)
-            .setUseHardwareAcousticEchoCanceler(false)
-            .setUseHardwareNoiseSuppressor(false)
-
-        if (captureAudio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
-                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
-                .addMatchingUsage(AudioAttributes.USAGE_GAME)
-                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                .build()
-            audioModuleBuilder.setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
-            )
-            // 验证系统内录配置可创建 AudioRecord；由 JavaAudioDeviceModule 接管推流音轨
-            runCatching {
-                val fmt = AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(48000)
-                    .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-                    .build()
-                AudioRecord.Builder()
-                    .setAudioFormat(fmt)
-                    .setAudioPlaybackCaptureConfig(captureConfig)
-                    .build()
-                    .release()
+        // Android 14/15 强要求：必须在 createVirtualDisplay 之前注册 MediaProjection.Callback
+        val cb = object : MediaProjection.Callback() {
+            override fun onStop() {
+                if (isCasting) {
+                    stopCapture()
+                    onCaptureStopped("系统已停止录屏")
+                }
             }
         }
+        projectionCallback = cb
+        projection.registerCallback(cb, mainHandler)
 
-        val audioModule = audioModuleBuilder.createAudioDeviceModule()
-        val encoderFactory = DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true)
-        val decoderFactory = DefaultVideoDecoderFactory(eglBase.eglBaseContext)
+        val egl = EglBase.create()
+        eglBase = egl
 
+        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
         val pcf = PeerConnectionFactory.builder()
-            .setAudioDeviceModule(audioModule)
             .setVideoEncoderFactory(encoderFactory)
             .setVideoDecoderFactory(decoderFactory)
             .createPeerConnectionFactory()
         factory = pcf
 
-        val helper = SurfaceTextureHelper.create("CarCastCaptureThread", eglBase.eglBaseContext)
+        val helper = SurfaceTextureHelper.create("CarCastCaptureThread", egl.eglBaseContext)
+            ?: throw IllegalStateException("无法创建 SurfaceTextureHelper")
         surfaceHelper = helper
+        helper.setTextureSize(width, height)
 
         val vSource = pcf.createVideoSource(true)
         videoSource = vSource
+        vSource.adaptOutputFormat(width, height, fps.coerceIn(15, 60))
 
-        val capturer = ScreenCapturerAndroid(permissionData, object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopCapture()
+        val surface = Surface(helper.surfaceTexture)
+        virtualSurface = surface
+
+        val dpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+        val vd = projection.createVirtualDisplay(
+            "CarCastScreen",
+            width,
+            height,
+            dpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC,
+            surface,
+            null,
+            mainHandler
+        ) ?: throw IllegalStateException("createVirtualDisplay 失败")
+        virtualDisplay = vd
+
+        vSource.capturerObserver.onCapturerStarted(true)
+        helper.startListening { frame ->
+            if (isCasting) {
+                vSource.capturerObserver.onFrameCaptured(frame)
             }
-        })
-        capturer.initialize(helper, context, vSource.capturerObserver)
-        capturer.startCapture(width, height, fps)
-        videoCapturer = capturer
+        }
 
         videoTrack = pcf.createVideoTrack("carcast_video_0", vSource).apply { setEnabled(true) }
 
+        // 可选：复用同一个 MediaProjection 采集系统音频（48kHz 立体声 Int16LE PCM → /ws 推送）
+        activeAudioCapturing = false
         if (captureAudio) {
-            val aSource = pcf.createAudioSource(MediaConstraints())
-            audioTrack = pcf.createAudioTrack("carcast_audio_0", aSource).apply { setEnabled(true) }
+            startSystemAudioCapture(projection)
         }
 
         isCasting = true
+    }
+
+    private fun startSystemAudioCapture(projection: MediaProjection) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) return
+
+        runCatching {
+            val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+
+            val sampleRate = 48000
+            val channelMask = AudioFormat.CHANNEL_IN_STEREO
+            val encoding = AudioFormat.ENCODING_PCM_16BIT
+            val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(3840)
+
+            val record = AudioRecord.Builder()
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(encoding)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(channelMask)
+                        .build()
+                )
+                .setBufferSizeInBytes(minBuf * 2)
+                .setAudioPlaybackCaptureConfig(captureConfig)
+                .build()
+
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                record.release()
+                return
+            }
+
+            audioRecord = record
+            audioRunning = true
+            activeAudioCapturing = true
+            record.startRecording()
+
+            // 每 20ms 发送一帧 PCM：48000 * 0.02 * 2ch * 2bytes = 3840 bytes
+            val chunkSize = 3840
+            val thread = Thread({
+                val buf = ByteArray(chunkSize)
+                while (audioRunning) {
+                    val read = record.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        onAudioPcm(if (read == buf.size) buf.copyOf() else buf.copyOf(read))
+                    } else if (read < 0) {
+                        break
+                    }
+                }
+            }, "CarCastAudioCapture")
+            thread.isDaemon = true
+            thread.start()
+            audioThread = thread
+        }
     }
 
     fun createOffer(clientId: String) {
@@ -176,7 +271,6 @@ class AndroidScreenRtcEngine(
         }) ?: return
 
         pc.addTrack(vTrack, listOf("carcast_stream"))
-        audioTrack?.let { pc.addTrack(it, listOf("carcast_stream")) }
 
         val dcInit = DataChannel.Init().apply { ordered = true }
         val dc = pc.createDataChannel("control", dcInit)
@@ -246,6 +340,14 @@ class AndroidScreenRtcEngine(
 
     fun stopCapture() {
         isCasting = false
+        activeAudioCapturing = false
+
+        audioRunning = false
+        runCatching { audioRecord?.stop() }
+        runCatching { audioRecord?.release() }
+        audioRecord = null
+        audioThread = null
+
         for (clientId in sessions.keys.toList()) {
             sessions.remove(clientId)?.let {
                 onSendJson(clientId, """{"type":"rtc_closed","sessionId":${it.sessionId},"reason":"stopped"}""")
@@ -253,21 +355,33 @@ class AndroidScreenRtcEngine(
                 runCatching { it.pc.close() }
             }
         }
-        runCatching { videoCapturer?.stopCapture() }
-        runCatching { videoCapturer?.dispose() }
-        videoCapturer = null
+
+        runCatching { surfaceHelper?.stopListening() }
+        runCatching { virtualDisplay?.release() }
+        virtualDisplay = null
+        runCatching { virtualSurface?.release() }
+        virtualSurface = null
         runCatching { surfaceHelper?.dispose() }
         surfaceHelper = null
+
         runCatching { videoTrack?.dispose() }
         videoTrack = null
-        runCatching { audioTrack?.dispose() }
-        audioTrack = null
+        runCatching { videoSource?.capturerObserver?.onCapturerStopped() }
         runCatching { videoSource?.dispose() }
         videoSource = null
         runCatching { factory?.dispose() }
         factory = null
-        runCatching { mediaProjection?.stop() }
+        runCatching { eglBase?.release() }
+        eglBase = null
+
+        val proj = mediaProjection
+        val cb = projectionCallback
         mediaProjection = null
+        projectionCallback = null
+        if (proj != null) {
+            if (cb != null) runCatching { proj.unregisterCallback(cb) }
+            runCatching { proj.stop() }
+        }
     }
 
     private fun emitCandidate(clientId: String, sid: Int, candidate: IceCandidate) {
