@@ -2,6 +2,7 @@ import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidge
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
   loadPinnedApps,
@@ -21,6 +22,7 @@ export interface PortalViewOptions {
   getConfig: () => PortalConfig;
   getInfo: () => HostInfo | null;
   isWsConnected: () => boolean;
+  onSelectTheme?: (theme: WebTheme) => void;
   navigate: (path: string) => void;
 }
 
@@ -38,11 +40,11 @@ const ARROW_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" s
 export class PortalView {
   private readonly opts: PortalViewOptions;
   private clockTimer: number | null = null;
+  private lastClockStr = '';
   private nowPlayingTimer: number | null = null;
   private toastTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
 
-  private localTheme: 'dark' | 'light' | 'amoled' | null = null;
   private stageTab: StageTab = 'featured';
   private phoneFilter: PhoneAppFilter = 'car';
   private phoneQuery = '';
@@ -157,9 +159,8 @@ export class PortalView {
     }
     this.ensureProDataIfReady();
 
-    const activeTheme = this.localTheme ?? config.theme;
-    document.body.classList.toggle('amoled', activeTheme === 'amoled');
-    document.body.classList.toggle('light', activeTheme === 'light');
+    const activeTheme = getActiveWebTheme();
+    applyWebTheme(activeTheme, false);
 
     const root = this.opts.container;
     root.innerHTML = '';
@@ -212,7 +213,7 @@ export class PortalView {
           ? '设备已连接'
           : '正在连接手机或 Mac...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
-      const themeLabel = activeTheme === 'light' ? '☀️ 凝光浅色' : activeTheme === 'amoled' ? '🌑 纯黑 AMOLED' : '🌙 光场深色';
+      const themeLabel = activeTheme === 'light' ? '☀️ 凝光浅色' : activeTheme === 'amoled' ? '🌑 纯黑 LTPO' : '🌙 光场深色';
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
@@ -267,10 +268,13 @@ export class PortalView {
     dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
-      const order: Array<'dark' | 'light' | 'amoled'> = ['dark', 'light', 'amoled'];
-      const next = order[(order.indexOf(activeTheme) + 1) % order.length];
-      this.localTheme = next;
-      this.render();
+      const next = cycleWebTheme(activeTheme);
+      if (this.opts.onSelectTheme) {
+        this.opts.onSelectTheme(next);
+      } else {
+        applyWebTheme(next, true);
+        this.render();
+      }
     });
 
     this.renderStageBodyOnly();
@@ -1190,10 +1194,12 @@ export class PortalView {
 
   private updateClock(): void {
     const nowStr = formatNow();
+    if (nowStr === this.lastClockStr) return;
+    this.lastClockStr = nowStr;
     const dockEl = document.getElementById('dockClock');
-    if (dockEl) dockEl.textContent = nowStr;
+    if (dockEl && dockEl.textContent !== nowStr) dockEl.textContent = nowStr;
     const heroEl = document.getElementById('heroFluxClock');
-    if (heroEl) heroEl.textContent = nowStr;
+    if (heroEl && heroEl.textContent !== nowStr) heroEl.textContent = nowStr;
   }
 
   destroy(): void {

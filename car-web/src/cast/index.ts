@@ -82,6 +82,7 @@ export class CastView {
   private showStats = false;
   private hudOpen = false;
   private hudTimer: number | null = null;
+  private dockIdleTimer: number | null = null;
   private statsTimer: number | null = null;
   private toastTimer: number | null = null;
   private cachedApps: LaunchableApp[] = [];
@@ -478,6 +479,22 @@ export class CastView {
 
     this.statsTimer = window.setInterval(() => { void this.updateStats(); }, 1500);
     this.setHudOpen(false);
+    this.scheduleDockIdleDim();
+  }
+
+  private wakeDockBar(): void {
+    this.barEl.classList.remove('idle-dim');
+    this.scheduleDockIdleDim();
+  }
+
+  private scheduleDockIdleDim(): void {
+    if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);
+    if (this.hudOpen) return;
+    this.dockIdleTimer = window.setTimeout(() => {
+      if (!this.hudOpen && !this.barEl.classList.contains('dragging')) {
+        this.barEl.classList.add('idle-dim');
+      }
+    }, 6_000);
   }
 
   /**
@@ -494,6 +511,7 @@ export class CastView {
 
     this.barEl.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
+      this.wakeDockBar();
       dragging = true;
       moved = false;
       startClientX = ev.clientX;
@@ -835,9 +853,13 @@ export class CastView {
       this.hudTimer = null;
     }
     if (open) {
+      this.barEl.classList.remove('idle-dim');
+      if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);
       this.hudTimer = window.setTimeout(() => {
         if (this.pc) this.setHudOpen(false);
       }, 6500);
+    } else {
+      this.scheduleDockIdleDim();
     }
   }
 
@@ -1154,6 +1176,7 @@ export class CastView {
     window.removeEventListener('resize', this.handleResizeBound);
     this.unsubFs?.();
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
+    if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);
     if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.unsubJson?.();

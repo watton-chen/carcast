@@ -5,6 +5,7 @@ import { PortalView } from './portal';
 import type { HostInfo, PortalConfig } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
+import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
 import { CarCastWsClient } from './utils/wsClient';
 
 const appEl = document.getElementById('app') as HTMLElement;
@@ -44,6 +45,17 @@ function navigate(path: string): void {
   mountRoute();
 }
 
+function updateHostTheme(next: WebTheme): void {
+  currentConfig = { ...currentConfig, theme: next };
+  applyWebTheme(next, true);
+  if (currentRoute === '/portal') activeView?.render?.();
+  void authFetch('/api/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(currentConfig)
+  }).catch(() => {});
+}
+
 function mountRoute(): void {
   activeView?.destroy();
   activeView = null;
@@ -68,6 +80,7 @@ function mountRoute(): void {
       getConfig: () => currentConfig,
       getInfo: () => currentInfo,
       isWsConnected: () => ws.isConnected(),
+      onSelectTheme: updateHostTheme,
       navigate
     });
   }
@@ -206,6 +219,10 @@ function ensureDrivingSafetyNotice(): void {
 
 async function bootstrap(): Promise<void> {
   absorbPinFromUrl();
+  // 首帧立即应用已保存主题，避免闪屏；同时开启 LTPO 防烧屏微位移
+  const savedTheme = loadSavedWebTheme();
+  if (savedTheme) applyWebTheme(savedTheme, false);
+  startLtpoPixelShift();
 
   // 1. 先检查宿主机是否开启了安全码保护
   try {
@@ -228,9 +245,13 @@ async function bootstrap(): Promise<void> {
   try {
     const [infoRes, cfgRes] = await Promise.all([authFetch('/api/info'), authFetch('/api/config')]);
     if (infoRes.ok) currentInfo = (await infoRes.json()) as HostInfo;
-    if (cfgRes.ok) currentConfig = normalizeConfig((await cfgRes.json()) as Partial<PortalConfig>);
+    if (cfgRes.ok) {
+      currentConfig = normalizeConfig((await cfgRes.json()) as Partial<PortalConfig>);
+      applyWebTheme(currentConfig.theme, true);
+    }
   } catch {
-    // 离线降级为默认配置
+    // 离线降级为默认或已缓存配置
+    applyWebTheme(savedTheme ?? currentConfig.theme, false);
   }
 
   ws.onJson((msg) => {
@@ -239,6 +260,7 @@ async function bootstrap(): Promise<void> {
       if (currentRoute === '/portal') activeView?.render?.();
     } else if (msg.type === 'config_updated' && msg.config) {
       currentConfig = normalizeConfig(msg.config as Partial<PortalConfig>);
+      applyWebTheme(currentConfig.theme, true);
       if (currentRoute === '/portal') activeView?.render?.();
     }
   });

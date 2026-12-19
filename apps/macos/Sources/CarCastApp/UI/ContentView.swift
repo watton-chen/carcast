@@ -4,16 +4,32 @@ import SwiftUI
 
 private struct MacLuminousPalette {
     let isDark: Bool
+    let isAmoled: Bool
     static let purple = Color(red: 0x6B / 255.0, green: 0x21 / 255.0, blue: 0xD9 / 255.0)
     static let purpleLight = Color(red: 0x8B / 255.0, green: 0x46 / 255.0, blue: 0xF7 / 255.0)
     static let purpleDeep = Color(red: 0x43 / 255.0, green: 0x0D / 255.0, blue: 0x9A / 255.0)
 
-    var bg: Color { isDark ? Color(red: 0x08 / 255.0, green: 0x0B / 255.0, blue: 0x12 / 255.0) : Color(red: 0xF4 / 255.0, green: 0xF6 / 255.0, blue: 0xFB / 255.0) }
-    var barBg: Color { isDark ? Color(red: 0x10 / 255.0, green: 0x14 / 255.0, blue: 0x20 / 255.0) : Color.white }
-    var card: Color { isDark ? Color(red: 0x13 / 255.0, green: 0x17 / 255.0, blue: 0x24 / 255.0) : Color.white }
-    var subtle: Color { isDark ? Color(red: 0x1C / 255.0, green: 0x21 / 255.0, blue: 0x33 / 255.0) : Color(red: 0xF0 / 255.0, green: 0xF2 / 255.0, blue: 0xF7 / 255.0) }
+    var bg: Color {
+        if isAmoled { return Color.black }
+        return isDark ? Color(red: 0x08 / 255.0, green: 0x0B / 255.0, blue: 0x12 / 255.0) : Color(red: 0xF4 / 255.0, green: 0xF6 / 255.0, blue: 0xFB / 255.0)
+    }
+    var barBg: Color {
+        if isAmoled { return Color(red: 0x06 / 255.0, green: 0x07 / 255.0, blue: 0x0A / 255.0) }
+        return isDark ? Color(red: 0x10 / 255.0, green: 0x14 / 255.0, blue: 0x20 / 255.0) : Color.white
+    }
+    var card: Color {
+        if isAmoled { return Color(red: 0x0A / 255.0, green: 0x0B / 255.0, blue: 0x0F / 255.0) }
+        return isDark ? Color(red: 0x13 / 255.0, green: 0x17 / 255.0, blue: 0x24 / 255.0) : Color.white
+    }
+    var subtle: Color {
+        if isAmoled { return Color(red: 0x13 / 255.0, green: 0x15 / 255.0, blue: 0x1D / 255.0) }
+        return isDark ? Color(red: 0x1C / 255.0, green: 0x21 / 255.0, blue: 0x33 / 255.0) : Color(red: 0xF0 / 255.0, green: 0xF2 / 255.0, blue: 0xF7 / 255.0)
+    }
     var border: Color { isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.08) }
-    var textPrimary: Color { isDark ? Color(red: 0xF7 / 255.0, green: 0xF8 / 255.0, blue: 0xFC / 255.0) : Color(red: 0x12 / 255.0, green: 0x15 / 255.0, blue: 0x1C / 255.0) }
+    var textPrimary: Color {
+        if isAmoled { return Color(red: 0xEA / 255.0, green: 0xEF / 255.0, blue: 0xF8 / 255.0) }
+        return isDark ? Color(red: 0xF7 / 255.0, green: 0xF8 / 255.0, blue: 0xFC / 255.0) : Color(red: 0x12 / 255.0, green: 0x15 / 255.0, blue: 0x1C / 255.0)
+    }
     var textSecondary: Color { isDark ? Color.white.opacity(0.62) : Color(red: 0x72 / 255.0, green: 0x78 / 255.0, blue: 0x88 / 255.0) }
     var purpleSoft: Color { isDark ? Self.purpleLight.opacity(0.22) : Color(red: 0xF3 / 255.0, green: 0xEE / 255.0, blue: 0xFF / 255.0) }
     var accentText: Color { isDark ? Color(red: 0xD8 / 255.0, green: 0xB4 / 255.0, blue: 0xFE / 255.0) : Self.purple }
@@ -86,6 +102,10 @@ public struct ContentView: View {
         self.vm = vm
     }
 
+    private var isAmoled: Bool {
+        vm.prefs.appTheme == "amoled"
+    }
+
     private var isDark: Bool {
         switch vm.prefs.appTheme {
         case "light": return false
@@ -95,7 +115,7 @@ public struct ContentView: View {
     }
 
     private var pal: MacLuminousPalette {
-        MacLuminousPalette(isDark: isDark)
+        MacLuminousPalette(isDark: isDark, isAmoled: isAmoled)
     }
 
     private var needsPrivacyConsent: Bool {
@@ -106,7 +126,7 @@ public struct ContentView: View {
         ZStack {
             pal.bg.ignoresSafeArea()
 
-            if isDark {
+            if isDark && !isAmoled {
                 RadialGradient(
                     colors: [MacLuminousPalette.purple.opacity(0.22), Color.clear],
                     center: .topLeading,
@@ -226,8 +246,12 @@ public struct ContentView: View {
                 pillBtn(title: "使用教程", icon: "book", primary: false) {
                     showTutorial = true
                 }
-                pillBtn(title: isDark ? "浅色" : "深色", icon: isDark ? "sun.max" : "moon.stars", primary: false) {
-                    let next = isDark ? "light" : "dark"
+                pillBtn(
+                    title: isAmoled ? "浅色" : (isDark ? "纯黑" : "深色"),
+                    icon: isAmoled ? "sun.max" : (isDark ? "circle.lefthalf.filled" : "moon.stars"),
+                    primary: false
+                ) {
+                    let next = isAmoled ? "light" : (isDark ? "amoled" : "dark")
                     vm.prefs.appTheme = next
                     vm.prefs.portalConfig.theme = next
                     vm.savePreferencesAndBroadcast()
@@ -460,13 +484,16 @@ public struct ContentView: View {
                             .foregroundColor(pal.textPrimary)
                         Picker("外观主题", selection: $vm.prefs.appTheme) {
                             Text("光场深色").tag("dark")
+                            Text("纯黑 OLED").tag("amoled")
                             Text("凝光浅色").tag("light")
                             Text("跟随系统").tag("system")
                         }
                         .pickerStyle(.segmented)
                         .onChange(of: vm.prefs.appTheme) { next in
-                            if next == "dark" || next == "light" {
+                            if next == "dark" || next == "light" || next == "amoled" {
                                 vm.prefs.portalConfig.theme = next
+                            } else {
+                                vm.prefs.portalConfig.theme = systemScheme == .dark ? "dark" : "light"
                             }
                             vm.savePreferencesAndBroadcast()
                         }

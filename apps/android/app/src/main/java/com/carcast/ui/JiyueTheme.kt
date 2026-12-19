@@ -87,6 +87,7 @@ object JiyueColors {
 @Immutable
 data class LuminousPalette(
     val isDark: Boolean,
+    val isAmoled: Boolean = false,
     val bg: Color,
     val card: Color,
     val cardSubtle: Color,
@@ -108,6 +109,7 @@ data class LuminousPalette(
 
 private val DarkPalette = LuminousPalette(
     isDark = true,
+    isAmoled = false,
     bg = Color(0xFF080B12),
     card = Color(0xFF131724),
     cardSubtle = Color(0xFF1C2133),
@@ -127,8 +129,34 @@ private val DarkPalette = LuminousPalette(
     orbRing2 = Color(0x28FFFFFF)
 )
 
+/**
+ * 纯黑 LTPO OLED 护屏调色板（真 #000000 像素全灭 + 柔白护眼防烧屏）
+ */
+private val AmoledPalette = LuminousPalette(
+    isDark = true,
+    isAmoled = true,
+    bg = Color(0xFF000000),
+    card = Color(0xFF0A0B0F),
+    cardSubtle = Color(0xFF13151D),
+    border = Color(0x24FFFFFF),
+    divider = Color(0x16FFFFFF),
+    textPrimary = Color(0xFFEAEFF8),
+    textSecondary = Color(0xA8DDE4F2),
+    iconPrimary = Color(0xFFEAEFF8),
+    accentSoft = JiyueColors.PurpleSoftDark,
+    emeraldSoft = JiyueColors.EmeraldSoftDark,
+    cyanSoft = JiyueColors.CyanSoftDark,
+    navBg = Color(0xF5050608),
+    navSelectedBg = Color(0x458B46F7),
+    heroStart = Color(0xFF090612),
+    heroEnd = Color(0xFF000000),
+    orbRing1 = Color(0x3DB991FF),
+    orbRing2 = Color(0x20FFFFFF)
+)
+
 private val LightPalette = LuminousPalette(
     isDark = false,
+    isAmoled = false,
     bg = Color(0xFFF4F6FB),
     card = Color(0xFFFFFFFF),
     cardSubtle = Color(0xFFF0F2F7),
@@ -151,11 +179,16 @@ private val LightPalette = LuminousPalette(
 val LocalLuminousPalette = staticCompositionLocalOf { DarkPalette }
 
 @Composable
-fun rememberAnimatedLuminousPalette(isDark: Boolean): LuminousPalette {
-    val target = if (isDark) DarkPalette else LightPalette
+fun rememberAnimatedLuminousPalette(isDark: Boolean, isAmoled: Boolean = false): LuminousPalette {
+    val target = when {
+        !isDark -> LightPalette
+        isAmoled -> AmoledPalette
+        else -> DarkPalette
+    }
     val spec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
     return LuminousPalette(
         isDark = isDark,
+        isAmoled = isDark && isAmoled,
         bg = animateColorAsState(target.bg, spec, label = "bg").value,
         card = animateColorAsState(target.card, spec, label = "card").value,
         cardSubtle = animateColorAsState(target.cardSubtle, spec, label = "cardSubtle").value,
@@ -218,6 +251,8 @@ fun LuminousLightFieldCanvas(
 ) {
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(color = palette.bg)
+        // 纯黑 LTPO OLED 模式下严格保持 RGB(0,0,0) 像素熄灭，不绘制背景光晕
+        if (palette.isAmoled) return@Canvas
         val w = size.width
         val h = size.height
         val cyanAlpha = if (palette.isDark) 0.13f else 0.11f
@@ -523,6 +558,7 @@ fun LuminousFluidBanner(
     onCopyUrl: () -> Unit,
     onToggleServer: () -> Unit
 ) {
+    val palette = LocalLuminousPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -530,16 +566,21 @@ fun LuminousFluidBanner(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
         label = "fluidScale"
     )
-    val inf = rememberInfiniteTransition(label = "fluidPulse")
-    val dotScale by inf.animateFloat(
-        initialValue = 0.88f,
-        targetValue = if (casting) 1.32f else 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (casting) 1400 else 2400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dotScale"
-    )
+    // LTPO OLED 1Hz 静态节能：仅在 LIVE 投屏中启用指示点脉动，待机零空转
+    val dotScale = if (casting && !palette.isAmoled) {
+        val inf = rememberInfiniteTransition(label = "fluidPulse")
+        inf.animateFloat(
+            initialValue = 0.90f,
+            targetValue = 1.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dotScale"
+        ).value
+    } else {
+        1f
+    }
     val borderColor by animateColorAsState(
         targetValue = if (casting) JiyueColors.PurpleLight.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.16f),
         animationSpec = tween(280),
@@ -640,25 +681,34 @@ fun LuminousHeroStageCard(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
         label = "heroScale"
     )
-    val inf = rememberInfiniteTransition(label = "orbBreath")
-    val ring1Scale by inf.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.07f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "r1"
-    )
-    val ring2Scale by inf.animateFloat(
-        initialValue = 1.04f,
-        targetValue = 0.94f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "r2"
-    )
+    // LTPO OLED 1Hz 静态节能：待机或纯黑护屏模式下不运行 60fps 无限呼吸动画，让屏幕平滑降频至 1Hz
+    val animateOrb = casting && !palette.isAmoled
+    val ring1Scale: Float
+    val ring2Scale: Float
+    if (animateOrb) {
+        val inf = rememberInfiniteTransition(label = "orbBreath")
+        ring1Scale = inf.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "r1"
+        ).value
+        ring2Scale = inf.animateFloat(
+            initialValue = 1.04f,
+            targetValue = 0.94f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "r2"
+        ).value
+    } else {
+        ring1Scale = 1f
+        ring2Scale = 1f
+    }
     val borderColor by animateColorAsState(
         targetValue = if (casting) JiyueColors.PurpleLight.copy(alpha = 0.68f) else palette.border,
         animationSpec = tween(280),

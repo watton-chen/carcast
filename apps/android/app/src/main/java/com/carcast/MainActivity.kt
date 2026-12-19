@@ -155,12 +155,13 @@ private fun CarCastAppRoot() {
     var prefs by remember { mutableStateOf(store.load()) }
 
     val systemDark = isSystemInDarkTheme()
+    val isAmoled = prefs.appTheme == "amoled"
     val isDark = when (prefs.appTheme) {
         "light" -> false
         "system" -> systemDark
-        else -> true // 默认与车机 Web 座舱一致的深色光场
+        else -> true // "dark" | "amoled"
     }
-    val palette = rememberAnimatedLuminousPalette(isDark = isDark)
+    val palette = rememberAnimatedLuminousPalette(isDark = isDark, isAmoled = isAmoled)
 
     SideEffect {
         val window = (ctx as? Activity)?.window ?: return@SideEffect
@@ -254,22 +255,25 @@ private fun CarCastMainScreen(
         }
     }
 
+    val systemDarkInScreen = isSystemInDarkTheme()
     fun cycleAppTheme() {
         val next = when (prefs.appTheme) {
-            "dark" -> "light"
+            "dark" -> "amoled"
+            "amoled" -> "light"
             "light" -> "system"
             else -> "dark"
         }
         val tip = when (next) {
-            "dark" -> "已切换：光场深色（与车机一致）"
-            "light" -> "已切换：凝光浅色"
+            "dark" -> "已切换：光场深色（已同步车机）"
+            "amoled" -> "已切换：纯黑 OLED / LTPO 护屏（已同步车机）"
+            "light" -> "已切换：凝光浅色（已同步车机）"
             else -> "已切换：跟随系统深浅色"
         }
-        // 同步联动车机端主题（深色/浅色自动保持双端一致）
         val nextPortalTheme = when (next) {
             "light" -> "light"
+            "amoled" -> "amoled"
             "dark" -> "dark"
-            else -> if (isDark) "dark" else "light"
+            else -> if (systemDarkInScreen) "dark" else "light"
         }
         saveAndNotify(
             prefs.copy(
@@ -881,6 +885,7 @@ private fun LuminousHomeDashboard(
     }
     val themeTag = when (appTheme) {
         "light" -> "凝光浅色"
+        "amoled" -> "纯黑 OLED"
         "system" -> "跟随系统"
         else -> "光场深色"
     }
@@ -1210,18 +1215,20 @@ private fun PortalEditorTab(
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("外观主题（App 与车机座舱联动）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                val systemDarkNow = isSystemInDarkTheme()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.cardSubtle)
                         .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     val themeOptions = listOf(
                         Triple("dark", "光场深色", "dark"),
+                        Triple("amoled", "纯黑 OLED", "amoled"),
                         Triple("light", "凝光浅色", "light"),
-                        Triple("system", "跟随系统", cfg.theme)
+                        Triple("system", "跟随系统", if (systemDarkNow) "dark" else "light")
                     )
                     themeOptions.forEach { (key, label, portalTheme) ->
                         val selected = prefs.appTheme == key
@@ -1243,9 +1250,10 @@ private fun PortalEditorTab(
                         ) {
                             Text(
                                 label,
-                                fontSize = 12.5.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (selected) Color.White else palette.textSecondary
+                                color = if (selected) Color.White else palette.textSecondary,
+                                maxLines = 1
                             )
                         }
                     }
