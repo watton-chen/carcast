@@ -58,6 +58,7 @@ export class CastView {
   private statsBtn!: HTMLButtonElement;
   private proSectionEl!: HTMLElement;
   private virtualRowsEl!: HTMLElement;
+  private textBtn!: HTMLButtonElement;
   private screenBtn!: HTMLButtonElement;
   private dpiBtn!: HTMLButtonElement;
   private landscapeBtn!: HTMLButtonElement;
@@ -185,7 +186,7 @@ export class CastView {
 
           <!-- Shizuku 高级增强区（仅在手机端连点版本号 5 次解锁且 Shizuku 就绪时显示） -->
           <div class="cast-pro-section" id="castProSection" style="display:none;">
-            <div class="cast-tier-label">高级增强 · 媒体与快捷控制</div>
+            <div class="cast-tier-label">媒体切歌与快捷控制</div>
             <div class="cast-media-bar">
               <button class="cast-media-btn" data-media="VOL_DOWN" title="音量减">🔉</button>
               <button class="cast-media-btn" data-media="VOL_UP" title="音量加">🔊</button>
@@ -284,6 +285,7 @@ export class CastView {
     this.statsBtn = document.getElementById('hudStatsBtn') as HTMLButtonElement;
     this.proSectionEl = document.getElementById('castProSection') as HTMLElement;
     this.virtualRowsEl = document.getElementById('castVirtualRows') as HTMLElement;
+    this.textBtn = document.getElementById('hudTextBtn') as HTMLButtonElement;
     this.screenBtn = document.getElementById('hudScreenBtn') as HTMLButtonElement;
     this.dpiBtn = document.getElementById('hudDpiBtn') as HTMLButtonElement;
     this.landscapeBtn = document.getElementById('hudLandscapeBtn') as HTMLButtonElement;
@@ -861,9 +863,13 @@ export class CastView {
   }
 
   private syncHostCapabilities(info: HostInfo | null): void {
+    const isAndroid = Boolean(info && (info.platform === 'android' || info.appsAvailable));
     const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
     const isVirtual = Boolean(proReady && info?.virtualMode);
-    this.proSectionEl.style.display = proReady ? 'flex' : 'none';
+    // 媒体切歌、音量控制与车机/HD 应用抽屉对所有 Android 手机直接开放（免 Shizuku！）
+    this.proSectionEl.style.display = isAndroid ? 'flex' : 'none';
+    this.textBtn.style.display = proReady ? 'inline-flex' : 'none';
+    this.screenBtn.style.display = proReady ? 'inline-flex' : 'none';
     this.virtualRowsEl.style.display = isVirtual ? 'flex' : 'none';
     this.appsDpiBarEl.style.display = isVirtual ? 'flex' : 'none';
     this.stopVirtualBtn.style.display = isVirtual ? 'block' : 'none';
@@ -921,12 +927,12 @@ export class CastView {
       this.appsGridEl.innerHTML = `<div class="cast-apps-empty">正在加载手机应用列表...</div>`;
     }
     try {
-      const res = await authFetch('/api/shizuku/apps');
+      const res = await authFetch('/api/apps');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       this.cachedApps = (await res.json()) as LaunchableApp[];
       this.renderAppsGrid('');
     } catch {
-      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">读取应用列表失败，请确认手机端 Shizuku 高级模式已就绪</div>`;
+      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">读取应用列表失败，请确认手机端 JY Cast 服务在线</div>`;
     }
   }
 
@@ -969,7 +975,7 @@ export class CastView {
       img.className = 'cast-app-icon';
       img.alt = '';
       img.loading = 'lazy';
-      img.src = appendPinQuery(`/api/shizuku/icon?pkg=${encodeURIComponent(app.packageName)}`);
+      img.src = appendPinQuery(`/api/apps/icon?pkg=${encodeURIComponent(app.packageName)}`);
       img.addEventListener('error', () => {
         img.remove();
         badge.textContent = fallbackText;
@@ -993,7 +999,7 @@ export class CastView {
   private async launchRemoteApp(app: LaunchableApp): Promise<void> {
     this.closeModals();
     try {
-      const res = await authFetch('/api/shizuku/launch', {
+      const res = await authFetch('/api/apps/launch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1005,7 +1011,7 @@ export class CastView {
       const data = (await res.json()) as { ok?: boolean; error?: string };
       this.showToast(data.ok ? `已切换至：${app.label}` : `切换 ${app.label} 失败${data.error ? `：${data.error}` : ''}`);
     } catch {
-      this.showToast(`启动 ${app.label} 失败`);
+      this.showToast(`切换 ${app.label} 失败`);
     }
   }
 

@@ -60,23 +60,29 @@ export class PortalView {
     this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4500);
   }
 
+  private isAndroidAppsReady(): boolean {
+    const info = this.opts.getInfo();
+    return Boolean(info && (info.platform === 'android' || info.appsAvailable));
+  }
+
   private isProReady(): boolean {
     const info = this.opts.getInfo();
     return Boolean(info?.advancedEnabled && info?.shizukuReady);
   }
 
   private ensureProDataIfReady(): void {
-    if (!this.isProReady()) return;
-    if (!this.phoneAppsLoaded && !this.phoneAppsLoading) {
+    if (this.isAndroidAppsReady() && !this.phoneAppsLoaded && !this.phoneAppsLoading) {
       void this.fetchPhoneApps();
     }
-    void this.pollNowPlaying();
+    if (this.isProReady()) {
+      void this.pollNowPlaying();
+    }
   }
 
   private async fetchPhoneApps(): Promise<void> {
     this.phoneAppsLoading = true;
     try {
-      const res = await authFetch('/api/shizuku/apps');
+      const res = await authFetch('/api/apps');
       if (res.ok) {
         this.phoneApps = (await res.json()) as LaunchableApp[];
         this.phoneAppsLoaded = true;
@@ -132,8 +138,9 @@ export class PortalView {
     const config = this.opts.getConfig();
     const info = this.opts.getInfo();
     const wsOk = this.opts.isWsConnected();
+    const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
-    if (!proReady && this.stageTab === 'phone') {
+    if (!androidAppsReady && this.stageTab === 'phone') {
       this.stageTab = 'featured';
     }
     this.ensureProDataIfReady();
@@ -216,8 +223,8 @@ export class PortalView {
     const cockpit = document.createElement('div');
     cockpit.className = 'cos-cockpit-grid cos-cockpit-webfirst';
 
-    cockpit.appendChild(this.buildLeftPillar(config, info, proReady));
-    cockpit.appendChild(this.buildAppStage(config, info, proReady));
+    cockpit.appendChild(this.buildLeftPillar(config, info, androidAppsReady, proReady));
+    cockpit.appendChild(this.buildAppStage(config, info, androidAppsReady, proReady));
 
     main.appendChild(cockpit);
     shell.appendChild(main);
@@ -254,7 +261,12 @@ export class PortalView {
     this.updateNowPlayingDom();
   }
 
-  private buildLeftPillar(config: PortalConfig, info: HostInfo | null, proReady: boolean): HTMLElement {
+  private buildLeftPillar(
+    config: PortalConfig,
+    info: HostInfo | null,
+    androidAppsReady: boolean,
+    proReady: boolean
+  ): HTMLElement {
     const col = document.createElement('section');
     col.className = 'cos-left-pillar';
 
@@ -262,7 +274,7 @@ export class PortalView {
     const clockCard = document.createElement('div');
     clockCard.className = 'cos-flux-card';
     const hostSub = info
-      ? `${info.deviceName} · ${proReady ? '原生导航与车机直达已就绪' : '60fps 纯局域网互联'}`
+      ? `${info.deviceName} · ${proReady ? '独立副屏与原生直达就绪' : androidAppsReady ? '免 Shizuku 车机应用直达就绪' : '60fps 纯局域网互联'}`
       : '请保持车机与手机/Mac 处于同一局域网';
     clockCard.innerHTML = `
       <div class="flux-row">
@@ -279,8 +291,8 @@ export class PortalView {
     `;
     col.appendChild(clockCard);
 
-    if (proReady) {
-      // 2) 高级模式：🧭 一键直达原生导航（高德 / 百度 DeepLink，后台自动开横屏副屏）
+    if (androidAppsReady) {
+      // 2) Android 端（免 Shizuku 可用！）：🧭 一键直达原生导航（高德 / 百度 DeepLink）
       const navCard = document.createElement('div');
       navCard.className = 'cos-nav-card';
       const homeLabel = this.navShortcuts.home ? truncate(this.navShortcuts.home, 10) : '点此设置家的地址';
@@ -301,7 +313,7 @@ export class PortalView {
           </button>
         </div>
         <div class="nav-search-row">
-          <input class="nav-search-input" id="portalNavInput" type="text" placeholder="输入目的地，直接拉起高德/百度横屏导航..." autocomplete="off" />
+          <input class="nav-search-input" id="portalNavInput" type="text" placeholder="输入目的地，直接拉起高德/百度原生导航..." autocomplete="off" />
           <button class="nav-go-btn" id="portalNavGoBtn">出发 →</button>
         </div>
       `;
@@ -339,17 +351,17 @@ export class PortalView {
         }
       });
 
-      // 3) 高级模式：🎵 正在播放原生音乐卡（不开投屏直接控手机切歌/音量）
+      // 3) Android 端（免 Shizuku 可用！）：🎵 手机音乐直控卡（直接切歌、暂停、调音量）
       const npCard = document.createElement('div');
       npCard.className = 'cos-now-card';
       npCard.innerHTML = `
         <div class="pillar-card-head">
-          <span class="pillar-card-title">🎵 正在播放（直控手机）</span>
-          <span class="card-tag" id="portalNpState">待机</span>
+          <span class="pillar-card-title">🎵 手机音乐控制</span>
+          <span class="card-tag" id="portalNpState">${proReady ? '待机' : '免投屏直控'}</span>
         </div>
         <div class="np-info">
-          <div class="np-title" id="portalNpTitle">手机媒体待机中</div>
-          <div class="np-artist" id="portalNpArtist">点下方按钮直接控手机音乐，无需投屏</div>
+          <div class="np-title" id="portalNpTitle">${proReady ? '手机媒体待机中' : '直接控制手机音乐播放'}</div>
+          <div class="np-artist" id="portalNpArtist">无需投屏 · 点下方大键随时暂停、切歌与调音量</div>
         </div>
         <div class="np-controls">
           <button class="np-btn" data-np-key="VOL_DOWN" title="音量减">🔉</button>
@@ -366,7 +378,9 @@ export class PortalView {
           const code = btn.dataset.npKey;
           if (!code) return;
           this.opts.ws.sendJson({ type: 'control', payload: { t: 'key', code } });
-          window.setTimeout(() => void this.pollNowPlaying(), 600);
+          if (proReady) {
+            window.setTimeout(() => void this.pollNowPlaying(), 600);
+          }
         });
       });
     } else {
@@ -428,7 +442,12 @@ export class PortalView {
     return col;
   }
 
-  private buildAppStage(config: PortalConfig, info: HostInfo | null, proReady: boolean): HTMLElement {
+  private buildAppStage(
+    config: PortalConfig,
+    info: HostInfo | null,
+    androidAppsReady: boolean,
+    proReady: boolean
+  ): HTMLElement {
     const stage = document.createElement('section');
     stage.className = 'cos-app-stage';
 
@@ -438,7 +457,7 @@ export class PortalView {
         <div class="stage-tabs" id="portalStageTabs">
           <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">★ 座舱应用中心</button>
           <button class="stage-tab ${this.stageTab === 'music' ? 'active' : ''}" data-stage-tab="music">♫ 音乐网页版</button>
-          ${proReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">📱 车机/HD 原生</button>` : ''}
+          ${androidAppsReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">📱 车机/HD 原生</button>` : ''}
           <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">🌐 本地与站点</button>
         </div>
         <div class="stage-head-right" id="portalStageControls">
@@ -454,7 +473,7 @@ export class PortalView {
         </div>
       </div>
 
-      ${proReady ? `
+      ${androidAppsReady ? `
         <div class="stage-phone-bar" id="portalPhoneBar" style="display:${this.stageTab === 'phone' ? 'flex' : 'none'};">
           <div class="stage-sub-pills">
             <button class="stage-sub-pill ${this.phoneFilter === 'car' ? 'active' : ''}" data-phone-filter="car">🚗 全部车机/HD</button>
@@ -533,6 +552,7 @@ export class PortalView {
 
     const config = this.opts.getConfig();
     const info = this.opts.getInfo();
+    const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
     const widgets = getVisibleWidgets(config);
     const webWidgets = widgets.filter((w) => w.type !== 'cast' && w.type !== 'media');
@@ -540,7 +560,7 @@ export class PortalView {
     if (this.stageTab === 'music') {
       const wrap = document.createElement('div');
       wrap.className = 'stage-featured-wrap';
-      wrap.appendChild(this.buildSodaHeroCard(proReady));
+      wrap.appendChild(this.buildSodaHeroCard(androidAppsReady, proReady));
 
       const grid = document.createElement('div');
       grid.className = 'cos-web-cards-grid';
@@ -562,7 +582,7 @@ export class PortalView {
       return;
     }
 
-    if (this.stageTab === 'phone' && proReady) {
+    if (this.stageTab === 'phone' && androidAppsReady) {
       if (!this.phoneAppsLoaded) {
         body.innerHTML = `<div class="stage-empty">正在扫描手机上的车机版与 HD 平板版应用...</div>`;
         return;
@@ -628,17 +648,17 @@ export class PortalView {
     const wrap = document.createElement('div');
     wrap.className = 'stage-featured-wrap';
 
-    // 1. 汽水音乐着重支持卡片（车载版一键直达 / 官方车载 APK 引导）
-    wrap.appendChild(this.buildSodaHeroCard(proReady));
+    // 1. 汽水音乐着重支持卡片（免 Shizuku 也能直接调起手机已装的汽水音乐车载版！）
+    wrap.appendChild(this.buildSodaHeroCard(androidAppsReady, proReady));
 
-    // 2. 已安装的手机车机版 / HD 版原生应用（仅车机版 & HD 版）
-    if (proReady) {
+    // 2. 已安装的手机车机版 / HD 版原生应用（无需 Shizuku，仅车机版 & HD 版）
+    if (androidAppsReady) {
       const carHdApps = sortAndFilterPhoneApps(this.phoneApps, 'car', '', this.pinnedPkgs);
       if (carHdApps.length > 0) {
         const secHeader = document.createElement('div');
         secHeader.className = 'stage-sec-head';
         secHeader.innerHTML = `
-          <span>📱 车机版 / HD 原生直达 <small>（仅显示原生横屏大屏版，点图标自动切屏）</small></span>
+          <span>📱 车机版 / HD 原生直达 <small>（${proReady ? '独立副屏无感切屏' : '免 Shizuku · 点图标直接拉起'}）</small></span>
           <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length}) →</button>
         `;
         secHeader.querySelector('#portalSeeAllPhoneBtn')?.addEventListener('click', () => {
@@ -696,8 +716,8 @@ export class PortalView {
     );
   }
 
-  private buildSodaHeroCard(proReady: boolean): HTMLElement {
-    const sodaApp = proReady ? this.findSodaCarApp() : undefined;
+  private buildSodaHeroCard(androidAppsReady: boolean, proReady: boolean): HTMLElement {
+    const sodaApp = androidAppsReady ? this.findSodaCarApp() : undefined;
     const card = document.createElement('div');
     card.className = 'cos-soda-hero';
     card.innerHTML = `
@@ -706,11 +726,13 @@ export class PortalView {
         <div class="soda-copy">
           <div class="soda-title-row">
             <strong>汽水音乐 · 车机专属入口</strong>
-            <span class="soda-pill">${sodaApp ? '已检测到车载版 · 秒开' : '车载版优先 / 官网引导'}</span>
+            <span class="soda-pill">${sodaApp ? (proReady ? '已检测到车载版 · 副屏秒开' : '已检测到车载版 · 点击打开') : '车载版优先 / 官网引导'}</span>
           </div>
           <div class="soda-sub">${
             sodaApp
-              ? '点击立即无感拉起原生横屏「汽水音乐车载版」，主屏左侧同步歌名与切歌控制'
+              ? proReady
+                ? '点击立即无感拉起原生横屏「汽水音乐车载版」，主屏左侧同步歌名与切歌控制'
+                : '免 Shizuku 可直接拉起手机上的「汽水音乐车载版」，配合主屏镜像与无障碍即可大屏操控'
               : '汽水音乐官方网页端暂未开放在线播放，点此查看官方「车载版 APK」直达或切换网易云/QQ音乐网页版'
           }</div>
         </div>
@@ -815,7 +837,7 @@ export class PortalView {
     img.className = 'portal-app-icon';
     img.alt = '';
     img.loading = 'lazy';
-    img.src = appendPinQuery(`/api/shizuku/icon?pkg=${encodeURIComponent(app.packageName)}`);
+    img.src = appendPinQuery(`/api/apps/icon?pkg=${encodeURIComponent(app.packageName)}`);
     img.addEventListener('error', () => {
       img.remove();
       badge.textContent = fallbackText;
@@ -906,9 +928,13 @@ export class PortalView {
   }
 
   private async quickLaunchPhoneApp(app: LaunchableApp): Promise<void> {
-    const closeOverlay = this.showLaunchingOverlay(`正在无感拉起 ${app.label}...`, '后台自动开启横屏虚拟副屏并直达应用');
+    const proReady = this.isProReady();
+    const closeOverlay = this.showLaunchingOverlay(
+      `正在打开 ${app.label}...`,
+      proReady ? '后台自动开启横屏虚拟副屏并直达应用' : '正在拉起手机端的原生横屏车机版应用'
+    );
     try {
-      const res = await authFetch('/api/shizuku/quick-launch', {
+      const res = await authFetch('/api/apps/launch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -917,10 +943,23 @@ export class PortalView {
           mode: 'fullscreen'
         })
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        casting?: boolean;
+        needMirrorStart?: boolean;
+        balReady?: boolean;
+        error?: string;
+      };
       closeOverlay();
       if (res.ok && data.ok) {
-        this.opts.navigate('/cast');
+        if (data.casting) {
+          this.opts.navigate('/cast');
+        } else if (data.needMirrorStart) {
+          const permHint = data.balReady === false ? '（如手机未弹出，请在手机 JY Cast 开启「悬浮窗/后台拉起」权限）' : '';
+          this.showToast(`已在手机拉起 ${app.label}：在手机点一次「主屏镜像」即可在车机大屏观看与操控${permHint}`);
+        } else {
+          this.opts.navigate('/cast');
+        }
       } else {
         this.showToast(data.error || `启动 ${app.label} 失败`);
       }
@@ -931,17 +970,34 @@ export class PortalView {
   }
 
   private async triggerNativeNavigation(destination: string): Promise<void> {
-    const closeOverlay = this.showLaunchingOverlay(`正在规划前往「${destination}」...`, '自动拉起手机高德 / 百度原生横屏导航');
+    const proReady = this.isProReady();
+    const closeOverlay = this.showLaunchingOverlay(
+      `正在规划前往「${destination}」...`,
+      proReady ? '自动拉起手机高德 / 百度原生横屏导航' : '正在拉起手机高德 / 百度导航算路'
+    );
     try {
-      const res = await authFetch('/api/shizuku/navigate', {
+      const res = await authFetch('/api/apps/navigate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ destination, provider: this.navShortcuts.provider })
       });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; provider?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        casting?: boolean;
+        needMirrorStart?: boolean;
+        balReady?: boolean;
+        error?: string;
+        provider?: string;
+      };
       closeOverlay();
       if (res.ok && data.ok) {
-        this.opts.navigate('/cast');
+        if (data.casting) {
+          this.opts.navigate('/cast');
+        } else if (data.needMirrorStart) {
+          this.showToast(`已在手机开启 ${data.provider || '地图'} 导航：在手机点一次「主屏镜像」即可投到大屏`);
+        } else {
+          this.opts.navigate('/cast');
+        }
       } else {
         this.showToast(data.error || '拉起原生导航失败');
       }

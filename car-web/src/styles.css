@@ -1255,14 +1255,14 @@ body.amoled, body.amoled #app {
 }
 
 .cast-pro-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
 }
 
 .cast-pro-btn {
+  flex: 1;
   height: 38px;
-  padding: 0 6px;
+  padding: 0 8px;
   border-radius: 13px;
   border: 1px solid rgba(196, 155, 255, 0.28);
   background: rgba(107, 33, 217, 0.22);
@@ -1270,6 +1270,9 @@ body.amoled, body.amoled #app {
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
   transition: transform 0.12s ease, background 0.12s ease;
 }

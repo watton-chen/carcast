@@ -70,6 +70,8 @@ data class HostInfo(
     val customSiteConfigured: Boolean,
     val connectedClients: Int,
     val pinRequired: Boolean = false,
+    val appsAvailable: Boolean = true,
+    val overlayPermGranted: Boolean = false,
     val advancedEnabled: Boolean = false,
     val shizukuReady: Boolean = false,
     val virtualMode: Boolean = false,

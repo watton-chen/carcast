@@ -18,6 +18,15 @@ class CarCastAccessibilityService : AccessibilityService() {
             private set
 
         fun isEnabled(): Boolean = instance != null
+
+        fun startActivityFromService(intent: android.content.Intent): Boolean {
+            val svc = instance ?: return false
+            return runCatching {
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                svc.startActivity(intent)
+                true
+            }.getOrDefault(false)
+        }
     }
 
     private val strokePoints = mutableListOf<PointF>()

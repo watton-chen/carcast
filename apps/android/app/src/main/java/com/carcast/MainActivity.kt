@@ -210,6 +210,9 @@ private fun CarCastMainScreen(
     val accessibilityReady = remember(resumeTick, permRefreshKey) {
         CarCastAccessibilityService.isEnabled()
     }
+    val overlayPermGranted = remember(resumeTick, permRefreshKey) {
+        Settings.canDrawOverlays(ctx)
+    }
 
     var targetHeight by remember { mutableIntStateOf(800) }
     var targetFps by remember { mutableIntStateOf(60) }
@@ -284,6 +287,18 @@ private fun CarCastMainScreen(
                 putExtra(CarCastServerService.EXTRA_CONTROL, controlEnabled)
             }
             ContextCompat.startForegroundService(ctx, intent)
+        }
+    }
+
+    fun openOverlayPermissionSettings() {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${ctx.packageName}")
+            )
+            ctx.startActivity(intent)
+        }.onFailure {
+            openAppDetailsSettings("请在系统应用权限中开启「悬浮窗 / 后台弹出界面」")
         }
     }
 
@@ -514,6 +529,7 @@ private fun CarCastMainScreen(
                     targetFps = targetFps,
                     audioEnabled = audioEnabled,
                     accessibilityReady = accessibilityReady,
+                    overlayPermGranted = overlayPermGranted,
                     clientCount = clientCount,
                     port = prefs.port,
                     ips = ips,
@@ -567,6 +583,7 @@ private fun CarCastMainScreen(
                         Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
                     },
                     onOpenAccessibility = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    onOpenOverlayPerm = { openOverlayPermissionSettings() },
                     onOpenTutorial = { showTutorial = true },
                     onJumpTab = { tab = it }
                 )
@@ -600,6 +617,7 @@ private fun CarCastMainScreen(
                     virtualDpi = virtualDpi,
                     accessibilityReady = accessibilityReady,
                     audioPermGranted = audioPermGranted,
+                    overlayPermGranted = overlayPermGranted,
                     onRequestOrManageAudioPerm = {
                         if (audioPermGranted) {
                             openAppDetailsSettings("已打开系统应用权限页，可随时查看或管理")
@@ -614,6 +632,7 @@ private fun CarCastMainScreen(
                             Toast.makeText(ctx, "无法打开无障碍设置：${it.message}", Toast.LENGTH_SHORT).show()
                         }
                     },
+                    onOpenOverlayPerm = { openOverlayPermissionSettings() },
                     onUpdatePrefs = { saveAndNotify(it) },
                     onEnableAdvancedMode = {
                         ShizukuManager.init(ctx)
@@ -767,6 +786,7 @@ private fun LuminousHomeDashboard(
     targetFps: Int,
     audioEnabled: Boolean,
     accessibilityReady: Boolean,
+    overlayPermGranted: Boolean,
     clientCount: Int,
     port: Int,
     ips: List<String>,
@@ -782,6 +802,7 @@ private fun LuminousHomeDashboard(
     onCycleQuality: () -> Unit,
     onToggleAudioAndControl: () -> Unit,
     onOpenAccessibility: () -> Unit,
+    onOpenOverlayPerm: () -> Unit,
     onOpenTutorial: () -> Unit,
     onJumpTab: (Int) -> Unit
 ) {
@@ -1014,7 +1035,18 @@ private fun LuminousHomeDashboard(
                             iconTint = if (accessibilityReady) JiyueColors.Emerald else JiyueColors.Cyan,
                             statusPill = if (accessibilityReady) "已就绪" else "去设置",
                             statusActive = accessibilityReady,
+                            showDivider = true,
                             onClick = onOpenAccessibility
+                        )
+                        LuminousListRow(
+                            glyph = JiyueGlyph.PORTAL,
+                            title = "后台拉起车机应用（悬浮窗）",
+                            subtitle = if (overlayPermGranted) "已授权 · 车机主屏可直接拉起汽水车载/高德车机版" else "免 Shizuku 从车机主屏一键打开手机里的车机版 App",
+                            iconBg = if (overlayPermGranted) palette.emeraldSoft else palette.accentSoft,
+                            iconTint = if (overlayPermGranted) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                            statusPill = if (overlayPermGranted) "已授权" else "去开启",
+                            statusActive = overlayPermGranted,
+                            onClick = onOpenOverlayPerm
                         )
                     }
                 }
@@ -1376,8 +1408,10 @@ private fun SecurityAndAboutTab(
     virtualDpi: Int,
     accessibilityReady: Boolean,
     audioPermGranted: Boolean,
+    overlayPermGranted: Boolean,
     onRequestOrManageAudioPerm: () -> Unit,
     onOpenAccessibility: () -> Unit,
+    onOpenOverlayPerm: () -> Unit,
     onUpdatePrefs: (AppPreferences) -> Unit,
     onEnableAdvancedMode: () -> Unit,
     onDisableAdvancedMode: () -> Unit,
@@ -1620,7 +1654,18 @@ private fun SecurityAndAboutTab(
                         iconTint = JiyueColors.Emerald,
                         statusPill = if (accessibilityReady) "已开启" else "去设置",
                         statusActive = accessibilityReady,
+                        showDivider = true,
                         onClick = onOpenAccessibility
+                    )
+                    LuminousListRow(
+                        glyph = JiyueGlyph.PORTAL,
+                        title = "悬浮窗 / 后台弹出界面权限",
+                        subtitle = "免 Shizuku 从车机主屏拉起汽水车载版、高德车机版等应用",
+                        iconBg = palette.cyanSoft,
+                        iconTint = JiyueColors.Cyan,
+                        statusPill = if (overlayPermGranted) "已授权" else "去开启",
+                        statusActive = overlayPermGranted,
+                        onClick = onOpenOverlayPerm
                     )
                 }
             }

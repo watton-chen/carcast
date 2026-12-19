@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -14,11 +15,14 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.provider.Settings
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import com.carcast.MainActivity
@@ -339,7 +343,10 @@ class CarCastServerService : Service() {
 
     private fun dispatchControlPayload(payload: ControlPayload) {
         val prefs = configStore.load()
-        if (!controlEnabled || !prefs.allowRemoteControl) return
+        val isMediaKey = payload.t == "key" && payload.code in setOf(
+            "VOL_UP", "VOL_DOWN", "MUTE", "MEDIA_PREV", "MEDIA_PLAY_PAUSE", "MEDIA_NEXT"
+        )
+        if (!isMediaKey && (!controlEnabled || !prefs.allowRemoteControl)) return
 
         val shizukuAllowed = prefs.advancedModeEnabled && ShizukuManager.isReady()
         if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0 && shizukuAllowed) {
@@ -354,6 +361,17 @@ class CarCastServerService : Service() {
             return
         }
 
+        // 媒体与音量按键无需 Shizuku 或无障碍，直接通过标准 Android AudioManager 控制手机
+        if (isMediaKey) {
+            if (shizukuAllowed) {
+                val dm = resources.displayMetrics
+                scope.launch { ShizukuManager.handleControl(payload, 0, dm.widthPixels, dm.heightPixels) }
+            } else {
+                handleStandardMediaKey(payload.code)
+            }
+            return
+        }
+
         // 主屏模式：高级模式且 Shizuku 就绪时优先走硬件注入，否则走标准无障碍服务
         if (shizukuAllowed) {
             val dm = resources.displayMetrics
@@ -362,6 +380,60 @@ class CarCastServerService : Service() {
             }
         } else {
             CarCastAccessibilityService.instance?.handleControl(payload)
+        }
+    }
+
+    private fun handleStandardMediaKey(code: String?): Boolean {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return runCatching {
+            when (code) {
+                "VOL_UP" -> {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                    true
+                }
+                "VOL_DOWN" -> {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                    true
+                }
+                "MUTE" -> {
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI)
+                    true
+                }
+                "MEDIA_PREV" -> {
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PREVIOUS))
+                    true
+                }
+                "MEDIA_PLAY_PAUSE", "SPACE" -> {
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+                    true
+                }
+                "MEDIA_NEXT" -> {
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_NEXT))
+                    am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_NEXT))
+                    true
+                }
+                else -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun launchIntentStandard(intent: Intent): Pair<Boolean, String> {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        if (CarCastAccessibilityService.startActivityFromService(intent)) {
+            return true to ""
+        }
+        return runCatching {
+            applicationContext.startActivity(intent)
+            true to ""
+        }.getOrElse { err ->
+            val hint = if (!Settings.canDrawOverlays(applicationContext) && !CarCastAccessibilityService.isEnabled()) {
+                "请在手机 JY Cast「我的」开启「后台拉起应用（悬浮窗）」或「无障碍」权限"
+            } else {
+                err.message ?: "启动应用失败"
+            }
+            false to hint
         }
     }
 
@@ -501,6 +573,131 @@ class CarCastServerService : Service() {
                         return@get
                     }
                     streamDocumentWithRange(doc, call.request.headers[HttpHeaders.Range], call)
+                }
+
+                // ===== 标准原生车机/HD 应用拉起、导航与媒体控制（无需 Shizuku！高级模式自动升级虚拟副屏） =====
+                get("/api/apps") {
+                    if (!ensureAuthorized(call)) return@get
+                    val includeAll = call.request.queryParameters["includeAll"] == "1"
+                    val apps = queryLaunchableApps(carAndHdOnly = !includeAll)
+                    call.respondText(json.encodeToString(apps), ContentType.Application.Json)
+                }
+
+                get("/api/apps/icon") {
+                    if (!ensureAuthorized(call)) return@get
+                    val pkg = call.request.queryParameters["pkg"]?.trim().orEmpty()
+                    if (!Regex("^[A-Za-z0-9._]+$").matches(pkg)) {
+                        call.respondText("Bad Request", status = HttpStatusCode.BadRequest)
+                        return@get
+                    }
+                    val png = loadAppIconPng(pkg)
+                    if (png == null) {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "public, max-age=3600")
+                    call.respondBytes(png, ContentType.Image.PNG)
+                }
+
+                post("/api/apps/launch") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val act = obj?.get("activityName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val mode = obj?.get("mode")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "fullscreen" }
+                    if (pkg.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"missing packageName"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val prefs = configStore.load()
+                    val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+                    if (shizukuActive) {
+                        val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                        if (displayId > 0) {
+                            if (autoStarted) delay(280)
+                            val winMode = if (mode == "freeform") 5 else 1
+                            val ok = ShizukuManager.launchAppWithMode(pkg, act, displayId, winMode)
+                            val err = if (ok) "" else ShizukuManager.getLastBridgeError().replace("\"", "'").replace("\n", " ")
+                            call.respondText(
+                                """{"ok":$ok,"mode":"virtual","displayId":$displayId,"casting":true,"needMirrorStart":false,"error":"$err"}""",
+                                ContentType.Application.Json
+                            )
+                            return@post
+                        }
+                    }
+
+                    // 标准模式（免 Shizuku）：直接在手机主屏拉起车机版/HD 版应用
+                    val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+                        ?: if (act.isNotEmpty()) {
+                            Intent(Intent.ACTION_MAIN).apply {
+                                addCategory(Intent.CATEGORY_LAUNCHER)
+                                component = ComponentName(pkg, act)
+                            }
+                        } else null
+                    if (launchIntent == null) {
+                        call.respondText("""{"ok":false,"error":"未找到该应用的可启动入口"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
+                        return@post
+                    }
+                    val (ok, errMsg) = launchIntentStandard(launchIntent)
+                    val safeErr = errMsg.replace("\"", "'").replace("\n", " ")
+                    val canBal = Settings.canDrawOverlays(applicationContext) || CarCastAccessibilityService.isEnabled()
+                    call.respondText(
+                        """{"ok":$ok,"mode":"main_screen","casting":${rtcEngine.isCasting},"needMirrorStart":${!rtcEngine.isCasting},"balReady":$canBal,"error":"$safeErr"}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/apps/navigate") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val dest = obj?.get("destination")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val providerPref = obj?.get("provider")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "auto" }
+                    if (dest.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"请输入目的地"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val resolved = resolveNavigationTarget(dest, providerPref)
+                    if (resolved == null) {
+                        call.respondText("""{"ok":false,"error":"未检测到高德地图或百度地图，请先在手机安装"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
+                        return@post
+                    }
+                    val prefs = configStore.load()
+                    val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+                    if (shizukuActive) {
+                        val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                        if (displayId > 0) {
+                            if (autoStarted) delay(280)
+                            val ok = ShizukuManager.launchUriOnDisplay(resolved.uri, resolved.packageName, displayId, 1)
+                            call.respondText(
+                                """{"ok":$ok,"mode":"virtual","displayId":$displayId,"provider":"${resolved.providerLabel}","casting":true,"needMirrorStart":false}""",
+                                ContentType.Application.Json
+                            )
+                            return@post
+                        }
+                    }
+
+                    // 标准模式（免 Shizuku）：直接在手机主屏拉起高德/百度原生导航
+                    val navIntent = Intent(Intent.ACTION_VIEW, Uri.parse(resolved.uri)).apply {
+                        setPackage(resolved.packageName)
+                    }
+                    val (ok, errMsg) = launchIntentStandard(navIntent)
+                    val safeErr = errMsg.replace("\"", "'").replace("\n", " ")
+                    val canBal = Settings.canDrawOverlays(applicationContext) || CarCastAccessibilityService.isEnabled()
+                    call.respondText(
+                        """{"ok":$ok,"mode":"main_screen","provider":"${resolved.providerLabel}","casting":${rtcEngine.isCasting},"needMirrorStart":${!rtcEngine.isCasting},"balReady":$canBal,"error":"$safeErr"}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/media-control") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val code = obj?.get("code")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val ok = handleStandardMediaKey(code)
+                    call.respondText("""{"ok":$ok}""", ContentType.Application.Json)
                 }
 
                 // ===== 高级实验模式（Shizuku 增强）专属端点 =====
@@ -1180,6 +1377,8 @@ class CarCastServerService : Service() {
             customSiteConfigured = prefs.customSiteConfigured,
             connectedClients = wsClients.size,
             pinRequired = prefs.pinEnabled,
+            appsAvailable = true,
+            overlayPermGranted = Settings.canDrawOverlays(applicationContext),
             advancedEnabled = prefs.advancedModeEnabled,
             shizukuReady = shizukuActive,
             virtualMode = rtcEngine.isVirtualMode,

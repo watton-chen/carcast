@@ -139,7 +139,7 @@ JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
                         "在手机 App「桌面」页可随时切换深色/浅色主题（双端联动）、添加自定义网址卡片（支持自建 Emby / Jellyfin / AList / B站），或导入自己的 HTML / ZIP 静态页面。"
                     )
                 ),
-                tip = "汽水音乐官网目前暂未开放网页在线播放，但官方提供「汽水音乐车载版」APK；安装后开启高级模式即可从车机主屏一键无感直达。"
+                tip = "免 Shizuku 也能直接调起手机里的「汽水音乐车载版 / 高德车机版 / QQ音乐车机版 / B站 HD」：在首页开启「后台拉起车机应用（悬浮窗）」或无障碍权限后，即可从车机主屏直接拉起与控歌，配合「主屏镜像」即可在车机大屏观看与操控。"
             ),
             TutorialChapter(
                 id = "cast",

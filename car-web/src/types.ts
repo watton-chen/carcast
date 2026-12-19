@@ -36,6 +36,8 @@ export interface HostInfo {
   customSiteConfigured: boolean;
   connectedClients: number;
   pinRequired?: boolean;
+  appsAvailable?: boolean;
+  overlayPermGranted?: boolean;
   advancedEnabled?: boolean;
   shizukuReady?: boolean;
   virtualMode?: boolean;
