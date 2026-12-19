@@ -2,6 +2,21 @@
 
 本项目遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)。
 
+## [1.8.0] - 2026-12-20（Build 180 · 车机丝滑性能 + 边缘柔化融合 + 投屏体验跃升 + 控包瘦身版）
+
+### 车机端性能飞跃与丝滑双向微动效
+- **零闪烁局部增量刷新（`PortalView.patchStatus()`）**：WS 状态与连接事件改用增量 DOM 补丁，彻底告别高频全量 `innerHTML` 销毁重建导致的掉帧、动效中断与滚动重置。
+- **GPU 纯合成层过渡 & 重绘隔离**：清理 24 个历史冗余 CSS 类、移除所有 `transition: box-shadow` 软件重绘瓶颈、为高频模块注入 `contain: layout style` 与 `touch-action: manipulation`。
+- **车规级双向动效**：新增方向感知 Tab 滑动、上限 6 卡 18ms 错峰微浮现、170ms 全弹窗/壁纸时钟柔和退场与弹簧过冲磁吸阻尼，同时严守 LTPO 1Hz 静置与 `/cast` 零 `transform` 防黑屏红线。
+
+### 全页面边缘柔化（与车机原生界面自然融合）
+- **三主题自适应四边羽化层（`#cosEdgeVignette`）**：深色/纯黑 LTPO 自动呈现克制暗角羽化融入物理黑边，浅色模式切换柔和浅雾羽化；进入 `/cast` 自动隐藏以保障纯黑无干扰硬解。
+- **滚动列表上下渐隐遮罩**：`.stage-body` 与 `.media-list` 增加上下边缘渐变柔化遮罩，内容自然隐入边界不硬切。
+
+### 投屏低延迟反控与包体积精准瘦身
+- **零回流 10ms 触控 + 60fps `rAF` 悬浮条拖动**：缓存 `videoEl` 布局矩形消除拖动期间 60Hz 同步回流，配合 `rAF` 帧合并拖动、`requestVideoFrameCallback` 首帧无缝淡切与 `visibilitychange` 切回无感重连。
+- **Android 推流首帧秒清 & 控包瘦身**：提升初始码率至 5.5–9 Mbps 减少前 2 秒爬坡发糊；Vite 开启 esbuild CSS 压缩与注释剥离，Android 端通过 `resourceConfigurations += listOf("zh", "en")` 与 Release 日志剥离进一步收敛 APK 体积（零细节丢失）。
+
 ## [1.7.0] - 2026-12-20（Build 170 · 三端图标视觉统一 + Apple Music + LTPO 防烧屏壁纸版）
 
 ### 车机端图标体系与手机端 1:1 统一

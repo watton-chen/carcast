@@ -6,6 +6,7 @@ import type { HostInfo, PortalConfig } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
 import { jyIcon } from './utils/icons';
+import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
 import { applyWallpaperState, registerAutoRotateHandler } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
@@ -17,7 +18,7 @@ const SAFETY_ACK_KEY = 'carcast_driving_safety_ack_v1';
 
 let currentConfig: PortalConfig = structuredClone(DEFAULT_PORTAL_CONFIG);
 let currentInfo: HostInfo | null = null;
-let activeView: { destroy: () => void; render?: () => void } | null = null;
+let activeView: { destroy: () => void; render?: () => void; patchStatus?: () => void } | null = null;
 let currentRoute = normalizeRoute(window.location.pathname);
 let currentMediaFilter: 'all' | 'video' | 'audio' = parseMediaFilter(window.location.search);
 
@@ -103,6 +104,7 @@ function mountRoute(): void {
   }
 
   applyWallpaperState(currentConfig, currentRoute === '/cast');
+  syncEdgeVignette(currentRoute === '/cast');
 
   // 严格禁止在 /cast 投屏容器上挂载 transform 过渡动画：
   // Android 12L 车机 WebView / Chromium 中，animation-fill-mode: both 保留的 transform 层会破坏硬解 <video> 合成导致黑屏无画面
@@ -176,8 +178,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
         };
         if (res.ok && data.ok) {
           setSessionPin(digits);
-          overlay.remove();
-          resolve();
+          closeOverlayAnimated(overlay, () => resolve());
           return;
         }
         digits = '';
@@ -241,7 +242,7 @@ function ensureDrivingSafetyNotice(): void {
   document.body.appendChild(overlay);
   overlay.querySelector('#safetyAckBtn')?.addEventListener('click', () => {
     try { localStorage.setItem(SAFETY_ACK_KEY, '1'); } catch { /* ignore */ }
-    overlay.remove();
+    closeOverlayAnimated(overlay);
   });
 }
 
@@ -291,7 +292,10 @@ async function bootstrap(): Promise<void> {
   ws.onJson((msg) => {
     if (msg.type === 'status' && msg.info) {
       currentInfo = msg.info as HostInfo;
-      if (currentRoute === '/portal') activeView?.render?.();
+      if (currentRoute === '/portal') {
+        if (activeView?.patchStatus) activeView.patchStatus();
+        else activeView?.render?.();
+      }
     } else if (msg.type === 'config_updated' && msg.config) {
       currentConfig = normalizeConfig(msg.config as Partial<PortalConfig>);
       applyWebTheme(currentConfig.theme, true);
@@ -301,7 +305,10 @@ async function bootstrap(): Promise<void> {
   });
 
   ws.onState(() => {
-    if (currentRoute === '/portal') activeView?.render?.();
+    if (currentRoute === '/portal') {
+      if (activeView?.patchStatus) activeView.patchStatus();
+      else activeView?.render?.();
+    }
   });
 
   window.addEventListener('popstate', () => {

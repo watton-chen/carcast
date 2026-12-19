@@ -444,8 +444,8 @@ class AndroidScreenRtcEngine(
             override fun onCreateSuccess(desc: SessionDescription) {
                 val optimizedSdp = NetworkUtils.optimizeVideoSdp(
                     sdp = desc.description,
-                    minBitrateKbps = 2500,
-                    startBitrateKbps = (maxKbps * 0.6).toInt().coerceAtLeast(4000),
+                    minBitrateKbps = 3000,
+                    startBitrateKbps = (maxKbps * 0.75).toInt().coerceAtLeast(5500),
                     maxBitrateKbps = maxKbps
                 )
                 val optimizedDesc = SessionDescription(desc.type, optimizedSdp)
@@ -494,8 +494,9 @@ class AndroidScreenRtcEngine(
             val params = sender.parameters ?: return
             params.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE
             val maxBps = targetMaxBitrateKbps() * 1000
-            val minBps = 2_000_000
+            val minBps = 2_500_000
             params.encodings?.forEach { enc ->
+                enc.active = true
                 enc.maxBitrateBps = maxBps
                 enc.minBitrateBps = minBps
                 enc.maxFramerate = currentFps.coerceIn(24, 60)

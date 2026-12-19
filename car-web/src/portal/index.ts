@@ -3,6 +3,7 @@ import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
+import { applyStaggerReveal, closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
 import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
 import {
   buildWallpaperBackgroundCss,
@@ -39,6 +40,7 @@ export interface PortalViewOptions {
 }
 
 type StageTab = 'featured' | 'music' | 'phone' | 'web';
+const STAGE_TAB_ORDER: readonly StageTab[] = ['featured', 'music', 'phone', 'web'];
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
   <path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/>
@@ -69,6 +71,8 @@ export class PortalView {
   private phoneAppsLoaded = false;
   private phoneAppsLoading = false;
   private nowPlaying: NowPlayingInfo | null = null;
+  private renderedAndroidReady: boolean | null = null;
+  private renderedProReady: boolean | null = null;
 
   constructor(opts: PortalViewOptions) {
     this.opts = opts;
@@ -168,6 +172,8 @@ export class PortalView {
     const wsOk = this.opts.isWsConnected();
     const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
+    this.renderedAndroidReady = androidAppsReady;
+    this.renderedProReady = proReady;
     if (!androidAppsReady && this.stageTab === 'phone') {
       this.stageTab = 'featured';
     }
@@ -234,10 +240,10 @@ export class PortalView {
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
           <div class="fluid-text-group">
-            <span class="${dotClass}"></span>
-            <span>${escapeHtml(hostLabel)}</span>
+            <span class="${dotClass}" id="fluidStatusDot"></span>
+            <span id="fluidHostTxt">${escapeHtml(hostLabel)}</span>
           </div>
-          <span class="fluid-cta">${info?.casting ? '切入投屏 →' : '实时投屏 →'}</span>
+          <span class="fluid-cta" id="fluidCtaTxt">${info?.casting ? '切入投屏 →' : '实时投屏 →'}</span>
         </div>
         <div class="cos-top-right">
           <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
@@ -271,9 +277,10 @@ export class PortalView {
     // Dock & 顶栏事件
     dock.querySelector('#dockHomeBtn')?.addEventListener('click', () => {
       if (this.stageTab !== 'featured') {
+        const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'featured');
         this.stageTab = 'featured';
         this.syncStageTabButtons();
-        this.renderStageBodyOnly(true);
+        this.renderStageBodyOnly(dir);
       }
     });
     dock.querySelector('#dockCastBtn')?.addEventListener('click', () => this.opts.navigate('/cast'));
@@ -449,13 +456,14 @@ export class PortalView {
     // 4) 底部：实时投屏（退居增强功能胶囊）
     const isLive = Boolean(info?.casting);
     const castMini = document.createElement('div');
+    castMini.id = 'portalCastMiniCard';
     castMini.className = `cos-cast-mini-card${isLive ? ' live' : ''}`;
     castMini.innerHTML = `
       <div class="cast-mini-left" id="portalEnterCastArea">
         <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
         <div class="cast-mini-text">
-          <div class="cast-mini-title">${isLive ? `LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}` : '实时投屏（增强功能）'}</div>
-          <div class="cast-mini-sub">${isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机 / Mac 屏幕并触摸反控'}</div>
+          <div class="cast-mini-title" id="portalCastMiniTitle">${isLive ? `LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}` : '实时投屏（增强功能）'}</div>
+          <div class="cast-mini-sub" id="portalCastMiniSub">${isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机 / Mac 屏幕并触摸反控'}</div>
         </div>
       </div>
       <div class="cast-mini-actions">
@@ -528,14 +536,15 @@ export class PortalView {
       <div class="stage-body" id="portalStageBody"></div>
     `;
 
-    // 绑定 Tab 切换
+    // 绑定 Tab 切换（方向感知微滑入动效）
     stage.querySelectorAll<HTMLButtonElement>('[data-stage-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const t = btn.dataset.stageTab as StageTab | undefined;
         if (!t || t === this.stageTab) return;
+        const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, t);
         this.stageTab = t;
         this.syncStageTabButtons();
-        this.renderStageBodyOnly(true);
+        this.renderStageBodyOnly(dir);
       });
     });
 
@@ -587,14 +596,16 @@ export class PortalView {
     if (bar) bar.style.display = this.stageTab === 'phone' ? 'flex' : 'none';
   }
 
-  private renderStageBodyOnly(animate = false): void {
+  private renderStageBodyOnly(animate: false | 'left' | 'right' = false): void {
     const body = document.getElementById('portalStageBody');
     if (!body) return;
     body.innerHTML = '';
     if (animate) {
-      body.classList.remove('stage-body-swap');
+      body.classList.remove('stage-body-swap', 'stage-swap-left', 'stage-swap-right');
       void body.offsetWidth;
-      body.classList.add('stage-body-swap');
+      const cls = animate === 'left' ? 'stage-swap-left' : 'stage-swap-right';
+      body.classList.add(cls);
+      body.addEventListener('animationend', () => body.classList.remove(cls), { once: true });
     }
 
     const config = this.opts.getConfig();
@@ -626,6 +637,7 @@ export class PortalView {
       );
       wrap.appendChild(grid);
       body.appendChild(wrap);
+      if (animate) applyStaggerReveal(body, '.cos-web-card');
       return;
     }
 
@@ -658,6 +670,7 @@ export class PortalView {
         grid.appendChild(this.buildPhoneAppTile(app));
       }
       body.appendChild(grid);
+      if (animate) applyStaggerReveal(body, '.portal-app-tile');
       return;
     }
 
@@ -688,6 +701,7 @@ export class PortalView {
         grid.appendChild(this.buildWidgetWebCard(w, info));
       }
       body.appendChild(grid);
+      if (animate) applyStaggerReveal(body, '.cos-web-card');
       return;
     }
 
@@ -756,6 +770,7 @@ export class PortalView {
     }
     wrap.appendChild(webGrid);
     body.appendChild(wrap);
+    if (animate) applyStaggerReveal(body, '.cos-web-card, .portal-app-tile');
   }
 
   private findSodaCarApp(): LaunchableApp | undefined {
@@ -842,7 +857,7 @@ export class PortalView {
       </div>
     `;
     document.body.appendChild(overlay);
-    const close = () => overlay.remove();
+    const close = () => closeOverlayAnimated(overlay);
     overlay.querySelector('#sodaCloseBtn')?.addEventListener('click', close);
     overlay.querySelector('#sodaOkBtn')?.addEventListener('click', close);
     overlay.querySelector('#sodaGoNeteaseBtn')?.addEventListener('click', () => {
@@ -990,7 +1005,7 @@ export class PortalView {
     });
     overlay.querySelector('#webShellBackBtn')?.addEventListener('click', () => {
       offFs();
-      overlay.remove();
+      closeOverlayAnimated(overlay);
     });
   }
 
@@ -1140,7 +1155,7 @@ export class PortalView {
       });
     });
 
-    const close = () => overlay.remove();
+    const close = () => closeOverlayAnimated(overlay);
     overlay.querySelector('#navModalCloseBtn')?.addEventListener('click', close);
     overlay.querySelector('#navCancelBtn')?.addEventListener('click', close);
     overlay.addEventListener('click', (e) => {
@@ -1239,7 +1254,7 @@ export class PortalView {
         </div>
       `;
 
-      const close = () => overlay.remove();
+      const close = () => closeOverlayAnimated(overlay);
       overlay.querySelector('#wpCloseBtn')?.addEventListener('click', close);
       overlay.querySelector('#wpOkBtn')?.addEventListener('click', close);
 
@@ -1286,12 +1301,12 @@ export class PortalView {
 
     renderModalInner();
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) overlay.remove();
+      if (e.target === overlay) closeOverlayAnimated(overlay);
     });
     document.body.appendChild(overlay);
   }
 
-  private closeWallpaperClockScreen(): void {
+  private closeWallpaperClockScreen(animated = false): void {
     if (this.wpClockTimer !== null) {
       window.clearInterval(this.wpClockTimer);
       this.wpClockTimer = null;
@@ -1300,7 +1315,9 @@ export class PortalView {
       window.clearTimeout(this.wpClockDimTimer);
       this.wpClockDimTimer = null;
     }
-    document.getElementById('portalWallpaperClock')?.remove();
+    const el = document.getElementById('portalWallpaperClock');
+    if (animated) closeOverlayAnimated(el);
+    else el?.remove();
   }
 
   private openWallpaperClockScreen(): void {
@@ -1350,7 +1367,7 @@ export class PortalView {
       overlay.classList.add('deep-dim');
     }, 180_000);
 
-    overlay.addEventListener('click', () => this.closeWallpaperClockScreen());
+    overlay.addEventListener('click', () => this.closeWallpaperClockScreen(true));
   }
 
   private openAboutModal(info: HostInfo | null): void {
@@ -1380,7 +1397,7 @@ export class PortalView {
       </div>
     `;
     document.body.appendChild(overlay);
-    const close = () => overlay.remove();
+    const close = () => closeOverlayAnimated(overlay);
     overlay.querySelector('#aboutCloseBtn')?.addEventListener('click', close);
     overlay.querySelector('#aboutOkBtn')?.addEventListener('click', close);
     overlay.addEventListener('click', (e) => {
@@ -1402,13 +1419,67 @@ export class PortalView {
     }, 2400);
   }
 
-  private updateLiveBadgesOnly(): void {
+  /**
+   * 零闪烁局部增量刷新（避免 WS status 推送全量重建 DOM 导致动效打断与滚动重置）
+   */
+  patchStatus(): void {
+    const androidAppsReady = this.isAndroidAppsReady();
+    const proReady = this.isProReady();
+    if (
+      this.renderedAndroidReady !== androidAppsReady ||
+      this.renderedProReady !== proReady ||
+      !document.getElementById('dockStatusDot')
+    ) {
+      this.render();
+      return;
+    }
+
+    this.ensureProDataIfReady();
     const info = this.opts.getInfo();
     const wsOk = this.opts.isWsConnected();
-    const dot = document.getElementById('dockStatusDot');
-    const txt = document.getElementById('dockStatusTxt');
-    if (dot) dot.className = !wsOk ? 'dot' : info?.casting ? 'dot live' : 'dot on';
-    if (txt) txt.textContent = info?.casting ? 'LIVE' : wsOk ? '在线' : '离线';
+    const isLive = Boolean(info?.casting);
+    const dotClass = !wsOk ? 'dot' : isLive ? 'dot live' : 'dot on';
+
+    const dockDot = document.getElementById('dockStatusDot');
+    const dockTxt = document.getElementById('dockStatusTxt');
+    const dockCastBtn = document.getElementById('dockCastBtn');
+    if (dockDot) dockDot.className = dotClass;
+    if (dockTxt) dockTxt.textContent = isLive ? 'LIVE' : wsOk ? '在线' : '离线';
+    if (dockCastBtn) dockCastBtn.classList.toggle('live-ring', isLive);
+
+    const fluidPill = document.getElementById('fluidCloudPill');
+    const fluidDot = document.getElementById('fluidStatusDot');
+    const fluidHost = document.getElementById('fluidHostTxt');
+    const fluidCta = document.getElementById('fluidCtaTxt');
+    if (fluidPill) fluidPill.classList.toggle('live', isLive);
+    if (fluidDot) fluidDot.className = dotClass;
+    if (fluidHost) {
+      fluidHost.textContent = info
+        ? `${info.deviceName} · ${isLive ? (info.sourceName || '投屏运行中') : proReady ? '原生导航与直达就绪' : '座舱互联已就绪'}`
+        : wsOk
+          ? '设备已连接'
+          : '正在连接手机或 Mac...';
+    }
+    if (fluidCta) fluidCta.textContent = isLive ? '切入投屏 →' : '实时投屏 →';
+
+    const castCard = document.getElementById('portalCastMiniCard');
+    const castTitle = document.getElementById('portalCastMiniTitle');
+    const castSub = document.getElementById('portalCastMiniSub');
+    const castBtn = document.getElementById('portalEnterCastBtn');
+    if (castCard) castCard.classList.toggle('live', isLive);
+    if (castTitle) castTitle.textContent = isLive ? `LIVE · ${info?.sourceName || '投屏运行中'}` : '实时投屏（增强功能）';
+    if (castSub) castSub.textContent = isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机 / Mac 屏幕并触摸反控';
+    if (castBtn) castBtn.textContent = isLive ? '观看 →' : '进入 →';
+
+    if (proReady && typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
+      document.querySelectorAll<HTMLButtonElement>('[data-portal-dpi]').forEach((b) =>
+        b.classList.toggle('active', Number(b.dataset.portalDpi) === info.virtualDpi)
+      );
+    }
+  }
+
+  private updateLiveBadgesOnly(): void {
+    this.patchStatus();
   }
 
   private updateClock(): void {

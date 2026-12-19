@@ -108,13 +108,29 @@ export class CastView {
   private activeBitrateMbps = '';
   private lastMoveSentTs = 0;
   private pointerDown = false;
+  private cachedVideoRect: DOMRect | null = null;
+  private dragRafId: number | null = null;
 
   private readonly pcmPlayer = new PcmStreamPlayer(48000, 2);
   private unsubJson: (() => void) | null = null;
   private unsubBin: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
   private unsubFs: (() => void) | null = null;
-  private readonly handleResizeBound = () => this.applyDockedPosition(false);
+  private readonly handleResizeBound = () => {
+    this.cachedVideoRect = null;
+    this.applyDockedPosition(false);
+  };
+  private readonly handleVisibilityBound = () => {
+    if (document.visibilityState !== 'visible') return;
+    const info = this.opts.getInfo();
+    if (!info?.casting) return;
+    const state = this.pc?.connectionState;
+    if (!this.pc || state === 'failed' || state === 'disconnected' || state === 'closed') {
+      this.joinIfReady();
+    } else if (this.videoEl.paused) {
+      this.videoEl.play().catch(() => {});
+    }
+  };
 
   constructor(opts: CastViewOptions) {
     this.opts = opts;
@@ -349,6 +365,7 @@ export class CastView {
 
     this.fitBtn.addEventListener('click', () => {
       this.objectFit = this.objectFit === 'contain' ? 'cover' : 'contain';
+      this.cachedVideoRect = null;
       this.videoEl.classList.toggle('cover', this.objectFit === 'cover');
       const valEl = this.fitBtn.querySelector('.quick-val');
       if (valEl) valEl.textContent = this.objectFit === 'contain' ? '完整显示' : '铺满画面';
@@ -462,7 +479,9 @@ export class CastView {
     this.bindDraggableDockBar();
     this.bindTouchControl();
     window.addEventListener('resize', this.handleResizeBound);
+    document.addEventListener('visibilitychange', this.handleVisibilityBound);
     this.unsubFs = onFullscreenChange(() => {
+      this.cachedVideoRect = null;
       this.syncFullscreenButtons();
       this.applyDockedPosition(false);
     });
@@ -538,12 +557,21 @@ export class CastView {
       const vh = window.innerHeight;
       this.barX = clamp(originX + dx, 4, Math.max(4, vw - this.barW - 4));
       this.barY = clamp(originY + dy, 4, Math.max(4, vh - this.barH - 4));
-      this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
+      if (this.dragRafId === null) {
+        this.dragRafId = window.requestAnimationFrame(() => {
+          this.dragRafId = null;
+          this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
+        });
+      }
     });
 
     const endDrag = (ev: PointerEvent) => {
       if (!dragging) return;
       dragging = false;
+      if (this.dragRafId !== null) {
+        window.cancelAnimationFrame(this.dragRafId);
+        this.dragRafId = null;
+      }
       this.barEl.classList.remove('dragging');
       try { this.barEl.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
 
@@ -655,7 +683,7 @@ export class CastView {
 
     const sendTouch = (action: 'down' | 'move' | 'up', ev: PointerEvent) => {
       if (!this.controlActive) return;
-      const rect = this.videoEl.getBoundingClientRect();
+      const rect = this.cachedVideoRect ?? this.videoEl.getBoundingClientRect();
       const mapped = mapClientToNormalizedVideo(
         ev.clientX,
         ev.clientY,
@@ -671,6 +699,7 @@ export class CastView {
     layer.addEventListener('pointerdown', (ev) => {
       if (this.hudOpen) this.setHudOpen(false);
       this.pointerDown = true;
+      this.cachedVideoRect = this.videoEl.getBoundingClientRect();
       layer.setPointerCapture?.(ev.pointerId);
       sendTouch('down', ev);
     });
@@ -678,7 +707,7 @@ export class CastView {
     layer.addEventListener('pointermove', (ev) => {
       if (!this.pointerDown) return;
       const now = performance.now();
-      if (now - this.lastMoveSentTs < 16) return;
+      if (now - this.lastMoveSentTs < 10) return;
       this.lastMoveSentTs = now;
       sendTouch('move', ev);
     });
@@ -687,6 +716,7 @@ export class CastView {
       if (!this.pointerDown) return;
       this.pointerDown = false;
       sendTouch('up', ev);
+      this.cachedVideoRect = null;
     };
     layer.addEventListener('pointerup', endTouch);
     layer.addEventListener('pointercancel', endTouch);
@@ -783,7 +813,14 @@ export class CastView {
           if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
         } catch { /* ignore */ }
       }
+      try {
+        if ('contentHint' in ev.track) ev.track.contentHint = 'motion';
+      } catch { /* ignore */ }
       const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+      const hidePlaceholderOnce = () => {
+        if (pc !== this.pc) return;
+        this.placeholderEl.style.display = 'none';
+      };
       const tryPlay = () => {
         const p = this.videoEl.play();
         if (p && typeof p.catch === 'function') {
@@ -797,9 +834,20 @@ export class CastView {
       this.videoEl.muted = !this.soundUnlocked;
       this.videoEl.disablePictureInPicture = true;
       this.videoEl.onloadedmetadata = tryPlay;
+      this.videoEl.onplaying = hidePlaceholderOnce;
       ev.track.onunmute = tryPlay;
+      const vidWithRvfc = this.videoEl as HTMLVideoElement & {
+        requestVideoFrameCallback?: (cb: () => void) => number;
+      };
+      if (typeof vidWithRvfc.requestVideoFrameCallback === 'function') {
+        try {
+          vidWithRvfc.requestVideoFrameCallback(hidePlaceholderOnce);
+        } catch {
+          hidePlaceholderOnce();
+        }
+      }
+      window.setTimeout(hidePlaceholderOnce, 600);
       tryPlay();
-      this.placeholderEl.style.display = 'none';
       this.setHudOpen(false);
     };
 
@@ -1205,7 +1253,12 @@ export class CastView {
     this.opts.ws.sendJson({ type: 'rtc_leave' });
     this.closePeer();
     this.pcmPlayer.destroy();
+    if (this.dragRafId !== null) {
+      window.cancelAnimationFrame(this.dragRafId);
+      this.dragRafId = null;
+    }
     window.removeEventListener('resize', this.handleResizeBound);
+    document.removeEventListener('visibilitychange', this.handleVisibilityBound);
     this.unsubFs?.();
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
     if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);

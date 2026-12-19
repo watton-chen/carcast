@@ -41,3 +41,9 @@
 -dontwarn org.slf4j.**
 -dontwarn java.lang.instrument.**
 -dontwarn sun.misc.**
+
+# Release 包剥离冗余调试日志调用，进一步收敛体积与运行时开销
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
