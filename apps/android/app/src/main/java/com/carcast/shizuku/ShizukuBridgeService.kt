@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Build
+import android.os.IBinder
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.InputEvent
@@ -28,6 +29,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     private var appContext: Context? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var activeDownTime: Long = 0L
+    private var virtualWidth: Int = 1600
+    private var virtualHeight: Int = 800
+    private var physicalScreenTurnedOff: Boolean = false
 
     @Volatile
     private var lastErrorMsg: String = ""
@@ -41,6 +45,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun destroy() {
+        if (physicalScreenTurnedOff) {
+            runCatching { setPhysicalScreenPower(true) }
+        }
         releaseVirtualDisplay()
         exitProcess(0)
     }
@@ -91,6 +98,8 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                     val vd = dm.createVirtualDisplay(name, width, height, dpi, surface, flags)
                     if (vd != null) {
                         virtualDisplay = vd
+                        virtualWidth = width
+                        virtualHeight = height
                         lastErrorMsg = ""
                         return vd.display.displayId
                     } else {
@@ -150,6 +159,8 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun resizeVirtualDisplay(width: Int, height: Int, dpi: Int) {
+        virtualWidth = width
+        virtualHeight = height
         runCatching { virtualDisplay?.resize(width, height, dpi) }
     }
 
@@ -205,6 +216,113 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         } catch (e: Exception) {
             "ERR: ${e.message}"
         }
+    }
+
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    override fun setPhysicalScreenPower(on: Boolean): Boolean {
+        val mode = if (on) 2 else 0 // SurfaceControl.POWER_MODE_NORMAL = 2, POWER_MODE_OFF = 0
+        val tokens = resolvePhysicalDisplayTokens()
+        if (tokens.isEmpty()) {
+            lastErrorMsg = "未获取到物理屏幕 DisplayToken"
+            return false
+        }
+        return runCatching {
+            val scClass = Class.forName("android.view.SurfaceControl")
+            val setPower = scClass.getMethod("setDisplayPowerMode", IBinder::class.java, Int::class.javaPrimitiveType)
+            for (token in tokens) {
+                setPower.invoke(null, token, mode)
+            }
+            physicalScreenTurnedOff = !on
+            true
+        }.onFailure {
+            lastErrorMsg = "setDisplayPowerMode 失败: ${it.cause?.message ?: it.message}"
+        }.getOrDefault(false)
+    }
+
+    override fun launchAppOnDisplay(packageName: String, activityName: String, displayId: Int): Boolean {
+        val safeRegex = Regex("^[A-Za-z0-9._/$]+$")
+        if (!safeRegex.matches(packageName) || (activityName.isNotEmpty() && !safeRegex.matches(activityName))) {
+            lastErrorMsg = "非法组件名"
+            return false
+        }
+        val targetDisplay = if (displayId > 0) displayId else 0
+        if (activityName.isEmpty()) {
+            return runCmdArgs(
+                listOf("am", "start", "--display", targetDisplay.toString(), "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", packageName)
+            )
+        }
+        val component = "$packageName/$activityName"
+        // 先尝试带 --windowingMode 1（全屏铺满虚拟副屏），不兼容则回退标准 am start --display
+        val ok1 = runCmdArgs(
+            listOf("am", "start", "--display", targetDisplay.toString(), "--windowingMode", "1", "-n", component)
+        )
+        if (ok1) return true
+        return runCmdArgs(
+            listOf("am", "start", "--display", targetDisplay.toString(), "-n", component)
+        )
+    }
+
+    override fun setVirtualDisplayDensity(displayId: Int, dpi: Int): Boolean {
+        val safeDpi = dpi.coerceIn(140, 480)
+        runCatching { virtualDisplay?.resize(virtualWidth, virtualHeight, safeDpi) }
+        if (displayId <= 0) return true
+        return runCmdArgs(listOf("wm", "density", safeDpi.toString(), "-d", displayId.toString()))
+    }
+
+    override fun setIgnoreOrientationRequest(displayId: Int, ignore: Boolean): Boolean {
+        if (displayId <= 0) return false
+        val ok1 = runCmdArgs(listOf("wm", "set-ignore-orientation-request", "-d", displayId.toString(), if (ignore) "true" else "false"))
+        val ok2 = runCmdArgs(listOf("wm", "fixed-to-user-rotation", "-d", displayId.toString(), if (ignore) "enabled" else "default"))
+        return ok1 || ok2
+    }
+
+    override fun grantProjectMediaOp(packageName: String): Boolean {
+        if (!Regex("^[A-Za-z0-9._]+$").matches(packageName)) return false
+        return runCmdArgs(listOf("appops", "set", packageName, "PROJECT_MEDIA", "allow"))
+    }
+
+    private fun runCmdArgs(args: List<String>): Boolean {
+        return runCatching {
+            val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+            val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
+            val code = proc.waitFor()
+            if (code != 0 || out.contains("Error:", ignoreCase = true)) {
+                lastErrorMsg = out.take(240)
+                false
+            } else {
+                true
+            }
+        }.onFailure {
+            lastErrorMsg = it.message ?: "exec failed"
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun resolvePhysicalDisplayTokens(): List<IBinder> {
+        val tokens = mutableListOf<IBinder>()
+        // Android 14/15: com.android.server.display.DisplayControl
+        val helperClasses = listOf(
+            "com.android.server.display.DisplayControl",
+            "android.view.SurfaceControl"
+        )
+        for (clsName in helperClasses) {
+            runCatching {
+                val cls = Class.forName(clsName)
+                val getIds = cls.getMethod("getPhysicalDisplayIds")
+                val getToken = cls.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
+                val ids = getIds.invoke(null) as? LongArray ?: return@runCatching
+                for (id in ids) {
+                    (getToken.invoke(null, id) as? IBinder)?.let { if (it !in tokens) tokens += it }
+                }
+            }
+            if (tokens.isNotEmpty()) return tokens
+        }
+        // Android 10–13 fallback: SurfaceControl.getInternalDisplayToken()
+        runCatching {
+            val sc = Class.forName("android.view.SurfaceControl")
+            (sc.getMethod("getInternalDisplayToken").invoke(null) as? IBinder)?.let { tokens += it }
+        }
+        return tokens
     }
 
     private fun setEventDisplayId(event: InputEvent, displayId: Int) {

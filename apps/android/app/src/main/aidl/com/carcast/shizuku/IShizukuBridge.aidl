@@ -23,17 +23,42 @@ interface IShizukuBridge {
     boolean injectTouch(int displayId, int action, float x, float y) = 5;
 
     /**
-     * 向指定 displayId 注入按键事件 (KeyEvent.KEYCODE_BACK=4 等)。
+     * 向指定 displayId 注入按键事件 (BACK=4, HOME=3, RECENTS=187, VOL_UP=24, VOL_DOWN=25, MUTE=164, MEDIA_*, PASTE=279)。
      */
     boolean injectKey(int displayId, int keyCode) = 6;
 
     /**
-     * 以 shell 权限执行命令并返回输出（用于 dumpsys 穿透扫描与 am start --display 强拉组件）。
+     * 以 shell 权限执行受控命令并返回输出。
      */
     String execShell(String command) = 7;
 
     /**
-     * 返回最近一次虚拟屏创建等操作的底层详细错误信息，便于排查。
+     * 返回最近一次操作的底层详细错误信息，便于排查。
      */
     String getLastError() = 8;
+
+    /**
+     * 控制物理主屏供电开关（scrcpy --turn-screen-off 原理）：关屏省电防烧屏且不中断投屏推流。
+     */
+    boolean setPhysicalScreenPower(boolean on) = 9;
+
+    /**
+     * 定向将指定应用启动到目标虚拟副屏 displayId。
+     */
+    boolean launchAppOnDisplay(String packageName, String activityName, int displayId) = 10;
+
+    /**
+     * 动态调节目标虚拟副屏 DPI 缩放密度。
+     */
+    boolean setVirtualDisplayDensity(int displayId, int dpi) = 11;
+
+    /**
+     * 为目标虚拟副屏开启/关闭忽略应用竖屏锁定请求（配合车机横屏体验）。
+     */
+    boolean setIgnoreOrientationRequest(int displayId, boolean ignore) = 12;
+
+    /**
+     * 授予本应用 PROJECT_MEDIA appops 权限，减少主屏录屏确认弹窗摩擦。
+     */
+    boolean grantProjectMediaOp(String packageName) = 13;
 }

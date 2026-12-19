@@ -5,13 +5,17 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import com.carcast.MainActivity
@@ -19,6 +23,7 @@ import com.carcast.control.CarCastAccessibilityService
 import com.carcast.data.ConfigStore
 import com.carcast.model.ControlPayload
 import com.carcast.model.HostInfo
+import com.carcast.model.LaunchableAppDTO
 import com.carcast.model.MediaItemDTO
 import com.carcast.model.MediaListDTO
 import com.carcast.model.MediaRootDTO
@@ -66,11 +71,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -126,6 +133,7 @@ class CarCastServerService : Service() {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var configStore: ConfigStore
     private lateinit var rtcEngine: AndroidScreenRtcEngine
@@ -144,6 +152,9 @@ class CarCastServerService : Service() {
 
     @Volatile
     private var lastFps = 60
+
+    @Volatile
+    private var lastVirtualDpi = 240
 
     override fun onCreate() {
         super.onCreate()
@@ -232,6 +243,9 @@ class CarCastServerService : Service() {
             ACTION_START_VIRTUAL_CAST -> {
                 _lastError.value = null
                 runCatching {
+                    if (!configStore.load().advancedModeEnabled) {
+                        throw IllegalStateException("请先在「安全与关于」页连点版本号 5 次开启高级实验模式")
+                    }
                     promoteForeground(includeMediaProjection = false)
                     if (ktorServer == null) startHttpServer()
                     ShizukuManager.init(applicationContext)
@@ -240,6 +254,7 @@ class CarCastServerService : Service() {
                     val dpi = intent.getIntExtra(EXTRA_DPI, 240)
                     val fps = intent.getIntExtra(EXTRA_FPS, 60)
                     lastFps = fps
+                    lastVirtualDpi = dpi
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
 
                     val displayId = rtcEngine.startVirtualDisplayCapture(w, h, dpi, fps)
@@ -320,9 +335,11 @@ class CarCastServerService : Service() {
     }
 
     private fun dispatchControlPayload(payload: ControlPayload) {
-        if (!controlEnabled || !configStore.load().allowRemoteControl) return
+        val prefs = configStore.load()
+        if (!controlEnabled || !prefs.allowRemoteControl) return
 
-        if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
+        val shizukuAllowed = prefs.advancedModeEnabled && ShizukuManager.isReady()
+        if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0 && shizukuAllowed) {
             scope.launch {
                 ShizukuManager.handleControl(
                     payload = payload,
@@ -334,8 +351,8 @@ class CarCastServerService : Service() {
             return
         }
 
-        // 主屏模式：优先走 Shizuku 免无障碍注入，未激活时自动回退无障碍服务
-        if (ShizukuManager.isReady()) {
+        // 主屏模式：高级模式且 Shizuku 就绪时优先走硬件注入，否则走标准无障碍服务
+        if (shizukuAllowed) {
             val dm = resources.displayMetrics
             scope.launch {
                 ShizukuManager.handleControl(payload, 0, dm.widthPixels, dm.heightPixels)
@@ -481,6 +498,89 @@ class CarCastServerService : Service() {
                         return@get
                     }
                     streamDocumentWithRange(doc, call.request.headers[HttpHeaders.Range], call)
+                }
+
+                // ===== 高级实验模式（Shizuku 增强）专属端点 =====
+                get("/api/shizuku/apps") {
+                    if (!ensureAuthorized(call)) return@get
+                    if (!ensureShizukuAdvanced(call)) return@get
+                    val apps = queryLaunchableApps()
+                    call.respondText(json.encodeToString(apps), ContentType.Application.Json)
+                }
+
+                post("/api/shizuku/launch") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val act = obj?.get("activityName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    if (pkg.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"missing packageName"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val targetDisplay = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else 0
+                    val ok = ShizukuManager.launchAppOnDisplay(pkg, act, targetDisplay)
+                    call.respondText("""{"ok":$ok,"displayId":$targetDisplay}""", ContentType.Application.Json)
+                }
+
+                post("/api/shizuku/screen") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val on = obj?.get("on")?.jsonPrimitive?.booleanOrNull ?: true
+                    val ok = ShizukuManager.setPhysicalScreenPower(on)
+                    broadcastStatus()
+                    call.respondText("""{"ok":$ok,"screenOff":${ShizukuManager.physicalScreenOff.value}}""", ContentType.Application.Json)
+                }
+
+                post("/api/shizuku/display") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val targetDisplay = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else -1
+                    var ok = true
+                    obj?.get("dpi")?.jsonPrimitive?.intOrNull?.let { dpi ->
+                        val safeDpi = dpi.coerceIn(160, 420)
+                        lastVirtualDpi = safeDpi
+                        if (targetDisplay > 0) {
+                            ok = ShizukuManager.setVirtualDisplayDensity(targetDisplay, safeDpi) && ok
+                        }
+                    }
+                    obj?.get("forceLandscape")?.jsonPrimitive?.booleanOrNull?.let { fl ->
+                        if (targetDisplay > 0) {
+                            ok = ShizukuManager.setIgnoreOrientationRequest(targetDisplay, fl) && ok
+                        }
+                    }
+                    broadcastStatus()
+                    call.respondText("""{"ok":$ok,"dpi":$lastVirtualDpi}""", ContentType.Application.Json)
+                }
+
+                post("/api/shizuku/text") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val text = obj?.get("text")?.jsonPrimitive?.content.orEmpty()
+                    val paste = obj?.get("paste")?.jsonPrimitive?.booleanOrNull ?: true
+                    if (text.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"empty text"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    mainHandler.post {
+                        runCatching {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("JYCast", text))
+                        }
+                    }
+                    if (paste) {
+                        delay(80)
+                        val targetDisplay = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else 0
+                        ShizukuManager.injectKey(targetDisplay, 279) // KEYCODE_PASTE（完美支持中文/Emoji）
+                    }
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
                 }
 
                 webSocket("/ws") {
@@ -678,6 +778,10 @@ class CarCastServerService : Service() {
     }
 
     private fun stopCastingInternal() {
+        // 安全兜底：停止投屏时自动恢复手机物理屏幕供电，绝不让手机卡在黑屏状态
+        if (ShizukuManager.physicalScreenOff.value) {
+            ShizukuManager.setPhysicalScreenPower(true)
+        }
         rtcEngine.stopCapture()
         _casting.value = false
         _virtualMode.value = false
@@ -717,8 +821,54 @@ class CarCastServerService : Service() {
         return false
     }
 
+    private suspend fun ensureShizukuAdvanced(call: ApplicationCall): Boolean {
+        val prefs = configStore.load()
+        if (!prefs.advancedModeEnabled || !ShizukuManager.isReady()) {
+            call.respondText(
+                """{"ok":false,"error":"shizuku_advanced_not_ready"}""",
+                ContentType.Application.Json,
+                HttpStatusCode.Forbidden
+            )
+            return false
+        }
+        return true
+    }
+
+    private fun queryLaunchableApps(): List<LaunchableAppDTO> {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val priorityKeywords = listOf(
+            "高德", "百度地图", "腾讯地图", "QQ音乐", "网易云", "酷狗", "汽水", "哔哩哔哩", "bilibili", "抖音", "微信", "喜马拉雅", "爱奇艺", "腾讯视频", "优酷"
+        )
+        val palette = listOf("#6B21D9", "#0284C7", "#10B981", "#E11D48", "#D97706", "#4F46E5", "#0891B2")
+        val resolved = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
+        val seen = HashSet<String>()
+        val result = mutableListOf<Pair<Int, LaunchableAppDTO>>()
+        for (ri in resolved) {
+            val ai = ri.activityInfo ?: continue
+            val pkg = ai.packageName ?: continue
+            if (pkg == applicationContext.packageName || !seen.add(pkg)) continue
+            val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault(pkg).ifBlank { pkg }
+            val prio = priorityKeywords.indexOfFirst { label.contains(it, ignoreCase = true) || pkg.contains(it, ignoreCase = true) }
+            val score = if (prio >= 0) prio else 1000
+            val color = palette[(pkg.hashCode().and(0x7fffffff)) % palette.size]
+            result += score to LaunchableAppDTO(
+                packageName = pkg,
+                activityName = ai.name ?: "",
+                label = label,
+                color = color
+            )
+        }
+        return result.sortedWith(compareBy<Pair<Int, LaunchableAppDTO>> { it.first }.thenBy { it.second.label.lowercase() })
+            .map { it.second }
+            .take(80)
+    }
+
     private fun buildHostInfo(): HostInfo {
         val prefs = configStore.load()
+        val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
         return HostInfo(
             platform = "android",
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
@@ -728,11 +878,17 @@ class CarCastServerService : Service() {
             casting = rtcEngine.isCasting,
             audioEnabled = rtcEngine.activeAudioCapturing,
             audioMode = "ws_pcm",
-            controlEnabled = controlEnabled && prefs.allowRemoteControl && (ShizukuManager.isReady() || CarCastAccessibilityService.isEnabled()),
-            sourceName = if (rtcEngine.isVirtualMode) "Shizuku 独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
+            controlEnabled = controlEnabled && prefs.allowRemoteControl && (shizukuActive || CarCastAccessibilityService.isEnabled()),
+            sourceName = if (rtcEngine.isVirtualMode) "独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
             customSiteConfigured = prefs.customSiteConfigured,
             connectedClients = wsClients.size,
-            pinRequired = prefs.pinEnabled
+            pinRequired = prefs.pinEnabled,
+            advancedEnabled = prefs.advancedModeEnabled,
+            shizukuReady = shizukuActive,
+            virtualMode = rtcEngine.isVirtualMode,
+            virtualDisplayId = rtcEngine.activeDisplayId,
+            virtualDpi = lastVirtualDpi,
+            screenOff = ShizukuManager.physicalScreenOff.value
         )
     }
 

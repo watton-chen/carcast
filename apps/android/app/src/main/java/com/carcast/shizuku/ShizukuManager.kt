@@ -32,6 +32,9 @@ object ShizukuManager {
     private val _activeVirtualDisplayId = MutableStateFlow(-1)
     val activeVirtualDisplayId: StateFlow<Int> = _activeVirtualDisplayId
 
+    private val _physicalScreenOff = MutableStateFlow(false)
+    val physicalScreenOff: StateFlow<Boolean> = _physicalScreenOff
+
     @Volatile
     private var bridge: IShizukuBridge? = null
 
@@ -185,6 +188,38 @@ object ShizukuManager {
         _activeVirtualDisplayId.value = -1
     }
 
+    fun setPhysicalScreenPower(on: Boolean): Boolean {
+        val svc = bridge ?: return false
+        val ok = runCatching { svc.setPhysicalScreenPower(on) }.getOrDefault(false)
+        if (ok) _physicalScreenOff.value = !on
+        return ok
+    }
+
+    fun launchAppOnDisplay(packageName: String, activityName: String, displayId: Int): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.launchAppOnDisplay(packageName, activityName, displayId) }.getOrDefault(false)
+    }
+
+    fun setVirtualDisplayDensity(displayId: Int, dpi: Int): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.setVirtualDisplayDensity(displayId, dpi) }.getOrDefault(false)
+    }
+
+    fun setIgnoreOrientationRequest(displayId: Int, ignore: Boolean): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.setIgnoreOrientationRequest(displayId, ignore) }.getOrDefault(false)
+    }
+
+    fun grantProjectMediaOp(packageName: String): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.grantProjectMediaOp(packageName) }.getOrDefault(false)
+    }
+
+    fun injectKey(displayId: Int, keyCode: Int): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.injectKey(displayId, keyCode) }.getOrDefault(false)
+    }
+
     fun execShell(command: String): String {
         val svc = bridge ?: return "ERR: Shizuku 服务未就绪"
         return runCatching { svc.execShell(command) }.getOrElse { "ERR: ${it.message}" }
@@ -215,6 +250,13 @@ object ShizukuManager {
                     "BACK", "ESC" -> runCatching { svc.injectKey(displayId, 4) }.getOrDefault(false)
                     "HOME" -> runCatching { svc.injectKey(displayId, 3) }.getOrDefault(false)
                     "RECENTS" -> runCatching { svc.injectKey(displayId, 187) }.getOrDefault(false)
+                    "VOL_UP" -> runCatching { svc.injectKey(0, 24) }.getOrDefault(false)
+                    "VOL_DOWN" -> runCatching { svc.injectKey(0, 25) }.getOrDefault(false)
+                    "MUTE" -> runCatching { svc.injectKey(0, 164) }.getOrDefault(false)
+                    "MEDIA_PREV" -> runCatching { svc.injectKey(0, 88) }.getOrDefault(false)
+                    "MEDIA_PLAY_PAUSE", "SPACE" -> runCatching { svc.injectKey(0, 85) }.getOrDefault(false)
+                    "MEDIA_NEXT" -> runCatching { svc.injectKey(0, 87) }.getOrDefault(false)
+                    "PASTE" -> runCatching { svc.injectKey(displayId, 279) }.getOrDefault(false)
                     else -> false
                 }
             }

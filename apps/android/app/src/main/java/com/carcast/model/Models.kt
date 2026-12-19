@@ -44,6 +44,7 @@ data class MediaRootConfig(
 data class AppPreferences(
     val port: Int = 8889,
     val appTheme: String = "dark", // "dark" | "light" | "system"
+    val advancedModeEnabled: Boolean = false,
     val pinEnabled: Boolean = false,
     val accessPin: String = "",
     val allowRemoteControl: Boolean = true,
@@ -68,7 +69,21 @@ data class HostInfo(
     val sourceName: String,
     val customSiteConfigured: Boolean,
     val connectedClients: Int,
-    val pinRequired: Boolean = false
+    val pinRequired: Boolean = false,
+    val advancedEnabled: Boolean = false,
+    val shizukuReady: Boolean = false,
+    val virtualMode: Boolean = false,
+    val virtualDisplayId: Int = -1,
+    val virtualDpi: Int = 240,
+    val screenOff: Boolean = false
+)
+
+@Serializable
+data class LaunchableAppDTO(
+    val packageName: String,
+    val activityName: String,
+    val label: String,
+    val color: String
 )
 
 @Serializable

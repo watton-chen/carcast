@@ -36,6 +36,19 @@ export interface HostInfo {
   customSiteConfigured: boolean;
   connectedClients: number;
   pinRequired?: boolean;
+  advancedEnabled?: boolean;
+  shizukuReady?: boolean;
+  virtualMode?: boolean;
+  virtualDisplayId?: number;
+  virtualDpi?: number;
+  screenOff?: boolean;
+}
+
+export interface LaunchableApp {
+  packageName: string;
+  activityName: string;
+  label: string;
+  color: string;
 }
 
 export interface MediaRoot {
@@ -61,4 +74,19 @@ export interface MediaListResponse {
 export type ControlMessage =
   | { t: 'touch'; action: 'down' | 'move' | 'up'; x: number; y: number; id: number }
   | { t: 'wheel'; dx: number; dy: number; x: number; y: number }
-  | { t: 'key'; code: 'BACK' | 'HOME' | 'RECENTS' | 'VOL_UP' | 'VOL_DOWN' | 'ESC' | 'SPACE' };
+  | {
+      t: 'key';
+      code:
+        | 'BACK'
+        | 'HOME'
+        | 'RECENTS'
+        | 'VOL_UP'
+        | 'VOL_DOWN'
+        | 'MUTE'
+        | 'MEDIA_PREV'
+        | 'MEDIA_PLAY_PAUSE'
+        | 'MEDIA_NEXT'
+        | 'PASTE'
+        | 'ESC'
+        | 'SPACE';
+    };

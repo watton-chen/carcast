@@ -117,7 +117,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        ShizukuManager.init(this)
+        if (ConfigStore(this).load().advancedModeEnabled) {
+            ShizukuManager.init(this)
+        }
         setContent {
             CarCastAppRoot()
         }
@@ -125,7 +127,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        ShizukuManager.refreshStatus()
+        if (ConfigStore(this).load().advancedModeEnabled) {
+            ShizukuManager.refreshStatus()
+        }
     }
 }
 
@@ -188,6 +192,8 @@ private fun CarCastMainScreen(
     val clientCount by CarCastServerService.clientCount.collectAsState()
     val lastError by CarCastServerService.lastError.collectAsState()
     val shizukuStatus by ShizukuManager.status.collectAsState()
+    val physicalScreenOff by ShizukuManager.physicalScreenOff.collectAsState()
+    val effectiveShizukuReady = prefs.advancedModeEnabled && shizukuStatus == ShizukuStatus.READY
 
     var targetHeight by remember { mutableIntStateOf(800) }
     var targetFps by remember { mutableIntStateOf(60) }
@@ -311,9 +317,46 @@ private fun CarCastMainScreen(
         }
     }
 
+    fun handleShizukuAction() {
+        if (!prefs.advancedModeEnabled) return
+        ShizukuManager.init(ctx)
+        when (shizukuStatus) {
+            ShizukuStatus.NEED_PERMISSION -> ShizukuManager.requestPermission()
+            else -> {
+                ShizukuManager.refreshStatus()
+                val openIntent = ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                if (openIntent != null) ctx.startActivity(openIntent)
+                else Toast.makeText(ctx, "请先安装并激活 Shizuku App", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun togglePhysicalScreenPower() {
+        if (!effectiveShizukuReady) {
+            Toast.makeText(ctx, "请先完成 Shizuku 授权并确保服务已就绪", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val nextOn = physicalScreenOff
+        val ok = ShizukuManager.setPhysicalScreenPower(nextOn)
+        if (ok) {
+            if (running) {
+                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                    action = CarCastServerService.ACTION_RELOAD_CONFIG
+                })
+            }
+            Toast.makeText(
+                ctx,
+                if (nextOn) "已唤醒手机物理屏幕" else "已物理熄屏（投屏与反控继续运行，按电源键可唤醒）",
+                Toast.LENGTH_SHORT
+            ).show()
+        } else {
+            Toast.makeText(ctx, "当前系统版本不支持物理熄屏控制", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun copyToClipboard(text: String, tip: String) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("CarCast", text))
+        cm.setPrimaryClip(ClipData.newPlainText("JYCast", text))
         Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
     }
 
@@ -411,6 +454,8 @@ private fun CarCastMainScreen(
                     modifier = mod,
                     isDark = isDark,
                     appTheme = prefs.appTheme,
+                    advancedMode = prefs.advancedModeEnabled,
+                    physicalScreenOff = physicalScreenOff,
                     timeText = nowTime,
                     dateText = nowDate,
                     running = running,
@@ -429,27 +474,22 @@ private fun CarCastMainScreen(
                     onToggleTheme = { cycleAppTheme() },
                     onRefresh = {
                         ips = NetworkUtils.localIPv4Addresses()
-                        ShizukuManager.refreshStatus()
-                        Toast.makeText(ctx, "已刷新网络与 Shizuku 状态", Toast.LENGTH_SHORT).show()
+                        if (prefs.advancedModeEnabled) {
+                            ShizukuManager.refreshStatus()
+                            Toast.makeText(ctx, "已刷新网络与 Shizuku 状态", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(ctx, "已刷新局域网地址", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     onToggleServer = { toggleServer() },
                     onToggleVirtualCast = { toggleVirtualCast() },
                     onToggleMirrorCast = { toggleMirrorCast() },
                     onCopyUrl = { url ->
-                    val effective = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$url/?pin=${prefs.accessPin}" else url
-                    copyToClipboard(effective, if (prefs.pinEnabled) "已复制含安全码直连地址" else "已复制车机访问地址：$url")
-                },
-                    onShizukuAction = {
-                        when (shizukuStatus) {
-                            ShizukuStatus.NEED_PERMISSION -> ShizukuManager.requestPermission()
-                            else -> {
-                                ShizukuManager.refreshStatus()
-                                val openIntent = ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                                if (openIntent != null) ctx.startActivity(openIntent)
-                                else Toast.makeText(ctx, "请先安装 Shizuku App", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        val effective = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$url/?pin=${prefs.accessPin}" else url
+                        copyToClipboard(effective, if (prefs.pinEnabled) "已复制含安全码直连地址" else "已复制车机访问地址：$url")
                     },
+                    onShizukuAction = { handleShizukuAction() },
+                    onTogglePhysicalScreen = { togglePhysicalScreenPower() },
                     onCycleQuality = {
                         virtualPreset = (virtualPreset + 1) % 4
                         val (vw, vh, fps, label) = when (virtualPreset) {
@@ -503,9 +543,54 @@ private fun CarCastMainScreen(
                     prefs = prefs,
                     ips = ips,
                     shizukuStatus = shizukuStatus,
+                    physicalScreenOff = physicalScreenOff,
+                    virtualDpi = virtualDpi,
                     accessibilityReady = CarCastAccessibilityService.isEnabled(),
                     audioPermGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
                     onUpdatePrefs = { saveAndNotify(it) },
+                    onEnableAdvancedMode = {
+                        ShizukuManager.init(ctx)
+                        saveAndNotify(prefs.copy(advancedModeEnabled = true))
+                        Toast.makeText(ctx, "已开启高级实验模式（Shizuku 增强引擎）", Toast.LENGTH_LONG).show()
+                    },
+                    onDisableAdvancedMode = {
+                        if (ShizukuManager.physicalScreenOff.value) {
+                            ShizukuManager.setPhysicalScreenPower(true)
+                        }
+                        if (casting && virtualMode) {
+                            ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                                action = CarCastServerService.ACTION_STOP_CAST
+                            })
+                        }
+                        saveAndNotify(prefs.copy(advancedModeEnabled = false))
+                        Toast.makeText(ctx, "已关闭高级实验模式并隐藏 Shizuku 选项", Toast.LENGTH_SHORT).show()
+                    },
+                    onShizukuAction = { handleShizukuAction() },
+                    onTogglePhysicalScreen = { togglePhysicalScreenPower() },
+                    onGrantProjectMedia = {
+                        if (!effectiveShizukuReady) {
+                            Toast.makeText(ctx, "请先完成 Shizuku 授权", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val ok = ShizukuManager.grantProjectMediaOp(ctx.packageName)
+                            Toast.makeText(
+                                ctx,
+                                if (ok) "已授予免弹窗录屏权限（下次主屏镜像生效）" else "授权未生效，请检查 Shizuku 状态",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    },
+                    onSelectVirtualDpi = { dpi ->
+                        virtualDpi = dpi
+                        if (effectiveShizukuReady && casting && virtualMode && virtualDisplayId > 0) {
+                            ShizukuManager.setVirtualDisplayDensity(virtualDisplayId, dpi)
+                            if (running) {
+                                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                                    action = CarCastServerService.ACTION_RELOAD_CONFIG
+                                })
+                            }
+                        }
+                        Toast.makeText(ctx, "独立副屏 DPI 已设为 $dpi", Toast.LENGTH_SHORT).show()
+                    },
                     onCopyText = { text, tip -> copyToClipboard(text, tip) },
                     onOpenDoc = { title, content -> activeLegalDoc = title to content }
                 )
@@ -593,6 +678,8 @@ private fun LuminousHomeDashboard(
     modifier: Modifier,
     isDark: Boolean,
     appTheme: String,
+    advancedMode: Boolean,
+    physicalScreenOff: Boolean,
     timeText: String,
     dateText: String,
     running: Boolean,
@@ -615,12 +702,14 @@ private fun LuminousHomeDashboard(
     onToggleMirrorCast: () -> Unit,
     onCopyUrl: (String) -> Unit,
     onShizukuAction: () -> Unit,
+    onTogglePhysicalScreen: () -> Unit,
     onCycleQuality: () -> Unit,
     onToggleAudioAndControl: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onJumpTab: (Int) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val shizukuReady = advancedMode && shizukuStatus == ShizukuStatus.READY
     val primaryUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
     val shizukuSub = when (shizukuStatus) {
         ShizukuStatus.READY -> "UID 2000 硬件级副屏与反控已就绪"
@@ -738,17 +827,19 @@ private fun LuminousHomeDashboard(
                         modifier = Modifier.weight(1f),
                         onClick = onToggleMirrorCast
                     )
-                    LuminousControlTile(
-                        glyph = JiyueGlyph.VIRTUAL_SCREEN,
-                        title = "独立副屏",
-                        subtitle = if (casting && virtualMode) "副屏 #$virtualDisplayId 运行中" else "一机双屏 · 免录屏弹窗",
-                        active = casting && virtualMode,
-                        badge = if (casting && virtualMode) "LIVE" else "Shizuku",
-                        activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
-                        tall = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = onToggleVirtualCast
-                    )
+                    if (advancedMode) {
+                        LuminousControlTile(
+                            glyph = JiyueGlyph.VIRTUAL_SCREEN,
+                            title = "独立副屏",
+                            subtitle = if (casting && virtualMode) "副屏 #$virtualDisplayId 运行中" else "一机双屏 · 免录屏弹窗",
+                            active = casting && virtualMode,
+                            badge = if (casting && virtualMode) "LIVE" else "Shizuku",
+                            activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
+                            tall = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = onToggleVirtualCast
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -766,9 +857,9 @@ private fun LuminousHomeDashboard(
                     LuminousControlTile(
                         glyph = JiyueGlyph.TOUCH,
                         title = "反控声音",
-                        subtitle = (if (shizukuStatus == ShizukuStatus.READY) "硬件反控" else if (accessibilityReady) "无障碍" else "待授权") +
+                        subtitle = (if (shizukuReady) "硬件反控" else if (accessibilityReady) "无障碍" else "待授权") +
                             if (audioEnabled) "·音开" else "·静音",
-                        active = audioEnabled && (shizukuStatus == ShizukuStatus.READY || accessibilityReady),
+                        active = audioEnabled && (shizukuReady || accessibilityReady),
                         tall = false,
                         modifier = Modifier.weight(1f),
                         onClick = onToggleAudioAndControl
@@ -800,26 +891,53 @@ private fun LuminousHomeDashboard(
                     modifier = Modifier.padding(start = 6.dp)
                 )
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                    val showAcc = shizukuStatus != ShizukuStatus.READY && !accessibilityReady
-                    LuminousListRow(
-                        glyph = JiyueGlyph.KEY,
-                        title = "Shizuku 服务",
-                        subtitle = shizukuSub,
-                        iconBg = if (shizukuStatus == ShizukuStatus.READY) palette.emeraldSoft else palette.accentSoft,
-                        iconTint = if (shizukuStatus == ShizukuStatus.READY) JiyueColors.Emerald else JiyueColors.PurpleLight,
-                        statusPill = shizukuPill,
-                        statusActive = shizukuStatus == ShizukuStatus.READY,
-                        showDivider = showAcc,
-                        onClick = onShizukuAction
-                    )
-                    if (showAcc) {
+                    if (advancedMode) {
+                        val showAcc = !shizukuReady && !accessibilityReady
+                        val showScreenOff = shizukuReady
+                        LuminousListRow(
+                            glyph = JiyueGlyph.KEY,
+                            title = "Shizuku 服务（高级模式）",
+                            subtitle = shizukuSub,
+                            iconBg = if (shizukuReady) palette.emeraldSoft else palette.accentSoft,
+                            iconTint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                            statusPill = shizukuPill,
+                            statusActive = shizukuReady,
+                            showDivider = showAcc || showScreenOff,
+                            onClick = onShizukuAction
+                        )
+                        if (showScreenOff) {
+                            LuminousListRow(
+                                glyph = JiyueGlyph.MOON,
+                                title = if (physicalScreenOff) "唤醒手机物理屏幕" else "物理熄屏省电防烧屏",
+                                subtitle = if (physicalScreenOff) "当前物理屏已关闭，投屏与反控正常运行" else "仅关闭 OLED 屏幕供电，车机画面持续输出",
+                                iconBg = palette.accentSoft,
+                                iconTint = JiyueColors.PurpleLight,
+                                statusPill = if (physicalScreenOff) "已熄屏" else "点此熄屏",
+                                statusActive = physicalScreenOff,
+                                showDivider = showAcc,
+                                onClick = onTogglePhysicalScreen
+                            )
+                        }
+                        if (showAcc) {
+                            LuminousListRow(
+                                glyph = JiyueGlyph.TUNE,
+                                title = "无障碍触摸反控",
+                                subtitle = "未激活 Shizuku 时的主屏备选触摸反控",
+                                iconBg = palette.cyanSoft,
+                                iconTint = JiyueColors.Cyan,
+                                statusPill = "去设置",
+                                onClick = onOpenAccessibility
+                            )
+                        }
+                    } else {
                         LuminousListRow(
                             glyph = JiyueGlyph.TUNE,
                             title = "无障碍触摸反控",
-                            subtitle = "未激活 Shizuku 时的主屏备选触摸反控",
-                            iconBg = palette.cyanSoft,
-                            iconTint = JiyueColors.Cyan,
-                            statusPill = "去设置",
+                            subtitle = if (accessibilityReady) "已在系统无障碍中开启，支持车机触摸控制手机" else "开启后可在车机大屏直接触控操作手机",
+                            iconBg = if (accessibilityReady) palette.emeraldSoft else palette.cyanSoft,
+                            iconTint = if (accessibilityReady) JiyueColors.Emerald else JiyueColors.Cyan,
+                            statusPill = if (accessibilityReady) "已就绪" else "去设置",
+                            statusActive = accessibilityReady,
                             onClick = onOpenAccessibility
                         )
                     }
@@ -1140,15 +1258,42 @@ private fun SecurityAndAboutTab(
     prefs: AppPreferences,
     ips: List<String>,
     shizukuStatus: ShizukuStatus,
+    physicalScreenOff: Boolean,
+    virtualDpi: Int,
     accessibilityReady: Boolean,
     audioPermGranted: Boolean,
     onUpdatePrefs: (AppPreferences) -> Unit,
+    onEnableAdvancedMode: () -> Unit,
+    onDisableAdvancedMode: () -> Unit,
+    onShizukuAction: () -> Unit,
+    onTogglePhysicalScreen: () -> Unit,
+    onGrantProjectMedia: () -> Unit,
+    onSelectVirtualDpi: (Int) -> Unit,
     onCopyText: (String, String) -> Unit,
     onOpenDoc: (String, String) -> Unit
 ) {
+    val ctx = LocalContext.current
     val palette = LocalLuminousPalette.current
     val baseUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:${prefs.port}"
     val pinUrl = "$baseUrl/?pin=${prefs.accessPin}"
+    val shizukuReady = prefs.advancedModeEnabled && shizukuStatus == ShizukuStatus.READY
+
+    var versionTapCount by remember { mutableIntStateOf(0) }
+    var lastVersionTapMs by remember { mutableStateOf(0L) }
+
+    val shizukuSub = when (shizukuStatus) {
+        ShizukuStatus.READY -> "UID 2000 硬件级副屏与全套增强能力已就绪"
+        ShizukuStatus.NEED_PERMISSION -> "检测到 Shizuku，点此一键授权"
+        ShizukuStatus.CONNECTING -> "正在握手连接 Shizuku 服务..."
+        ShizukuStatus.NOT_RUNNING -> "未激活 · 请在 Shizuku App 中启动"
+        ShizukuStatus.NOT_INSTALLED -> "未安装 · 请先安装 Shizuku App"
+    }
+    val shizukuPill = when (shizukuStatus) {
+        ShizukuStatus.READY -> "已就绪"
+        ShizukuStatus.NEED_PERMISSION -> "去授权"
+        ShizukuStatus.CONNECTING -> "连接中"
+        else -> "未开启"
+    }
 
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -1227,6 +1372,112 @@ private fun SecurityAndAboutTab(
             }
         }
 
+        // 1.5 高级实验模式（仅连点版本号 5 次后解锁显示）
+        if (prefs.advancedModeEnabled) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "高级实验模式（Shizuku 增强引擎）",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                    JiyueSurfaceCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = JiyueColors.PurpleLight.copy(alpha = 0.42f)
+                    ) {
+                        Column {
+                            LuminousListRow(
+                                glyph = JiyueGlyph.KEY,
+                                title = "Shizuku 授权与服务状态",
+                                subtitle = shizukuSub,
+                                iconBg = if (shizukuReady) palette.emeraldSoft else palette.accentSoft,
+                                iconTint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                                statusPill = shizukuPill,
+                                statusActive = shizukuReady,
+                                showDivider = true,
+                                onClick = onShizukuAction
+                            )
+                            LuminousListRow(
+                                glyph = JiyueGlyph.MOON,
+                                title = "真·物理熄屏防烧屏",
+                                subtitle = if (physicalScreenOff) "已关闭物理屏幕供电（按电源键或停止投屏自动唤醒）" else "投屏时关闭手机屏幕供电省电，画面与反控不受影响",
+                                iconBg = palette.accentSoft,
+                                iconTint = JiyueColors.PurpleLight,
+                                statusPill = if (physicalScreenOff) "点击唤醒" else "点击熄屏",
+                                statusActive = physicalScreenOff,
+                                showDivider = true,
+                                onClick = onTogglePhysicalScreen
+                            )
+                            LuminousListRow(
+                                glyph = JiyueGlyph.SHIELD,
+                                title = "免弹窗录屏授权 (PROJECT_MEDIA)",
+                                subtitle = "一键授予持久化录屏权限，下次主屏镜像减少重复确认",
+                                iconBg = palette.cyanSoft,
+                                iconTint = JiyueColors.Cyan,
+                                statusPill = "一键授权",
+                                statusActive = false,
+                                showDivider = true,
+                                onClick = onGrantProjectMedia
+                            )
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    "独立虚拟副屏 DPI 缩放档位",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = palette.textPrimary
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.cardSubtle)
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(200, 240, 280, 320).forEach { dpi ->
+                                        val selected = virtualDpi == dpi
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(if (selected) JiyueColors.Purple else Color.Transparent)
+                                                .clickable { onSelectVirtualDpi(dpi) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                "${dpi}",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (selected) Color.White else palette.textSecondary
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "车机端 /cast「⋯ 更多」已开放：应用抽屉、物理熄屏、中文粘贴、音量切歌、副屏 DPI 与强制横屏。",
+                                    fontSize = 11.5.sp,
+                                    color = palette.textSecondary
+                                )
+                                OutlinedButton(
+                                    onClick = onDisableAdvancedMode,
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("关闭高级实验模式并隐藏 Shizuku", color = JiyueColors.Danger, fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. 权限使用透明清单
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1245,16 +1496,16 @@ private fun SecurityAndAboutTab(
                     )
                     LuminousListRow(
                         glyph = JiyueGlyph.KEY,
-                        title = "Shizuku / 无障碍反控权限",
+                        title = if (prefs.advancedModeEnabled) "Shizuku / 无障碍反控权限" else "无障碍触摸反控权限",
                         subtitle = "仅注入点击与滑动坐标，不读取屏幕文字与密码",
                         iconBg = palette.emeraldSoft,
                         iconTint = JiyueColors.Emerald,
                         statusPill = when {
-                            shizukuStatus == ShizukuStatus.READY -> "Shizuku就绪"
+                            shizukuReady -> "Shizuku就绪"
                             accessibilityReady -> "无障碍就绪"
                             else -> "未开启"
                         },
-                        statusActive = shizukuStatus == ShizukuStatus.READY || accessibilityReady,
+                        statusActive = shizukuReady || accessibilityReady,
                         onClick = { onOpenDoc("隐私政策", LegalDocs.PRIVACY_POLICY) }
                     )
                 }
@@ -1296,7 +1547,7 @@ private fun SecurityAndAboutTab(
                     LuminousListRow(
                         glyph = JiyueGlyph.FOLDER,
                         title = "第三方开源软件许可",
-                        subtitle = "WebRTC · Ktor · Shizuku · Jetpack Compose · Vite",
+                        subtitle = if (prefs.advancedModeEnabled) "WebRTC · Ktor · Shizuku · Jetpack Compose · Vite" else "WebRTC · Ktor · Jetpack Compose · Vite",
                         iconBg = palette.cardSubtle,
                         iconTint = palette.iconPrimary,
                         onClick = { onOpenDoc("第三方开源软件许可", LegalDocs.OPEN_SOURCE_NOTICES) }
@@ -1305,9 +1556,29 @@ private fun SecurityAndAboutTab(
             }
         }
 
-        // 4. 关于 CarCast 版本卡片
+        // 4. 关于 JY Cast 版本卡片（连点 5 次解锁高级实验模式）
         item {
-            JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+            JiyueSurfaceCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (prefs.advancedModeEnabled) {
+                            Toast.makeText(ctx, "高级实验模式已开启，可在上方卡片管理或关闭", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val now = System.currentTimeMillis()
+                            if (now - lastVersionTapMs > 3_000L) versionTapCount = 0
+                            lastVersionTapMs = now
+                            versionTapCount += 1
+                            val remaining = 5 - versionTapCount
+                            if (remaining <= 0) {
+                                versionTapCount = 0
+                                onEnableAdvancedMode()
+                            } else if (versionTapCount >= 2) {
+                                Toast.makeText(ctx, "再连点 $remaining 次开启高级实验模式", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1320,7 +1591,8 @@ private fun SecurityAndAboutTab(
                         Text(AppMeta.APP_NAME, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "版本 v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})",
+                            "版本 v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})" +
+                                if (prefs.advancedModeEnabled) " · 高级模式" else "",
                             fontSize = 12.5.sp,
                             color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple
                         )

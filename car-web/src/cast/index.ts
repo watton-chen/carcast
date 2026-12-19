@@ -1,4 +1,5 @@
-import type { ControlMessage, HostInfo } from '../types';
+import type { ControlMessage, HostInfo, LaunchableApp } from '../types';
+import { authFetch } from '../utils/auth';
 import { mapClientToNormalizedVideo } from '../utils/coord';
 import {
   barSizeForEdge,
@@ -46,6 +47,17 @@ export class CastView {
   private fitBtn!: HTMLButtonElement;
   private fsBtn!: HTMLButtonElement;
   private statsBtn!: HTMLButtonElement;
+  private proSectionEl!: HTMLElement;
+  private virtualRowsEl!: HTMLElement;
+  private screenBtn!: HTMLButtonElement;
+  private dpiBtn!: HTMLButtonElement;
+  private landscapeBtn!: HTMLButtonElement;
+  private toastEl!: HTMLElement;
+  private appsModalEl!: HTMLElement;
+  private appsGridEl!: HTMLElement;
+  private appsSearchEl!: HTMLInputElement;
+  private textModalEl!: HTMLElement;
+  private textInputEl!: HTMLInputElement;
 
   private objectFit: 'contain' | 'cover' = 'contain';
   private controlActive = true;
@@ -54,6 +66,11 @@ export class CastView {
   private hudOpen = false;
   private hudTimer: number | null = null;
   private statsTimer: number | null = null;
+  private toastTimer: number | null = null;
+  private cachedApps: LaunchableApp[] = [];
+  private currentScreenOff = false;
+  private currentVirtualDpi = 240;
+  private forceLandscapeOn = false;
 
   private dockState: FabDockState = loadDockState();
   private barX = 10;
@@ -80,6 +97,7 @@ export class CastView {
     this.opts = opts;
     this.buildDom();
     this.bindEvents();
+    this.syncHostCapabilities(this.opts.getInfo());
     this.applyDockedPosition(false);
     this.joinIfReady();
   }
@@ -96,11 +114,12 @@ export class CastView {
         <div class="cast-placeholder" id="castPlaceholder">
           <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
           <h2>等待宿主机开始投屏</h2>
-          <p>请在手机或 Mac 的 JY Cast App 中启动独立虚拟副屏或主屏投屏</p>
+          <p>请在手机或 Mac 的 JY Cast App 中启动投屏</p>
           <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
         </div>
 
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
+        <div class="cast-toast" id="castToast" style="display:none;"></div>
 
         <!-- 自由拖动 + 四边自动磁吸悬浮导航条：3 枚导航键 + 1 枚三点更多键 -->
         <div class="cast-dock-bar" id="castDockBar" data-edge="left">
@@ -150,7 +169,69 @@ export class CastView {
             </div>
           </div>
 
+          <!-- Shizuku 高级增强区（仅在手机端连点版本号 5 次解锁且 Shizuku 就绪时显示） -->
+          <div class="cast-pro-section" id="castProSection" style="display:none;">
+            <div class="cast-tier-label">高级增强 · 媒体与快捷控制</div>
+            <div class="cast-media-bar">
+              <button class="cast-media-btn" data-media="VOL_DOWN" title="音量减">🔉</button>
+              <button class="cast-media-btn" data-media="VOL_UP" title="音量加">🔊</button>
+              <button class="cast-media-btn" data-media="MUTE" title="静音">🔇</button>
+              <button class="cast-media-btn" data-media="MEDIA_PREV" title="上一曲">⏮</button>
+              <button class="cast-media-btn" data-media="MEDIA_PLAY_PAUSE" title="播放/暂停">⏯</button>
+              <button class="cast-media-btn" data-media="MEDIA_NEXT" title="下一曲">⏭</button>
+            </div>
+            <div class="cast-pro-grid">
+              <button class="cast-pro-btn" id="hudAppsBtn">📱 应用抽屉</button>
+              <button class="cast-pro-btn" id="hudTextBtn">⌨️ 发文字</button>
+              <button class="cast-pro-btn" id="hudScreenBtn">🌙 物理熄屏</button>
+            </div>
+            <div class="cast-more-body" id="castVirtualRows" style="display:none;">
+              <div class="cast-sub-row">
+                <span class="sub-label">副屏 DPI 缩放</span>
+                <button class="cast-pill-btn" id="hudDpiBtn">240 DPI</button>
+              </div>
+              <div class="cast-sub-row">
+                <span class="sub-label">副屏强制横屏</span>
+                <button class="cast-pill-btn" id="hudLandscapeBtn">默认</button>
+              </div>
+            </div>
+          </div>
+
           <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
+        </div>
+
+        <!-- 车机端「应用抽屉」弹窗（一键在虚拟副屏/主屏拉起手机 App） -->
+        <div class="cast-modal-overlay" id="castAppsModal" style="display:none;">
+          <div class="cast-modal-card cast-apps-card">
+            <div class="cast-pop-head">
+              <div class="cast-pop-title-wrap">
+                <span class="cast-pop-dot"></span>
+                <span class="cast-pop-title">手机应用抽屉（直达投屏）</span>
+              </div>
+              <button class="cast-pop-close" id="appsCloseBtn" aria-label="关闭">✕</button>
+            </div>
+            <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索应用名称（如 高德、网易云、B站）..." autocomplete="off" />
+            <div class="cast-app-grid" id="castAppsGrid"></div>
+          </div>
+        </div>
+
+        <!-- 车机向手机发送中文文字 / 剪贴板粘贴弹窗 -->
+        <div class="cast-modal-overlay" id="castTextModal" style="display:none;">
+          <div class="cast-modal-card cast-text-card">
+            <div class="cast-pop-head">
+              <div class="cast-pop-title-wrap">
+                <span class="cast-pop-dot"></span>
+                <span class="cast-pop-title">发送文字到手机</span>
+              </div>
+              <button class="cast-pop-close" id="textCloseBtn" aria-label="关闭">✕</button>
+            </div>
+            <p class="cast-modal-hint">支持中文与 Emoji：请先在投屏画面点击目标输入框，再点下方「发送并粘贴」。</p>
+            <input class="cast-text-input" id="castTextInput" type="text" placeholder="输入地址、歌名或消息内容..." autocomplete="off" />
+            <div class="cast-modal-actions">
+              <button class="cast-pill-btn" id="textCopyOnlyBtn">仅写入剪贴板</button>
+              <button class="cast-pill-btn active" id="textSendPasteBtn">发送并粘贴</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -166,6 +247,17 @@ export class CastView {
     this.fitBtn = document.getElementById('hudFitBtn') as HTMLButtonElement;
     this.fsBtn = document.getElementById('hudFsBtn') as HTMLButtonElement;
     this.statsBtn = document.getElementById('hudStatsBtn') as HTMLButtonElement;
+    this.proSectionEl = document.getElementById('castProSection') as HTMLElement;
+    this.virtualRowsEl = document.getElementById('castVirtualRows') as HTMLElement;
+    this.screenBtn = document.getElementById('hudScreenBtn') as HTMLButtonElement;
+    this.dpiBtn = document.getElementById('hudDpiBtn') as HTMLButtonElement;
+    this.landscapeBtn = document.getElementById('hudLandscapeBtn') as HTMLButtonElement;
+    this.toastEl = document.getElementById('castToast') as HTMLElement;
+    this.appsModalEl = document.getElementById('castAppsModal') as HTMLElement;
+    this.appsGridEl = document.getElementById('castAppsGrid') as HTMLElement;
+    this.appsSearchEl = document.getElementById('appsSearchInput') as HTMLInputElement;
+    this.textModalEl = document.getElementById('castTextModal') as HTMLElement;
+    this.textInputEl = document.getElementById('castTextInput') as HTMLInputElement;
   }
 
   private bindEvents(): void {
@@ -234,6 +326,54 @@ export class CastView {
       saveDockState(this.dockState);
       this.applyDockedPosition(true);
       this.bumpHud();
+    });
+
+    this.proSectionEl.querySelectorAll<HTMLButtonElement>('[data-media]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.media as ControlMessage extends { t: 'key'; code: infer C } ? C : never;
+        if (code) this.sendControl({ t: 'key', code });
+        this.bumpHud();
+      });
+    });
+
+    document.getElementById('hudAppsBtn')?.addEventListener('click', () => {
+      this.setHudOpen(false);
+      void this.openAppsDrawer();
+    });
+
+    document.getElementById('hudTextBtn')?.addEventListener('click', () => {
+      this.setHudOpen(false);
+      this.openTextModal();
+    });
+
+    this.screenBtn.addEventListener('click', () => {
+      void this.toggleRemoteScreenPower();
+    });
+
+    this.dpiBtn.addEventListener('click', () => {
+      void this.cycleVirtualDpi();
+    });
+
+    this.landscapeBtn.addEventListener('click', () => {
+      void this.toggleForceLandscape();
+    });
+
+    document.getElementById('appsCloseBtn')?.addEventListener('click', () => this.closeModals());
+    document.getElementById('textCloseBtn')?.addEventListener('click', () => this.closeModals());
+    this.appsModalEl.addEventListener('click', (ev) => {
+      if (ev.target === this.appsModalEl) this.closeModals();
+    });
+    this.textModalEl.addEventListener('click', (ev) => {
+      if (ev.target === this.textModalEl) this.closeModals();
+    });
+    this.appsSearchEl.addEventListener('input', () => this.renderAppsGrid(this.appsSearchEl.value));
+    document.getElementById('textCopyOnlyBtn')?.addEventListener('click', () => void this.submitRemoteText(false));
+    document.getElementById('textSendPasteBtn')?.addEventListener('click', () => void this.submitRemoteText(true));
+    this.textInputEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        void this.submitRemoteText(true);
+      }
     });
 
     this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
@@ -460,6 +600,7 @@ export class CastView {
     const type = msg.type;
     if (type === 'status') {
       const info = msg.info as HostInfo | undefined;
+      this.syncHostCapabilities(info ?? null);
       if (info?.casting && !this.pc) {
         this.joinIfReady();
       } else if (info && !info.casting) {
@@ -643,6 +784,191 @@ export class CastView {
     this.statsEl.textContent = parts.join(' · ');
   }
 
+  private syncHostCapabilities(info: HostInfo | null): void {
+    const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
+    this.proSectionEl.style.display = proReady ? 'flex' : 'none';
+    this.virtualRowsEl.style.display = proReady && info?.virtualMode ? 'flex' : 'none';
+
+    this.currentScreenOff = Boolean(info?.screenOff);
+    this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
+    this.screenBtn.classList.toggle('active', this.currentScreenOff);
+
+    if (typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
+      this.currentVirtualDpi = info.virtualDpi;
+      this.dpiBtn.textContent = `${this.currentVirtualDpi} DPI`;
+    }
+    if (this.hudOpen) {
+      this.positionPopover();
+    }
+  }
+
+  private showToast(message: string): void {
+    this.toastEl.textContent = message;
+    this.toastEl.style.display = 'block';
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastEl.style.display = 'none';
+    }, 2200);
+  }
+
+  private closeModals(): void {
+    this.appsModalEl.style.display = 'none';
+    this.textModalEl.style.display = 'none';
+  }
+
+  private async openAppsDrawer(): Promise<void> {
+    this.closeModals();
+    this.appsModalEl.style.display = 'flex';
+    this.appsSearchEl.value = '';
+    if (this.cachedApps.length === 0) {
+      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">正在加载手机应用列表...</div>`;
+    }
+    try {
+      const res = await authFetch('/api/shizuku/apps');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this.cachedApps = (await res.json()) as LaunchableApp[];
+      this.renderAppsGrid('');
+    } catch {
+      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">读取应用列表失败，请确认手机端 Shizuku 高级模式已就绪</div>`;
+    }
+  }
+
+  private renderAppsGrid(query: string): void {
+    const q = query.trim().toLowerCase();
+    const list = q
+      ? this.cachedApps.filter(
+          (a) => a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
+        )
+      : this.cachedApps;
+    if (list.length === 0) {
+      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">未找到匹配应用</div>`;
+      return;
+    }
+    this.appsGridEl.innerHTML = '';
+    for (const app of list) {
+      const item = document.createElement('button');
+      item.className = 'cast-app-item';
+      const badge = document.createElement('span');
+      badge.className = 'cast-app-badge';
+      badge.style.background = app.color || '#6B21D9';
+      badge.textContent = Array.from(app.label)[0] || 'A';
+      const lbl = document.createElement('span');
+      lbl.className = 'cast-app-label';
+      lbl.textContent = app.label;
+      item.append(badge, lbl);
+      item.addEventListener('click', () => void this.launchRemoteApp(app));
+      this.appsGridEl.appendChild(item);
+    }
+  }
+
+  private async launchRemoteApp(app: LaunchableApp): Promise<void> {
+    this.closeModals();
+    try {
+      const res = await authFetch('/api/shizuku/launch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packageName: app.packageName, activityName: app.activityName })
+      });
+      const data = (await res.json()) as { ok?: boolean };
+      this.showToast(data.ok ? `已启动：${app.label}` : `启动 ${app.label} 失败`);
+    } catch {
+      this.showToast(`启动 ${app.label} 失败`);
+    }
+  }
+
+  private openTextModal(): void {
+    this.closeModals();
+    this.textModalEl.style.display = 'flex';
+    this.textInputEl.value = '';
+    window.setTimeout(() => this.textInputEl.focus(), 60);
+  }
+
+  private async submitRemoteText(paste: boolean): Promise<void> {
+    const text = this.textInputEl.value;
+    if (!text.trim()) {
+      this.showToast('请输入要发送的文字');
+      return;
+    }
+    try {
+      const res = await authFetch('/api/shizuku/text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, paste })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this.closeModals();
+      this.showToast(paste ? '已发送并粘贴到手机' : '已写入手机剪贴板');
+    } catch {
+      this.showToast('发送文字失败，请检查高级模式连接');
+    }
+  }
+
+  private async toggleRemoteScreenPower(): Promise<void> {
+    const nextOn = this.currentScreenOff;
+    try {
+      const res = await authFetch('/api/shizuku/screen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ on: nextOn })
+      });
+      const data = (await res.json()) as { ok?: boolean; screenOff?: boolean };
+      if (data.ok) {
+        this.currentScreenOff = Boolean(data.screenOff);
+        this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
+        this.screenBtn.classList.toggle('active', this.currentScreenOff);
+        this.showToast(this.currentScreenOff ? '手机已物理熄屏（防烧屏省电）' : '已唤醒手机屏幕');
+      } else {
+        this.showToast('当前设备不支持物理熄屏');
+      }
+    } catch {
+      this.showToast('切换手机物理屏幕失败');
+    }
+    this.bumpHud();
+  }
+
+  private async cycleVirtualDpi(): Promise<void> {
+    const levels = [200, 240, 280, 320];
+    const idx = levels.indexOf(this.currentVirtualDpi);
+    const nextDpi = levels[(idx + 1) % levels.length];
+    try {
+      const res = await authFetch('/api/shizuku/display', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dpi: nextDpi })
+      });
+      const data = (await res.json()) as { ok?: boolean; dpi?: number };
+      this.currentVirtualDpi = data.dpi || nextDpi;
+      this.dpiBtn.textContent = `${this.currentVirtualDpi} DPI`;
+      this.showToast(`副屏缩放已切换为 ${this.currentVirtualDpi} DPI`);
+    } catch {
+      this.showToast('调整副屏 DPI 失败');
+    }
+    this.bumpHud();
+  }
+
+  private async toggleForceLandscape(): Promise<void> {
+    const next = !this.forceLandscapeOn;
+    try {
+      const res = await authFetch('/api/shizuku/display', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forceLandscape: next })
+      });
+      const data = (await res.json()) as { ok?: boolean };
+      if (data.ok) {
+        this.forceLandscapeOn = next;
+        this.landscapeBtn.textContent = next ? '已强制横屏' : '默认';
+        this.landscapeBtn.classList.toggle('active', next);
+        this.showToast(next ? '已开启副屏强制横屏' : '已恢复默认旋转策略');
+      } else {
+        this.showToast('仅独立虚拟副屏支持强制横屏');
+      }
+    } catch {
+      this.showToast('设置强制横屏失败');
+    }
+    this.bumpHud();
+  }
+
   destroy(): void {
     this.opts.ws.sendJson({ type: 'rtc_leave' });
     this.closePeer();
@@ -651,6 +977,7 @@ export class CastView {
     document.removeEventListener('fullscreenchange', this.handleResizeBound);
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
     if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
+    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.unsubJson?.();
     this.unsubBin?.();
     this.unsubState?.();
