@@ -79,6 +79,8 @@ public struct ContentView: View {
     @State private var newLinkTitle = ""
     @State private var newLinkURL = "https://"
     @State private var activeDoc: LegalDocItem?
+    @State private var showTutorial = false
+    @State private var tutorialChapterId = MacLegalDocs.tutorialChapters.first?.id ?? "connect"
 
     public init(vm: AppViewModel) {
         self.vm = vm
@@ -131,6 +133,9 @@ public struct ContentView: View {
         }
         .preferredColorScheme(vm.prefs.appTheme == "system" ? nil : (isDark ? .dark : .light))
         .frame(minWidth: 860, minHeight: 620)
+        .sheet(isPresented: $showTutorial) {
+            tutorialSheetView
+        }
         .sheet(item: $activeDoc) { doc in
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
@@ -218,6 +223,9 @@ public struct ContentView: View {
             }
             Spacer()
             HStack(spacing: 8) {
+                pillBtn(title: "使用教程", icon: "book", primary: false) {
+                    showTutorial = true
+                }
                 pillBtn(title: isDark ? "浅色" : "深色", icon: isDark ? "sun.max" : "moon.stars", primary: false) {
                     let next = isDark ? "light" : "dark"
                     vm.prefs.appTheme = next
@@ -656,8 +664,8 @@ public struct ContentView: View {
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(pal.textPrimary)
                         HStack(spacing: 10) {
-                            pillBtn(title: "使用指南", icon: "book", primary: false) {
-                                activeDoc = LegalDocItem(title: "JY Cast macOS 极速上手指南", content: MacLegalDocs.quickGuide)
+                            pillBtn(title: "详细使用教程", icon: "book", primary: true) {
+                                showTutorial = true
                             }
                             pillBtn(title: "隐私政策", icon: "hand.raised", primary: false) {
                                 activeDoc = LegalDocItem(title: "JY Cast 隐私政策", content: MacLegalDocs.privacyPolicy)
@@ -768,6 +776,111 @@ public struct ContentView: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    private var tutorialSheetView: some View {
+        let chapters = MacLegalDocs.tutorialChapters
+        let active = chapters.first(where: { $0.id == tutorialChapterId }) ?? chapters[0]
+        return VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("JY Cast 详细使用教程")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(pal.textPrimary)
+                    Text("v\(AppMeta.versionName) (Build \(AppMeta.versionCode)) · 覆盖连接、车机座舱、投屏与 FAQ")
+                        .font(.caption)
+                        .foregroundColor(pal.textSecondary)
+                }
+                Spacer()
+                Button("关闭") { showTutorial = false }
+                    .buttonStyle(.borderedProminent)
+                    .tint(MacLuminousPalette.purple)
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
+            .background(pal.barBg)
+            Divider()
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(chapters) { ch in
+                        let sel = ch.id == active.id
+                        Button {
+                            tutorialChapterId = ch.id
+                        } label: {
+                            Text(ch.shortTitle)
+                                .font(.system(size: 13, weight: sel ? .semibold : .regular))
+                                .foregroundColor(sel ? .white : pal.textPrimary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 9)
+                                .background(sel ? MacLuminousPalette.purple : Color.clear)
+                                .cornerRadius(10)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                .padding(14)
+                .frame(width: 184)
+                .background(pal.subtle.opacity(0.6))
+
+                Divider()
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(active.title)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(pal.textPrimary)
+                        Text(active.summary)
+                            .font(.system(size: 13))
+                            .foregroundColor(pal.textSecondary)
+
+                        ForEach(Array(active.steps.enumerated()), id: \.element.id) { idx, step in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 8) {
+                                    Text("\(idx + 1)")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(.white)
+                                        .frame(width: 22, height: 22)
+                                        .background(MacLuminousPalette.purple)
+                                        .clipShape(Circle())
+                                    Text(step.title)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(pal.textPrimary)
+                                }
+                                Text(step.detail)
+                                    .font(.system(size: 13))
+                                    .lineSpacing(4)
+                                    .foregroundColor(pal.textSecondary)
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(pal.subtle)
+                            .cornerRadius(14)
+                        }
+
+                        if let tip = active.tip, !tip.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("💡 小贴士")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundColor(pal.accentText)
+                                Text(tip)
+                                    .font(.system(size: 12.5))
+                                    .lineSpacing(3.5)
+                                    .foregroundColor(pal.textPrimary)
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(pal.purpleSoft)
+                            .cornerRadius(14)
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+        }
+        .background(pal.bg)
+        .frame(width: 720, height: 500)
     }
 
     private func pillBtn(title: String, icon: String, primary: Bool, action: @escaping () -> Void) -> some View {

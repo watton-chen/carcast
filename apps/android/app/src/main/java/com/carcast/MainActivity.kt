@@ -27,6 +27,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -217,6 +219,7 @@ private fun CarCastMainScreen(
     var virtualDpi by remember { mutableIntStateOf(200) }
     var pendingCastAfterPerm by remember { mutableStateOf(false) }
     var activeLegalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showTutorial by remember { mutableStateOf(false) }
 
     val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
 
@@ -564,6 +567,7 @@ private fun CarCastMainScreen(
                         Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
                     },
                     onOpenAccessibility = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    onOpenTutorial = { showTutorial = true },
                     onJumpTab = { tab = it }
                 )
 
@@ -655,6 +659,7 @@ private fun CarCastMainScreen(
                         Toast.makeText(ctx, "独立副屏 DPI 已设为 $dpi", Toast.LENGTH_SHORT).show()
                     },
                     onCopyText = { text, tip -> copyToClipboard(text, tip) },
+                    onOpenTutorial = { showTutorial = true },
                     onOpenDoc = { title, content -> activeLegalDoc = title to content }
                 )
             }
@@ -707,6 +712,14 @@ private fun CarCastMainScreen(
                     Text("暂不同意并退出")
                 }
             }
+        )
+    }
+
+    // 嵌入式分章详细使用教程弹窗
+    if (showTutorial) {
+        TutorialReaderDialog(
+            includeAdvanced = prefs.advancedModeEnabled,
+            onDismiss = { showTutorial = false }
         )
     }
 
@@ -769,6 +782,7 @@ private fun LuminousHomeDashboard(
     onCycleQuality: () -> Unit,
     onToggleAudioAndControl: () -> Unit,
     onOpenAccessibility: () -> Unit,
+    onOpenTutorial: () -> Unit,
     onJumpTab: (Int) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
@@ -1033,7 +1047,17 @@ private fun LuminousHomeDashboard(
                         subtitle = "授权手机电影与音乐文件夹，车机 60fps 硬解直播",
                         iconBg = palette.emeraldSoft,
                         iconTint = JiyueColors.Emerald,
+                        showDivider = true,
                         onClick = { onJumpTab(2) }
+                    )
+                    LuminousListRow(
+                        glyph = JiyueGlyph.SHIELD,
+                        title = "详细使用教程与上手指南",
+                        subtitle = "3 步连车机 · 音乐网页版 · 投屏操控 · 常见问题排查",
+                        iconBg = palette.cyanSoft,
+                        iconTint = JiyueColors.Cyan,
+                        statusPill = "图文教程",
+                        onClick = onOpenTutorial
                     )
                 }
             }
@@ -1362,6 +1386,7 @@ private fun SecurityAndAboutTab(
     onGrantProjectMedia: () -> Unit,
     onSelectVirtualDpi: (Int) -> Unit,
     onCopyText: (String, String) -> Unit,
+    onOpenTutorial: () -> Unit,
     onOpenDoc: (String, String) -> Unit
 ) {
     val ctx = LocalContext.current
@@ -1608,12 +1633,13 @@ private fun SecurityAndAboutTab(
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                     LuminousListRow(
                         glyph = JiyueGlyph.PORTAL,
-                        title = "使用指南与常见问题",
-                        subtitle = "5GHz 热点连接、独立副屏与流畅度优化建议",
+                        title = "详细使用教程与常见问题",
+                        subtitle = if (prefs.advancedModeEnabled) "7 大章节：连车机、音乐网页、投屏、FAQ 与高级玩法" else "6 大章节：3 步连车机、音乐网页、投屏操控与 FAQ",
                         iconBg = palette.cyanSoft,
                         iconTint = JiyueColors.Cyan,
+                        statusPill = "查看教程",
                         showDivider = true,
-                        onClick = { onOpenDoc("使用指南与常见问题", LegalDocs.QUICK_GUIDE) }
+                        onClick = onOpenTutorial
                     )
                     LuminousListRow(
                         glyph = JiyueGlyph.SHIELD,
@@ -1694,6 +1720,164 @@ private fun SecurityAndAboutTab(
 
         item { Spacer(Modifier.height(10.dp)) }
     }
+}
+
+@Composable
+private fun TutorialReaderDialog(
+    includeAdvanced: Boolean,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalLuminousPalette.current
+    val chapters = remember(includeAdvanced) { LegalDocs.tutorialChapters(includeAdvanced) }
+    var selectedIdx by remember { mutableIntStateOf(0) }
+    val active = chapters[selectedIdx.coerceIn(0, chapters.lastIndex)]
+    val bodyScroll = rememberScrollState()
+
+    LaunchedEffect(selectedIdx) {
+        bodyScroll.scrollTo(0)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "JY Cast 详细使用教程",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    chapters.forEachIndexed { idx, ch ->
+                        val isSel = idx == selectedIdx
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (isSel) JiyueColors.Purple else palette.cardSubtle)
+                                .clickable { selectedIdx = idx }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = ch.shortTitle,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSel) Color.White else palette.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(430.dp)
+                    .verticalScroll(bodyScroll),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    active.title,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    active.summary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = palette.textSecondary
+                )
+                active.steps.forEachIndexed { idx, step ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.cardSubtle)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(JiyueColors.Purple),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "${idx + 1}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                            Text(
+                                step.title,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                        }
+                        Text(
+                            step.detail,
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+                if (!active.tip.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.accentSoft)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            "💡 小贴士",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                        )
+                        Text(
+                            active.tip,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (selectedIdx > 0) {
+                    TextButton(onClick = { selectedIdx -= 1 }) { Text("上一章") }
+                }
+                if (selectedIdx < chapters.lastIndex) {
+                    TextButton(onClick = { selectedIdx += 1 }) { Text("下一章") }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                shape = RoundedCornerShape(999.dp)
+            ) { Text("我知道了") }
+        }
+    )
 }
 
 private fun formatTimeNow(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
