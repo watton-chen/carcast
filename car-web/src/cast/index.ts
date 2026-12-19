@@ -18,6 +18,7 @@ import {
   snapFabToNearestEdge,
   type FabDockState
 } from '../utils/floatingSnap';
+import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { PcmStreamPlayer } from '../utils/pcmPlayer';
 import type { CarCastWsClient } from '../utils/wsClient';
 
@@ -28,16 +29,19 @@ export interface CastViewOptions {
   navigate: (path: string) => void;
 }
 
-const BAR_SHORT = 54;
-const BAR_LONG = 212;
+const BAR_SHORT = 72;
+const BAR_LONG = 404;
 const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
 
-const ICON_BACK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
-const ICON_HOME = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/></svg>`;
-const ICON_RECENTS = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`;
-const ICON_MORE = `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/></svg>`;
+const ICON_BACK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+const ICON_HOME = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7"/></svg>`;
+const ICON_RECENTS = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`;
+const ICON_PORTAL = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>`;
+const ICON_FULLSCREEN = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`;
+const ICON_EXIT_FULLSCREEN = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`;
+const ICON_MORE = `<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`;
 
 export class CastView {
   private readonly opts: CastViewOptions;
@@ -49,6 +53,7 @@ export class CastView {
   private placeholderEl!: HTMLElement;
   private statsEl!: HTMLElement;
   private barEl!: HTMLElement;
+  private dockFsBtnEl!: HTMLButtonElement;
   private moreBtnEl!: HTMLButtonElement;
   private hudEl!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
@@ -106,6 +111,7 @@ export class CastView {
   private unsubJson: (() => void) | null = null;
   private unsubBin: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
+  private unsubFs: (() => void) | null = null;
   private readonly handleResizeBound = () => this.applyDockedPosition(false);
 
   constructor(opts: CastViewOptions) {
@@ -136,15 +142,18 @@ export class CastView {
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
         <div class="cast-toast" id="castToast" style="display:none;"></div>
 
-        <!-- 自由拖动 + 四边自动磁吸悬浮导航条：3 枚导航键 + 1 枚三点更多键 -->
+        <!-- 自由拖动 + 四边自动磁吸 6 键分区大触控悬浮控制条（手机 3 导航键 | 切回主屏 + 全屏 + 更多） -->
         <div class="cast-dock-bar" id="castDockBar" data-edge="left">
           <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'BACK' : 'ESC'}" title="${isAndroidHost ? '返回' : 'ESC'}" aria-label="返回">${ICON_BACK}</button>
-          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'HOME' : 'SPACE'}" title="${isAndroidHost ? '桌面' : '空格/暂停'}" aria-label="桌面">${ICON_HOME}</button>
-          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'RECENTS' : 'PORTAL'}" title="${isAndroidHost ? '多任务' : '返回座舱'}" aria-label="多任务">${ICON_RECENTS}</button>
-          <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多">${ICON_MORE}</button>
+          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'HOME' : 'SPACE'}" title="${isAndroidHost ? '手机桌面' : '空格/暂停'}" aria-label="手机桌面">${ICON_HOME}</button>
+          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'RECENTS' : 'TAB'}" title="${isAndroidHost ? '多任务' : '切换窗口'}" aria-label="多任务">${ICON_RECENTS}</button>
+          <span class="cast-dock-sep" aria-hidden="true"></span>
+          <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}</button>
+          <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}</button>
+          <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多控制">${ICON_MORE}</button>
         </div>
 
-        <!-- 点击三点「更多」展开的精简控制气泡 -->
+        <!-- 点击三点「更多」展开的宽屏大触控控制气泡 -->
         <div class="cast-popover dim" id="castHud">
           <div class="cast-pop-head">
             <div class="cast-pop-title-wrap">
@@ -165,23 +174,23 @@ export class CastView {
             </button>
           </div>
 
-          <div class="cast-more-body">
-            <div class="cast-sub-row">
-              <span class="sub-label">画面比例</span>
-              <button class="cast-pill-btn" id="hudFitBtn">完整显示</button>
-            </div>
-            <div class="cast-sub-row">
-              <span class="sub-label">浏览器全屏</span>
-              <button class="cast-pill-btn" id="hudFsBtn">进入全屏</button>
-            </div>
-            <div class="cast-sub-row">
-              <span class="sub-label">帧率与码率显示</span>
-              <button class="cast-pill-btn" id="hudStatsBtn">关闭</button>
-            </div>
-            <div class="cast-sub-row">
-              <span class="sub-label">悬浮条复位</span>
-              <button class="cast-pill-btn" id="hudResetFabBtn">回到左侧</button>
-            </div>
+          <div class="cast-quick-grid">
+            <button class="cast-quick-btn" id="hudFitBtn">
+              <span class="quick-lbl">画面比例</span>
+              <strong class="quick-val">完整显示</strong>
+            </button>
+            <button class="cast-quick-btn" id="hudFsBtn">
+              <span class="quick-lbl">浏览器全屏</span>
+              <strong class="quick-val">进入全屏</strong>
+            </button>
+            <button class="cast-quick-btn" id="hudStatsBtn">
+              <span class="quick-lbl">帧率与码率</span>
+              <strong class="quick-val">关闭</strong>
+            </button>
+            <button class="cast-quick-btn" id="hudResetFabBtn">
+              <span class="quick-lbl">悬浮条复位</span>
+              <strong class="quick-val">回到左侧</strong>
+            </button>
           </div>
 
           <!-- Shizuku 高级增强区（仅在手机端连点版本号 5 次解锁且 Shizuku 就绪时显示） -->
@@ -212,8 +221,7 @@ export class CastView {
             </div>
           </div>
 
-          <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
-          <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">⏹ 返回桌面并关闭副屏省电</button>
+          <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">⏹ 返回主屏并关闭副屏省电</button>
         </div>
 
         <!-- 车机端「应用抽屉」弹窗（真实图标 + 横屏优选分类 + 智能浮窗/强制横屏切换） -->
@@ -276,6 +284,7 @@ export class CastView {
     this.placeholderEl = document.getElementById('castPlaceholder') as HTMLElement;
     this.statsEl = document.getElementById('castStats') as HTMLElement;
     this.barEl = document.getElementById('castDockBar') as HTMLElement;
+    this.dockFsBtnEl = document.getElementById('castFsBtn') as HTMLButtonElement;
     this.moreBtnEl = document.getElementById('castMoreBtn') as HTMLButtonElement;
     this.hudEl = document.getElementById('castHud') as HTMLElement;
     this.muteBtn = document.getElementById('hudMuteBtn') as HTMLButtonElement;
@@ -339,29 +348,22 @@ export class CastView {
     this.fitBtn.addEventListener('click', () => {
       this.objectFit = this.objectFit === 'contain' ? 'cover' : 'contain';
       this.videoEl.classList.toggle('cover', this.objectFit === 'cover');
-      this.fitBtn.textContent = this.objectFit === 'contain' ? '完整显示' : '铺满画面';
+      const valEl = this.fitBtn.querySelector('.quick-val');
+      if (valEl) valEl.textContent = this.objectFit === 'contain' ? '完整显示' : '铺满画面';
       this.fitBtn.classList.toggle('active', this.objectFit === 'cover');
       this.bumpHud();
     });
 
     this.fsBtn.addEventListener('click', () => {
-      const shell = document.getElementById('castShell');
-      if (!document.fullscreenElement) {
-        shell?.requestFullscreen?.().catch(() => {});
-        this.fsBtn.textContent = '退出全屏';
-        this.fsBtn.classList.add('active');
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-        this.fsBtn.textContent = '进入全屏';
-        this.fsBtn.classList.remove('active');
-      }
+      void this.handleToggleFullscreen();
       this.bumpHud();
     });
 
     this.statsBtn.addEventListener('click', () => {
       this.showStats = !this.showStats;
       this.statsEl.style.display = this.showStats ? 'block' : 'none';
-      this.statsBtn.textContent = this.showStats ? '已开启' : '关闭';
+      const valEl = this.statsBtn.querySelector('.quick-val');
+      if (valEl) valEl.textContent = this.showStats ? '已开启' : '关闭';
       this.statsBtn.classList.toggle('active', this.showStats);
       this.bumpHud();
     });
@@ -458,7 +460,11 @@ export class CastView {
     this.bindDraggableDockBar();
     this.bindTouchControl();
     window.addEventListener('resize', this.handleResizeBound);
-    document.addEventListener('fullscreenchange', this.handleResizeBound);
+    this.unsubFs = onFullscreenChange(() => {
+      this.syncFullscreenButtons();
+      this.applyDockedPosition(false);
+    });
+    this.syncFullscreenButtons();
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
     this.unsubBin = this.opts.ws.onBinary((buf) => {
@@ -504,7 +510,7 @@ export class CastView {
       if (!dragging) return;
       const dx = ev.clientX - startClientX;
       const dy = ev.clientY - startClientY;
-      if (!moved && Math.hypot(dx, dy) > 8) {
+      if (!moved && Math.hypot(dx, dy) > 10) {
         moved = true;
         if (this.hudOpen) this.setHudOpen(false);
       }
@@ -553,6 +559,15 @@ export class CastView {
       this.setHudOpen(!this.hudOpen);
       return;
     }
+    if (btn.dataset.action === 'portal') {
+      this.setHudOpen(false);
+      this.opts.navigate('/portal');
+      return;
+    }
+    if (btn.dataset.action === 'fullscreen') {
+      void this.handleToggleFullscreen();
+      return;
+    }
     const nav = btn.dataset.nav;
     if (!nav) return;
     if (nav === 'PORTAL') {
@@ -561,6 +576,22 @@ export class CastView {
     }
     const code = nav as ControlMessage extends { t: 'key'; code: infer C } ? C : never;
     this.sendControl({ t: 'key', code });
+  }
+
+  private async handleToggleFullscreen(): Promise<void> {
+    const shell = document.getElementById('castShell');
+    await toggleBrowserFullscreen(shell);
+    this.syncFullscreenButtons();
+  }
+
+  private syncFullscreenButtons(): void {
+    const active = isFullscreenActive();
+    this.dockFsBtnEl.classList.toggle('active', active);
+    this.dockFsBtnEl.innerHTML = active ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN;
+    this.dockFsBtnEl.title = active ? '退出全屏' : '全屏显示';
+    const valEl = this.fsBtn.querySelector('.quick-val');
+    if (valEl) valEl.textContent = active ? '退出全屏' : '进入全屏';
+    this.fsBtn.classList.toggle('active', active);
   }
 
   private applyDockedPosition(animate: boolean): void {
@@ -579,9 +610,10 @@ export class CastView {
   }
 
   private positionPopover(): void {
-    const rect = this.hudEl.getBoundingClientRect();
-    const popW = rect.width > 40 ? rect.width : 284;
-    const popH = rect.height > 40 ? rect.height : 320;
+    // 使用 offsetWidth / offsetHeight 读取未受 scale(0.9) 过渡动画影响的真实布局尺寸，避免底边贴靠时算偏重叠
+    this.hudEl.style.maxHeight = '';
+    const popW = this.hudEl.offsetWidth > 60 ? this.hudEl.offsetWidth : 420;
+    const popH = this.hudEl.offsetHeight > 60 ? this.hudEl.offsetHeight : 460;
     const pos = computePopoverPosition(
       this.dockState.edge,
       this.barX,
@@ -593,6 +625,8 @@ export class CastView {
       window.innerWidth,
       window.innerHeight
     );
+    this.hudEl.style.maxHeight = `${pos.maxHeight}px`;
+    this.hudEl.style.transformOrigin = pos.origin;
     this.hudEl.style.left = `${pos.x}px`;
     this.hudEl.style.top = `${pos.y}px`;
   }
@@ -1118,7 +1152,7 @@ export class CastView {
     this.closePeer();
     this.pcmPlayer.destroy();
     window.removeEventListener('resize', this.handleResizeBound);
-    document.removeEventListener('fullscreenchange', this.handleResizeBound);
+    this.unsubFs?.();
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
     if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);

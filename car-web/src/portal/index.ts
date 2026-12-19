@@ -1,6 +1,7 @@
 import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidget } from '../types';
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
+import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
   loadPinnedApps,
@@ -39,6 +40,7 @@ export class PortalView {
   private clockTimer: number | null = null;
   private nowPlayingTimer: number | null = null;
   private toastTimer: number | null = null;
+  private unsubFs: (() => void) | null = null;
 
   private localTheme: 'dark' | 'light' | 'amoled' | null = null;
   private stageTab: StageTab = 'featured';
@@ -58,6 +60,16 @@ export class PortalView {
     this.clockTimer = window.setInterval(() => this.updateClock(), 1000);
     this.ensureProDataIfReady();
     this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4500);
+    this.unsubFs = onFullscreenChange(() => this.syncDockFullscreenBtn());
+  }
+
+  private syncDockFullscreenBtn(): void {
+    const fsBtn = document.getElementById('dockFsBtn');
+    if (!fsBtn) return;
+    const active = isFullscreenActive();
+    fsBtn.classList.toggle('active', active);
+    const lbl = fsBtn.querySelector('.dock-icon-label');
+    if (lbl) lbl.textContent = active ? '退出' : '全屏';
   }
 
   private isAndroidAppsReady(): boolean {
@@ -239,15 +251,19 @@ export class PortalView {
     root.appendChild(shell);
 
     // Dock & 顶栏事件
+    dock.querySelector('#dockHomeBtn')?.addEventListener('click', () => {
+      if (this.stageTab !== 'featured') {
+        this.stageTab = 'featured';
+        this.syncStageTabButtons();
+        this.renderStageBodyOnly(true);
+      }
+    });
     dock.querySelector('#dockCastBtn')?.addEventListener('click', () => this.opts.navigate('/cast'));
     dock.querySelector('#dockMediaBtn')?.addEventListener('click', () => this.opts.navigate('/media'));
     dock.querySelector('#dockFsBtn')?.addEventListener('click', () => {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+      void toggleBrowserFullscreen(document.documentElement).then(() => this.syncDockFullscreenBtn());
     });
+    this.syncDockFullscreenBtn();
     dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
@@ -494,14 +510,10 @@ export class PortalView {
     stage.querySelectorAll<HTMLButtonElement>('[data-stage-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const t = btn.dataset.stageTab as StageTab | undefined;
-        if (!t) return;
+        if (!t || t === this.stageTab) return;
         this.stageTab = t;
-        stage.querySelectorAll<HTMLButtonElement>('[data-stage-tab]').forEach((b) =>
-          b.classList.toggle('active', b.dataset.stageTab === this.stageTab)
-        );
-        const bar = document.getElementById('portalPhoneBar');
-        if (bar) bar.style.display = this.stageTab === 'phone' ? 'flex' : 'none';
-        this.renderStageBodyOnly();
+        this.syncStageTabButtons();
+        this.renderStageBodyOnly(true);
       });
     });
 
@@ -545,10 +557,23 @@ export class PortalView {
     return stage;
   }
 
-  private renderStageBodyOnly(): void {
+  private syncStageTabButtons(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-stage-tab]').forEach((b) =>
+      b.classList.toggle('active', b.dataset.stageTab === this.stageTab)
+    );
+    const bar = document.getElementById('portalPhoneBar');
+    if (bar) bar.style.display = this.stageTab === 'phone' ? 'flex' : 'none';
+  }
+
+  private renderStageBodyOnly(animate = false): void {
     const body = document.getElementById('portalStageBody');
     if (!body) return;
     body.innerHTML = '';
+    if (animate) {
+      body.classList.remove('stage-body-swap');
+      void body.offsetWidth;
+      body.classList.add('stage-body-swap');
+    }
 
     const config = this.opts.getConfig();
     const info = this.opts.getInfo();
@@ -919,12 +944,27 @@ export class PortalView {
       <div class="web-shell-bar">
         <button class="web-shell-back" id="webShellBackBtn">← 返回座舱</button>
         <span class="web-shell-title">${escapeHtml(title)}</span>
-        <a class="web-shell-ext" href="${escapeHtml(url)}">独立打开 ↗</a>
+        <div class="web-shell-actions">
+          <button class="web-shell-ext" id="webShellFsBtn">⛶ 全屏</button>
+          <a class="web-shell-ext" href="${escapeHtml(url)}">独立打开 ↗</a>
+        </div>
       </div>
       <iframe class="web-shell-frame" src="${escapeHtml(url)}" allow="autoplay; fullscreen"></iframe>
     `;
     document.body.appendChild(overlay);
-    overlay.querySelector('#webShellBackBtn')?.addEventListener('click', () => overlay.remove());
+    const fsBtn = overlay.querySelector('#webShellFsBtn') as HTMLButtonElement | null;
+    const syncShellFs = () => {
+      if (fsBtn) fsBtn.textContent = isFullscreenActive() ? '✕ 退出全屏' : '⛶ 全屏';
+    };
+    const offFs = onFullscreenChange(syncShellFs);
+    syncShellFs();
+    fsBtn?.addEventListener('click', () => {
+      void toggleBrowserFullscreen(overlay).then(syncShellFs);
+    });
+    overlay.querySelector('#webShellBackBtn')?.addEventListener('click', () => {
+      offFs();
+      overlay.remove();
+    });
   }
 
   private async quickLaunchPhoneApp(app: LaunchableApp): Promise<void> {
@@ -1130,6 +1170,9 @@ export class PortalView {
     if (!el) return;
     el.textContent = msg;
     el.style.display = 'block';
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
       el.style.display = 'none';
@@ -1157,6 +1200,7 @@ export class PortalView {
     if (this.clockTimer !== null) window.clearInterval(this.clockTimer);
     if (this.nowPlayingTimer !== null) window.clearInterval(this.nowPlayingTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.unsubFs?.();
     document.getElementById('portalWebShell')?.remove();
     document.getElementById('portalLaunchingOverlay')?.remove();
     document.getElementById('portalNavModal')?.remove();

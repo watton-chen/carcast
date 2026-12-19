@@ -2,46 +2,55 @@ import { describe, expect, it } from 'vitest';
 import { computePopoverPosition, resolveFabPosition, snapFabToNearestEdge } from './floatingSnap';
 
 describe('floatingSnap 4-edge magnetic snapping & auto-orientation', () => {
-  it('snaps to each of the 4 nearest edges and switches orientation on 2032x960', () => {
-    const left = snapFabToNearestEdge(120, 480, 2032, 960, 54, 212);
+  it('snaps to each of the 4 nearest edges and switches orientation on 2032x960 for 6-key bar', () => {
+    const left = snapFabToNearestEdge(120, 480, 2032, 960, 72, 404);
     expect(left.edge).toBe('left');
-    expect(left.width).toBe(54);
-    expect(left.height).toBe(212);
+    expect(left.width).toBe(72);
+    expect(left.height).toBe(404);
 
-    const right = snapFabToNearestEdge(1920, 480, 2032, 960, 54, 212);
+    const right = snapFabToNearestEdge(1920, 480, 2032, 960, 72, 404);
     expect(right.edge).toBe('right');
-    expect(right.width).toBe(54);
-    expect(right.height).toBe(212);
+    expect(right.width).toBe(72);
+    expect(right.height).toBe(404);
 
-    const top = snapFabToNearestEdge(1016, 80, 2032, 960, 54, 212);
+    const top = snapFabToNearestEdge(1016, 80, 2032, 960, 72, 404);
     expect(top.edge).toBe('top');
-    expect(top.width).toBe(212);
-    expect(top.height).toBe(54);
+    expect(top.width).toBe(404);
+    expect(top.height).toBe(72);
 
-    const bottom = snapFabToNearestEdge(1016, 900, 2032, 960, 54, 212);
+    const bottom = snapFabToNearestEdge(1016, 900, 2032, 960, 72, 404);
     expect(bottom.edge).toBe('bottom');
-    expect(bottom.width).toBe(212);
-    expect(bottom.height).toBe(54);
+    expect(bottom.width).toBe(404);
+    expect(bottom.height).toBe(72);
   });
 
   it('round-trips dock ratio cleanly on resize', () => {
-    const snapped = snapFabToNearestEdge(1950, 480, 2032, 960, 54, 212);
+    const snapped = snapFabToNearestEdge(1950, 480, 2032, 960, 72, 404);
     expect(snapped.edge).toBe('right');
-    const pos = resolveFabPosition({ edge: snapped.edge, ratio: snapped.ratio }, 1280, 720, 54, 212);
-    expect(pos.x).toBe(1280 - 54 - 10);
-    expect(pos.y).toBeGreaterThan(150);
-    expect(pos.y).toBeLessThan(450);
+    const pos = resolveFabPosition({ edge: snapped.edge, ratio: snapped.ratio }, 1280, 720, 72, 404);
+    expect(pos.x).toBe(1280 - 72 - 10);
+    expect(pos.y).toBeGreaterThan(80);
+    expect(pos.y).toBeLessThan(320);
   });
 
-  it('keeps popover strictly inside viewport bounds for all 4 edges', () => {
-    const popW = 280;
-    const popH = 310;
-    const left = computePopoverPosition('left', 10, 10, 54, 212, popW, popH, 2032, 960);
-    expect(left.x).toBe(76);
+  it('keeps popover strictly inside viewport bounds and never overlapping bottom/top dock bars', () => {
+    const popW = 420;
+    const popH = 540;
+    const left = computePopoverPosition('left', 10, 10, 72, 404, popW, popH, 2032, 960);
+    expect(left.x).toBe(96);
     expect(left.y).toBeGreaterThanOrEqual(16);
+    expect(left.origin).toBe('left center');
 
-    const bottom = computePopoverPosition('bottom', 1800, 896, 212, 54, popW, popH, 2032, 960);
+    // Bottom docked bar at y=878 (960 - 72 - 10): popover must stay strictly above 878 - 14 = 864
+    const bottom = computePopoverPosition('bottom', 1600, 878, 404, 72, popW, popH, 2032, 960);
     expect(bottom.x).toBeLessThanOrEqual(2032 - popW - 16);
-    expect(bottom.y).toBe(896 - popH - 12);
+    expect(bottom.y + Math.min(popH, bottom.maxHeight)).toBeLessThanOrEqual(878 - 14);
+    expect(bottom.origin).toBe('bottom center');
+
+    // Even when popover content is taller than available height (e.g. 920px), maxHeight prevents overlap!
+    const tallBottom = computePopoverPosition('bottom', 1600, 878, 404, 72, popW, 920, 2032, 960);
+    expect(tallBottom.maxHeight).toBe(878 - 14 - 16);
+    expect(tallBottom.y).toBe(16);
+    expect(tallBottom.y + tallBottom.maxHeight).toBe(878 - 14);
   });
 });

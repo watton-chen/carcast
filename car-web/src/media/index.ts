@@ -1,5 +1,6 @@
 import type { MediaItem, MediaListResponse, MediaRoot } from '../types';
 import { appendPinQuery, authFetch } from '../utils/auth';
+import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 
 export interface MediaViewOptions {
   container: HTMLElement;
@@ -31,6 +32,7 @@ export class MediaView {
   private playToggleBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private loopBtn!: HTMLButtonElement;
+  private unsubFs: (() => void) | null = null;
 
   constructor(opts: MediaViewOptions) {
     this.opts = opts;
@@ -125,8 +127,19 @@ export class MediaView {
 
     document.getElementById('mediaBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     document.getElementById('mediaUpBtn')?.addEventListener('click', () => this.goUp());
-    document.getElementById('mediaFsBtn')?.addEventListener('click', () => {
-      this.videoEl.requestFullscreen?.().catch(() => {});
+    const fsBtn = document.getElementById('mediaFsBtn');
+    const syncMediaFs = () => {
+      if (!fsBtn) return;
+      const active = isFullscreenActive();
+      fsBtn.classList.toggle('active', active);
+      const lbl = fsBtn.querySelector('.dock-icon-label');
+      if (lbl) lbl.textContent = active ? '退出' : '全屏';
+    };
+    this.unsubFs = onFullscreenChange(syncMediaFs);
+    syncMediaFs();
+    fsBtn?.addEventListener('click', () => {
+      const target = this.currentItem?.kind === 'video' ? this.videoEl : document.documentElement;
+      void toggleBrowserFullscreen(target).then(syncMediaFs);
     });
     document.getElementById('mediaPrevBtn')?.addEventListener('click', () => this.playRelative(-1));
     document.getElementById('mediaNextBtn')?.addEventListener('click', () => this.playRelative(1));
@@ -351,6 +364,7 @@ export class MediaView {
 
   destroy(): void {
     this.saveCurrentProgress(true);
+    this.unsubFs?.();
     this.videoEl.pause();
     this.videoEl.removeAttribute('src');
     this.videoEl.load();

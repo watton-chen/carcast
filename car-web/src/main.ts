@@ -71,6 +71,13 @@ function mountRoute(): void {
       navigate
     });
   }
+
+  const rootChild = appEl.firstElementChild as HTMLElement | null;
+  if (rootChild) {
+    rootChild.classList.remove('cos-view-enter');
+    void rootChild.offsetWidth;
+    rootChild.classList.add('cos-view-enter');
+  }
 }
 
 /**

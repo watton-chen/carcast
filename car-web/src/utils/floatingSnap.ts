@@ -11,6 +11,11 @@ export interface Point2D {
   y: number;
 }
 
+export interface PopoverPlacement extends Point2D {
+  maxHeight: number;
+  origin: string;
+}
+
 export interface BarRect {
   x: number;
   y: number;
@@ -125,7 +130,8 @@ export function resolveFabPosition(
 
 /**
  * Place the "More" popover inward from whichever edge the floating bar is docked to,
- * clamping strictly within viewport bounds so it never clips off-screen.
+ * clamping strictly within viewport bounds and computing a safe maxHeight so it never
+ * overlaps the docked floating bar (especially on bottom/top edges).
  */
 export function computePopoverPosition(
   edge: DockEdge,
@@ -137,28 +143,54 @@ export function computePopoverPosition(
   popH: number,
   vw: number,
   vh: number,
-  gap = 12,
+  gap = 14,
   pad = 16
-): Point2D {
+): PopoverPlacement {
   let x = pad;
   let y = pad;
+  let maxHeight = Math.max(240, vh - pad * 2);
+  let origin = 'center';
 
   if (edge === 'left') {
     x = barX + barW + gap;
-    y = barY + barH / 2 - popH / 2;
+    const effH = Math.min(popH, maxHeight);
+    y = barY + barH / 2 - effH / 2;
+    origin = 'left center';
   } else if (edge === 'right') {
     x = barX - popW - gap;
-    y = barY + barH / 2 - popH / 2;
+    const effH = Math.min(popH, maxHeight);
+    y = barY + barH / 2 - effH / 2;
+    origin = 'right center';
   } else if (edge === 'top') {
+    const startY = barY + barH + gap;
+    maxHeight = Math.max(220, vh - startY - pad);
     x = barX + barW / 2 - popW / 2;
-    y = barY + barH + gap;
+    y = startY;
+    origin = 'top center';
+    return {
+      x: clamp(x, pad, Math.max(pad, vw - popW - pad)),
+      y: clamp(y, pad, Math.max(pad, vh - Math.min(popH, maxHeight) - pad)),
+      maxHeight,
+      origin
+    };
   } else {
+    maxHeight = Math.max(220, barY - gap - pad);
+    const effH = Math.min(popH, maxHeight);
     x = barX + barW / 2 - popW / 2;
-    y = barY - popH - gap;
+    y = barY - effH - gap;
+    origin = 'bottom center';
+    return {
+      x: clamp(x, pad, Math.max(pad, vw - popW - pad)),
+      y: clamp(y, pad, Math.max(pad, barY - effH - gap)),
+      maxHeight,
+      origin
+    };
   }
 
   return {
     x: clamp(x, pad, Math.max(pad, vw - popW - pad)),
-    y: clamp(y, pad, Math.max(pad, vh - popH - pad))
+    y: clamp(y, pad, Math.max(pad, vh - Math.min(popH, maxHeight) - pad)),
+    maxHeight,
+    origin
   };
 }
