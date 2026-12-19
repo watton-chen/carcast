@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.PointF
+import android.os.Build
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -110,6 +111,12 @@ class CarCastAccessibilityService : AccessibilityService() {
     @Suppress("DEPRECATION")
     private fun screenSize(): Pair<Int, Int> {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        }
         val dm = DisplayMetrics()
         wm.defaultDisplay.getRealMetrics(dm)
         return dm.widthPixels to dm.heightPixels

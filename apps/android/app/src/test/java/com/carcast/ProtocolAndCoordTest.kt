@@ -5,6 +5,7 @@ import com.carcast.model.PortalConfig
 import com.carcast.rtc.AndroidScreenRtcEngine
 import com.carcast.security.PinCheckResult
 import com.carcast.security.SecurityGuard
+import com.carcast.server.CarCastServerService
 import com.carcast.util.NetworkUtils
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -52,6 +53,27 @@ class ProtocolAndCoordTest {
         assertEquals(1088, AndroidScreenRtcEngine.align16(1080))
         assertEquals(480, AndroidScreenRtcEngine.align16(486))
         assertEquals(320, AndroidScreenRtcEngine.align16(100))
+    }
+
+    @Test
+    fun adaptiveCaptureDimensionsHandlesFoldableCoverAndInnerScreens() {
+        // 1. Z Fold8 Ultra 外屏窄竖屏 (968x2376)
+        val (coverW, coverH) = CarCastServerService.computeAdaptiveCaptureDimensions(968, 2376, 800)
+        assertEquals(1280, coverH)
+        assertTrue("coverW=$coverW should be in 480..560", coverW in 480..560)
+
+        // 2. Z Fold8 Ultra 展开态近正方形内屏 (2160x1912)
+        val (innerW, innerH) = CarCastServerService.computeAdaptiveCaptureDimensions(2160, 1912, 800)
+        assertTrue("innerW=$innerW should exceed innerH=$innerH", innerW > innerH)
+        assertTrue("pixel budget ${innerW * innerH} should stay within 60fps H.264 cap", innerW * innerH <= 1_100_000)
+        val expectedRatio = 2160.0 / 1912.0
+        val actualRatio = innerW.toDouble() / innerH.toDouble()
+        assertTrue("aspect ratio drift too high: $actualRatio vs $expectedRatio", kotlin.math.abs(actualRatio - expectedRatio) < 0.03)
+
+        // 3. 普通宽横屏 (2400x1080)
+        val (landW, landH) = CarCastServerService.computeAdaptiveCaptureDimensions(2400, 1080, 800)
+        assertTrue("landW=$landW <= 1600", landW <= 1600)
+        assertTrue("landH=$landH <= 800", landH <= 800)
     }
 
     @Test

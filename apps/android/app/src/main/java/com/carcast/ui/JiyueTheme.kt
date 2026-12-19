@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1123,6 +1125,140 @@ fun LuminousFloatingNavBar(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 折叠屏展开态 / 大屏平板左侧光场导航栏（宽屏 >= 600dp 自动替换底部悬浮导航栏）
+ */
+@Composable
+fun LuminousFoldableNavRail(
+    currentTab: Int,
+    running: Boolean,
+    casting: Boolean,
+    onSelect: (Int) -> Unit
+) {
+    val palette = LocalLuminousPalette.current
+    val items = listOf(
+        Triple(0, "首页", JiyueGlyph.MIRROR_CAST),
+        Triple(1, "桌面", JiyueGlyph.PORTAL),
+        Triple(2, "影音", JiyueGlyph.MEDIA),
+        Triple(3, "我的", JiyueGlyph.SHIELD)
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 14.dp, top = 12.dp, bottom = 14.dp, end = 6.dp)
+    ) {
+        Surface(
+            modifier = Modifier
+                .width(84.dp)
+                .fillMaxHeight(),
+            shape = RoundedCornerShape(30.dp),
+            color = palette.navBg,
+            shadowElevation = if (palette.isDark) 8.dp else 10.dp,
+            border = BorderStroke(0.7.dp, palette.border)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    JiyueLogoBadge(size = 42.dp)
+                    val dotColor = when {
+                        casting -> JiyueColors.PurpleLight
+                        running -> JiyueColors.Emerald
+                        else -> palette.textSecondary.copy(alpha = 0.45f)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Text(
+                            text = when {
+                                casting -> "LIVE"
+                                running -> "在线"
+                                else -> "待机"
+                            },
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (casting || running) dotColor else palette.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    items.forEach { (idx, label, glyph) ->
+                        val selected = idx == currentTab
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) palette.navSelectedBg else Color.Transparent,
+                            animationSpec = tween(220),
+                            label = "railPillBg"
+                        )
+                        val activeTint = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) activeTint else palette.textSecondary,
+                            animationSpec = tween(220),
+                            label = "railTint"
+                        )
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val scale by animateFloatAsState(
+                            targetValue = if (pressed) 0.93f else 1f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = 540f),
+                            label = "railItemScale"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer { scaleX = scale; scaleY = scale }
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(pillBg)
+                                .clickable(interactionSource = interactionSource, indication = null) { onSelect(idx) }
+                                .padding(vertical = 11.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            JiyueLineIcon(glyph = glyph, tint = contentColor, size = 20.dp)
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "FOLD",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textSecondary.copy(alpha = 0.55f),
+                    maxLines = 1
+                )
             }
         }
     }

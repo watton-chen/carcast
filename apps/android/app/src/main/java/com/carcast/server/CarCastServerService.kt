@@ -15,6 +15,8 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Point
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -22,7 +24,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.view.Display
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import com.carcast.MainActivity
@@ -135,6 +139,43 @@ class CarCastServerService : Service() {
 
         private val _lastError = MutableStateFlow<String?>(null)
         val lastError: StateFlow<String?> = _lastError
+
+        /**
+         * 折叠屏自适应投屏分辨率计算（兼容外屏窄竖屏、展开内屏近正方形如 Z Fold、普通宽横屏）：
+         * 保证 60fps 硬编像素预算稳定不卡顿，同时保持画面原始纵横比。
+         */
+        fun computeAdaptiveCaptureDimensions(displayW: Int, displayH: Int, shortSideTarget: Int): Pair<Int, Int> {
+            val w = displayW.coerceAtLeast(1)
+            val h = displayH.coerceAtLeast(1)
+            val clampedTarget = shortSideTarget.coerceIn(480, 1080)
+            val ratio = w.toDouble() / h.toDouble()
+            val maxLongSide = if (clampedTarget <= 800) 1600 else 1920
+
+            // 折叠屏展开态近正方形屏幕（如 Z Fold8 Ultra 内屏 ~0.75..1.35 纵横比）：按像素总量控上限，防 60fps 编码过载
+            if (ratio in 0.75..1.35) {
+                val maxPixels = if (clampedTarget <= 800) 1_050_000.0 else 1_450_000.0
+                val scale = kotlin.math.sqrt(maxPixels / (w.toDouble() * h.toDouble())).coerceAtMost(1.0)
+                val outW = (w * scale).toInt().coerceIn(480, maxLongSide)
+                val outH = (h * scale).toInt().coerceIn(480, maxLongSide)
+                return outW to outH
+            }
+
+            return if (w >= h) {
+                // 宽横屏：限制最大长边为 1600/1920
+                var outH = clampedTarget
+                var outW = (outH * ratio).toInt()
+                if (outW > maxLongSide) {
+                    outW = maxLongSide
+                    outH = (outW / ratio).toInt().coerceAtLeast(360)
+                }
+                outW to outH
+            } else {
+                // 竖屏（含折叠屏窄外屏）：高度放宽至 1280，保证小字清晰锐利
+                val outH = clampedTarget.coerceAtLeast(1280).coerceAtMost(1440)
+                val outW = (outH * ratio).toInt().coerceAtLeast(420)
+                outW to outH
+            }
+        }
     }
 
     private data class WsPeer(
@@ -171,9 +212,36 @@ class CarCastServerService : Service() {
 
     private val iconCache = ConcurrentHashMap<String, ByteArray>()
 
+    @Volatile
+    private var lastObservedDisplayBounds: Pair<Int, Int> = 0 to 0
+
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY) return
+            val bounds = currentDefaultDisplayBounds()
+            if (bounds == lastObservedDisplayBounds) return
+            lastObservedDisplayBounds = bounds
+            if (::rtcEngine.isInitialized && rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
+                mainHandler.postDelayed({
+                    if (::rtcEngine.isInitialized && rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
+                        val (outW, outH) = computeCaptureDimensions(lastTargetHeight)
+                        rtcEngine.updateOrientation(outW, outH, lastFps)
+                    }
+                }, 120L)
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         configStore = ConfigStore(applicationContext)
+        lastObservedDisplayBounds = currentDefaultDisplayBounds()
+        runCatching {
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            dm.registerDisplayListener(displayListener, mainHandler)
+        }
         rtcEngine = AndroidScreenRtcEngine(
             context = applicationContext,
             onSendJson = { clientId, text ->
@@ -316,29 +384,29 @@ class CarCastServerService : Service() {
         }
     }
 
-    private fun computeCaptureDimensions(shortSideTarget: Int): Pair<Int, Int> {
-        val dm = resources.displayMetrics
-        val w = dm.widthPixels.coerceAtLeast(1)
-        val h = dm.heightPixels.coerceAtLeast(1)
-        val clampedTarget = shortSideTarget.coerceIn(480, 1080)
-        val maxLongSide = if (clampedTarget <= 800) 1600 else 1920
-        return if (w >= h) {
-            // 横屏：限制最大长边为 1600/1920，防止 20:9 手机产生 2400x1080 压垮编码器
-            val ratio = w.toDouble() / h.toDouble()
-            var outH = clampedTarget
-            var outW = (outH * ratio).toInt()
-            if (outW > maxLongSide) {
-                outW = maxLongSide
-                outH = (outW / ratio).toInt().coerceAtLeast(360)
+    @Suppress("DEPRECATION")
+    private fun currentDefaultDisplayBounds(): Pair<Int, Int> {
+        runCatching {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val b = wm.maximumWindowMetrics.bounds
+                if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
             }
-            outW to outH
-        } else {
-            // 竖屏：高度放宽至 1280（如 ~592×1280），保证竖屏镜像文字清晰锐利
-            val ratio = w.toDouble() / h.toDouble()
-            val outH = clampedTarget.coerceAtLeast(1280).coerceAtMost(1440)
-            val outW = (outH * ratio).toInt().coerceAtLeast(480)
-            outW to outH
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            val d = dm.getDisplay(Display.DEFAULT_DISPLAY)
+            if (d != null) {
+                val pt = Point()
+                d.getRealSize(pt)
+                if (pt.x > 0 && pt.y > 0) return pt.x to pt.y
+            }
         }
+        val m = resources.displayMetrics
+        return m.widthPixels.coerceAtLeast(1) to m.heightPixels.coerceAtLeast(1)
+    }
+
+    private fun computeCaptureDimensions(shortSideTarget: Int): Pair<Int, Int> {
+        val (w, h) = currentDefaultDisplayBounds()
+        return computeAdaptiveCaptureDimensions(w, h, shortSideTarget)
     }
 
     private fun dispatchControlPayload(payload: ControlPayload) {
@@ -374,9 +442,9 @@ class CarCastServerService : Service() {
 
         // 主屏模式：高级模式且 Shizuku 就绪时优先走硬件注入，否则走标准无障碍服务
         if (shizukuAllowed) {
-            val dm = resources.displayMetrics
+            val (dw, dh) = currentDefaultDisplayBounds()
             scope.launch {
-                ShizukuManager.handleControl(payload, 0, dm.widthPixels, dm.heightPixels)
+                ShizukuManager.handleControl(payload, 0, dw, dh)
             }
         } else {
             CarCastAccessibilityService.instance?.handleControl(payload)
@@ -438,6 +506,10 @@ class CarCastServerService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching {
+            val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            dm.unregisterDisplayListener(displayListener)
+        }
         stopCastingInternal()
         stopHttpServer()
         scope.cancel()
