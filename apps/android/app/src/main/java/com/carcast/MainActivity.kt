@@ -214,7 +214,7 @@ private fun CarCastMainScreen(
     var audioEnabled by remember { mutableStateOf(true) }
     var controlEnabled by remember { mutableStateOf(true) }
     var virtualPreset by remember { mutableIntStateOf(0) }
-    var virtualDpi by remember { mutableIntStateOf(240) }
+    var virtualDpi by remember { mutableIntStateOf(200) }
     var pendingCastAfterPerm by remember { mutableStateOf(false) }
     var activeLegalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -1476,8 +1476,8 @@ private fun SecurityAndAboutTab(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    "独立虚拟副屏 DPI 缩放档位",
-                                    fontSize = 14.sp,
+                                    "独立虚拟副屏 DPI 缩放档位（180/200 易触发平板横屏布局）",
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = palette.textPrimary
                                 )
@@ -1489,7 +1489,7 @@ private fun SecurityAndAboutTab(
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    listOf(200, 240, 280, 320).forEach { dpi ->
+                                    listOf(160, 180, 200, 240, 280).forEach { dpi ->
                                         val selected = virtualDpi == dpi
                                         Box(
                                             modifier = Modifier

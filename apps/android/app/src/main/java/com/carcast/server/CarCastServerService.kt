@@ -9,8 +9,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -81,6 +84,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -154,7 +158,12 @@ class CarCastServerService : Service() {
     private var lastFps = 60
 
     @Volatile
-    private var lastVirtualDpi = 240
+    private var lastVirtualDpi = 200
+
+    @Volatile
+    private var forceLandscapeEnabled = true
+
+    private val iconCache = ConcurrentHashMap<String, ByteArray>()
 
     override fun onCreate() {
         super.onCreate()
@@ -251,13 +260,19 @@ class CarCastServerService : Service() {
                     ShizukuManager.init(applicationContext)
                     val w = intent.getIntExtra(EXTRA_WIDTH, 1600)
                     val h = intent.getIntExtra(EXTRA_HEIGHT, 800)
-                    val dpi = intent.getIntExtra(EXTRA_DPI, 240)
+                    val dpi = intent.getIntExtra(EXTRA_DPI, 200)
                     val fps = intent.getIntExtra(EXTRA_FPS, 60)
                     lastFps = fps
                     lastVirtualDpi = dpi
+                    forceLandscapeEnabled = true
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
 
                     val displayId = rtcEngine.startVirtualDisplayCapture(w, h, dpi, fps)
+                    if (displayId > 0) {
+                        scope.launch {
+                            ShizukuManager.prepareLandscapeVirtualDisplay(displayId, true)
+                        }
+                    }
                     _casting.value = true
                     _virtualMode.value = true
                     _virtualDisplayId.value = displayId
@@ -508,6 +523,23 @@ class CarCastServerService : Service() {
                     call.respondText(json.encodeToString(apps), ContentType.Application.Json)
                 }
 
+                get("/api/shizuku/icon") {
+                    if (!ensureAuthorized(call)) return@get
+                    if (!ensureShizukuAdvanced(call)) return@get
+                    val pkg = call.request.queryParameters["pkg"]?.trim().orEmpty()
+                    if (!Regex("^[A-Za-z0-9._]+$").matches(pkg)) {
+                        call.respondText("Bad Request", status = HttpStatusCode.BadRequest)
+                        return@get
+                    }
+                    val png = loadAppIconPng(pkg)
+                    if (png == null) {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "public, max-age=3600")
+                    call.respondBytes(png, ContentType.Image.PNG)
+                }
+
                 post("/api/shizuku/launch") {
                     if (!ensureAuthorized(call)) return@post
                     if (!ensureShizukuAdvanced(call)) return@post
@@ -515,13 +547,22 @@ class CarCastServerService : Service() {
                     val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
                     val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
                     val act = obj?.get("activityName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val mode = obj?.get("mode")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "auto" }
+                    val portraitLocked = obj?.get("portraitLocked")?.jsonPrimitive?.booleanOrNull ?: false
                     if (pkg.isEmpty()) {
                         call.respondText("""{"ok":false,"error":"missing packageName"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
                         return@post
                     }
                     val targetDisplay = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else 0
-                    val ok = ShizukuManager.launchAppOnDisplay(pkg, act, targetDisplay)
-                    call.respondText("""{"ok":$ok,"displayId":$targetDisplay}""", ContentType.Application.Json)
+                    val windowingMode = when {
+                        targetDisplay <= 0 -> 0
+                        mode == "freeform" -> 5
+                        mode == "fullscreen" -> 1
+                        portraitLocked -> 5 // 智能适配：竖屏锁定 App 自动浮窗启动，避免拉伸变形
+                        else -> 1
+                    }
+                    val ok = ShizukuManager.launchAppWithMode(pkg, act, targetDisplay, windowingMode)
+                    call.respondText("""{"ok":$ok,"displayId":$targetDisplay,"windowingMode":$windowingMode}""", ContentType.Application.Json)
                 }
 
                 post("/api/shizuku/screen") {
@@ -543,19 +584,20 @@ class CarCastServerService : Service() {
                     val targetDisplay = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else -1
                     var ok = true
                     obj?.get("dpi")?.jsonPrimitive?.intOrNull?.let { dpi ->
-                        val safeDpi = dpi.coerceIn(160, 420)
+                        val safeDpi = dpi.coerceIn(140, 420)
                         lastVirtualDpi = safeDpi
                         if (targetDisplay > 0) {
                             ok = ShizukuManager.setVirtualDisplayDensity(targetDisplay, safeDpi) && ok
                         }
                     }
                     obj?.get("forceLandscape")?.jsonPrimitive?.booleanOrNull?.let { fl ->
+                        forceLandscapeEnabled = fl
                         if (targetDisplay > 0) {
-                            ok = ShizukuManager.setIgnoreOrientationRequest(targetDisplay, fl) && ok
+                            ok = ShizukuManager.prepareLandscapeVirtualDisplay(targetDisplay, fl) && ok
                         }
                     }
                     broadcastStatus()
-                    call.respondText("""{"ok":$ok,"dpi":$lastVirtualDpi}""", ContentType.Application.Json)
+                    call.respondText("""{"ok":$ok,"dpi":$lastVirtualDpi,"forceLandscape":$forceLandscapeEnabled}""", ContentType.Application.Json)
                 }
 
                 post("/api/shizuku/text") {
@@ -834,15 +876,48 @@ class CarCastServerService : Service() {
         return true
     }
 
+    private fun loadAppIconPng(packageName: String): ByteArray? {
+        iconCache[packageName]?.let { return it }
+        return runCatching {
+            val drawable = packageManager.getApplicationIcon(packageName)
+            val size = 72
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
+            bmp.recycle()
+            val bytes = out.toByteArray()
+            if (iconCache.size < 120) {
+                iconCache[packageName] = bytes
+            }
+            bytes
+        }.getOrNull()
+    }
+
+    private fun isPortraitLockedOrientation(ori: Int): Boolean {
+        return ori == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ||
+            ori == ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT ||
+            ori == ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT ||
+            ori == ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT ||
+            ori == ActivityInfo.SCREEN_ORIENTATION_LOCKED
+    }
+
     private fun queryLaunchableApps(): List<LaunchableAppDTO> {
         val pm = packageManager
         val intent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
-        val priorityKeywords = listOf(
-            "高德", "百度地图", "腾讯地图", "QQ音乐", "网易云", "酷狗", "汽水", "哔哩哔哩", "bilibili", "抖音", "微信", "喜马拉雅", "爱奇艺", "腾讯视频", "优酷"
-        )
+        val navKeys = listOf("高德", "autonavi", "百度地图", "baidu.BaiduMap", "腾讯地图", "tencent.map", "搜狗地图", "凯立德", "google.android.apps.maps", "waze")
+        val musicKeys = listOf("qq音乐", "qqmusic", "网易云", "netease.cloudmusic", "酷狗", "kugou", "酷我", "kuwo", "汽水音乐", "喜马拉雅", "ximalaya", "蜻蜓", "懒人听书", "spotify", "apple.android.music", "海贝", "hiby", "椒盐", "poweramp", "波点")
+        val videoKeys = listOf("哔哩哔哩", "bilibili", "爱奇艺", "qiyi", "腾讯视频", "qqlive", "优酷", "youku", "芒果", "mgtv", "咪咕视频", "西瓜视频", "抖音", "aweme", "youtube", "vlc", "mxtech", "kodi", "plex", "emby", "jellyfin")
+        val browserKeys = listOf("chrome", "edge", "firefox", "夸克", "quark", "via", "alook", "uc浏览器", "ucmobile", "opera", "浏览器", "browser")
         val palette = listOf("#6B21D9", "#0284C7", "#10B981", "#E11D48", "#D97706", "#4F46E5", "#0891B2")
+
+        fun matchesAny(text: String, pkg: String, keys: List<String>): Boolean =
+            keys.any { text.contains(it, ignoreCase = true) || pkg.contains(it, ignoreCase = true) }
+
         val resolved = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
         val seen = HashSet<String>()
         val result = mutableListOf<Pair<Int, LaunchableAppDTO>>()
@@ -851,20 +926,33 @@ class CarCastServerService : Service() {
             val pkg = ai.packageName ?: continue
             if (pkg == applicationContext.packageName || !seen.add(pkg)) continue
             val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault(pkg).ifBlank { pkg }
-            val prio = priorityKeywords.indexOfFirst { label.contains(it, ignoreCase = true) || pkg.contains(it, ignoreCase = true) }
-            val score = if (prio >= 0) prio else 1000
+            val portraitLocked = isPortraitLockedOrientation(ai.screenOrientation)
+            val (cat, catLabel, rank, landscapeOk) = when {
+                matchesAny(label, pkg, navKeys) -> Quad("nav", "导航", 10, true)
+                matchesAny(label, pkg, musicKeys) -> Quad("music", "音乐", 20, true)
+                matchesAny(label, pkg, videoKeys) -> Quad("video", "影音", 30, true)
+                matchesAny(label, pkg, browserKeys) -> Quad("browser", "网页", 40, true)
+                !portraitLocked -> Quad("landscape", "横屏支持", 50, true)
+                else -> Quad("other", "竖屏应用", 100, false)
+            }
             val color = palette[(pkg.hashCode().and(0x7fffffff)) % palette.size]
-            result += score to LaunchableAppDTO(
+            result += rank to LaunchableAppDTO(
                 packageName = pkg,
                 activityName = ai.name ?: "",
                 label = label,
-                color = color
+                color = color,
+                category = cat,
+                categoryLabel = catLabel,
+                landscapeFriendly = landscapeOk,
+                portraitLocked = portraitLocked
             )
         }
         return result.sortedWith(compareBy<Pair<Int, LaunchableAppDTO>> { it.first }.thenBy { it.second.label.lowercase() })
             .map { it.second }
-            .take(80)
+            .take(120)
     }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     private fun buildHostInfo(): HostInfo {
         val prefs = configStore.load()
@@ -888,6 +976,7 @@ class CarCastServerService : Service() {
             virtualMode = rtcEngine.isVirtualMode,
             virtualDisplayId = rtcEngine.activeDisplayId,
             virtualDpi = lastVirtualDpi,
+            forceLandscape = forceLandscapeEnabled,
             screenOff = ShizukuManager.physicalScreenOff.value
         )
     }

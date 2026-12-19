@@ -41,6 +41,7 @@ export interface HostInfo {
   virtualMode?: boolean;
   virtualDisplayId?: number;
   virtualDpi?: number;
+  forceLandscape?: boolean;
   screenOff?: boolean;
 }
 
@@ -49,6 +50,10 @@ export interface LaunchableApp {
   activityName: string;
   label: string;
   color: string;
+  category?: 'nav' | 'music' | 'video' | 'browser' | 'landscape' | 'other';
+  categoryLabel?: string;
+  landscapeFriendly?: boolean;
+  portraitLocked?: boolean;
 }
 
 export interface MediaRoot {

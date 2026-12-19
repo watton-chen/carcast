@@ -1,5 +1,5 @@
 import type { ControlMessage, HostInfo, LaunchableApp } from '../types';
-import { authFetch } from '../utils/auth';
+import { appendPinQuery, authFetch } from '../utils/auth';
 import { mapClientToNormalizedVideo } from '../utils/coord';
 import {
   barSizeForEdge,
@@ -22,6 +22,11 @@ export interface CastViewOptions {
 const BAR_SHORT = 54;
 const BAR_LONG = 212;
 const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
+const PINNED_APPS_KEY = 'jycast_pinned_apps_v1';
+const LAUNCH_MODE_KEY = 'jycast_launch_mode_v1';
+
+type LaunchMode = 'auto' | 'fullscreen' | 'freeform';
+type AppFilterTab = 'car' | 'nav' | 'music' | 'video' | 'all';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
 
@@ -56,6 +61,7 @@ export class CastView {
   private appsModalEl!: HTMLElement;
   private appsGridEl!: HTMLElement;
   private appsSearchEl!: HTMLInputElement;
+  private appsDpiBarEl!: HTMLElement;
   private textModalEl!: HTMLElement;
   private textInputEl!: HTMLInputElement;
 
@@ -68,9 +74,12 @@ export class CastView {
   private statsTimer: number | null = null;
   private toastTimer: number | null = null;
   private cachedApps: LaunchableApp[] = [];
+  private pinnedPkgs: Set<string> = loadPinnedApps();
+  private launchMode: LaunchMode = loadLaunchMode();
+  private activeAppTab: AppFilterTab = 'car';
   private currentScreenOff = false;
-  private currentVirtualDpi = 240;
-  private forceLandscapeOn = false;
+  private currentVirtualDpi = 200;
+  private forceLandscapeOn = true;
 
   private dockState: FabDockState = loadDockState();
   private barX = 10;
@@ -188,11 +197,11 @@ export class CastView {
             <div class="cast-more-body" id="castVirtualRows" style="display:none;">
               <div class="cast-sub-row">
                 <span class="sub-label">副屏 DPI 缩放</span>
-                <button class="cast-pill-btn" id="hudDpiBtn">240 DPI</button>
+                <button class="cast-pill-btn" id="hudDpiBtn">200 DPI</button>
               </div>
               <div class="cast-sub-row">
                 <span class="sub-label">副屏强制横屏</span>
-                <button class="cast-pill-btn" id="hudLandscapeBtn">默认</button>
+                <button class="cast-pill-btn active" id="hudLandscapeBtn">已强制横屏</button>
               </div>
             </div>
           </div>
@@ -200,17 +209,43 @@ export class CastView {
           <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
         </div>
 
-        <!-- 车机端「应用抽屉」弹窗（一键在虚拟副屏/主屏拉起手机 App） -->
+        <!-- 车机端「应用抽屉」弹窗（真实图标 + 横屏优选分类 + 智能浮窗/强制横屏切换） -->
         <div class="cast-modal-overlay" id="castAppsModal" style="display:none;">
           <div class="cast-modal-card cast-apps-card">
             <div class="cast-pop-head">
               <div class="cast-pop-title-wrap">
                 <span class="cast-pop-dot"></span>
-                <span class="cast-pop-title">手机应用抽屉（直达投屏）</span>
+                <span class="cast-pop-title">车机应用抽屉</span>
+                <span class="cast-pop-sub">已启用强制横屏重排 · 竖屏 App 可浮窗打开</span>
               </div>
               <button class="cast-pop-close" id="appsCloseBtn" aria-label="关闭">✕</button>
             </div>
-            <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索应用名称（如 高德、网易云、B站）..." autocomplete="off" />
+
+            <div class="cast-drawer-toolbar">
+              <div class="cast-tab-pills" id="appsTabPills">
+                <button class="cast-tab-pill active" data-app-tab="car">🚗 横屏优选</button>
+                <button class="cast-tab-pill" data-app-tab="nav">🧭 导航</button>
+                <button class="cast-tab-pill" data-app-tab="music">🎵 音乐</button>
+                <button class="cast-tab-pill" data-app-tab="video">🎬 影音</button>
+                <button class="cast-tab-pill" data-app-tab="all">📱 全部</button>
+              </div>
+              <div class="cast-mode-pills" id="appsModePills" title="选择应用在车机大屏的打开方式">
+                <button class="cast-mode-pill" data-launch-mode="auto">智能适配</button>
+                <button class="cast-mode-pill" data-launch-mode="fullscreen">强制横屏</button>
+                <button class="cast-mode-pill" data-launch-mode="freeform">自由浮窗</button>
+              </div>
+            </div>
+
+            <div class="cast-drawer-search-row">
+              <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索应用（点右上角 ★ 可置顶到车机优选）..." autocomplete="off" />
+              <div class="cast-dpi-quick" id="appsDpiBar" style="display:none;">
+                <span class="cast-dpi-label">布局:</span>
+                <button class="cast-dpi-chip" data-quick-dpi="180">平板 180</button>
+                <button class="cast-dpi-chip" data-quick-dpi="200">推荐 200</button>
+                <button class="cast-dpi-chip" data-quick-dpi="240">大字 240</button>
+              </div>
+            </div>
+
             <div class="cast-app-grid" id="castAppsGrid"></div>
           </div>
         </div>
@@ -256,6 +291,7 @@ export class CastView {
     this.appsModalEl = document.getElementById('castAppsModal') as HTMLElement;
     this.appsGridEl = document.getElementById('castAppsGrid') as HTMLElement;
     this.appsSearchEl = document.getElementById('appsSearchInput') as HTMLInputElement;
+    this.appsDpiBarEl = document.getElementById('appsDpiBar') as HTMLElement;
     this.textModalEl = document.getElementById('castTextModal') as HTMLElement;
     this.textInputEl = document.getElementById('castTextInput') as HTMLInputElement;
   }
@@ -367,6 +403,39 @@ export class CastView {
       if (ev.target === this.textModalEl) this.closeModals();
     });
     this.appsSearchEl.addEventListener('input', () => this.renderAppsGrid(this.appsSearchEl.value));
+    document.querySelectorAll<HTMLButtonElement>('[data-app-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.appTab as AppFilterTab | undefined;
+        if (!t) return;
+        this.activeAppTab = t;
+        this.syncDrawerToolbar();
+        this.renderAppsGrid(this.appsSearchEl.value);
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-launch-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.launchMode as LaunchMode | undefined;
+        if (!m) return;
+        this.launchMode = m;
+        saveLaunchMode(m);
+        this.syncDrawerToolbar();
+        this.renderAppsGrid(this.appsSearchEl.value);
+        const tip =
+          m === 'auto'
+            ? '智能适配：横屏 App 全屏铺满，竖屏 App 浮窗打开'
+            : m === 'fullscreen'
+              ? '强制横屏：所有 App 强制拉伸铺满车机宽屏'
+              : '自由浮窗：所有 App 以独立浮窗打开，可与导航同屏';
+        this.showToast(tip);
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-quick-dpi]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dpi = Number(btn.dataset.quickDpi || 200);
+        void this.applyVirtualDpi(dpi);
+      });
+    });
+    this.syncDrawerToolbar();
     document.getElementById('textCopyOnlyBtn')?.addEventListener('click', () => void this.submitRemoteText(false));
     document.getElementById('textSendPasteBtn')?.addEventListener('click', () => void this.submitRemoteText(true));
     this.textInputEl.addEventListener('keydown', (ev) => {
@@ -786,8 +855,10 @@ export class CastView {
 
   private syncHostCapabilities(info: HostInfo | null): void {
     const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
+    const isVirtual = Boolean(proReady && info?.virtualMode);
     this.proSectionEl.style.display = proReady ? 'flex' : 'none';
-    this.virtualRowsEl.style.display = proReady && info?.virtualMode ? 'flex' : 'none';
+    this.virtualRowsEl.style.display = isVirtual ? 'flex' : 'none';
+    this.appsDpiBarEl.style.display = isVirtual ? 'flex' : 'none';
 
     this.currentScreenOff = Boolean(info?.screenOff);
     this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
@@ -797,9 +868,27 @@ export class CastView {
       this.currentVirtualDpi = info.virtualDpi;
       this.dpiBtn.textContent = `${this.currentVirtualDpi} DPI`;
     }
+    if (typeof info?.forceLandscape === 'boolean') {
+      this.forceLandscapeOn = info.forceLandscape;
+      this.landscapeBtn.textContent = this.forceLandscapeOn ? '已强制横屏' : '默认';
+      this.landscapeBtn.classList.toggle('active', this.forceLandscapeOn);
+    }
+    this.syncDrawerToolbar();
     if (this.hudOpen) {
       this.positionPopover();
     }
+  }
+
+  private syncDrawerToolbar(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-app-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.appTab === this.activeAppTab);
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-launch-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.launchMode === this.launchMode);
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-quick-dpi]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.quickDpi) === this.currentVirtualDpi);
+    });
   }
 
   private showToast(message: string): void {
@@ -835,29 +924,84 @@ export class CastView {
 
   private renderAppsGrid(query: string): void {
     const q = query.trim().toLowerCase();
-    const list = q
-      ? this.cachedApps.filter(
-          (a) => a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
-        )
-      : this.cachedApps;
+    let list = this.cachedApps.slice();
+    if (q) {
+      list = list.filter(
+        (a) => a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
+      );
+    } else if (this.activeAppTab === 'car') {
+      const preferred = list.filter((a) => this.pinnedPkgs.has(a.packageName) || a.landscapeFriendly);
+      list = preferred.length > 0 ? preferred : list;
+    } else if (this.activeAppTab !== 'all') {
+      list = list.filter((a) => a.category === this.activeAppTab);
+    }
+
+    // 置顶常用 App 始终排最前
+    list.sort((a, b) => {
+      const pa = this.pinnedPkgs.has(a.packageName) ? 0 : 1;
+      const pb = this.pinnedPkgs.has(b.packageName) ? 0 : 1;
+      return pa - pb;
+    });
+
     if (list.length === 0) {
-      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">未找到匹配应用</div>`;
+      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">当前分类暂无匹配应用，可切换「📱 全部」或直接搜索</div>`;
       return;
     }
+
     this.appsGridEl.innerHTML = '';
     for (const app of list) {
-      const item = document.createElement('button');
-      item.className = 'cast-app-item';
+      const pinned = this.pinnedPkgs.has(app.packageName);
+      const tile = document.createElement('div');
+      tile.className = 'cast-app-item';
+      tile.setAttribute('role', 'button');
+      tile.tabIndex = 0;
+
+      const star = document.createElement('button');
+      star.className = `cast-app-pin${pinned ? ' pinned' : ''}`;
+      star.title = pinned ? '取消置顶' : '置顶到横屏优选';
+      star.textContent = pinned ? '★' : '☆';
+      star.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (this.pinnedPkgs.has(app.packageName)) {
+          this.pinnedPkgs.delete(app.packageName);
+        } else {
+          this.pinnedPkgs.add(app.packageName);
+        }
+        savePinnedApps(this.pinnedPkgs);
+        this.renderAppsGrid(this.appsSearchEl.value);
+      });
+
       const badge = document.createElement('span');
       badge.className = 'cast-app-badge';
       badge.style.background = app.color || '#6B21D9';
-      badge.textContent = Array.from(app.label)[0] || 'A';
+      const fallbackText = Array.from(app.label)[0] || 'A';
+      const img = document.createElement('img');
+      img.className = 'cast-app-icon';
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = appendPinQuery(`/api/shizuku/icon?pkg=${encodeURIComponent(app.packageName)}`);
+      img.addEventListener('error', () => {
+        img.remove();
+        badge.textContent = fallbackText;
+      });
+      badge.appendChild(img);
+
       const lbl = document.createElement('span');
       lbl.className = 'cast-app-label';
       lbl.textContent = app.label;
-      item.append(badge, lbl);
-      item.addEventListener('click', () => void this.launchRemoteApp(app));
-      this.appsGridEl.appendChild(item);
+
+      const tag = document.createElement('span');
+      const willFreeform = this.launchMode === 'freeform' || (this.launchMode === 'auto' && Boolean(app.portraitLocked));
+      tag.className = `cast-app-tag${willFreeform ? ' freeform' : ''}`;
+      if (willFreeform) {
+        tag.textContent = app.portraitLocked ? '竖屏·浮窗' : '浮窗';
+      } else {
+        tag.textContent = app.categoryLabel || '横屏';
+      }
+
+      tile.append(star, badge, lbl, tag);
+      tile.addEventListener('click', () => void this.launchRemoteApp(app));
+      this.appsGridEl.appendChild(tile);
     }
   }
 
@@ -867,10 +1011,16 @@ export class CastView {
       const res = await authFetch('/api/shizuku/launch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packageName: app.packageName, activityName: app.activityName })
+        body: JSON.stringify({
+          packageName: app.packageName,
+          activityName: app.activityName,
+          mode: this.launchMode,
+          portraitLocked: Boolean(app.portraitLocked)
+        })
       });
-      const data = (await res.json()) as { ok?: boolean };
-      this.showToast(data.ok ? `已启动：${app.label}` : `启动 ${app.label} 失败`);
+      const data = (await res.json()) as { ok?: boolean; windowingMode?: number };
+      const modeTip = data.windowingMode === 5 ? '（浮窗模式）' : data.windowingMode === 1 ? '（横屏铺满）' : '';
+      this.showToast(data.ok ? `已启动：${app.label}${modeTip}` : `启动 ${app.label} 失败`);
     } catch {
       this.showToast(`启动 ${app.label} 失败`);
     }
@@ -927,9 +1077,14 @@ export class CastView {
   }
 
   private async cycleVirtualDpi(): Promise<void> {
-    const levels = [200, 240, 280, 320];
+    const levels = [160, 180, 200, 240, 280];
     const idx = levels.indexOf(this.currentVirtualDpi);
     const nextDpi = levels[(idx + 1) % levels.length];
+    await this.applyVirtualDpi(nextDpi);
+    this.bumpHud();
+  }
+
+  private async applyVirtualDpi(nextDpi: number): Promise<void> {
     try {
       const res = await authFetch('/api/shizuku/display', {
         method: 'POST',
@@ -939,11 +1094,11 @@ export class CastView {
       const data = (await res.json()) as { ok?: boolean; dpi?: number };
       this.currentVirtualDpi = data.dpi || nextDpi;
       this.dpiBtn.textContent = `${this.currentVirtualDpi} DPI`;
+      this.syncDrawerToolbar();
       this.showToast(`副屏缩放已切换为 ${this.currentVirtualDpi} DPI`);
     } catch {
       this.showToast('调整副屏 DPI 失败');
     }
-    this.bumpHud();
   }
 
   private async toggleForceLandscape(): Promise<void> {
@@ -1000,5 +1155,36 @@ function loadDockState(): FabDockState {
 function saveDockState(state: FabDockState): void {
   try {
     localStorage.setItem(FAB_STORAGE_KEY, JSON.stringify(state));
+  } catch { /* ignore */ }
+}
+
+function loadPinnedApps(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PINNED_APPS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return new Set(arr.filter((x): x is string => typeof x === 'string'));
+    }
+  } catch { /* ignore */ }
+  return new Set();
+}
+
+function savePinnedApps(set: Set<string>): void {
+  try {
+    localStorage.setItem(PINNED_APPS_KEY, JSON.stringify(Array.from(set)));
+  } catch { /* ignore */ }
+}
+
+function loadLaunchMode(): LaunchMode {
+  try {
+    const v = localStorage.getItem(LAUNCH_MODE_KEY);
+    if (v === 'auto' || v === 'fullscreen' || v === 'freeform') return v;
+  } catch { /* ignore */ }
+  return 'auto';
+}
+
+function saveLaunchMode(mode: LaunchMode): void {
+  try {
+    localStorage.setItem(LAUNCH_MODE_KEY, mode);
   } catch { /* ignore */ }
 }

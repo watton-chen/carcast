@@ -74,7 +74,8 @@ data class HostInfo(
     val shizukuReady: Boolean = false,
     val virtualMode: Boolean = false,
     val virtualDisplayId: Int = -1,
-    val virtualDpi: Int = 240,
+    val virtualDpi: Int = 200,
+    val forceLandscape: Boolean = true,
     val screenOff: Boolean = false
 )
 
@@ -83,7 +84,11 @@ data class LaunchableAppDTO(
     val packageName: String,
     val activityName: String,
     val label: String,
-    val color: String
+    val color: String,
+    val category: String = "other",
+    val categoryLabel: String = "手机应用",
+    val landscapeFriendly: Boolean = false,
+    val portraitLocked: Boolean = false
 )
 
 @Serializable

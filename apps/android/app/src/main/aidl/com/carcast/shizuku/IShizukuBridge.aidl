@@ -61,4 +61,14 @@ interface IShizukuBridge {
      * 授予本应用 PROJECT_MEDIA appops 权限，减少主屏录屏确认弹窗摩擦。
      */
     boolean grantProjectMediaOp(String packageName) = 13;
+
+    /**
+     * 按指定窗口模式（0=默认, 1=强制横屏全屏, 5=自由浮窗）将应用启动到目标虚拟副屏。
+     */
+    boolean launchAppWithMode(String packageName, String activityName, int displayId, int windowingMode) = 14;
+
+    /**
+     * 为虚拟副屏开启/关闭全套车机横屏与自由窗口系统适配，关闭时自动恢复手机原始系统设置。
+     */
+    boolean prepareLandscapeVirtualDisplay(int displayId, boolean enable) = 15;
 }

@@ -31,7 +31,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     private var activeDownTime: Long = 0L
     private var virtualWidth: Int = 1600
     private var virtualHeight: Int = 800
+    private var activeVirtualDisplayId: Int = -1
     private var physicalScreenTurnedOff: Boolean = false
+    private val savedGlobalSettings = LinkedHashMap<String, String>()
 
     @Volatile
     private var lastErrorMsg: String = ""
@@ -49,6 +51,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             runCatching { setPhysicalScreenPower(true) }
         }
         releaseVirtualDisplay()
+        restoreGlobalSettings()
         exitProcess(0)
     }
 
@@ -100,8 +103,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                         virtualDisplay = vd
                         virtualWidth = width
                         virtualHeight = height
+                        activeVirtualDisplayId = vd.display.displayId
                         lastErrorMsg = ""
-                        return vd.display.displayId
+                        return activeVirtualDisplayId
                     } else {
                         errors += "dm#$dmIdx(flags=$flags)->null"
                     }
@@ -165,6 +169,13 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun releaseVirtualDisplay() {
+        val oldId = activeVirtualDisplayId
+        if (oldId > 0) {
+            runCatching { prepareLandscapeVirtualDisplay(oldId, false) }
+        } else {
+            runCatching { restoreGlobalSettings() }
+        }
+        activeVirtualDisplayId = -1
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
     }
@@ -240,26 +251,101 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun launchAppOnDisplay(packageName: String, activityName: String, displayId: Int): Boolean {
+        return launchAppWithMode(packageName, activityName, displayId, 1)
+    }
+
+    override fun launchAppWithMode(
+        packageName: String,
+        activityName: String,
+        displayId: Int,
+        windowingMode: Int
+    ): Boolean {
         val safeRegex = Regex("^[A-Za-z0-9._/$]+$")
         if (!safeRegex.matches(packageName) || (activityName.isNotEmpty() && !safeRegex.matches(activityName))) {
             lastErrorMsg = "非法组件名"
             return false
         }
         val targetDisplay = if (displayId > 0) displayId else 0
+        if (targetDisplay > 0 && windowingMode == 5) {
+            applyGlobalCarDisplayTuning()
+        }
         if (activityName.isEmpty()) {
             return runCmdArgs(
                 listOf("am", "start", "--display", targetDisplay.toString(), "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", packageName)
             )
         }
         val component = "$packageName/$activityName"
-        // 先尝试带 --windowingMode 1（全屏铺满虚拟副屏），不兼容则回退标准 am start --display
-        val ok1 = runCmdArgs(
-            listOf("am", "start", "--display", targetDisplay.toString(), "--windowingMode", "1", "-n", component)
-        )
-        if (ok1) return true
+        if (targetDisplay > 0 && (windowingMode == 1 || windowingMode == 5)) {
+            val okMode = runCmdArgs(
+                listOf(
+                    "am", "start",
+                    "--display", targetDisplay.toString(),
+                    "--windowingMode", windowingMode.toString(),
+                    "-n", component
+                )
+            )
+            if (okMode) return true
+        }
         return runCmdArgs(
             listOf("am", "start", "--display", targetDisplay.toString(), "-n", component)
         )
+    }
+
+    override fun prepareLandscapeVirtualDisplay(displayId: Int, enable: Boolean): Boolean {
+        if (enable) {
+            applyGlobalCarDisplayTuning()
+            if (displayId <= 0) return true
+            val ok1 = runCmdArgs(listOf("wm", "set-ignore-orientation-request", "-d", displayId.toString(), "true"))
+            val ok2 = runCmdArgs(listOf("wm", "fixed-to-user-rotation", "-d", displayId.toString(), "enabled"))
+            runCmdArgs(listOf("wm", "user-rotation", "-d", displayId.toString(), "lock", "0"))
+            return ok1 || ok2
+        } else {
+            if (displayId > 0) {
+                runCmdArgs(listOf("wm", "set-ignore-orientation-request", "-d", displayId.toString(), "false"))
+                runCmdArgs(listOf("wm", "fixed-to-user-rotation", "-d", displayId.toString(), "default"))
+                runCmdArgs(listOf("wm", "user-rotation", "-d", displayId.toString(), "free"))
+            }
+            restoreGlobalSettings()
+            return true
+        }
+    }
+
+    private fun applyGlobalCarDisplayTuning() {
+        val keys = listOf(
+            "force_resizable_activities",
+            "enable_freeform_support",
+            "enable_non_resizable_multi_window"
+        )
+        synchronized(savedGlobalSettings) {
+            for (k in keys) {
+                if (!savedGlobalSettings.containsKey(k)) {
+                    savedGlobalSettings[k] = readCmdOutput(listOf("settings", "get", "global", k)).trim()
+                }
+                runCmdArgs(listOf("settings", "put", "global", k, "1"))
+            }
+        }
+    }
+
+    private fun restoreGlobalSettings() {
+        synchronized(savedGlobalSettings) {
+            for ((k, orig) in savedGlobalSettings) {
+                if (orig.isEmpty() || orig == "null") {
+                    runCmdArgs(listOf("settings", "delete", "global", k))
+                } else {
+                    runCmdArgs(listOf("settings", "put", "global", k, orig))
+                }
+            }
+            savedGlobalSettings.clear()
+        }
+    }
+
+    private fun readCmdOutput(args: List<String>): String {
+        return runCatching {
+            val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+            val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
+            proc.waitFor()
+            out
+        }.getOrDefault("")
     }
 
     override fun setVirtualDisplayDensity(displayId: Int, dpi: Int): Boolean {
