@@ -301,18 +301,6 @@ private fun CarCastMainScreen(
         }
     }
 
-    fun openOverlayPermissionSettings() {
-        runCatching {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:${ctx.packageName}")
-            )
-            ctx.startActivity(intent)
-        }.onFailure {
-            openAppDetailsSettings("请在系统应用权限中开启「悬浮窗 / 后台弹出界面」")
-        }
-    }
-
     fun openAppDetailsSettings(tip: String) {
         runCatching {
             val intent = Intent(
@@ -323,6 +311,18 @@ private fun CarCastMainScreen(
             Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
         }.onFailure {
             Toast.makeText(ctx, "无法打开系统应用设置：${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openOverlayPermissionSettings() {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:${ctx.packageName}")
+            )
+            ctx.startActivity(intent)
+        }.onFailure {
+            openAppDetailsSettings("请在系统应用权限中开启「悬浮窗 / 后台弹出界面」")
         }
     }
 
