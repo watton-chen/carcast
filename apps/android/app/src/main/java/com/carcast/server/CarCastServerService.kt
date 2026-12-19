@@ -30,6 +30,7 @@ import com.carcast.model.LaunchableAppDTO
 import com.carcast.model.MediaItemDTO
 import com.carcast.model.MediaListDTO
 import com.carcast.model.MediaRootDTO
+import com.carcast.model.NowPlayingDTO
 import com.carcast.model.PortalConfig
 import com.carcast.rtc.AndroidScreenRtcEngine
 import com.carcast.security.AppMeta
@@ -86,6 +87,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.URLEncoder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -262,22 +264,8 @@ class CarCastServerService : Service() {
                     val h = intent.getIntExtra(EXTRA_HEIGHT, 800)
                     val dpi = intent.getIntExtra(EXTRA_DPI, 200)
                     val fps = intent.getIntExtra(EXTRA_FPS, 60)
-                    lastFps = fps
-                    lastVirtualDpi = dpi
-                    forceLandscapeEnabled = true
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
-
-                    val displayId = rtcEngine.startVirtualDisplayCapture(w, h, dpi, fps)
-                    if (displayId > 0) {
-                        scope.launch {
-                            ShizukuManager.prepareLandscapeVirtualDisplay(displayId, true)
-                        }
-                    }
-                    _casting.value = true
-                    _virtualMode.value = true
-                    _virtualDisplayId.value = displayId
-                    updateNotification()
-                    broadcastStatus()
+                    startVirtualDisplayInternal(w, h, dpi, fps)
                 }.onFailure { err ->
                     stopCastingInternal()
                     _lastError.value = "启动独立虚拟副屏失败：${err.message}"
@@ -565,6 +553,97 @@ class CarCastServerService : Service() {
                     call.respondText("""{"ok":$ok,"displayId":$targetDisplay,"windowingMode":$windowingMode}""", ContentType.Application.Json)
                 }
 
+                post("/api/shizuku/quick-launch") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val act = obj?.get("activityName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val mode = obj?.get("mode")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "auto" }
+                    val portraitLocked = obj?.get("portraitLocked")?.jsonPrimitive?.booleanOrNull ?: false
+                    if (pkg.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"missing packageName"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                    if (displayId <= 0) {
+                        call.respondText("""{"ok":false,"error":"启动虚拟副屏失败，请检查 Shizuku 状态"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
+                        return@post
+                    }
+                    if (autoStarted) delay(280)
+                    val windowingMode = when {
+                        mode == "freeform" -> 5
+                        mode == "fullscreen" -> 1
+                        portraitLocked -> 5
+                        else -> 1
+                    }
+                    val ok = ShizukuManager.launchAppWithMode(pkg, act, displayId, windowingMode)
+                    call.respondText(
+                        """{"ok":$ok,"displayId":$displayId,"windowingMode":$windowingMode,"autoStartedCast":$autoStarted}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/shizuku/navigate") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val dest = obj?.get("destination")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val providerPref = obj?.get("provider")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "auto" }
+                    if (dest.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"请输入目的地"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val resolved = resolveNavigationTarget(dest, providerPref)
+                    if (resolved == null) {
+                        call.respondText("""{"ok":false,"error":"未检测到高德地图或百度地图，请先在手机安装"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
+                        return@post
+                    }
+                    val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                    if (displayId <= 0) {
+                        call.respondText("""{"ok":false,"error":"启动虚拟副屏失败，请检查 Shizuku 状态"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
+                        return@post
+                    }
+                    if (autoStarted) delay(280)
+                    val ok = ShizukuManager.launchUriOnDisplay(resolved.uri, resolved.packageName, displayId, 1)
+                    call.respondText(
+                        """{"ok":$ok,"displayId":$displayId,"provider":"${resolved.providerLabel}","autoStartedCast":$autoStarted}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                get("/api/shizuku/now-playing") {
+                    if (!ensureAuthorized(call)) return@get
+                    if (!ensureShizukuAdvanced(call)) return@get
+                    val raw = ShizukuManager.getNowPlayingSummary()
+                    val dto = if (raw.isBlank()) {
+                        NowPlayingDTO(active = false)
+                    } else {
+                        val parts = raw.split("|")
+                        NowPlayingDTO(
+                            active = parts.getOrNull(1).orEmpty().isNotBlank(),
+                            playing = parts.getOrNull(0) == "1",
+                            title = parts.getOrNull(1).orEmpty(),
+                            artist = parts.getOrNull(2).orEmpty(),
+                            packageName = parts.getOrNull(3).orEmpty()
+                        )
+                    }
+                    call.respondText(json.encodeToString(dto), ContentType.Application.Json)
+                }
+
+                post("/api/shizuku/stop-virtual") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    if (rtcEngine.isCasting && rtcEngine.isVirtualMode) {
+                        stopCastingInternal()
+                        updateNotification()
+                        broadcastStatus()
+                    }
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
                 post("/api/shizuku/screen") {
                     if (!ensureAuthorized(call)) return@post
                     if (!ensureShizukuAdvanced(call)) return@post
@@ -819,6 +898,83 @@ class CarCastServerService : Service() {
         }
     }
 
+    private fun startVirtualDisplayInternal(w: Int, h: Int, dpi: Int, fps: Int): Int {
+        promoteForeground(includeMediaProjection = false)
+        if (ktorServer == null) startHttpServer()
+        ShizukuManager.init(applicationContext)
+        lastFps = fps
+        lastVirtualDpi = dpi
+        forceLandscapeEnabled = true
+        val displayId = rtcEngine.startVirtualDisplayCapture(w, h, dpi, fps)
+        if (displayId > 0) {
+            ShizukuManager.prepareLandscapeVirtualDisplay(displayId, true)
+        }
+        _casting.value = true
+        _virtualMode.value = true
+        _virtualDisplayId.value = displayId
+        updateNotification()
+        broadcastStatus()
+        return displayId
+    }
+
+    private fun ensureVirtualDisplayReady(): Pair<Int, Boolean> {
+        if (rtcEngine.isCasting && rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
+            return rtcEngine.activeDisplayId to false
+        }
+        val displayId = runCatching {
+            startVirtualDisplayInternal(1600, 800, lastVirtualDpi, 60)
+        }.onFailure { err ->
+            stopCastingInternal()
+            _lastError.value = "自动启动独立副屏失败：${err.message}"
+            updateNotification()
+            broadcastStatus()
+        }.getOrDefault(-1)
+        return displayId to (displayId > 0)
+    }
+
+    private data class NavTarget(val packageName: String, val uri: String, val providerLabel: String)
+
+    private fun isPackageInstalled(pkg: String): Boolean {
+        return runCatching {
+            packageManager.getPackageInfo(pkg, 0)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun resolveNavigationTarget(destination: String, providerPref: String): NavTarget? {
+        val enc = URLEncoder.encode(destination, "UTF-8")
+        val amapAuto = "com.autonavi.amapauto"
+        val amapPhone = "com.autonavi.minimap"
+        val baidu = "com.baidu.BaiduMap"
+
+        fun amapTarget(pkg: String, label: String) = NavTarget(
+            packageName = pkg,
+            uri = "androidamap://keywordNavi?sourceApplication=JYCast&keyword=$enc&style=2",
+            providerLabel = label
+        )
+
+        fun baiduTarget() = NavTarget(
+            packageName = baidu,
+            uri = "baidumap://map/direction?destination=$enc&mode=driving&src=JYCast",
+            providerLabel = "百度地图"
+        )
+
+        return when (providerPref.lowercase()) {
+            "baidu" -> when {
+                isPackageInstalled(baidu) -> baiduTarget()
+                isPackageInstalled(amapAuto) -> amapTarget(amapAuto, "高德车机版")
+                isPackageInstalled(amapPhone) -> amapTarget(amapPhone, "高德地图")
+                else -> null
+            }
+            else -> when {
+                isPackageInstalled(amapAuto) -> amapTarget(amapAuto, "高德车机版")
+                isPackageInstalled(amapPhone) -> amapTarget(amapPhone, "高德地图")
+                isPackageInstalled(baidu) -> baiduTarget()
+                else -> null
+            }
+        }
+    }
+
     private fun stopCastingInternal() {
         // 安全兜底：停止投屏时自动恢复手机物理屏幕供电，绝不让手机卡在黑屏状态
         if (ShizukuManager.physicalScreenOff.value) {
@@ -927,7 +1083,26 @@ class CarCastServerService : Service() {
             if (pkg == applicationContext.packageName || !seen.add(pkg)) continue
             val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault(pkg).ifBlank { pkg }
             val portraitLocked = isPortraitLockedOrientation(ai.screenOrientation)
+            val isCarEd = pkg.contains("auto", ignoreCase = true) ||
+                pkg.contains(".car", ignoreCase = true) ||
+                pkg.contains("car.", ignoreCase = true) ||
+                pkg.endsWith(".hd", ignoreCase = true) ||
+                pkg.contains("pad", ignoreCase = true) ||
+                label.contains("车机") ||
+                label.contains("HD", ignoreCase = true) ||
+                label.contains("Pad", ignoreCase = true)
             val (cat, catLabel, rank, landscapeOk) = when {
+                isCarEd -> Quad(
+                    when {
+                        matchesAny(label, pkg, navKeys) -> "nav"
+                        matchesAny(label, pkg, musicKeys) -> "music"
+                        matchesAny(label, pkg, videoKeys) -> "video"
+                        else -> "landscape"
+                    },
+                    "车机/HD",
+                    5,
+                    true
+                )
                 matchesAny(label, pkg, navKeys) -> Quad("nav", "导航", 10, true)
                 matchesAny(label, pkg, musicKeys) -> Quad("music", "音乐", 20, true)
                 matchesAny(label, pkg, videoKeys) -> Quad("video", "影音", 30, true)
@@ -944,7 +1119,8 @@ class CarCastServerService : Service() {
                 category = cat,
                 categoryLabel = catLabel,
                 landscapeFriendly = landscapeOk,
-                portraitLocked = portraitLocked
+                portraitLocked = portraitLocked,
+                carEdition = isCarEd
             )
         }
         return result.sortedWith(compareBy<Pair<Int, LaunchableAppDTO>> { it.first }.thenBy { it.second.label.lowercase() })

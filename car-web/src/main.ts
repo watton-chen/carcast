@@ -16,6 +16,7 @@ let currentConfig: PortalConfig = structuredClone(DEFAULT_PORTAL_CONFIG);
 let currentInfo: HostInfo | null = null;
 let activeView: { destroy: () => void; render?: () => void } | null = null;
 let currentRoute = normalizeRoute(window.location.pathname);
+let currentMediaFilter: 'all' | 'video' | 'audio' = parseMediaFilter(window.location.search);
 
 function normalizeRoute(pathname: string): '/portal' | '/cast' | '/media' {
   if (pathname.startsWith('/cast')) return '/cast';
@@ -23,10 +24,21 @@ function normalizeRoute(pathname: string): '/portal' | '/cast' | '/media' {
   return '/portal';
 }
 
+function parseMediaFilter(search: string): 'all' | 'video' | 'audio' {
+  try {
+    const f = new URLSearchParams(search).get('filter');
+    if (f === 'video' || f === 'audio') return f;
+  } catch { /* ignore */ }
+  return 'all';
+}
+
 function navigate(path: string): void {
-  const next = normalizeRoute(path);
-  if (window.location.pathname !== next) {
-    window.history.pushState({}, '', next);
+  const [pathname, searchPart = ''] = path.split('?');
+  const next = normalizeRoute(pathname);
+  currentMediaFilter = next === '/media' ? parseMediaFilter(searchPart ? `?${searchPart}` : '') : 'all';
+  const fullUrl = searchPart ? `${next}?${searchPart}` : next;
+  if (window.location.pathname + window.location.search !== fullUrl) {
+    window.history.pushState({}, '', fullUrl);
   }
   currentRoute = next;
   mountRoute();
@@ -46,11 +58,13 @@ function mountRoute(): void {
   } else if (currentRoute === '/media') {
     activeView = new MediaView({
       container: appEl,
-      navigate
+      navigate,
+      initialFilter: currentMediaFilter
     });
   } else {
     activeView = new PortalView({
       container: appEl,
+      ws,
       getConfig: () => currentConfig,
       getInfo: () => currentInfo,
       isWsConnected: () => ws.isConnected(),
@@ -228,6 +242,7 @@ async function bootstrap(): Promise<void> {
 
   window.addEventListener('popstate', () => {
     currentRoute = normalizeRoute(window.location.pathname);
+    currentMediaFilter = parseMediaFilter(window.location.search);
     mountRoute();
   });
 

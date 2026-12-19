@@ -367,6 +367,98 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return runCmdArgs(listOf("appops", "set", packageName, "PROJECT_MEDIA", "allow"))
     }
 
+    override fun launchUriOnDisplay(
+        uri: String,
+        packageName: String,
+        displayId: Int,
+        windowingMode: Int
+    ): Boolean {
+        val cleanUri = uri.trim()
+        if (cleanUri.isEmpty() || cleanUri.contains('\n') || cleanUri.contains('\r')) {
+            lastErrorMsg = "非法导航 URI"
+            return false
+        }
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isNotEmpty() && !Regex("^[A-Za-z0-9._]+$").matches(cleanPkg)) {
+            lastErrorMsg = "非法包名"
+            return false
+        }
+        val targetDisplay = if (displayId > 0) displayId else 0
+        if (targetDisplay > 0 && windowingMode == 5) {
+            applyGlobalCarDisplayTuning()
+        }
+        if (targetDisplay > 0 && (windowingMode == 1 || windowingMode == 5)) {
+            val args = mutableListOf(
+                "am", "start",
+                "--display", targetDisplay.toString(),
+                "--windowingMode", windowingMode.toString(),
+                "-a", "android.intent.action.VIEW",
+                "-d", cleanUri
+            )
+            if (cleanPkg.isNotEmpty()) {
+                args += "-p"
+                args += cleanPkg
+            }
+            if (runCmdArgs(args)) return true
+        }
+        val fallbackArgs = mutableListOf(
+            "am", "start",
+            "--display", targetDisplay.toString(),
+            "-a", "android.intent.action.VIEW",
+            "-d", cleanUri
+        )
+        if (cleanPkg.isNotEmpty()) {
+            fallbackArgs += "-p"
+            fallbackArgs += cleanPkg
+        }
+        return runCmdArgs(fallbackArgs)
+    }
+
+    override fun getNowPlayingSummary(): String {
+        val raw = readCmdOutput(listOf("dumpsys", "media_session"))
+        if (raw.isBlank()) return ""
+        var currentPkg = ""
+        var currentPlaying = false
+        var currentActive = false
+        var currentDesc = ""
+        var bestResult = ""
+
+        fun flushCandidate() {
+            if (currentDesc.isNotBlank() && (currentPlaying || bestResult.isEmpty())) {
+                val parts = currentDesc.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
+                val title = parts.getOrNull(0).orEmpty().replace("|", " ")
+                val artist = parts.getOrNull(1).orEmpty().replace("|", " ")
+                if (title.isNotEmpty()) {
+                    val candidate = "${if (currentPlaying) "1" else "0"}|$title|$artist|${currentPkg.replace("|", "")}"
+                    if (currentPlaying || bestResult.isEmpty()) {
+                        bestResult = candidate
+                    }
+                }
+            }
+        }
+
+        for (rawLine in raw.lineSequence()) {
+            val line = rawLine.trim()
+            if (line.startsWith("package=")) {
+                flushCandidate()
+                currentPkg = line.removePrefix("package=").substringBefore(" ").trim()
+                currentPlaying = false
+                currentActive = false
+                currentDesc = ""
+            } else if (line.startsWith("active=")) {
+                currentActive = line.startsWith("active=true")
+            } else if (line.startsWith("state=PlaybackState")) {
+                // PlaybackState.STATE_PLAYING == 3, STATE_BUFFERING == 6
+                val isPlay = line.contains("state=3") || line.contains("state=PLAYING") || line.contains("state=6")
+                currentPlaying = isPlay && (currentActive || true)
+            } else if (line.startsWith("metadata:") && line.contains("description=")) {
+                currentDesc = line.substringAfter("description=").trim()
+            }
+        }
+        flushCandidate()
+        return bestResult
+    }
+
     private fun runCmdArgs(args: List<String>): Boolean {
         return runCatching {
             val proc = ProcessBuilder(args).redirectErrorStream(true).start()

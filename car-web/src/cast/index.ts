@@ -1,4 +1,13 @@
 import type { ControlMessage, HostInfo, LaunchableApp } from '../types';
+import {
+  loadLaunchMode,
+  loadPinnedApps,
+  saveLaunchMode,
+  savePinnedApps,
+  sortAndFilterPhoneApps,
+  type LaunchMode,
+  type PhoneAppFilter
+} from '../portal/carApps';
 import { appendPinQuery, authFetch } from '../utils/auth';
 import { mapClientToNormalizedVideo } from '../utils/coord';
 import {
@@ -22,11 +31,6 @@ export interface CastViewOptions {
 const BAR_SHORT = 54;
 const BAR_LONG = 212;
 const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
-const PINNED_APPS_KEY = 'jycast_pinned_apps_v1';
-const LAUNCH_MODE_KEY = 'jycast_launch_mode_v1';
-
-type LaunchMode = 'auto' | 'fullscreen' | 'freeform';
-type AppFilterTab = 'car' | 'nav' | 'music' | 'video' | 'all';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
 
@@ -57,6 +61,7 @@ export class CastView {
   private screenBtn!: HTMLButtonElement;
   private dpiBtn!: HTMLButtonElement;
   private landscapeBtn!: HTMLButtonElement;
+  private stopVirtualBtn!: HTMLButtonElement;
   private toastEl!: HTMLElement;
   private appsModalEl!: HTMLElement;
   private appsGridEl!: HTMLElement;
@@ -76,7 +81,7 @@ export class CastView {
   private cachedApps: LaunchableApp[] = [];
   private pinnedPkgs: Set<string> = loadPinnedApps();
   private launchMode: LaunchMode = loadLaunchMode();
-  private activeAppTab: AppFilterTab = 'car';
+  private activeAppTab: PhoneAppFilter = 'car';
   private currentScreenOff = false;
   private currentVirtualDpi = 200;
   private forceLandscapeOn = true;
@@ -207,6 +212,7 @@ export class CastView {
           </div>
 
           <button class="cast-exit-btn" id="hudHomeBtn">← 返回车机座舱桌面</button>
+          <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">⏹ 返回桌面并关闭副屏省电</button>
         </div>
 
         <!-- 车机端「应用抽屉」弹窗（真实图标 + 横屏优选分类 + 智能浮窗/强制横屏切换） -->
@@ -287,6 +293,7 @@ export class CastView {
     this.screenBtn = document.getElementById('hudScreenBtn') as HTMLButtonElement;
     this.dpiBtn = document.getElementById('hudDpiBtn') as HTMLButtonElement;
     this.landscapeBtn = document.getElementById('hudLandscapeBtn') as HTMLButtonElement;
+    this.stopVirtualBtn = document.getElementById('hudStopVirtualBtn') as HTMLButtonElement;
     this.toastEl = document.getElementById('castToast') as HTMLElement;
     this.appsModalEl = document.getElementById('castAppsModal') as HTMLElement;
     this.appsGridEl = document.getElementById('castAppsGrid') as HTMLElement;
@@ -299,6 +306,12 @@ export class CastView {
   private bindEvents(): void {
     document.getElementById('castBackHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     document.getElementById('hudHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
+    this.stopVirtualBtn.addEventListener('click', async () => {
+      try {
+        await authFetch('/api/shizuku/stop-virtual', { method: 'POST' });
+      } catch { /* ignore */ }
+      this.opts.navigate('/portal');
+    });
     document.getElementById('hudCloseBtn')?.addEventListener('click', () => this.setHudOpen(false));
 
     this.muteBtn.addEventListener('click', async () => {
@@ -405,7 +418,7 @@ export class CastView {
     this.appsSearchEl.addEventListener('input', () => this.renderAppsGrid(this.appsSearchEl.value));
     document.querySelectorAll<HTMLButtonElement>('[data-app-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const t = btn.dataset.appTab as AppFilterTab | undefined;
+        const t = btn.dataset.appTab as PhoneAppFilter | undefined;
         if (!t) return;
         this.activeAppTab = t;
         this.syncDrawerToolbar();
@@ -859,6 +872,7 @@ export class CastView {
     this.proSectionEl.style.display = proReady ? 'flex' : 'none';
     this.virtualRowsEl.style.display = isVirtual ? 'flex' : 'none';
     this.appsDpiBarEl.style.display = isVirtual ? 'flex' : 'none';
+    this.stopVirtualBtn.style.display = isVirtual ? 'block' : 'none';
 
     this.currentScreenOff = Boolean(info?.screenOff);
     this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
@@ -923,25 +937,7 @@ export class CastView {
   }
 
   private renderAppsGrid(query: string): void {
-    const q = query.trim().toLowerCase();
-    let list = this.cachedApps.slice();
-    if (q) {
-      list = list.filter(
-        (a) => a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
-      );
-    } else if (this.activeAppTab === 'car') {
-      const preferred = list.filter((a) => this.pinnedPkgs.has(a.packageName) || a.landscapeFriendly);
-      list = preferred.length > 0 ? preferred : list;
-    } else if (this.activeAppTab !== 'all') {
-      list = list.filter((a) => a.category === this.activeAppTab);
-    }
-
-    // 置顶常用 App 始终排最前
-    list.sort((a, b) => {
-      const pa = this.pinnedPkgs.has(a.packageName) ? 0 : 1;
-      const pb = this.pinnedPkgs.has(b.packageName) ? 0 : 1;
-      return pa - pb;
-    });
+    const list = sortAndFilterPhoneApps(this.cachedApps, this.activeAppTab, query, this.pinnedPkgs);
 
     if (list.length === 0) {
       this.appsGridEl.innerHTML = `<div class="cast-apps-empty">当前分类暂无匹配应用，可切换「📱 全部」或直接搜索</div>`;
@@ -1155,36 +1151,5 @@ function loadDockState(): FabDockState {
 function saveDockState(state: FabDockState): void {
   try {
     localStorage.setItem(FAB_STORAGE_KEY, JSON.stringify(state));
-  } catch { /* ignore */ }
-}
-
-function loadPinnedApps(): Set<string> {
-  try {
-    const raw = localStorage.getItem(PINNED_APPS_KEY);
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) return new Set(arr.filter((x): x is string => typeof x === 'string'));
-    }
-  } catch { /* ignore */ }
-  return new Set();
-}
-
-function savePinnedApps(set: Set<string>): void {
-  try {
-    localStorage.setItem(PINNED_APPS_KEY, JSON.stringify(Array.from(set)));
-  } catch { /* ignore */ }
-}
-
-function loadLaunchMode(): LaunchMode {
-  try {
-    const v = localStorage.getItem(LAUNCH_MODE_KEY);
-    if (v === 'auto' || v === 'fullscreen' || v === 'freeform') return v;
-  } catch { /* ignore */ }
-  return 'auto';
-}
-
-function saveLaunchMode(mode: LaunchMode): void {
-  try {
-    localStorage.setItem(LAUNCH_MODE_KEY, mode);
   } catch { /* ignore */ }
 }

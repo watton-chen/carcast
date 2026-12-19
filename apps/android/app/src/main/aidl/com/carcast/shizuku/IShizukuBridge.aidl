@@ -71,4 +71,14 @@ interface IShizukuBridge {
      * 为虚拟副屏开启/关闭全套车机横屏与自由窗口系统适配，关闭时自动恢复手机原始系统设置。
      */
     boolean prepareLandscapeVirtualDisplay(int displayId, boolean enable) = 15;
+
+    /**
+     * 通过 URI DeepLink（如高德/百度地图一键导航）定向在目标虚拟副屏拉起原生界面。
+     */
+    boolean launchUriOnDisplay(String uri, String packageName, int displayId, int windowingMode) = 16;
+
+    /**
+     * 读取手机当前活跃媒体会话（dumpsys media_session）摘要，供车机主屏显示正在播放曲目。
+     */
+    String getNowPlayingSummary() = 17;
 }

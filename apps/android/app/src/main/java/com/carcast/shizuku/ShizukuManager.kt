@@ -210,6 +210,16 @@ object ShizukuManager {
         return runCatching { svc.prepareLandscapeVirtualDisplay(displayId, enable) }.getOrDefault(false)
     }
 
+    fun launchUriOnDisplay(uri: String, packageName: String, displayId: Int, windowingMode: Int): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.launchUriOnDisplay(uri, packageName, displayId, windowingMode) }.getOrDefault(false)
+    }
+
+    fun getNowPlayingSummary(): String {
+        val svc = bridge ?: return ""
+        return runCatching { svc.getNowPlayingSummary().orEmpty() }.getOrDefault("")
+    }
+
     fun setVirtualDisplayDensity(displayId: Int, dpi: Int): Boolean {
         val svc = bridge ?: return false
         return runCatching { svc.setVirtualDisplayDensity(displayId, dpi) }.getOrDefault(false)

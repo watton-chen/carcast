@@ -4,7 +4,11 @@ import { appendPinQuery, authFetch } from '../utils/auth';
 export interface MediaViewOptions {
   container: HTMLElement;
   navigate: (path: string) => void;
+  initialFilter?: 'all' | 'video' | 'audio';
 }
+
+const PROGRESS_KEY = 'jycast_media_pos_v1';
+const SPEED_LEVELS = [1, 1.25, 1.5, 2];
 
 export class MediaView {
   private readonly opts: MediaViewOptions;
@@ -12,12 +16,25 @@ export class MediaView {
   private activeRootId = '';
   private currentPath = '';
   private items: MediaItem[] = [];
-  private currentPlayingPath = '';
+  private filter: 'all' | 'video' | 'audio';
+  private currentItem: MediaItem | null = null;
+  private speedIdx = 0;
+  private singleLoop = false;
+  private lastSavedAt = 0;
+
   private videoEl!: HTMLVideoElement;
+  private audioStageEl!: HTMLElement;
+  private audioTitleEl!: HTMLElement;
+  private audioMetaEl!: HTMLElement;
+  private audioDiscEl!: HTMLElement;
   private nowTitleEl!: HTMLElement;
+  private playToggleBtn!: HTMLButtonElement;
+  private speedBtn!: HTMLButtonElement;
+  private loopBtn!: HTMLButtonElement;
 
   constructor(opts: MediaViewOptions) {
     this.opts = opts;
+    this.filter = opts.initialFilter ?? 'all';
     this.buildDom();
     this.loadRoots();
   }
@@ -51,11 +68,15 @@ export class MediaView {
             <div class="cos-fluid-cloud" style="cursor:default;">
               <div class="fluid-text-group" style="padding-left:6px;">
                 <span class="dot on"></span>
-                <span>本地影音库 · HTTP 206 硬件直解</span>
+                <span>本地车机影院 & 无损音乐台 · HTTP 206 硬件直解</span>
               </div>
             </div>
             <div class="cos-top-right">
-              <div class="cos-chip">60fps 原画直出</div>
+              <div class="media-filter-pills" id="mediaFilterPills">
+                <button class="stage-sub-pill ${this.filter === 'all' ? 'active' : ''}" data-mfilter="all">全部</button>
+                <button class="stage-sub-pill ${this.filter === 'video' ? 'active' : ''}" data-mfilter="video">🎬 电影</button>
+                <button class="stage-sub-pill ${this.filter === 'audio' ? 'active' : ''}" data-mfilter="audio">🎵 音乐</button>
+              </div>
             </div>
           </div>
           <div class="media-body">
@@ -64,12 +85,26 @@ export class MediaView {
               <div class="media-list" id="mediaList"></div>
             </div>
             <div class="media-player-pane">
-              <video id="mediaPlayer" controls playsinline></video>
+              <div class="media-stage-box">
+                <video id="mediaPlayer" controls playsinline></video>
+                <div class="media-audio-stage" id="mediaAudioStage" style="display:none;">
+                  <div class="media-disc" id="mediaDisc">
+                    <div class="media-disc-core">🎵</div>
+                  </div>
+                  <div class="media-audio-title" id="mediaAudioTitle">无损音乐台</div>
+                  <div class="media-audio-meta" id="mediaAudioMeta">本地 HTTP 206 原声直出</div>
+                </div>
+              </div>
               <div class="media-now-bar">
-                <span id="mediaNowTitle">请选择左侧视频或音乐文件</span>
-                <div class="cast-hud-group">
-                  <button class="btn" id="mediaPrevBtn">⏮ 上一首</button>
-                  <button class="btn primary" id="mediaNextBtn">⏭ 下一首</button>
+                <span class="media-now-title" id="mediaNowTitle">请选择左侧电影或无损音乐</span>
+                <div class="media-controls-bar">
+                  <button class="btn" id="mediaSeekBackBtn" title="快退 15 秒">⏪ 15s</button>
+                  <button class="btn" id="mediaPrevBtn" title="上一曲">⏮</button>
+                  <button class="btn primary" id="mediaPlayToggleBtn" title="播放/暂停">⏯</button>
+                  <button class="btn" id="mediaNextBtn" title="下一曲">⏭</button>
+                  <button class="btn" id="mediaSeekFwdBtn" title="快进 15 秒">15s ⏩</button>
+                  <button class="btn" id="mediaSpeedBtn" title="切换倍速">1.0x</button>
+                  <button class="btn" id="mediaLoopBtn" title="切换循环模式">🔁 连播</button>
                 </div>
               </div>
             </div>
@@ -79,7 +114,14 @@ export class MediaView {
     `;
 
     this.videoEl = document.getElementById('mediaPlayer') as HTMLVideoElement;
+    this.audioStageEl = document.getElementById('mediaAudioStage') as HTMLElement;
+    this.audioTitleEl = document.getElementById('mediaAudioTitle') as HTMLElement;
+    this.audioMetaEl = document.getElementById('mediaAudioMeta') as HTMLElement;
+    this.audioDiscEl = document.getElementById('mediaDisc') as HTMLElement;
     this.nowTitleEl = document.getElementById('mediaNowTitle') as HTMLElement;
+    this.playToggleBtn = document.getElementById('mediaPlayToggleBtn') as HTMLButtonElement;
+    this.speedBtn = document.getElementById('mediaSpeedBtn') as HTMLButtonElement;
+    this.loopBtn = document.getElementById('mediaLoopBtn') as HTMLButtonElement;
 
     document.getElementById('mediaBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     document.getElementById('mediaUpBtn')?.addEventListener('click', () => this.goUp());
@@ -88,8 +130,58 @@ export class MediaView {
     });
     document.getElementById('mediaPrevBtn')?.addEventListener('click', () => this.playRelative(-1));
     document.getElementById('mediaNextBtn')?.addEventListener('click', () => this.playRelative(1));
+    document.getElementById('mediaSeekBackBtn')?.addEventListener('click', () => {
+      this.videoEl.currentTime = Math.max(0, (this.videoEl.currentTime || 0) - 15);
+    });
+    document.getElementById('mediaSeekFwdBtn')?.addEventListener('click', () => {
+      const dur = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : Infinity;
+      this.videoEl.currentTime = Math.min(dur, (this.videoEl.currentTime || 0) + 15);
+    });
+    this.playToggleBtn.addEventListener('click', () => {
+      if (this.videoEl.paused) {
+        this.videoEl.play().catch(() => {});
+      } else {
+        this.videoEl.pause();
+      }
+    });
+    this.speedBtn.addEventListener('click', () => {
+      this.speedIdx = (this.speedIdx + 1) % SPEED_LEVELS.length;
+      const rate = SPEED_LEVELS[this.speedIdx];
+      this.videoEl.playbackRate = rate;
+      this.speedBtn.textContent = `${rate.toFixed(rate % 1 === 0 ? 1 : 2)}x`;
+    });
+    this.loopBtn.addEventListener('click', () => {
+      this.singleLoop = !this.singleLoop;
+      this.videoEl.loop = this.singleLoop;
+      this.loopBtn.textContent = this.singleLoop ? '🔂 单曲' : '🔁 连播';
+    });
 
-    this.videoEl.addEventListener('ended', () => this.playRelative(1));
+    document.querySelectorAll<HTMLButtonElement>('[data-mfilter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.mfilter as 'all' | 'video' | 'audio' | undefined;
+        if (!next) return;
+        this.filter = next;
+        document.querySelectorAll<HTMLButtonElement>('[data-mfilter]').forEach((b) =>
+          b.classList.toggle('active', b.dataset.mfilter === next)
+        );
+        this.renderList();
+      });
+    });
+
+    this.videoEl.addEventListener('play', () => {
+      this.playToggleBtn.textContent = '⏸';
+      this.audioDiscEl.classList.add('spinning');
+    });
+    this.videoEl.addEventListener('pause', () => {
+      this.playToggleBtn.textContent = '▶️';
+      this.audioDiscEl.classList.remove('spinning');
+      this.saveCurrentProgress(true);
+    });
+    this.videoEl.addEventListener('timeupdate', () => this.saveCurrentProgress(false));
+    this.videoEl.addEventListener('ended', () => {
+      this.clearCurrentProgress();
+      if (!this.singleLoop) this.playRelative(1);
+    });
 
     if ('mediaSession' in navigator) {
       navigator.mediaSession.setActionHandler('previoustrack', () => this.playRelative(-1));
@@ -110,7 +202,7 @@ export class MediaView {
         await this.loadList();
       } else {
         document.getElementById('mediaList')!.innerHTML =
-          '<div class="media-item">尚未在手机/Mac App 中添加本地影音文件夹</div>';
+          '<div class="media-item">尚未在手机/Mac App 的「影音」页添加本地电影或音乐文件夹</div>';
       }
     } catch {
       document.getElementById('mediaList')!.innerHTML =
@@ -129,7 +221,7 @@ export class MediaView {
         this.activeRootId = r.id;
         this.currentPath = '';
         this.renderRoots();
-        this.loadList();
+        void this.loadList();
       };
       el.appendChild(b);
     }
@@ -143,24 +235,34 @@ export class MediaView {
     this.renderList();
   }
 
+  private getVisibleItems(): MediaItem[] {
+    if (this.filter === 'all') return this.items;
+    return this.items.filter((i) => i.isDir || i.kind === this.filter);
+  }
+
   private renderList(): void {
     const listEl = document.getElementById('mediaList')!;
     listEl.innerHTML = '';
-    if (this.items.length === 0) {
-      listEl.innerHTML = '<div class="media-item">当前目录为空</div>';
+    const visible = this.getVisibleItems();
+    if (visible.length === 0) {
+      listEl.innerHTML = '<div class="media-item">当前目录暂无匹配文件，可切换上方筛选或进入子文件夹</div>';
       return;
     }
 
-    for (const item of this.items) {
+    const posMap = loadProgressMap();
+    for (const item of visible) {
       const row = document.createElement('div');
-      row.className = 'media-item' + (item.path === this.currentPlayingPath ? ' active' : '');
+      const isActive = this.currentItem?.path === item.path;
+      row.className = 'media-item' + (isActive ? ' active' : '');
       const icon = item.isDir ? '📁' : item.kind === 'video' ? '🎬' : item.kind === 'audio' ? '🎵' : '📄';
-      const sizeStr = item.isDir ? '' : formatSize(item.size);
-      row.innerHTML = `<span>${icon} ${escapeHtml(item.name)}</span><span style="color:#94a3b8;font-size:12px">${sizeStr}</span>`;
+      const savedSec = posMap[this.progressKeyFor(item.path)];
+      const resumeBadge = !item.isDir && savedSec && savedSec > 10 ? ` · 续播 ${formatClock(savedSec)}` : '';
+      const sizeStr = item.isDir ? '' : formatSize(item.size) + resumeBadge;
+      row.innerHTML = `<span class="media-row-name">${icon} ${escapeHtml(item.name)}</span><span class="media-row-meta">${escapeHtml(sizeStr)}</span>`;
       row.onclick = () => {
         if (item.isDir) {
           this.currentPath = item.path;
-          this.loadList();
+          void this.loadList();
         } else if (item.kind === 'video' || item.kind === 'audio') {
           this.playItem(item);
         }
@@ -170,24 +272,47 @@ export class MediaView {
   }
 
   private playItem(item: MediaItem): void {
-    this.currentPlayingPath = item.path;
+    this.saveCurrentProgress(true);
+    this.currentItem = item;
+    const isAudio = item.kind === 'audio';
+    this.audioStageEl.style.display = isAudio ? 'flex' : 'none';
+    if (isAudio) {
+      const ext = item.name.includes('.') ? item.name.split('.').pop()!.toUpperCase() : 'AUDIO';
+      this.audioTitleEl.textContent = item.name.replace(/\.[^.]+$/, '');
+      this.audioMetaEl.textContent = `${ext} · ${formatSize(item.size)} · 本地无损直出`;
+    }
+
     const q = new URLSearchParams({ rootId: this.activeRootId, path: item.path });
     this.videoEl.src = appendPinQuery(`/api/media/stream?${q.toString()}`);
+    this.videoEl.playbackRate = SPEED_LEVELS[this.speedIdx];
+    this.videoEl.loop = this.singleLoop;
+
+    const saved = loadProgressMap()[this.progressKeyFor(item.path)];
+    if (saved && saved > 8 && item.kind === 'video') {
+      const onLoaded = () => {
+        if (Number.isFinite(this.videoEl.duration) && saved < this.videoEl.duration - 10) {
+          this.videoEl.currentTime = saved;
+        }
+        this.videoEl.removeEventListener('loadedmetadata', onLoaded);
+      };
+      this.videoEl.addEventListener('loadedmetadata', onLoaded);
+    }
+
     this.videoEl.play().catch(() => {});
     this.nowTitleEl.textContent = item.name;
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: item.name,
-        artist: 'JY Cast 本地影音'
+        artist: isAudio ? 'JY Cast 无损音乐台' : 'JY Cast 本地车机影院'
       });
     }
     this.renderList();
   }
 
   private playRelative(delta: number): void {
-    const playable = this.items.filter((i) => !i.isDir && (i.kind === 'video' || i.kind === 'audio'));
+    const playable = this.getVisibleItems().filter((i) => !i.isDir && (i.kind === 'video' || i.kind === 'audio'));
     if (playable.length === 0) return;
-    const idx = playable.findIndex((i) => i.path === this.currentPlayingPath);
+    const idx = playable.findIndex((i) => i.path === this.currentItem?.path);
     const nextIdx = idx < 0 ? 0 : (idx + delta + playable.length) % playable.length;
     this.playItem(playable[nextIdx]);
   }
@@ -197,14 +322,60 @@ export class MediaView {
     const parts = this.currentPath.split('/').filter(Boolean);
     parts.pop();
     this.currentPath = parts.join('/');
-    this.loadList();
+    void this.loadList();
+  }
+
+  private progressKeyFor(path: string): string {
+    return `${this.activeRootId}:${path}`;
+  }
+
+  private saveCurrentProgress(force: boolean): void {
+    if (!this.currentItem || this.currentItem.kind !== 'video') return;
+    const now = performance.now();
+    if (!force && now - this.lastSavedAt < 3000) return;
+    const t = this.videoEl.currentTime || 0;
+    const dur = this.videoEl.duration || 0;
+    if (t < 8 || (dur > 0 && t / dur > 0.96)) return;
+    this.lastSavedAt = now;
+    const map = loadProgressMap();
+    map[this.progressKeyFor(this.currentItem.path)] = Math.floor(t);
+    saveProgressMap(map);
+  }
+
+  private clearCurrentProgress(): void {
+    if (!this.currentItem) return;
+    const map = loadProgressMap();
+    delete map[this.progressKeyFor(this.currentItem.path)];
+    saveProgressMap(map);
   }
 
   destroy(): void {
+    this.saveCurrentProgress(true);
     this.videoEl.pause();
     this.videoEl.removeAttribute('src');
     this.videoEl.load();
   }
+}
+
+function loadProgressMap(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(PROGRESS_KEY);
+    if (raw) return JSON.parse(raw) as Record<string, number>;
+  } catch { /* ignore */ }
+  return {};
+}
+
+function saveProgressMap(map: Record<string, number>): void {
+  try {
+    const entries = Object.entries(map).slice(-60);
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch { /* ignore */ }
+}
+
+function formatClock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
 }
 
 function formatSize(bytes: number): string {

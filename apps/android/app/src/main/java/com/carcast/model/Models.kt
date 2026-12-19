@@ -88,7 +88,17 @@ data class LaunchableAppDTO(
     val category: String = "other",
     val categoryLabel: String = "手机应用",
     val landscapeFriendly: Boolean = false,
-    val portraitLocked: Boolean = false
+    val portraitLocked: Boolean = false,
+    val carEdition: Boolean = false
+)
+
+@Serializable
+data class NowPlayingDTO(
+    val active: Boolean = false,
+    val playing: Boolean = false,
+    val title: String = "",
+    val artist: String = "",
+    val packageName: String = ""
 )
 
 @Serializable

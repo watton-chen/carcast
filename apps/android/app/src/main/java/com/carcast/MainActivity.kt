@@ -1200,8 +1200,36 @@ private fun PortalEditorTab(
             JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("添加座舱快捷卡片", fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                    Text("快捷预设（点击填充后可微调网址）：", fontSize = 11.5.sp, color = palette.textSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val presets = listOf(
+                            "B站" to "https://m.bilibili.com",
+                            "喜马拉雅" to "https://m.ximalaya.com",
+                            "网易云" to "https://music.163.com",
+                            "Jellyfin" to "http://192.168.1.2:8096"
+                        )
+                        presets.forEach { (presetName, presetUrl) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(palette.cardSubtle)
+                                    .clickable {
+                                        newTitle = presetName
+                                        newUrl = presetUrl
+                                    }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(presetName, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary, maxLines = 1)
+                            }
+                        }
+                    }
                     OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, label = { Text("卡片名称") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = newUrl, onValueChange = { newUrl = it }, label = { Text("网址（推荐 m. 极速移动版）") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newUrl, onValueChange = { newUrl = it }, label = { Text("网址（支持自建 Emby / Jellyfin / AList / 移动版站点）") }, modifier = Modifier.fillMaxWidth())
                     Button(
                         onClick = {
                             if (newTitle.isNotBlank()) {

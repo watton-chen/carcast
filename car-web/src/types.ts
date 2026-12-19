@@ -54,6 +54,15 @@ export interface LaunchableApp {
   categoryLabel?: string;
   landscapeFriendly?: boolean;
   portraitLocked?: boolean;
+  carEdition?: boolean;
+}
+
+export interface NowPlayingInfo {
+  active: boolean;
+  playing: boolean;
+  title: string;
+  artist: string;
+  packageName: string;
 }
 
 export interface MediaRoot {
