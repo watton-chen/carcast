@@ -546,7 +546,11 @@ private fun CarCastMainScreen(
                     },
                     onToggleAudioAndControl = {
                         audioEnabled = !audioEnabled
-                        Toast.makeText(ctx, if (audioEnabled) "已开启系统声音内录" else "已关闭系统声音", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            ctx,
+                            if (audioEnabled) "已开启投屏声音（由车机网页播放）" else "已静音（推荐走车载蓝牙避免回音）",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     },
                     onOpenAccessibility = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     onJumpTab = { tab = it }
@@ -904,10 +908,9 @@ private fun LuminousHomeDashboard(
                     )
                     LuminousControlTile(
                         glyph = JiyueGlyph.TOUCH,
-                        title = "反控声音",
-                        subtitle = (if (shizukuReady) "硬件反控" else if (accessibilityReady) "无障碍" else "待授权") +
-                            if (audioEnabled) "·音开" else "·静音",
-                        active = audioEnabled && (shizukuReady || accessibilityReady),
+                        title = "投屏声音",
+                        subtitle = if (audioEnabled) "网页出声 · 系统内录" else "已静音 · 推荐走蓝牙",
+                        active = audioEnabled,
                         tall = false,
                         modifier = Modifier.weight(1f),
                         onClick = onToggleAudioAndControl
