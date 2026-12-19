@@ -294,13 +294,18 @@ public struct ContentView: View {
                     quickIcon(symbol: "airplayvideo", label: "实时投屏", active: vm.isCasting) {
                         Task { if vm.isCasting { await vm.stopCasting() } else { await vm.startCasting() } }
                     }
-                    quickIcon(symbol: "speaker.wave.2", label: "系统声音", active: vm.audioEnabled) {
+                    quickIcon(symbol: "speaker.wave.2", label: "投屏声音", active: vm.audioEnabled) {
                         vm.audioEnabled.toggle()
                         vm.broadcastHostStatus()
+                        vm.statusMessage = vm.audioEnabled ? "已开启投屏声音（由车机网页播放）" : "投屏声音已静音（推荐走车载蓝牙或 Mac 出声）"
                     }
-                    quickIcon(symbol: "hand.tap", label: "触摸反控", active: vm.controlEnabled && vm.prefs.allowRemoteControl && vm.accessibilityGranted) {
+                    quickIcon(symbol: "hand.tap", label: "车机操控", active: vm.controlEnabled && vm.prefs.allowRemoteControl && vm.accessibilityGranted) {
                         if !vm.accessibilityGranted { vm.requestAccessibilityPermission() }
-                        else { vm.controlEnabled.toggle(); vm.broadcastHostStatus() }
+                        else {
+                            vm.controlEnabled.toggle()
+                            vm.broadcastHostStatus()
+                            vm.statusMessage = vm.controlEnabled ? "已允许车机大屏操控本机" : "已暂停车机操控（仅观看画面）"
+                        }
                     }
                     quickIcon(symbol: "lock.shield", label: "安全码", active: vm.prefs.pinEnabled) {
                         selectedTab = 3
@@ -383,7 +388,7 @@ public struct ContentView: View {
                         capsuleCard(
                             icon: "display",
                             title: vm.isCasting ? "停止屏幕投屏" : "启动屏幕投屏",
-                            subtitle: vm.isCasting ? "正在推流 \(vm.targetHeight)P · \(vm.targetFps)fps" : "ScreenCaptureKit 硬件编码",
+                            subtitle: vm.isCasting ? "正在推流 \(vm.targetHeight)P · \(vm.targetFps)fps" : "高清低延迟同步 Mac 画面到车机大屏",
                             active: vm.isCasting
                         ) {
                             Task { if vm.isCasting { await vm.stopCasting() } else { await vm.startCasting() } }
@@ -401,15 +406,22 @@ public struct ContentView: View {
                             } else {
                                 vm.targetHeight = 1080; vm.targetFps = 60
                             }
+                            vm.statusMessage = "画质已切换为 \(vm.targetHeight)P · \(vm.targetFps)fps\(vm.isCasting ? "（重新开始投屏后生效）" : "")"
                         }
                         capsuleCard(
                             icon: "hand.point.up.left",
-                            title: "辅助功能反控",
-                            subtitle: vm.accessibilityGranted ? "已授权 · 车机可直接点控 Mac" : "点击前往授权辅助功能",
+                            title: "车机操控 Mac",
+                            subtitle: vm.accessibilityGranted
+                                ? (vm.controlEnabled ? "已开启 · 车机大屏可直接点控本机" : "已暂停 · 点击重新允许车机操控")
+                                : "点击前往系统设置开启辅助功能授权",
                             active: vm.accessibilityGranted && vm.controlEnabled && vm.prefs.allowRemoteControl
                         ) {
                             if !vm.accessibilityGranted { vm.requestAccessibilityPermission() }
-                            else { vm.controlEnabled.toggle(); vm.broadcastHostStatus() }
+                            else {
+                                vm.controlEnabled.toggle()
+                                vm.broadcastHostStatus()
+                                vm.statusMessage = vm.controlEnabled ? "已允许车机大屏操控本机" : "已暂停车机操控（仅观看画面）"
+                            }
                         }
                         capsuleCard(
                             icon: "wifi",
@@ -462,9 +474,9 @@ public struct ContentView: View {
                         .onChange(of: vm.prefs.portalConfig.portalMode) { _ in vm.savePreferencesAndBroadcast() }
 
                         HStack(spacing: 18) {
-                            Toggle("显示 Flux 大时钟", isOn: $vm.prefs.portalConfig.showClock)
+                            Toggle("主屏显示大号时钟", isOn: $vm.prefs.portalConfig.showClock)
                                 .onChange(of: vm.prefs.portalConfig.showClock) { _ in vm.savePreferencesAndBroadcast() }
-                            Toggle("显示顶部流体云", isOn: $vm.prefs.portalConfig.showStatusBar)
+                            Toggle("显示顶部连接状态栏", isOn: $vm.prefs.portalConfig.showStatusBar)
                                 .onChange(of: vm.prefs.portalConfig.showStatusBar) { _ in vm.savePreferencesAndBroadcast() }
                         }
 
@@ -533,10 +545,10 @@ public struct ContentView: View {
             surfaceCard(activeBorder: false) {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("本地影音 60fps 硬件直解目录")
+                        Text("本地影音库目录")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(pal.textPrimary)
-                        Text("支持 MP4 / MKV / WEBM / MP3 / FLAC，车机通过 HTTP 206 流式直接播放")
+                        Text("支持 MP4 / MKV / WEBM / MP3 / FLAC，车机大屏 60fps 原画直放与断点续播")
                             .font(.caption).foregroundColor(pal.textSecondary)
                     }
                     Spacer()
@@ -591,7 +603,7 @@ public struct ContentView: View {
                                 Text("启用 6 位局域网访问安全码")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(pal.textPrimary)
-                                Text("在公共 Wi-Fi 下强烈建议开启；服务端采用常量时间比对，连续输错 5 次锁定 30 秒")
+                                Text("公共 Wi-Fi 建议开启；连续输错 5 次将自动锁定 30 秒")
                                     .font(.caption)
                                     .foregroundColor(pal.textSecondary)
                             }

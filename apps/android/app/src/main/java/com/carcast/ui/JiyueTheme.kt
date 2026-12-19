@@ -271,7 +271,8 @@ enum class JiyueGlyph {
     CHEVRON_RIGHT,
     SUN,
     MOON,
-    SHIELD
+    SHIELD,
+    SPEAKER
 }
 
 @Composable
@@ -436,6 +437,20 @@ fun JiyueLineIcon(
                     lineTo(w * 0.65f, h * 0.42f)
                 }
                 drawPath(check, tint, style = stroke)
+            }
+            JiyueGlyph.SPEAKER -> {
+                val cone = Path().apply {
+                    moveTo(w * 0.16f, h * 0.40f)
+                    lineTo(w * 0.34f, h * 0.40f)
+                    lineTo(w * 0.54f, h * 0.22f)
+                    lineTo(w * 0.54f, h * 0.78f)
+                    lineTo(w * 0.34f, h * 0.60f)
+                    lineTo(w * 0.16f, h * 0.60f)
+                    close()
+                }
+                drawPath(cone, tint, style = stroke)
+                drawArc(tint, -42f, 84f, false, Offset(w * 0.50f, h * 0.34f), Size(w * 0.24f, h * 0.32f), style = stroke)
+                drawArc(tint, -48f, 96f, false, Offset(w * 0.56f, h * 0.22f), Size(w * 0.30f, h * 0.56f), style = stroke)
             }
         }
     }
@@ -1040,10 +1055,10 @@ fun LuminousFloatingNavBar(
 ) {
     val palette = LocalLuminousPalette.current
     val items = listOf(
-        Triple(0, "智联", JiyueGlyph.MIRROR_CAST),
-        Triple(1, "页面", JiyueGlyph.PORTAL),
+        Triple(0, "首页", JiyueGlyph.MIRROR_CAST),
+        Triple(1, "桌面", JiyueGlyph.PORTAL),
         Triple(2, "影音", JiyueGlyph.MEDIA),
-        Triple(3, "安全", JiyueGlyph.SHIELD)
+        Triple(3, "我的", JiyueGlyph.SHIELD)
     )
     Box(
         modifier = Modifier

@@ -395,14 +395,24 @@ private fun CarCastMainScreen(
     }
 
     fun toggleServer() {
-        val reqPerms = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            reqPerms += Manifest.permission.POST_NOTIFICATIONS
+        if (running) {
+            ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                action = CarCastServerService.ACTION_STOP_SERVER
+            })
+            Toast.makeText(ctx, "已停止车机互联服务", Toast.LENGTH_SHORT).show()
+            return
         }
-        permissionLauncher.launch(reqPerms.toTypedArray())
-        val action = if (running) CarCastServerService.ACTION_STOP_SERVER else CarCastServerService.ACTION_START_SERVER
-        val intent = Intent(ctx, CarCastServerService::class.java).apply { this.action = action }
-        if (running) ctx.startService(intent) else ContextCompat.startForegroundService(ctx, intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        }
+        ContextCompat.startForegroundService(
+            ctx,
+            Intent(ctx, CarCastServerService::class.java).apply {
+                action = CarCastServerService.ACTION_START_SERVER
+            }
+        )
     }
 
     fun toggleVirtualCast() {
@@ -527,10 +537,10 @@ private fun CarCastMainScreen(
                     onCycleQuality = {
                         virtualPreset = (virtualPreset + 1) % 4
                         val (vw, vh, fps, label) = when (virtualPreset) {
-                            0 -> Quadruple(1600, 800, 60, "1600×800 · 60fps（极速宽屏）")
-                            1 -> Quadruple(1920, 960, 60, "1920×960 · 60fps（高清宽屏）")
-                            2 -> Quadruple(1280, 720, 60, "1280×720 · 60fps（16:9 极速）")
-                            else -> Quadruple(1920, 1080, 30, "1920×1080 · 30fps（16:9 超清）")
+                            0 -> Quadruple(1600, 800, 60, "流畅宽屏 60fps（1600×800）")
+                            1 -> Quadruple(1920, 960, 60, "高清宽屏 60fps（1920×960）")
+                            2 -> Quadruple(1280, 720, 60, "标准 720P 60fps（1280×720）")
+                            else -> Quadruple(1920, 1080, 30, "超清 1080P 30fps（1920×1080）")
                         }
                         targetHeight = vh
                         targetFps = fps
@@ -546,11 +556,12 @@ private fun CarCastMainScreen(
                     },
                     onToggleAudioAndControl = {
                         audioEnabled = !audioEnabled
-                        Toast.makeText(
-                            ctx,
-                            if (audioEnabled) "已开启投屏声音（由车机网页播放）" else "已静音（推荐走车载蓝牙避免回音）",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        val tip = when {
+                            casting && !virtualMode -> if (audioEnabled) "已设为网页出声（下次重新开始主屏镜像时生效）" else "已设为静音（当前可在车机「⋯ 更多」随时静音）"
+                            audioEnabled -> "已开启投屏声音（由车机网页播放）"
+                            else -> "已静音（推荐走车载蓝牙，避免双声回音）"
+                        }
+                        Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
                     },
                     onOpenAccessibility = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     onJumpTab = { tab = it }
@@ -777,16 +788,16 @@ private fun LuminousHomeDashboard(
         else -> "未开启"
     }
     val presetText = when (virtualPreset) {
-        0 -> "1600×800 · ${targetFps}fps"
-        1 -> "1920×960 · ${targetFps}fps"
-        2 -> "1280×720 · ${targetFps}fps"
-        else -> "1920×1080 · ${targetFps}fps"
+        0 -> "流畅宽屏 · ${targetFps}fps"
+        1 -> "高清宽屏 · ${targetFps}fps"
+        2 -> "720P · ${targetFps}fps"
+        else -> "1080P · ${targetFps}fps"
     }
     val fluidStatus = when {
-        casting && virtualMode -> "LIVE 独立副屏 #$virtualDisplayId · 已连 $clientCount 台 · 点击复制"
-        casting -> "LIVE 主屏镜像中 · 已连 $clientCount 台 · 点击复制"
-        running -> "局域网服务在线 · 已连 $clientCount 台 · 点击复制"
-        else -> "服务未启动 · 点击右侧电源开启互联"
+        casting && virtualMode -> "车机副屏运行中 · 已连 $clientCount 台（点此复制网址）"
+        casting -> "主屏镜像中 · 已连 $clientCount 台（点此复制网址）"
+        running -> "服务在线 · 已连 $clientCount 台（点此复制网址）"
+        else -> "服务未开启 · 点右侧电源启动互联"
     }
     val themeTag = when (appTheme) {
         "light" -> "凝光浅色"
@@ -855,7 +866,7 @@ private fun LuminousHomeDashboard(
                 dateText = dateText,
                 running = running,
                 casting = casting,
-                sourceLabel = if (virtualMode) "独立副屏 #$virtualDisplayId" else "手机主屏",
+                sourceLabel = if (virtualMode) "车机专属副屏" else "手机主屏镜像",
                 clientCount = clientCount,
                 onClick = { onCopyUrl(primaryUrl) }
             )
@@ -882,8 +893,8 @@ private fun LuminousHomeDashboard(
                     if (advancedMode) {
                         LuminousControlTile(
                             glyph = JiyueGlyph.VIRTUAL_SCREEN,
-                            title = "独立副屏",
-                            subtitle = if (casting && virtualMode) "副屏 #$virtualDisplayId 运行中" else "一机双屏 · 免录屏弹窗",
+                            title = "车机专属副屏",
+                            subtitle = if (casting && virtualMode) "正在输出大屏 · 点此停止" else "手机照常用 · 车机跑横屏",
                             active = casting && virtualMode,
                             badge = if (casting && virtualMode) "LIVE" else "Shizuku",
                             activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
@@ -899,15 +910,15 @@ private fun LuminousHomeDashboard(
                 ) {
                     LuminousControlTile(
                         glyph = JiyueGlyph.QUALITY,
-                        title = "画质帧率",
-                        subtitle = presetText,
+                        title = "画质与帧率",
+                        subtitle = "$presetText · 点此切换",
                         active = false,
                         tall = false,
                         modifier = Modifier.weight(1f),
                         onClick = onCycleQuality
                     )
                     LuminousControlTile(
-                        glyph = JiyueGlyph.TOUCH,
+                        glyph = JiyueGlyph.SPEAKER,
                         title = "投屏声音",
                         subtitle = if (audioEnabled) "网页出声 · 系统内录" else "已静音 · 推荐走蓝牙",
                         active = audioEnabled,
@@ -1048,9 +1059,9 @@ private fun PortalEditorTab(
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-                Text("页面与主题", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("车机桌面与主题", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 Spacer(Modifier.height(2.dp))
-                Text("修改后通过 WebSocket 实时热更新到车机桌面", fontSize = 12.sp, color = palette.textSecondary)
+                Text("修改后车机大屏将实时同步生效", fontSize = 12.sp, color = palette.textSecondary)
             }
         }
 
@@ -1146,8 +1157,8 @@ private fun PortalEditorTab(
 
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("显示 Flux 灵感大时钟", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                            Text("在车机左主舞台展示超大细体时钟", fontSize = 11.sp, color = palette.textSecondary)
+                            Text("主屏显示大号时钟", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Text("在车机左控制栏展示超大细体时钟", fontSize = 11.sp, color = palette.textSecondary)
                         }
                         Switch(
                             checked = cfg.showClock,
@@ -1276,7 +1287,7 @@ private fun MediaRootsTab(
             Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
                 Text("本地影音库", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 Spacer(Modifier.height(2.dp))
-                Text("通过局域网 HTTP 206 范围流直出车机 60fps 硬件解码", fontSize = 12.sp, color = palette.textSecondary)
+                Text("局域网原画直放，车机 60fps 流畅播放电影与无损音乐", fontSize = 12.sp, color = palette.textSecondary)
             }
         }
         item {
@@ -1379,9 +1390,9 @@ private fun SecurityAndAboutTab(
     LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-                Text("安全与关于", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("我的与安全", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 Spacer(Modifier.height(2.dp))
-                Text("访问保护 · 权限透明清单 · 协议政策与版本信息", fontSize = 12.sp, color = palette.textSecondary)
+                Text("连接保护 · 权限管理 · 指南协议与版本信息", fontSize = 12.sp, color = palette.textSecondary)
             }
         }
 
@@ -1440,8 +1451,8 @@ private fun SecurityAndAboutTab(
 
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("允许车机端远程触摸反控", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                            Text("关闭后车机仅可观看投屏，无法触控手机", fontSize = 11.5.sp, color = palette.textSecondary)
+                            Text("允许车机大屏触控手机", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Text("关闭后车机只能观看画面，无法点击操作手机", fontSize = 11.5.sp, color = palette.textSecondary)
                         }
                         Switch(
                             checked = prefs.allowRemoteControl,
@@ -1493,8 +1504,8 @@ private fun SecurityAndAboutTab(
                             )
                             LuminousListRow(
                                 glyph = JiyueGlyph.SHIELD,
-                                title = "免弹窗录屏授权 (PROJECT_MEDIA)",
-                                subtitle = "一键授予持久化录屏权限，下次主屏镜像减少重复确认",
+                                title = "免重复确认录屏授权",
+                                subtitle = "开启后主屏镜像不再每次弹出系统录屏确认框",
                                 iconBg = palette.cyanSoft,
                                 iconTint = JiyueColors.Cyan,
                                 statusPill = "一键授权",
@@ -1507,7 +1518,7 @@ private fun SecurityAndAboutTab(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    "独立虚拟副屏 DPI 缩放档位（180/200 易触发平板横屏布局）",
+                                    "车机副屏界面大小（数值越小显示内容越多）",
                                     fontSize = 13.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = palette.textPrimary
@@ -1520,7 +1531,8 @@ private fun SecurityAndAboutTab(
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    listOf(160, 180, 200, 240, 280).forEach { dpi ->
+                                    val dpiOptions = listOf(160 to "超小", 180 to "平板", 200 to "推荐", 240 to "大字", 280 to "超大")
+                                    dpiOptions.forEach { (dpi, label) ->
                                         val selected = virtualDpi == dpi
                                         Box(
                                             modifier = Modifier
@@ -1532,8 +1544,8 @@ private fun SecurityAndAboutTab(
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
-                                                "${dpi}",
-                                                fontSize = 12.5.sp,
+                                                label,
+                                                fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = if (selected) Color.White else palette.textSecondary
                                             )
@@ -1541,7 +1553,7 @@ private fun SecurityAndAboutTab(
                                     }
                                 }
                                 Text(
-                                    "车机端 /cast「⋯ 更多」已开放：应用抽屉、物理熄屏、中文粘贴、音量切歌、副屏 DPI 与强制横屏。",
+                                    "车机主屏已解锁：一键原生导航、免投屏控手机音乐、车机/HD 应用直达与物理熄屏。",
                                     fontSize = 11.5.sp,
                                     color = palette.textSecondary
                                 )
@@ -1565,9 +1577,9 @@ private fun SecurityAndAboutTab(
                 Text("权限状态透明清单", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
                 JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                     LuminousListRow(
-                        glyph = JiyueGlyph.SHIELD,
-                        title = "系统音频内录（仅捕获媒体音）",
-                        subtitle = "绝不用于麦克风通话录音，仅局域网点对点播放",
+                        glyph = JiyueGlyph.SPEAKER,
+                        title = "投屏媒体声音权限",
+                        subtitle = "仅用于投屏时向车机传声，绝不录制麦克风通话",
                         iconBg = palette.accentSoft,
                         iconTint = JiyueColors.PurpleLight,
                         statusPill = if (audioPermGranted) "已授权" else "去授权",

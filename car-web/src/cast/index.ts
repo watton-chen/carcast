@@ -127,8 +127,8 @@ export class CastView {
 
         <div class="cast-placeholder" id="castPlaceholder">
           <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
-          <h2>等待宿主机开始投屏</h2>
-          <p>请在手机或 Mac 的 JY Cast App 中启动投屏</p>
+          <h2>等待手机 / Mac 开始投屏</h2>
+          <p>请在手机或 Mac 的 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
           <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
         </div>
 
@@ -156,11 +156,11 @@ export class CastView {
           <div class="cast-primary-grid">
             <button class="cast-tile-btn warn" id="hudMuteBtn">
               <span class="tile-ico">🔇</span>
-              <span class="tile-txt">开启声音</span>
+              <span class="tile-txt">车机出声: 关</span>
             </button>
             <button class="cast-tile-btn ok" id="hudControlBtn">
               <span class="tile-ico">👆</span>
-              <span class="tile-txt">反控: 开</span>
+              <span class="tile-txt">触控手机: 开</span>
             </button>
           </div>
 
@@ -174,12 +174,12 @@ export class CastView {
               <button class="cast-pill-btn" id="hudFsBtn">进入全屏</button>
             </div>
             <div class="cast-sub-row">
-              <span class="sub-label">性能指标浮层</span>
+              <span class="sub-label">帧率与码率显示</span>
               <button class="cast-pill-btn" id="hudStatsBtn">关闭</button>
             </div>
             <div class="cast-sub-row">
-              <span class="sub-label">悬浮条归位</span>
-              <button class="cast-pill-btn" id="hudResetFabBtn">重置左侧</button>
+              <span class="sub-label">悬浮条复位</span>
+              <button class="cast-pill-btn" id="hudResetFabBtn">回到左侧</button>
             </div>
           </div>
 
@@ -201,12 +201,12 @@ export class CastView {
             </div>
             <div class="cast-more-body" id="castVirtualRows" style="display:none;">
               <div class="cast-sub-row">
-                <span class="sub-label">副屏 DPI 缩放</span>
-                <button class="cast-pill-btn" id="hudDpiBtn">200 DPI</button>
+                <span class="sub-label">画面文字大小</span>
+                <button class="cast-pill-btn" id="hudDpiBtn">推荐 200</button>
               </div>
               <div class="cast-sub-row">
-                <span class="sub-label">副屏强制横屏</span>
-                <button class="cast-pill-btn active" id="hudLandscapeBtn">已强制横屏</button>
+                <span class="sub-label">锁定横屏显示</span>
+                <button class="cast-pill-btn active" id="hudLandscapeBtn">已锁定</button>
               </div>
             </div>
           </div>
@@ -316,11 +316,11 @@ export class CastView {
         this.videoEl.play().catch(() => {});
         await this.pcmPlayer.enable().catch(() => {});
         this.muteBtn.className = 'cast-tile-btn ok';
-        this.muteBtn.innerHTML = '<span class="tile-ico">🔊</span><span class="tile-txt">声音已开</span>';
+        this.muteBtn.innerHTML = '<span class="tile-ico">🔊</span><span class="tile-txt">车机出声: 开</span>';
       } else {
         this.pcmPlayer.disable();
         this.muteBtn.className = 'cast-tile-btn warn';
-        this.muteBtn.innerHTML = '<span class="tile-ico">🔇</span><span class="tile-txt">开启声音</span>';
+        this.muteBtn.innerHTML = '<span class="tile-ico">🔇</span><span class="tile-txt">车机出声: 关</span>';
       }
       this.bumpHud();
     });
@@ -329,8 +329,8 @@ export class CastView {
       this.controlActive = !this.controlActive;
       this.controlBtn.className = this.controlActive ? 'cast-tile-btn ok' : 'cast-tile-btn';
       this.controlBtn.innerHTML = this.controlActive
-        ? '<span class="tile-ico">👆</span><span class="tile-txt">反控: 开</span>'
-        : '<span class="tile-ico">🚫</span><span class="tile-txt">反控: 关</span>';
+        ? '<span class="tile-ico">👆</span><span class="tile-txt">触控手机: 开</span>'
+        : '<span class="tile-ico">🚫</span><span class="tile-txt">触控手机: 关</span>';
       this.bumpHud();
     });
 
@@ -1049,7 +1049,7 @@ export class CastView {
         this.currentScreenOff = Boolean(data.screenOff);
         this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
         this.screenBtn.classList.toggle('active', this.currentScreenOff);
-        this.showToast(this.currentScreenOff ? '手机已物理熄屏（防烧屏省电）' : '已唤醒手机屏幕');
+        this.showToast(this.currentScreenOff ? '手机屏幕已熄灭（投屏与触控不受影响）' : '已唤醒手机屏幕');
       } else {
         this.showToast('当前设备不支持物理熄屏');
       }

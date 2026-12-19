@@ -68,7 +68,7 @@ export class MediaView {
             <div class="cos-fluid-cloud" style="cursor:default;">
               <div class="fluid-text-group" style="padding-left:6px;">
                 <span class="dot on"></span>
-                <span>本地车机影院 & 无损音乐台 · HTTP 206 硬件直解</span>
+                <span>本地车机影院 & 无损音乐台 · 60fps 原画直放</span>
               </div>
             </div>
             <div class="cos-top-right">
@@ -92,7 +92,7 @@ export class MediaView {
                     <div class="media-disc-core">🎵</div>
                   </div>
                   <div class="media-audio-title" id="mediaAudioTitle">无损音乐台</div>
-                  <div class="media-audio-meta" id="mediaAudioMeta">本地 HTTP 206 原声直出</div>
+                  <div class="media-audio-meta" id="mediaAudioMeta">本地局域网无损原声直出</div>
                 </div>
               </div>
               <div class="media-now-bar">
@@ -206,7 +206,7 @@ export class MediaView {
       }
     } catch {
       document.getElementById('mediaList')!.innerHTML =
-        '<div class="media-item">加载目录失败，请确认宿主服务在线</div>';
+        '<div class="media-item">加载目录失败，请确认手机或 Mac 端服务已开启</div>';
     }
   }
 

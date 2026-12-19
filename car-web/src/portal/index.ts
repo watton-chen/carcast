@@ -188,10 +188,10 @@ export class PortalView {
       const topBar = document.createElement('div');
       topBar.className = 'cos-topbar';
       const hostLabel = info
-        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '投屏运行中') : proReady ? '原生车机直达已就绪' : 'JY Cast 座舱在线'}`
+        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '投屏运行中') : proReady ? '原生导航与直达就绪' : '座舱互联已就绪'}`
         : wsOk
-          ? 'JY Cast 宿主机已连接'
-          : '正在搜索宿主机...';
+          ? '设备已连接'
+          : '正在连接手机或 Mac...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
       const themeLabel = activeTheme === 'light' ? '☀️ 凝光浅色' : activeTheme === 'amoled' ? '🌑 纯黑 AMOLED' : '🌙 光场深色';
       topBar.innerHTML = `
@@ -262,8 +262,8 @@ export class PortalView {
     const clockCard = document.createElement('div');
     clockCard.className = 'cos-flux-card';
     const hostSub = info
-      ? `${info.deviceName} · ${proReady ? 'Shizuku 免投屏直达就绪' : '60fps 纯局域网座舱'}`
-      : '请保持车机与宿主机处于同一局域网';
+      ? `${info.deviceName} · ${proReady ? '原生导航与车机直达已就绪' : '60fps 纯局域网互联'}`
+      : '请保持车机与手机/Mac 处于同一局域网';
     clockCard.innerHTML = `
       <div class="flux-row">
         <div class="flux-left">
@@ -380,7 +380,7 @@ export class PortalView {
         </div>
         <div class="media-hero-mid">
           <div class="card-title">本地车机影院 & 音乐台</div>
-          <div class="card-sub">HTTP 206 范围流 · 断点续播 · 倍速切换 · 大封面无损连播</div>
+          <div class="card-sub">原画直放 · 断点续播 · 倍速切换 · 大封面无损连播</div>
         </div>
         <div class="media-hero-foot">
           <div class="hero-specs">
@@ -437,7 +437,7 @@ export class PortalView {
       <div class="stage-head">
         <div class="stage-tabs" id="portalStageTabs">
           <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">★ 座舱应用中心</button>
-          <button class="stage-tab ${this.stageTab === 'music' ? 'active' : ''}" data-stage-tab="music">🎵 音乐网页版</button>
+          <button class="stage-tab ${this.stageTab === 'music' ? 'active' : ''}" data-stage-tab="music">♫ 音乐网页版</button>
           ${proReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">📱 车机/HD 原生</button>` : ''}
           <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">🌐 本地与站点</button>
         </div>
@@ -1045,13 +1045,13 @@ export class PortalView {
         <div class="cos-modal-head">
           <div>
             <div class="cos-modal-title">JY Cast · v${escapeHtml(info?.version || WEB_APP_VERSION)}</div>
-            <div class="cos-modal-sub">原生车机级 Web 座舱 · 纯局域网零云端上传</div>
+            <div class="cos-modal-sub">车机互联座舱 · 纯局域网直连，不上传云端</div>
           </div>
           <button class="cast-pop-close" id="aboutCloseBtn" aria-label="关闭">✕</button>
         </div>
         <div class="cos-modal-body">
           <p><strong>连接安全：</strong>${escapeHtml(secStatus)}</p>
-          <p><strong>座舱理念：</strong>日常高频影音、音乐与快捷导航直接在 Web 主屏完成；投屏与 Shizuku 虚拟副屏作为底层增强按需无感唤起。</p>
+          <p><strong>使用提示：</strong>日常影音、音乐与快捷导航可直接在座舱主屏使用；投屏页的悬浮条支持自由拖动并自动吸附屏幕四边。</p>
           <p><strong>行车安全须知：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频，请仅在安全驻车或由副驾/后排操作。</p>
           <p><strong>隐私与开源声明：</strong>本软件零云端服务器、零第三方统计 SDK，遵循《隐私政策》《用户服务协议》及开源许可。</p>
         </div>

@@ -86,7 +86,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
         <div class="cos-modal-head">
           <div>
             <div class="cos-modal-title">🔒 局域网安全验证</div>
-            <div class="cos-modal-sub">宿主机已开启 6 位访问安全码保护，请输入手机或 Mac 端显示的安全码</div>
+            <div class="cos-modal-sub">对方设备已开启 6 位访问安全码保护，请输入手机或 Mac 上显示的安全码</div>
           </div>
         </div>
         <div class="pin-dots" id="pinDots">
@@ -142,7 +142,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
           errEl.textContent = data.error || '安全码校验失败';
         }
       } catch {
-        errEl.textContent = '连接宿主机失败，请检查热点或 Wi-Fi';
+        errEl.textContent = '连接手机或 Mac 失败，请检查热点或 Wi-Fi';
       }
     };
 
