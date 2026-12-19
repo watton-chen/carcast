@@ -3,6 +3,10 @@ package com.carcast.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Rect
 import android.net.Uri
 import com.carcast.model.AppPreferences
 import com.carcast.model.PortalConfig
@@ -145,62 +149,43 @@ class ConfigStore(private val context: Context) {
     }
 
     /**
-     * 从手机相册导入车机座舱壁纸：两阶段安全采样缩放至最长边 ≤ 2032px 并压缩为 JPEG，避免大图 OOM 与高流量占用。
+     * 从手机相册导入车机座舱壁纸：
+     * 1. 优先使用 API 29+ 原生 ImageDecoder（单次读取，完整支持 JPEG/PNG/WebP/HEIC/HEIF/AVIF/10-bit ProXDR 及 EXIF 自动旋转）
+     * 2. 若相册提供非 seekable 虚拟流，自动单次拷贝至本地缓存文件后二次解码（含 BitmapFactory 兜底）
+     * 3. 统一绘制到 ARGB_8888 画布并压缩为最长边 ≤ 2032px 的 JPEG，彻底杜绝硬件位图/F16/透明通道编码失败
      */
     fun importWallpaperUri(uri: Uri): Long {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, bounds)
-        } ?: throw IllegalArgumentException("无法读取所选图片")
-
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            throw IllegalArgumentException("无效的图片文件格式")
-        }
-
         val maxDim = 2032
-        var sample = 1
-        val rawLong = max(bounds.outWidth, bounds.outHeight)
-        while (rawLong / sample > maxDim * 2) {
-            sample *= 2
-        }
-
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        val decoded = resolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, decodeOpts)
-        } ?: throw IllegalArgumentException("图片解码失败")
-
-        val finalBmp = try {
-            val longEdge = max(decoded.width, decoded.height)
-            if (longEdge > maxDim) {
-                val scale = maxDim.toFloat() / longEdge.toFloat()
-                val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
-                val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, dstW, dstH, true).also {
-                    if (it !== decoded) decoded.recycle()
-                }
-            } else {
-                decoded
+        val decoded = decodeWallpaperBitmap(uri, maxDim)
+        val outBmp = try {
+            val longEdge = max(decoded.width, decoded.height).coerceAtLeast(1)
+            val scale = if (longEdge > maxDim) maxDim.toFloat() / longEdge.toFloat() else 1f
+            val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+            val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+            Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888).also { canvasBmp ->
+                val canvas = Canvas(canvasBmp)
+                canvas.drawColor(Color.rgb(8, 11, 18))
+                canvas.drawBitmap(decoded, null, Rect(0, 0, dstW, dstH), null)
             }
-        } catch (err: Throwable) {
+        } finally {
             if (!decoded.isRecycled) decoded.recycle()
-            throw err
         }
 
         try {
             val tmp = File(context.filesDir, "wallpaper.jpg.tmp")
             tmp.outputStream().use { out ->
-                if (!finalBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
-                    throw IllegalStateException("壁纸编码失败")
+                if (!outBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
+                    throw IllegalStateException("壁纸 JPEG 编码失败")
                 }
+                out.flush()
             }
             if (wallpaperFile.exists()) wallpaperFile.delete()
-            tmp.renameTo(wallpaperFile)
+            if (!tmp.renameTo(wallpaperFile)) {
+                tmp.copyTo(wallpaperFile, overwrite = true)
+                tmp.delete()
+            }
         } finally {
-            if (!finalBmp.isRecycled) finalBmp.recycle()
+            if (!outBmp.isRecycled) outBmp.recycle()
         }
 
         val version = System.currentTimeMillis()
@@ -215,6 +200,89 @@ class ConfigStore(private val context: Context) {
             )
         )
         return version
+    }
+
+    private fun decodeWithImageDecoder(source: ImageDecoder.Source, maxDim: Int): Bitmap {
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            val srcW = info.size.width
+            val srcH = info.size.height
+            val longEdge = max(srcW, srcH)
+            if (longEdge > maxDim && srcW > 0 && srcH > 0) {
+                val scale = maxDim.toFloat() / longEdge.toFloat()
+                val dstW = (srcW * scale).roundToInt().coerceAtLeast(1)
+                val dstH = (srcH * scale).roundToInt().coerceAtLeast(1)
+                decoder.setTargetSize(dstW, dstH)
+            }
+        }
+    }
+
+    private fun decodeFileWithBitmapFactory(file: File, maxDim: Int): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException("无法识别的图片格式")
+        }
+        var sample = 1
+        val rawLong = max(bounds.outWidth, bounds.outHeight)
+        while (rawLong / sample > maxDim * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, opts)
+            ?: throw IllegalArgumentException("图片解码失败")
+    }
+
+    private fun decodeWallpaperBitmap(uri: Uri, maxDim: Int): Bitmap {
+        val resolver = context.contentResolver
+
+        // Tier 1: 直接由系统 ImageDecoder 解码 URI（零临时文件，原生支持 HEIC/AVIF/ProXDR/EXIF 旋转）
+        val directResult = runCatching {
+            decodeWithImageDecoder(ImageDecoder.createSource(resolver, uri), maxDim)
+        }
+        if (directResult.isSuccess) return directResult.getOrThrow()
+
+        // Tier 2: 单次读取流并落盘到本地缓存，兼容非 seekable / 一次性相册虚拟流
+        val rawTmp = File(context.cacheDir, "wallpaper_raw_${System.currentTimeMillis()}.tmp")
+        try {
+            val stream = runCatching { resolver.openInputStream(uri) }.getOrNull()
+                ?: runCatching { resolver.openAssetFileDescriptor(uri, "r")?.createInputStream() }.getOrNull()
+                ?: throw IllegalArgumentException(
+                    "无法读取相册图片（${directResult.exceptionOrNull()?.message ?: "无读取权限"}）"
+                )
+
+            val maxRawBytes = 60L * 1024L * 1024L
+            stream.use { input ->
+                rawTmp.outputStream().use { out ->
+                    val buf = ByteArray(16_384)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxRawBytes) {
+                            throw IllegalArgumentException("所选图片体积超过 60MB 上限")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            if (!rawTmp.exists() || rawTmp.length() == 0L) {
+                throw IllegalArgumentException("所选图片内容为空，请确认云端原图已下载到本地")
+            }
+
+            return runCatching {
+                decodeWithImageDecoder(ImageDecoder.createSource(rawTmp), maxDim)
+            }.getOrElse {
+                decodeFileWithBitmapFactory(rawTmp, maxDim)
+            }
+        } finally {
+            runCatching { if (rawTmp.exists()) rawTmp.delete() }
+        }
     }
 
     fun clearWallpaper() {

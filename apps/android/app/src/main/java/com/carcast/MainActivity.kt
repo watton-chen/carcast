@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -70,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,8 +118,11 @@ import com.carcast.ui.LocalLuminousPalette
 import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.rememberAnimatedLuminousPalette
 import com.carcast.util.NetworkUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -380,24 +385,38 @@ private fun CarCastMainScreen(
         }
     }
 
-    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            runCatching { store.importWallpaperUri(uri) }
-                .onSuccess {
-                    onPrefsChanged(store.load())
-                    if (running) {
-                        ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
-                            action = CarCastServerService.ACTION_RELOAD_CONFIG
-                        })
-                    }
-                    Toast.makeText(ctx, "座舱壁纸已同步到车机大屏（已开启 LTPO 防烧屏保护）", Toast.LENGTH_SHORT).show()
+    val ioScope = rememberCoroutineScope()
+
+    fun importWallpaperAsync(uri: Uri) {
+        Toast.makeText(ctx, "正在处理并同步壁纸...", Toast.LENGTH_SHORT).show()
+        ioScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { store.importWallpaperUri(uri) }
+            }
+            result.onSuccess {
+                onPrefsChanged(store.load())
+                if (running) {
+                    ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                        action = CarCastServerService.ACTION_RELOAD_CONFIG
+                    })
                 }
-                .onFailure {
-                    Toast.makeText(ctx, "导入壁纸失败：${it.message}", Toast.LENGTH_LONG).show()
-                }
+                Toast.makeText(ctx, "座舱壁纸已同步到车机大屏（已开启 LTPO 防烧屏保护）", Toast.LENGTH_SHORT).show()
+            }.onFailure { err ->
+                Toast.makeText(ctx, "导入壁纸失败：${err.message ?: err.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            }
         }
+    }
+
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) importWallpaperAsync(uri)
+    }
+
+    val wallpaperFallbackLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) importWallpaperAsync(uri)
     }
 
     fun handleShizukuAction() {
@@ -658,7 +677,15 @@ private fun CarCastMainScreen(
                             store.clearCustomSite()
                             saveAndNotify(store.load())
                         },
-                        onPickWallpaper = { wallpaperPickerLauncher.launch("image/*") },
+                        onPickWallpaper = {
+                            runCatching {
+                                wallpaperPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }.onFailure {
+                                wallpaperFallbackLauncher.launch(arrayOf("image/*"))
+                            }
+                        },
                         onClearWallpaper = {
                             store.clearWallpaper()
                             saveAndNotify(store.load())
