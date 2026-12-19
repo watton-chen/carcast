@@ -6,7 +6,7 @@
 
 ## 一、全端通用上架项
 
-- [x] **统一版本号**：`VERSION` 文件定义 `1.0.0`（Build `100`），Android `build.gradle.kts`、macOS `Info.plist` / `AppMeta.swift`、Car Web `package.json` 及内置关于页四处完全一致。
+- [x] **统一版本号**：`VERSION` 文件定义 `1.5.0`（Build `150`），Android `build.gradle.kts`、macOS `Info.plist` / `AppMeta.swift`、Car Web `package.json` 及内置关于页四处完全一致。
 - [x] **合规法律文档**：仓库根目录及三端 App 内置均可直接阅读《隐私政策》《用户服务协议（含行车安全免责）》《第三方开源软件许可》。
 - [x] **隐私最小化**：零云端数据收集、零第三方统计 SDK、首次启动合规同意弹窗（同意前不自动启动后台服务）。
 - [x] **安全加固**：6 位局域网访问安全码 + 常量时间校验 + 5 次错误锁 30 秒防爆破 + WebSocket Origin 防 CSWSH + HTTP 安全头 + Zip-Slip/Zip-Bomb 防护 + `allowBackup="false"`。
@@ -38,7 +38,7 @@
 
 ## 三、macOS 上架 / 独立分发特别事项
 
-- [x] **`Info.plist` 完整度**：已补齐 `CFBundleShortVersionString` (`1.0.0`)、`CFBundleVersion` (`100`)、`LSApplicationCategoryType` (`public.app-category.utilities`)、`NSHumanReadableCopyright`、`NSScreenCaptureUsageDescription`、`NSLocalNetworkUsageDescription`、`NSAppleEventsUsageDescription`。
+- [x] **`Info.plist` 完整度**：已补齐 `CFBundleShortVersionString` (`1.5.0`)、`CFBundleVersion` (`150`)、`LSApplicationCategoryType` (`public.app-category.utilities`)、`NSHumanReadableCopyright`、`NSScreenCaptureUsageDescription`、`NSLocalNetworkUsageDescription`、`NSAppleEventsUsageDescription`。
 - [ ] **Developer ID 签名与 Apple 公证（推荐，因辅助功能反控需非沙盒权限）**：
   1. 准备 Apple Developer ID Application 证书；
   2. 启用 Hardened Runtime 签名并提交 `notarytool` 公证 + `stapler` 装订后打包为 `.dmg` 发布。

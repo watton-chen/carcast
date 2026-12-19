@@ -1,4 +1,4 @@
-# JY Cast 统一协议规范 (v1.0.0)
+# JY Cast 统一协议规范 (v1.5.0)
 
 本文档定义 `car-web`（车机浏览器前端）与宿主端（`apps/macos` / `apps/android`）之间的全部 HTTP、安全鉴权、WebSocket 与 WebRTC DataChannel 契约。
 
@@ -10,7 +10,7 @@
   - `Referrer-Policy: no-referrer`
 
 ## 2. 安全码鉴权（可选 6 位 PIN）
-- `GET /api/auth/status`：免鉴权，返回 `{"pinRequired": bool, "authenticated": bool, "lockedSeconds": int, "version": "1.0.0", "platform": "android"|"macos"}`。
+- `GET /api/auth/status`：免鉴权，返回 `{"pinRequired": bool, "authenticated": bool, "lockedSeconds": int, "version": "1.5.0", "platform": "android"|"macos"}`。
 - `POST /api/auth/verify`：请求体 `{"pin": "123456"}`，服务端常量时间比对 + 按客户端 IP 防爆破限流（连续 5 次错误锁定 30 秒，返回 `429 Too Many Requests`）；通过后下发 `Set-Cookie: carcast_pin=...; Path=/; SameSite=Strict`。
 - 开启 `pinRequired` 时，所有敏感接口（`/api/info`、`/api/config`、`/api/media/*`、`/custom/*`、`/ws`）支持以下任一方式鉴权：
   1. HTTP Header `X-CarCast-Pin: <6位安全码>`
