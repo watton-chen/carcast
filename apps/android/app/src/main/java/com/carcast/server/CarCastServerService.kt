@@ -215,6 +215,17 @@ class CarCastServerService : Service() {
     @Volatile
     private var lastObservedDisplayBounds: Pair<Int, Int> = 0 to 0
 
+    private val pendingDisplayResize = Runnable {
+        if (::rtcEngine.isInitialized && rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
+            val (outW, outH) = computeCaptureDimensions(lastTargetHeight)
+            val alignedW = AndroidScreenRtcEngine.align16(outW)
+            val alignedH = AndroidScreenRtcEngine.align16(outH)
+            if (alignedW != rtcEngine.currentWidth || alignedH != rtcEngine.currentHeight) {
+                rtcEngine.updateOrientation(outW, outH, lastFps)
+            }
+        }
+    }
+
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
@@ -224,12 +235,8 @@ class CarCastServerService : Service() {
             if (bounds == lastObservedDisplayBounds) return
             lastObservedDisplayBounds = bounds
             if (::rtcEngine.isInitialized && rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
-                mainHandler.postDelayed({
-                    if (::rtcEngine.isInitialized && rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
-                        val (outW, outH) = computeCaptureDimensions(lastTargetHeight)
-                        rtcEngine.updateOrientation(outW, outH, lastFps)
-                    }
-                }, 120L)
+                mainHandler.removeCallbacks(pendingDisplayResize)
+                mainHandler.postDelayed(pendingDisplayResize, 350L)
             }
         }
     }
@@ -309,6 +316,7 @@ class CarCastServerService : Service() {
                     if (dataIntent == null) {
                         throw IllegalStateException("未收到录屏授权数据")
                     }
+                    lastObservedDisplayBounds = currentDefaultDisplayBounds()
                     val (outW, outH) = computeCaptureDimensions(targetHeight)
                     rtcEngine.startCapture(resultCode, dataIntent, outW, outH, fps, audioEnabled)
                     _casting.value = true
@@ -387,11 +395,6 @@ class CarCastServerService : Service() {
     @Suppress("DEPRECATION")
     private fun currentDefaultDisplayBounds(): Pair<Int, Int> {
         runCatching {
-            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val b = wm.maximumWindowMetrics.bounds
-                if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
-            }
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             val d = dm.getDisplay(Display.DEFAULT_DISPLAY)
             if (d != null) {
@@ -506,6 +509,7 @@ class CarCastServerService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(pendingDisplayResize)
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.unregisterDisplayListener(displayListener)

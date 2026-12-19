@@ -783,10 +783,21 @@ export class CastView {
         } catch { /* ignore */ }
       }
       const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
+      const tryPlay = () => {
+        const p = this.videoEl.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            this.videoEl.muted = true;
+            this.videoEl.play().catch(() => {});
+          });
+        }
+      };
       this.videoEl.srcObject = stream;
       this.videoEl.muted = !this.soundUnlocked;
       this.videoEl.disablePictureInPicture = true;
-      this.videoEl.play().catch(() => {});
+      this.videoEl.onloadedmetadata = tryPlay;
+      ev.track.onunmute = tryPlay;
+      tryPlay();
       this.placeholderEl.style.display = 'none';
       this.setHudOpen(false);
     };
@@ -797,11 +808,27 @@ export class CastView {
       }
     };
 
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+    let retriedOnFail = false;
+    const handleDrop = () => {
+      if (pc !== this.pc) return;
+      const state = pc.connectionState;
+      const ice = pc.iceConnectionState;
+      if (state === 'failed' || ice === 'failed') {
+        this.placeholderEl.style.display = 'flex';
+        if (!retriedOnFail && this.opts.getInfo()?.casting) {
+          retriedOnFail = true;
+          window.setTimeout(() => {
+            if (pc === this.pc && this.opts.getInfo()?.casting) {
+              this.joinIfReady();
+            }
+          }, 800);
+        }
+      } else if (state === 'disconnected' || state === 'closed') {
         this.placeholderEl.style.display = 'flex';
       }
     };
+    pc.onconnectionstatechange = handleDrop;
+    pc.oniceconnectionstatechange = handleDrop;
 
     await pc.setRemoteDescription(offerSdp);
     try {

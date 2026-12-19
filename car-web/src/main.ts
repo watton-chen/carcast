@@ -85,11 +85,20 @@ function mountRoute(): void {
     });
   }
 
-  const rootChild = appEl.firstElementChild as HTMLElement | null;
-  if (rootChild) {
-    rootChild.classList.remove('cos-view-enter');
-    void rootChild.offsetWidth;
-    rootChild.classList.add('cos-view-enter');
+  // 严格禁止在 /cast 投屏容器上挂载 transform 过渡动画：
+  // Android 12L 车机 WebView / Chromium 中，animation-fill-mode: both 保留的 transform 层会破坏硬解 <video> 合成导致黑屏无画面
+  if (currentRoute !== '/cast') {
+    const rootChild = appEl.firstElementChild as HTMLElement | null;
+    if (rootChild) {
+      rootChild.classList.remove('cos-view-enter');
+      void rootChild.offsetWidth;
+      rootChild.classList.add('cos-view-enter');
+      rootChild.addEventListener(
+        'animationend',
+        () => rootChild.classList.remove('cos-view-enter'),
+        { once: true }
+      );
+    }
   }
 }
 
