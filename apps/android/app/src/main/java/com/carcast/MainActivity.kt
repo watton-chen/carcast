@@ -108,12 +108,17 @@ import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.rememberAnimatedLuminousPalette
 import com.carcast.util.NetworkUtils
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        val resumeTick = MutableStateFlow(0)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -127,6 +132,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumeTick.value += 1
         if (ConfigStore(this).load().advancedModeEnabled) {
             ShizukuManager.refreshStatus()
         }
@@ -193,7 +199,15 @@ private fun CarCastMainScreen(
     val lastError by CarCastServerService.lastError.collectAsState()
     val shizukuStatus by ShizukuManager.status.collectAsState()
     val physicalScreenOff by ShizukuManager.physicalScreenOff.collectAsState()
+    val resumeTick by MainActivity.resumeTick.collectAsState()
     val effectiveShizukuReady = prefs.advancedModeEnabled && shizukuStatus == ShizukuStatus.READY
+    var permRefreshKey by remember { mutableIntStateOf(0) }
+    val audioPermGranted = remember(resumeTick, permRefreshKey) {
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    }
+    val accessibilityReady = remember(resumeTick, permRefreshKey) {
+        CarCastAccessibilityService.isEnabled()
+    }
 
     var targetHeight by remember { mutableIntStateOf(800) }
     var targetFps by remember { mutableIntStateOf(60) }
@@ -270,9 +284,23 @@ private fun CarCastMainScreen(
         }
     }
 
+    fun openAppDetailsSettings(tip: String) {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", ctx.packageName, null)
+            )
+            ctx.startActivity(intent)
+            Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(ctx, "无法打开系统应用设置：${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { results ->
+        permRefreshKey += 1
         if (pendingCastAfterPerm) {
             pendingCastAfterPerm = false
             runCatching {
@@ -280,6 +308,12 @@ private fun CarCastMainScreen(
                 projectionLauncher.launch(mp.createScreenCaptureIntent())
             }.onFailure {
                 Toast.makeText(ctx, "请求录屏失败：${it.message}", Toast.LENGTH_LONG).show()
+            }
+        } else if (results.containsKey(Manifest.permission.RECORD_AUDIO)) {
+            if (results[Manifest.permission.RECORD_AUDIO] == true) {
+                Toast.makeText(ctx, "已授予系统音频内录权限", Toast.LENGTH_SHORT).show()
+            } else {
+                openAppDetailsSettings("请在系统权限设置中开启录音/音频权限以启用内录")
             }
         }
     }
@@ -466,7 +500,7 @@ private fun CarCastMainScreen(
                     virtualPreset = virtualPreset,
                     targetFps = targetFps,
                     audioEnabled = audioEnabled,
-                    accessibilityReady = CarCastAccessibilityService.isEnabled(),
+                    accessibilityReady = accessibilityReady,
                     clientCount = clientCount,
                     port = prefs.port,
                     ips = ips,
@@ -545,8 +579,22 @@ private fun CarCastMainScreen(
                     shizukuStatus = shizukuStatus,
                     physicalScreenOff = physicalScreenOff,
                     virtualDpi = virtualDpi,
-                    accessibilityReady = CarCastAccessibilityService.isEnabled(),
-                    audioPermGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                    accessibilityReady = accessibilityReady,
+                    audioPermGranted = audioPermGranted,
+                    onRequestOrManageAudioPerm = {
+                        if (audioPermGranted) {
+                            openAppDetailsSettings("已打开系统应用权限页，可随时查看或管理")
+                        } else {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                        }
+                    },
+                    onOpenAccessibility = {
+                        runCatching {
+                            ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }.onFailure {
+                            Toast.makeText(ctx, "无法打开无障碍设置：${it.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onUpdatePrefs = { saveAndNotify(it) },
                     onEnableAdvancedMode = {
                         ShizukuManager.init(ctx)
@@ -1262,6 +1310,8 @@ private fun SecurityAndAboutTab(
     virtualDpi: Int,
     accessibilityReady: Boolean,
     audioPermGranted: Boolean,
+    onRequestOrManageAudioPerm: () -> Unit,
+    onOpenAccessibility: () -> Unit,
     onUpdatePrefs: (AppPreferences) -> Unit,
     onEnableAdvancedMode: () -> Unit,
     onDisableAdvancedMode: () -> Unit,
@@ -1489,24 +1539,20 @@ private fun SecurityAndAboutTab(
                         subtitle = "绝不用于麦克风通话录音，仅局域网点对点播放",
                         iconBg = palette.accentSoft,
                         iconTint = JiyueColors.PurpleLight,
-                        statusPill = if (audioPermGranted) "已授权" else "按需申请",
+                        statusPill = if (audioPermGranted) "已授权" else "去授权",
                         statusActive = audioPermGranted,
                         showDivider = true,
-                        onClick = { onOpenDoc("隐私政策", LegalDocs.PRIVACY_POLICY) }
+                        onClick = onRequestOrManageAudioPerm
                     )
                     LuminousListRow(
                         glyph = JiyueGlyph.KEY,
-                        title = if (prefs.advancedModeEnabled) "Shizuku / 无障碍反控权限" else "无障碍触摸反控权限",
+                        title = "无障碍触摸反控权限",
                         subtitle = "仅注入点击与滑动坐标，不读取屏幕文字与密码",
                         iconBg = palette.emeraldSoft,
                         iconTint = JiyueColors.Emerald,
-                        statusPill = when {
-                            shizukuReady -> "Shizuku就绪"
-                            accessibilityReady -> "无障碍就绪"
-                            else -> "未开启"
-                        },
-                        statusActive = shizukuReady || accessibilityReady,
-                        onClick = { onOpenDoc("隐私政策", LegalDocs.PRIVACY_POLICY) }
+                        statusPill = if (accessibilityReady) "已开启" else "去设置",
+                        statusActive = accessibilityReady,
+                        onClick = onOpenAccessibility
                     )
                 }
             }
