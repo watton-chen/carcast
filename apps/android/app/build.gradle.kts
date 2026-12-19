@@ -23,6 +23,17 @@ android {
     }
 
     signingConfigs {
+        // 固定开发/侧载签名证书，避免 GitHub Actions 每次新建 VM 随机生成 debug.keystore 导致覆盖安装提示「签名不一致」
+        val fixedDebugKs = file("debug.keystore")
+        if (fixedDebugKs.exists()) {
+            getByName("debug") {
+                storeFile = fixedDebugKs
+                storePassword = "android"
+                keyAlias = "jycastdebug"
+                keyPassword = "android"
+            }
+        }
+
         val ksPath = System.getenv("CARCAST_KEYSTORE_PATH")
         if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
             create("release") {

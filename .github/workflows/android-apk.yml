@@ -66,7 +66,7 @@ jobs:
           if [ -n "${CARCAST_KEYSTORE_PATH:-}" ]; then
             echo "- Release Signing: **Official Release Keystore**" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "- Release Signing: **Debug Fallback Keystore (ready for direct phone sideloading)**" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Release Signing: **Fixed Dev Keystore (consistent signature for seamless overwrite upgrades)**" >> "$GITHUB_STEP_SUMMARY"
           fi
           ls -lh apps/android/app/build/outputs/apk/debug/*.apk apps/android/app/build/outputs/apk/release/*.apk | awk '{print "- `" $9 "` : **" $5 "**"}' >> "$GITHUB_STEP_SUMMARY"
 
