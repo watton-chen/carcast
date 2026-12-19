@@ -1,4 +1,14 @@
-import type { PortalConfig, PortalWidget } from '../types';
+import type { PortalConfig, PortalWidget, WallpaperPresetId } from '../types';
+
+const VALID_WALLPAPERS = new Set<WallpaperPresetId>([
+  'none',
+  'nebula',
+  'aurora',
+  'sunset',
+  'ocean',
+  'ltpo_stars',
+  'custom'
+]);
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   portalMode: 'dashboard',
@@ -6,6 +16,10 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   showClock: true,
   showStatusBar: true,
   customSiteEntry: 'index.html',
+  wallpaper: 'none',
+  wallpaperDim: 45,
+  wallpaperVersion: 0,
+  wallpaperBurnInGuard: true,
   widgets: [
     {
       id: 'cast',
@@ -67,6 +81,12 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
         .sort((a, b) => a.order - b.order)
     : structuredClone(DEFAULT_PORTAL_CONFIG.widgets);
 
+  const rawWp = input.wallpaper as WallpaperPresetId | undefined;
+  const wallpaper: WallpaperPresetId = rawWp && VALID_WALLPAPERS.has(rawWp) ? rawWp : 'none';
+  const rawDim = typeof input.wallpaperDim === 'number' && Number.isFinite(input.wallpaperDim) ? input.wallpaperDim : 45;
+  const wallpaperDim = Math.max(20, Math.min(75, Math.round(rawDim)));
+  const wallpaperVersion = typeof input.wallpaperVersion === 'number' && Number.isFinite(input.wallpaperVersion) ? input.wallpaperVersion : 0;
+
   return {
     portalMode: input.portalMode === 'custom_site' ? 'custom_site' : 'dashboard',
     theme: input.theme === 'amoled' ? 'amoled' : input.theme === 'light' ? 'light' : 'dark',
@@ -75,6 +95,10 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
     customSiteEntry: typeof input.customSiteEntry === 'string' && input.customSiteEntry.trim()
       ? input.customSiteEntry.trim()
       : 'index.html',
+    wallpaper,
+    wallpaperDim,
+    wallpaperVersion,
+    wallpaperBurnInGuard: input.wallpaperBurnInGuard !== false,
     widgets
   };
 }

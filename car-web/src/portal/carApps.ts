@@ -60,6 +60,16 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     embeddable: true
   },
   {
+    id: 'apple_music_web',
+    title: 'Apple Music 网页版',
+    subtitle: 'music.apple.com · Apple ID 资料库与电台',
+    url: 'https://music.apple.com/cn/new',
+    icon: '🍎',
+    color: '#fa243c',
+    tag: '网页直放',
+    embeddable: false
+  },
+  {
     id: 'kugou_web',
     title: '酷狗音乐网页版',
     subtitle: 'www.kugou.com · 浏览器全屏打开',

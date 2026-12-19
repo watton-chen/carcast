@@ -380,6 +380,26 @@ private fun CarCastMainScreen(
         }
     }
 
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { store.importWallpaperUri(uri) }
+                .onSuccess {
+                    onPrefsChanged(store.load())
+                    if (running) {
+                        ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                            action = CarCastServerService.ACTION_RELOAD_CONFIG
+                        })
+                    }
+                    Toast.makeText(ctx, "座舱壁纸已同步到车机大屏（已开启 LTPO 防烧屏保护）", Toast.LENGTH_SHORT).show()
+                }
+                .onFailure {
+                    Toast.makeText(ctx, "导入壁纸失败：${it.message}", Toast.LENGTH_LONG).show()
+                }
+        }
+    }
+
     fun handleShizukuAction() {
         if (!prefs.advancedModeEnabled) return
         ShizukuManager.init(ctx)
@@ -637,6 +657,12 @@ private fun CarCastMainScreen(
                         onClearCustomSite = {
                             store.clearCustomSite()
                             saveAndNotify(store.load())
+                        },
+                        onPickWallpaper = { wallpaperPickerLauncher.launch("image/*") },
+                        onClearWallpaper = {
+                            store.clearWallpaper()
+                            saveAndNotify(store.load())
+                            Toast.makeText(ctx, "已清除自定义壁纸", Toast.LENGTH_SHORT).show()
                         }
                     )
 
@@ -1196,7 +1222,9 @@ private fun PortalEditorTab(
     prefs: AppPreferences,
     onUpdate: (AppPreferences) -> Unit,
     onImportCustomSite: () -> Unit,
-    onClearCustomSite: () -> Unit
+    onClearCustomSite: () -> Unit,
+    onPickWallpaper: () -> Unit,
+    onClearWallpaper: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
     var newTitle by remember { mutableStateOf("") }
@@ -1327,6 +1355,128 @@ private fun PortalEditorTab(
         }
     }
 
+    val wallpaperCard: @Composable () -> Unit = {
+        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("车机座舱壁纸（含 LTPO 防烧屏）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("可选择内置低眩光预设或从手机相册选图，投屏播放页自动隐藏壁纸以保障 60fps 流畅", fontSize = 11.5.sp, color = palette.textSecondary)
+
+                val wpPresetsRow1 = listOf(
+                    "none" to "默认光场",
+                    "nebula" to "极越星云",
+                    "aurora" to "极地极光"
+                )
+                val wpPresetsRow2 = listOf(
+                    "sunset" to "落日熔金",
+                    "ocean" to "深海静谧",
+                    "ltpo_stars" to "纯黑星点"
+                )
+                listOf(wpPresetsRow1, wpPresetsRow2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rowItems.forEach { (id, label) ->
+                            val selected = cfg.wallpaper == id
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) JiyueColors.Purple else palette.cardSubtle)
+                                    .clickable {
+                                        onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaper = id)))
+                                    }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else palette.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = onPickWallpaper,
+                        colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(if (prefs.wallpaperConfigured) "更换相册壁纸" else "从相册选择壁纸", fontSize = 13.sp)
+                    }
+                    if (prefs.wallpaperConfigured) {
+                        if (cfg.wallpaper != "custom") {
+                            OutlinedButton(
+                                onClick = { onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaper = "custom"))) },
+                                shape = RoundedCornerShape(999.dp)
+                            ) { Text("使用相册壁纸", fontSize = 12.5.sp) }
+                        }
+                        OutlinedButton(onClick = onClearWallpaper, shape = RoundedCornerShape(999.dp)) {
+                            Text("清除", color = JiyueColors.Danger, fontSize = 12.5.sp)
+                        }
+                    }
+                }
+
+                Text("背景压暗蒙层（护眼与防烧屏）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.cardSubtle)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val dimOptions = listOf(30 to "清透 30%", 45 to "适中 45%", 65 to "深邃 65%")
+                    dimOptions.forEach { (dimVal, dimLabel) ->
+                        val selected = when (dimVal) {
+                            30 -> cfg.wallpaperDim <= 35
+                            45 -> cfg.wallpaperDim in 36..57
+                            else -> cfg.wallpaperDim >= 58
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) JiyueColors.Purple else Color.Transparent)
+                                .clickable {
+                                    onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperDim = dimVal)))
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                dimLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) Color.White else palette.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("LTPO OLED 防烧屏保护", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                        Text("每分钟离散 ±6px 微移 + 峰值亮度柔和压制（保持 1Hz 省电）", fontSize = 11.sp, color = palette.textSecondary)
+                    }
+                    Switch(
+                        checked = cfg.wallpaperBurnInGuard,
+                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
+                        onCheckedChange = {
+                            onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperBurnInGuard = it)))
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     val widgetRowCard: @Composable (PortalWidget) -> Unit = { widget ->
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
             Row(
@@ -1364,10 +1514,13 @@ private fun PortalEditorTab(
                 Text("添加座舱快捷卡片", fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 Text("快捷预设（点击填充后可微调网址）：", fontSize = 11.5.sp, color = palette.textSecondary)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val presets = listOf(
+                        "Apple Music" to "https://music.apple.com/cn/new",
                         "B站" to "https://m.bilibili.com",
                         "喜马拉雅" to "https://m.ximalaya.com",
                         "网易云" to "https://music.163.com",
@@ -1376,14 +1529,13 @@ private fun PortalEditorTab(
                     presets.forEach { (presetName, presetUrl) ->
                         Box(
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(palette.cardSubtle)
                                 .clickable {
                                     newTitle = presetName
                                     newUrl = presetUrl
                                 }
-                                .padding(vertical = 7.dp),
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(presetName, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary, maxLines = 1)
@@ -1432,6 +1584,7 @@ private fun PortalEditorTab(
             ) {
                 headerBlock()
                 themeAndModeCard()
+                wallpaperCard()
                 Spacer(Modifier.height(14.dp))
             }
             LazyColumn(
@@ -1452,6 +1605,7 @@ private fun PortalEditorTab(
         LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { headerBlock() }
             item { themeAndModeCard() }
+            item { wallpaperCard() }
             items(cfg.widgets.sortedBy { it.order }, key = { it.id }) { widget ->
                 widgetRowCard(widget)
             }

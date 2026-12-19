@@ -44,6 +44,14 @@ public final class ConfigStore {
         }
     }
 
+    public var wallpaperURL: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("wallpaper.jpg")
+    }
+
+    public var hasWallpaperFile: Bool {
+        FileManager.default.fileExists(atPath: wallpaperURL.path)
+    }
+
     public func updatePortalConfig(_ config: PortalConfig) {
         var current = load()
         current.portalConfig = config

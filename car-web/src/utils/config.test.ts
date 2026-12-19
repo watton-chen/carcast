@@ -2,10 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PORTAL_CONFIG, getVisibleWidgets, normalizeConfig } from './config';
 
 describe('portal config normalization', () => {
-  it('returns default config on null/undefined', () => {
+  it('returns default config on null/undefined with wallpaper burn-in guard enabled', () => {
     const cfg = normalizeConfig(null);
     expect(cfg.portalMode).toBe('dashboard');
+    expect(cfg.wallpaper).toBe('none');
+    expect(cfg.wallpaperDim).toBe(45);
+    expect(cfg.wallpaperBurnInGuard).toBe(true);
     expect(cfg.widgets.length).toBe(DEFAULT_PORTAL_CONFIG.widgets.length);
+  });
+
+  it('normalizes wallpaper preset and clamps dim range safely', () => {
+    const cfg = normalizeConfig({
+      wallpaper: 'aurora',
+      wallpaperDim: 95,
+      wallpaperVersion: 123456,
+      wallpaperBurnInGuard: false
+    });
+    expect(cfg.wallpaper).toBe('aurora');
+    expect(cfg.wallpaperDim).toBe(75);
+    expect(cfg.wallpaperVersion).toBe(123456);
+    expect(cfg.wallpaperBurnInGuard).toBe(false);
   });
 
   it('filters disabled widgets and sorts by order', () => {

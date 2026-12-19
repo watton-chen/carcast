@@ -256,6 +256,7 @@ public final class LocalHttpWsServer {
                 controlEnabled: false,
                 sourceName: "",
                 customSiteConfigured: prefs.customSiteDir != nil,
+                wallpaperConfigured: prefs.wallpaperConfigured && configStore.hasWallpaperFile,
                 connectedClients: wsClients.count,
                 pinRequired: prefs.pinEnabled
             )
@@ -277,6 +278,20 @@ public final class LocalHttpWsServer {
             } else {
                 sendSimpleResponse(conn, status: "400 Bad Request", contentType: "application/json", body: Data("{\"error\":\"invalid config\"}".utf8))
             }
+
+        case ("GET", "/api/wallpaper"):
+            guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }
+            guard let data = try? Data(contentsOf: configStore.wallpaperURL), !data.isEmpty else {
+                sendSimpleResponse(conn, status: "404 Not Found", contentType: "application/json; charset=utf-8", body: Data("{\"error\":\"wallpaper not configured\"}".utf8))
+                return
+            }
+            sendSimpleResponse(
+                conn,
+                status: "200 OK",
+                contentType: "image/jpeg",
+                body: data,
+                extraHeaders: "Cache-Control: public, max-age=86400\r\n"
+            )
 
         case ("GET", "/api/media/roots"):
             guard ensureAuthorized(conn, req: req, prefs: prefs) else { return }

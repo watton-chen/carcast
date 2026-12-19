@@ -6,6 +6,7 @@ import type { HostInfo, PortalConfig } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
+import { applyWallpaperState, registerAutoRotateHandler } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
 
 const appEl = document.getElementById('app') as HTMLElement;
@@ -48,6 +49,20 @@ function navigate(path: string): void {
 function updateHostTheme(next: WebTheme): void {
   currentConfig = { ...currentConfig, theme: next };
   applyWebTheme(next, true);
+  applyWallpaperState(currentConfig, currentRoute === '/cast');
+  if (currentRoute === '/portal') activeView?.render?.();
+  void authFetch('/api/config', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(currentConfig)
+  }).catch(() => {});
+}
+
+function updateHostWallpaper(
+  partial: Partial<Pick<PortalConfig, 'wallpaper' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
+): void {
+  currentConfig = normalizeConfig({ ...currentConfig, ...partial });
+  applyWallpaperState(currentConfig, currentRoute === '/cast');
   if (currentRoute === '/portal') activeView?.render?.();
   void authFetch('/api/config', {
     method: 'PUT',
@@ -81,9 +96,12 @@ function mountRoute(): void {
       getInfo: () => currentInfo,
       isWsConnected: () => ws.isConnected(),
       onSelectTheme: updateHostTheme,
+      onUpdateWallpaper: updateHostWallpaper,
       navigate
     });
   }
+
+  applyWallpaperState(currentConfig, currentRoute === '/cast');
 
   // 严格禁止在 /cast 投屏容器上挂载 transform 过渡动画：
   // Android 12L 车机 WebView / Chromium 中，animation-fill-mode: both 保留的 transform 层会破坏硬解 <video> 合成导致黑屏无画面
@@ -257,11 +275,17 @@ async function bootstrap(): Promise<void> {
     if (cfgRes.ok) {
       currentConfig = normalizeConfig((await cfgRes.json()) as Partial<PortalConfig>);
       applyWebTheme(currentConfig.theme, true);
+      applyWallpaperState(currentConfig, currentRoute === '/cast');
     }
   } catch {
     // 离线降级为默认或已缓存配置
     applyWebTheme(savedTheme ?? currentConfig.theme, false);
+    applyWallpaperState(currentConfig, currentRoute === '/cast');
   }
+
+  registerAutoRotateHandler((nextPreset) => {
+    updateHostWallpaper({ wallpaper: nextPreset });
+  });
 
   ws.onJson((msg) => {
     if (msg.type === 'status' && msg.info) {
@@ -270,6 +294,7 @@ async function bootstrap(): Promise<void> {
     } else if (msg.type === 'config_updated' && msg.config) {
       currentConfig = normalizeConfig(msg.config as Partial<PortalConfig>);
       applyWebTheme(currentConfig.theme, true);
+      applyWallpaperState(currentConfig, currentRoute === '/cast');
       if (currentRoute === '/portal') activeView?.render?.();
     }
   });

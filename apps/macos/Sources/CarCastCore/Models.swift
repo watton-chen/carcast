@@ -37,6 +37,10 @@ public struct PortalConfig: Codable, Equatable {
     public var showClock: Bool
     public var showStatusBar: Bool
     public var customSiteEntry: String
+    public var wallpaper: String  // "none" | "nebula" | "aurora" | "sunset" | "ocean" | "ltpo_stars" | "custom"
+    public var wallpaperDim: Int
+    public var wallpaperVersion: Int64
+    public var wallpaperBurnInGuard: Bool
     public var widgets: [PortalWidget]
 
     public init(
@@ -45,6 +49,10 @@ public struct PortalConfig: Codable, Equatable {
         showClock: Bool = true,
         showStatusBar: Bool = true,
         customSiteEntry: String = "index.html",
+        wallpaper: String = "none",
+        wallpaperDim: Int = 45,
+        wallpaperVersion: Int64 = 0,
+        wallpaperBurnInGuard: Bool = true,
         widgets: [PortalWidget] = PortalConfig.defaultWidgets
     ) {
         self.portalMode = portalMode
@@ -52,7 +60,25 @@ public struct PortalConfig: Codable, Equatable {
         self.showClock = showClock
         self.showStatusBar = showStatusBar
         self.customSiteEntry = customSiteEntry
+        self.wallpaper = wallpaper
+        self.wallpaperDim = wallpaperDim
+        self.wallpaperVersion = wallpaperVersion
+        self.wallpaperBurnInGuard = wallpaperBurnInGuard
         self.widgets = widgets
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.portalMode = try c.decodeIfPresent(String.self, forKey: .portalMode) ?? "dashboard"
+        self.theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "dark"
+        self.showClock = try c.decodeIfPresent(Bool.self, forKey: .showClock) ?? true
+        self.showStatusBar = try c.decodeIfPresent(Bool.self, forKey: .showStatusBar) ?? true
+        self.customSiteEntry = try c.decodeIfPresent(String.self, forKey: .customSiteEntry) ?? "index.html"
+        self.wallpaper = try c.decodeIfPresent(String.self, forKey: .wallpaper) ?? "none"
+        self.wallpaperDim = try c.decodeIfPresent(Int.self, forKey: .wallpaperDim) ?? 45
+        self.wallpaperVersion = try c.decodeIfPresent(Int64.self, forKey: .wallpaperVersion) ?? 0
+        self.wallpaperBurnInGuard = try c.decodeIfPresent(Bool.self, forKey: .wallpaperBurnInGuard) ?? true
+        self.widgets = try c.decodeIfPresent([PortalWidget].self, forKey: .widgets) ?? PortalConfig.defaultWidgets
     }
 
     public static let defaultWidgets: [PortalWidget] = [
@@ -84,6 +110,7 @@ public struct AppPreferences: Codable, Equatable {
     public var privacyAccepted: Bool
     public var privacyPolicyVersion: String
     public var customSiteDir: String?
+    public var wallpaperConfigured: Bool
     public var mediaRoots: [MediaRootConfig]
     public var portalConfig: PortalConfig
 
@@ -96,6 +123,7 @@ public struct AppPreferences: Codable, Equatable {
         privacyAccepted: Bool = false,
         privacyPolicyVersion: String = "",
         customSiteDir: String? = nil,
+        wallpaperConfigured: Bool = false,
         mediaRoots: [MediaRootConfig] = [],
         portalConfig: PortalConfig = PortalConfig()
     ) {
@@ -107,6 +135,7 @@ public struct AppPreferences: Codable, Equatable {
         self.privacyAccepted = privacyAccepted
         self.privacyPolicyVersion = privacyPolicyVersion
         self.customSiteDir = customSiteDir
+        self.wallpaperConfigured = wallpaperConfigured
         self.mediaRoots = mediaRoots
         self.portalConfig = portalConfig
     }
@@ -121,6 +150,7 @@ public struct AppPreferences: Codable, Equatable {
         self.privacyAccepted = try c.decodeIfPresent(Bool.self, forKey: .privacyAccepted) ?? false
         self.privacyPolicyVersion = try c.decodeIfPresent(String.self, forKey: .privacyPolicyVersion) ?? ""
         self.customSiteDir = try c.decodeIfPresent(String.self, forKey: .customSiteDir)
+        self.wallpaperConfigured = try c.decodeIfPresent(Bool.self, forKey: .wallpaperConfigured) ?? false
         self.mediaRoots = try c.decodeIfPresent([MediaRootConfig].self, forKey: .mediaRoots) ?? []
         self.portalConfig = try c.decodeIfPresent(PortalConfig.self, forKey: .portalConfig) ?? PortalConfig()
     }
@@ -138,6 +168,7 @@ public struct HostInfo: Codable, Equatable {
     public var controlEnabled: Bool
     public var sourceName: String
     public var customSiteConfigured: Bool
+    public var wallpaperConfigured: Bool
     public var connectedClients: Int
     public var pinRequired: Bool
 
@@ -153,6 +184,7 @@ public struct HostInfo: Codable, Equatable {
         controlEnabled: Bool,
         sourceName: String,
         customSiteConfigured: Bool,
+        wallpaperConfigured: Bool = false,
         connectedClients: Int,
         pinRequired: Bool = false
     ) {
@@ -167,6 +199,7 @@ public struct HostInfo: Codable, Equatable {
         self.controlEnabled = controlEnabled
         self.sourceName = sourceName
         self.customSiteConfigured = customSiteConfigured
+        self.wallpaperConfigured = wallpaperConfigured
         self.connectedClients = connectedClients
         self.pinRequired = pinRequired
     }

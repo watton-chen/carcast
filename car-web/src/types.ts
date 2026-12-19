@@ -13,12 +13,18 @@ export interface PortalWidget {
   order: number;
 }
 
+export type WallpaperPresetId = 'none' | 'nebula' | 'aurora' | 'sunset' | 'ocean' | 'ltpo_stars' | 'custom';
+
 export interface PortalConfig {
   portalMode: PortalMode;
   theme: 'dark' | 'light' | 'amoled';
   showClock: boolean;
   showStatusBar: boolean;
   customSiteEntry: string;
+  wallpaper: WallpaperPresetId;
+  wallpaperDim: number;
+  wallpaperVersion: number;
+  wallpaperBurnInGuard: boolean;
   widgets: PortalWidget[];
 }
 
@@ -34,6 +40,7 @@ export interface HostInfo {
   controlEnabled: boolean;
   sourceName: string;
   customSiteConfigured: boolean;
+  wallpaperConfigured?: boolean;
   connectedClients: number;
   pinRequired?: boolean;
   appsAvailable?: boolean;

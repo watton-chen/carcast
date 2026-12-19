@@ -2,6 +2,7 @@ import AppKit
 import CarCastCore
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 
 private final class HostInfoBox: @unchecked Sendable {
     private let lock = NSLock()
@@ -222,6 +223,80 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
         savePreferencesAndBroadcast()
     }
 
+    public func pickWallpaperImage() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.prompt = "设为车机座舱壁纸"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let image = NSImage(contentsOf: url) else {
+            statusMessage = "无法读取所选图片文件"
+            return
+        }
+        guard let cgImg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            statusMessage = "图片格式不受支持"
+            return
+        }
+        let maxEdge = 2032.0
+        let rawW = Double(cgImg.width)
+        let rawH = Double(cgImg.height)
+        let longEdge = max(rawW, rawH)
+        let scale = longEdge > maxEdge ? (maxEdge / longEdge) : 1.0
+        let dstW = max(1, Int((rawW * scale).rounded()))
+        let dstH = max(1, Int((rawH * scale).rounded()))
+
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: dstW,
+            pixelsHigh: dstH,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            statusMessage = "壁纸缩放初始化失败"
+            return
+        }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSGraphicsContext.current?.imageInterpolation = .high
+        image.draw(in: NSRect(x: 0, y: 0, width: dstW, height: dstH), from: .zero, operation: .copy, fraction: 1.0)
+        NSGraphicsContext.restoreGraphicsState()
+
+        guard let jpegData = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.88]) else {
+            statusMessage = "壁纸 JPEG 编码失败"
+            return
+        }
+        do {
+            let dest = configStore.wallpaperURL
+            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try jpegData.write(to: dest, options: .atomic)
+            prefs.wallpaperConfigured = true
+            prefs.portalConfig.wallpaper = "custom"
+            prefs.portalConfig.wallpaperVersion = Int64(Date().timeIntervalSince1970 * 1000)
+            savePreferencesAndBroadcast()
+            statusMessage = "已同步自定义壁纸到车机大屏（已开启 LTPO 防烧屏保护）"
+        } catch {
+            statusMessage = "保存壁纸失败：\(error.localizedDescription)"
+        }
+    }
+
+    public func clearWallpaperImage() {
+        try? FileManager.default.removeItem(at: configStore.wallpaperURL)
+        prefs.wallpaperConfigured = false
+        if prefs.portalConfig.wallpaper == "custom" {
+            prefs.portalConfig.wallpaper = "none"
+        }
+        prefs.portalConfig.wallpaperVersion = 0
+        savePreferencesAndBroadcast()
+        statusMessage = "已清除自定义座舱壁纸"
+    }
+
     public func addMediaRootDirectory() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -302,6 +377,7 @@ public final class AppViewModel: ObservableObject, CarCastServerDelegate {
             controlEnabled: controlEnabled && prefs.allowRemoteControl && accessibilityGranted,
             sourceName: capture.activeSourceName,
             customSiteConfigured: prefs.customSiteDir != nil,
+            wallpaperConfigured: prefs.wallpaperConfigured && configStore.hasWallpaperFile,
             connectedClients: connectedClients,
             pinRequired: prefs.pinEnabled
         )

@@ -53,10 +53,14 @@ describe('sortAndFilterPhoneApps (strict Car/HD mode)', () => {
     expect(out[1].packageName).toBe('com.luna.music.car');
   });
 
-  it('provides curated music web apps including Soda Music, NetEase, and QQ Music', () => {
+  it('provides curated music web apps including Soda Music, NetEase, QQ Music, and Apple Music', () => {
     const ids = MUSIC_WEB_APPS.map((m) => m.id);
     expect(ids).toContain('soda_music');
     expect(ids).toContain('netease_web');
     expect(ids).toContain('qqmusic_web');
+    expect(ids).toContain('apple_music_web');
+    const am = MUSIC_WEB_APPS.find((m) => m.id === 'apple_music_web');
+    expect(am?.url).toBe('https://music.apple.com/cn/new');
+    expect(am?.embeddable).toBe(false);
   });
 });

@@ -1,6 +1,8 @@
 package com.carcast.data
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import com.carcast.model.AppPreferences
 import com.carcast.model.PortalConfig
@@ -9,6 +11,8 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.zip.ZipInputStream
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 class ConfigStore(private val context: Context) {
     private val json = Json {
@@ -22,6 +26,9 @@ class ConfigStore(private val context: Context) {
 
     val customSiteDir: File
         get() = File(context.filesDir, "custom_site").apply { mkdirs() }
+
+    val wallpaperFile: File
+        get() = File(context.filesDir, "wallpaper.jpg")
 
     @Synchronized
     fun load(): AppPreferences {
@@ -133,6 +140,94 @@ class ConfigStore(private val context: Context) {
             current.copy(
                 customSiteConfigured = false,
                 portalConfig = current.portalConfig.copy(portalMode = "dashboard")
+            )
+        )
+    }
+
+    /**
+     * 从手机相册导入车机座舱壁纸：两阶段安全采样缩放至最长边 ≤ 2032px 并压缩为 JPEG，避免大图 OOM 与高流量占用。
+     */
+    fun importWallpaperUri(uri: Uri): Long {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        } ?: throw IllegalArgumentException("无法读取所选图片")
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalArgumentException("无效的图片文件格式")
+        }
+
+        val maxDim = 2032
+        var sample = 1
+        val rawLong = max(bounds.outWidth, bounds.outHeight)
+        while (rawLong / sample > maxDim * 2) {
+            sample *= 2
+        }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = resolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, decodeOpts)
+        } ?: throw IllegalArgumentException("图片解码失败")
+
+        val finalBmp = try {
+            val longEdge = max(decoded.width, decoded.height)
+            if (longEdge > maxDim) {
+                val scale = maxDim.toFloat() / longEdge.toFloat()
+                val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+                val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, dstW, dstH, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+        } catch (err: Throwable) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw err
+        }
+
+        try {
+            val tmp = File(context.filesDir, "wallpaper.jpg.tmp")
+            tmp.outputStream().use { out ->
+                if (!finalBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
+                    throw IllegalStateException("壁纸编码失败")
+                }
+            }
+            if (wallpaperFile.exists()) wallpaperFile.delete()
+            tmp.renameTo(wallpaperFile)
+        } finally {
+            if (!finalBmp.isRecycled) finalBmp.recycle()
+        }
+
+        val version = System.currentTimeMillis()
+        val current = load()
+        save(
+            current.copy(
+                wallpaperConfigured = true,
+                portalConfig = current.portalConfig.copy(
+                    wallpaper = "custom",
+                    wallpaperVersion = version
+                )
+            )
+        )
+        return version
+    }
+
+    fun clearWallpaper() {
+        if (wallpaperFile.exists()) wallpaperFile.delete()
+        val current = load()
+        val nextWp = if (current.portalConfig.wallpaper == "custom") "none" else current.portalConfig.wallpaper
+        save(
+            current.copy(
+                wallpaperConfigured = false,
+                portalConfig = current.portalConfig.copy(
+                    wallpaper = nextWp,
+                    wallpaperVersion = 0L
+                )
             )
         )
     }

@@ -532,6 +532,60 @@ public struct ContentView: View {
                 }
 
                 surfaceCard(activeBorder: false) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("车机座舱壁纸（含 LTPO OLED 防烧屏）")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(pal.textPrimary)
+                                Text("仅在座舱主页与影音库显示，投屏播放页自动隐藏以保证 60fps 流畅")
+                                    .font(.caption)
+                                    .foregroundColor(pal.textSecondary)
+                            }
+                            Spacer()
+                            Button("选择图片...") { vm.pickWallpaperImage() }
+                            if vm.prefs.wallpaperConfigured {
+                                Button("清除") { vm.clearWallpaperImage() }
+                                    .foregroundColor(.red)
+                            }
+                        }
+
+                        Picker("内置壁纸预设", selection: $vm.prefs.portalConfig.wallpaper) {
+                            Text("默认光场").tag("none")
+                            Text("极越星云").tag("nebula")
+                            Text("极地极光").tag("aurora")
+                            Text("落日熔金").tag("sunset")
+                            Text("深海静谧").tag("ocean")
+                            Text("纯黑星点").tag("ltpo_stars")
+                            if vm.prefs.wallpaperConfigured {
+                                Text("自定义图片").tag("custom")
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .onChange(of: vm.prefs.portalConfig.wallpaper) { _ in vm.savePreferencesAndBroadcast() }
+
+                        HStack(spacing: 16) {
+                            Text("压暗蒙层")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(pal.textSecondary)
+                            Picker("压暗蒙层", selection: $vm.prefs.portalConfig.wallpaperDim) {
+                                Text("清透 30%").tag(30)
+                                Text("适中 45%").tag(45)
+                                Text("深邃 65%").tag(65)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: 280)
+                            .onChange(of: vm.prefs.portalConfig.wallpaperDim) { _ in vm.savePreferencesAndBroadcast() }
+
+                            Spacer()
+                            Toggle("LTPO 防烧屏保护（微移+降亮）", isOn: $vm.prefs.portalConfig.wallpaperBurnInGuard)
+                                .onChange(of: vm.prefs.portalConfig.wallpaperBurnInGuard) { _ in vm.savePreferencesAndBroadcast() }
+                        }
+                    }
+                    .padding(18)
+                }
+
+                surfaceCard(activeBorder: false) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("车机桌面卡片编排")
                             .font(.system(size: 15, weight: .semibold))

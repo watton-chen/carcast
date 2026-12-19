@@ -1,0 +1,305 @@
+import type { PortalConfig, WallpaperPresetId } from '../types';
+import { appendPinQuery } from './auth';
+import { getActiveWebTheme } from './theme';
+
+export interface WallpaperPresetMeta {
+  id: Exclude<WallpaperPresetId, 'custom'>;
+  name: string;
+  desc: string;
+  ltpoBadge: string;
+  backgroundCss: string;
+  previewCss: string;
+}
+
+export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
+  {
+    id: 'none',
+    name: '默认光场',
+    desc: '跟随当前浅色 / 深色 / 纯黑主题',
+    ltpoBadge: '随主题',
+    backgroundCss: '',
+    previewCss:
+      'radial-gradient(circle at 28% 24%, rgba(139,70,247,0.45), transparent 60%), linear-gradient(145deg, #0a0f1c 0%, #151b2e 100%)'
+  },
+  {
+    id: 'nebula',
+    name: '极越星云',
+    desc: '极越紫星云流光 · 低眩光深邃底色',
+    ltpoBadge: 'LTPO 友好',
+    backgroundCss: [
+      'radial-gradient(ellipse 68% 58% at 20% 18%, rgba(124, 58, 237, 0.52) 0%, rgba(10, 12, 22, 0) 68%)',
+      'radial-gradient(ellipse 56% 52% at 84% 26%, rgba(56, 189, 248, 0.30) 0%, rgba(10, 12, 22, 0) 64%)',
+      'radial-gradient(ellipse 64% 60% at 62% 88%, rgba(168, 85, 247, 0.34) 0%, rgba(10, 12, 22, 0) 70%)',
+      'linear-gradient(150deg, #06070f 0%, #110b24 52%, #080d1a 100%)'
+    ].join(', '),
+    previewCss:
+      'radial-gradient(circle at 22% 24%, rgba(139,70,247,0.72), transparent 58%), radial-gradient(circle at 82% 76%, rgba(56,189,248,0.42), transparent 56%), linear-gradient(145deg, #080916 0%, #190e38 100%)'
+  },
+  {
+    id: 'aurora',
+    name: '极地极光',
+    desc: '青绿极光弧带 · 夜间护眼舒缓',
+    ltpoBadge: 'LTPO 护眼',
+    backgroundCss: [
+      'radial-gradient(ellipse 76% 42% at 24% 20%, rgba(16, 185, 129, 0.42) 0%, rgba(4, 14, 18, 0) 68%)',
+      'radial-gradient(ellipse 64% 48% at 78% 30%, rgba(14, 165, 233, 0.36) 0%, rgba(4, 14, 18, 0) 66%)',
+      'radial-gradient(ellipse 54% 48% at 48% 86%, rgba(99, 102, 241, 0.28) 0%, rgba(4, 14, 18, 0) 70%)',
+      'linear-gradient(160deg, #030a0e 0%, #071923 48%, #040914 100%)'
+    ].join(', '),
+    previewCss:
+      'radial-gradient(circle at 26% 24%, rgba(16,185,129,0.68), transparent 58%), radial-gradient(circle at 78% 36%, rgba(14,165,233,0.52), transparent 56%), linear-gradient(150deg, #030b10 0%, #09202c 100%)'
+  },
+  {
+    id: 'sunset',
+    name: '落日熔金',
+    desc: '暖琥珀黄昏地平线 · 温馨座舱氛围',
+    ltpoBadge: '柔和降亮',
+    backgroundCss: [
+      'radial-gradient(ellipse 74% 52% at 78% 24%, rgba(245, 158, 11, 0.36) 0%, rgba(18, 10, 14, 0) 64%)',
+      'radial-gradient(ellipse 68% 54% at 32% 76%, rgba(225, 29, 72, 0.32) 0%, rgba(18, 10, 14, 0) 68%)',
+      'radial-gradient(ellipse 62% 52% at 14% 22%, rgba(124, 58, 237, 0.28) 0%, rgba(18, 10, 14, 0) 66%)',
+      'linear-gradient(155deg, #0d0812 0%, #23111c 52%, #130b0e 100%)'
+    ].join(', '),
+    previewCss:
+      'radial-gradient(circle at 76% 24%, rgba(245,158,11,0.62), transparent 58%), radial-gradient(circle at 28% 78%, rgba(225,29,72,0.50), transparent 58%), linear-gradient(145deg, #120916 0%, #291320 100%)'
+  },
+  {
+    id: 'ocean',
+    name: '深海静谧',
+    desc: '深蓝潜航微光 · 沉浸式无干扰',
+    ltpoBadge: '低蓝光',
+    backgroundCss: [
+      'radial-gradient(ellipse 70% 56% at 76% 18%, rgba(37, 99, 235, 0.42) 0%, rgba(4, 10, 22, 0) 66%)',
+      'radial-gradient(ellipse 64% 54% at 18% 82%, rgba(6, 182, 212, 0.30) 0%, rgba(4, 10, 22, 0) 66%)',
+      'linear-gradient(155deg, #030812 0%, #07162c 54%, #030915 100%)'
+    ].join(', '),
+    previewCss:
+      'radial-gradient(circle at 74% 24%, rgba(37,99,235,0.68), transparent 58%), radial-gradient(circle at 22% 78%, rgba(6,182,212,0.46), transparent 56%), linear-gradient(145deg, #030914 0%, #081c38 100%)'
+  },
+  {
+    id: 'ltpo_stars',
+    name: '纯黑星点 LTPO',
+    desc: '95%+ 纯黑省电像素 · 极致 OLED 防烧屏',
+    ltpoBadge: '最强护屏',
+    backgroundCss: [
+      'radial-gradient(1.5px 1.5px at 14% 22%, rgba(226, 232, 248, 0.58) 0%, transparent 100%)',
+      'radial-gradient(1.5px 1.5px at 31% 68%, rgba(196, 181, 253, 0.50) 0%, transparent 100%)',
+      'radial-gradient(2px 2px at 58% 18%, rgba(226, 232, 248, 0.48) 0%, transparent 100%)',
+      'radial-gradient(1.5px 1.5px at 79% 42%, rgba(147, 197, 253, 0.46) 0%, transparent 100%)',
+      'radial-gradient(1.5px 1.5px at 88% 80%, rgba(226, 232, 248, 0.42) 0%, transparent 100%)',
+      'radial-gradient(2px 2px at 42% 84%, rgba(167, 139, 250, 0.44) 0%, transparent 100%)',
+      'radial-gradient(ellipse 36% 28% at 50% 50%, rgba(107, 33, 217, 0.10) 0%, #000000 72%)',
+      '#000000'
+    ].join(', '),
+    previewCss:
+      'radial-gradient(2px 2px at 22% 30%, rgba(255,255,255,0.75), transparent 100%), radial-gradient(2px 2px at 72% 28%, rgba(196,181,253,0.72), transparent 100%), radial-gradient(2px 2px at 54% 72%, rgba(147,197,253,0.66), transparent 100%), radial-gradient(circle at 50% 50%, rgba(107,33,217,0.22), #000000 75%)'
+  }
+];
+
+export const AUTO_ROTATE_PRESETS: ReadonlyArray<Exclude<WallpaperPresetId, 'none' | 'custom'>> = [
+  'nebula',
+  'aurora',
+  'sunset',
+  'ocean',
+  'ltpo_stars'
+];
+
+// 12-point discrete ±6px orbit stepped once per 60s (preserves LTPO 1Hz VRR, zero 60fps loop)
+export const WALLPAPER_ORBIT_POINTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [3, 0],
+  [6, 2],
+  [6, 5],
+  [3, 6],
+  [0, 5],
+  [-3, 6],
+  [-6, 4],
+  [-6, 0],
+  [-5, -4],
+  [-2, -6],
+  [3, -5]
+];
+
+// 9-point discrete ±24px X / ±16px Y minute-synced drift for Fullscreen Wallpaper Clock
+export const CLOCK_DRIFT_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [18, -10],
+  [24, 6],
+  [12, 16],
+  [-10, 14],
+  [-24, 4],
+  [-20, -12],
+  [-4, -16],
+  [14, -14]
+];
+
+const AUTOROTATE_KEY = 'jycast_wp_autorotate_v1';
+
+let orbitIdx = 0;
+let orbitTimer: number | null = null;
+let autoRotateTimer: number | null = null;
+let autoRotateCallback: ((nextPreset: WallpaperPresetId) => void) | null = null;
+let lastAppliedConfig: PortalConfig | null = null;
+let lastIsCastRoute = false;
+
+export function getWallpaperPreset(id: WallpaperPresetId): WallpaperPresetMeta | undefined {
+  return WALLPAPER_PRESETS.find((p) => p.id === id);
+}
+
+export function getWallpaperLabel(id: WallpaperPresetId): string {
+  if (id === 'custom') return '自定义相册';
+  return getWallpaperPreset(id)?.name || '默认光场';
+}
+
+export function getWallpaperAutoRotate(): boolean {
+  try {
+    return localStorage.getItem(AUTOROTATE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setWallpaperAutoRotate(enabled: boolean): void {
+  try {
+    localStorage.setItem(AUTOROTATE_KEY, enabled ? '1' : '0');
+  } catch { /* ignore */ }
+  syncAutoRotateTimer();
+}
+
+export function computeWallpaperScrimCss(dim: number, isLight: boolean): string {
+  const clamped = Math.max(0, Math.min(85, Math.round(dim)));
+  if (isLight) {
+    // Keep Light Mode dark text super crisp over any wallpaper via luminous frost scrim
+    const alpha = Math.min(0.84, Math.max(0.46, 0.36 + (clamped / 100) * 0.65));
+    return `rgba(244, 246, 251, ${alpha.toFixed(2)})`;
+  }
+  const alpha = clamped / 100;
+  return `rgba(4, 6, 12, ${alpha.toFixed(2)})`;
+}
+
+export function buildWallpaperBackgroundCss(config: PortalConfig): {
+  active: boolean;
+  isCustomImage: boolean;
+  bgValue: string;
+} {
+  if (config.wallpaper === 'none') {
+    return { active: false, isCustomImage: false, bgValue: '' };
+  }
+  if (config.wallpaper === 'custom') {
+    const ver = config.wallpaperVersion || 0;
+    const url = appendPinQuery(`/api/wallpaper?v=${encodeURIComponent(String(ver))}`);
+    return {
+      active: true,
+      isCustomImage: true,
+      bgValue: `url("${url}") center / cover no-repeat`
+    };
+  }
+  const preset = getWallpaperPreset(config.wallpaper);
+  if (!preset || !preset.backgroundCss) {
+    return { active: false, isCustomImage: false, bgValue: '' };
+  }
+  return {
+    active: true,
+    isCustomImage: false,
+    bgValue: preset.backgroundCss
+  };
+}
+
+function ensureWallpaperLayerDom(): { layer: HTMLElement; bg: HTMLElement; scrim: HTMLElement } {
+  let layer = document.getElementById('cosWallpaperLayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'cosWallpaperLayer';
+    layer.className = 'cos-wallpaper-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = `<div class="cos-wallpaper-bg" id="cosWallpaperBg"></div><div class="cos-wallpaper-scrim" id="cosWallpaperScrim"></div>`;
+    document.body.insertBefore(layer, document.body.firstChild);
+  }
+  const bg = layer.querySelector('#cosWallpaperBg') as HTMLElement;
+  const scrim = layer.querySelector('#cosWallpaperScrim') as HTMLElement;
+  return { layer, bg, scrim };
+}
+
+function stepOrbitOnce(): void {
+  const [dx, dy] = WALLPAPER_ORBIT_POINTS[orbitIdx % WALLPAPER_ORBIT_POINTS.length];
+  document.documentElement.style.setProperty('--wp-orbit-x', `${dx}px`);
+  document.documentElement.style.setProperty('--wp-orbit-y', `${dy}px`);
+  orbitIdx = (orbitIdx + 1) % WALLPAPER_ORBIT_POINTS.length;
+}
+
+function ensureOrbitTimer(shouldRun: boolean): void {
+  if (!shouldRun) {
+    if (orbitTimer !== null) {
+      window.clearInterval(orbitTimer);
+      orbitTimer = null;
+    }
+    document.documentElement.style.setProperty('--wp-orbit-x', '0px');
+    document.documentElement.style.setProperty('--wp-orbit-y', '0px');
+    return;
+  }
+  if (orbitTimer === null) {
+    stepOrbitOnce();
+    orbitTimer = window.setInterval(stepOrbitOnce, 60_000);
+  }
+}
+
+export function registerAutoRotateHandler(cb: (nextPreset: WallpaperPresetId) => void): void {
+  autoRotateCallback = cb;
+  syncAutoRotateTimer();
+}
+
+export function nextAutoRotatePreset(current: WallpaperPresetId): Exclude<WallpaperPresetId, 'none' | 'custom'> {
+  const idx = AUTO_ROTATE_PRESETS.indexOf(current as Exclude<WallpaperPresetId, 'none' | 'custom'>);
+  if (idx < 0) return AUTO_ROTATE_PRESETS[0];
+  return AUTO_ROTATE_PRESETS[(idx + 1) % AUTO_ROTATE_PRESETS.length];
+}
+
+function syncAutoRotateTimer(): void {
+  const enabled = getWallpaperAutoRotate();
+  if (!enabled) {
+    if (autoRotateTimer !== null) {
+      window.clearInterval(autoRotateTimer);
+      autoRotateTimer = null;
+    }
+    return;
+  }
+  if (autoRotateTimer === null) {
+    autoRotateTimer = window.setInterval(() => {
+      if (lastIsCastRoute || !lastAppliedConfig || !autoRotateCallback) return;
+      const next = nextAutoRotatePreset(lastAppliedConfig.wallpaper);
+      autoRotateCallback(next);
+    }, 300_000); // 5 minutes
+  }
+}
+
+/**
+ * Apply or hide the cockpit wallpaper layer.
+ * Strict Cast Invariant: on /cast (isCastRoute === true), the wallpaper layer is ALWAYS hidden
+ * and body.has-wallpaper is removed so hardware H.264 <video> compositing is never affected.
+ */
+export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean): void {
+  lastAppliedConfig = config;
+  lastIsCastRoute = isCastRoute;
+
+  const { layer, bg, scrim } = ensureWallpaperLayerDom();
+  const resolved = buildWallpaperBackgroundCss(config);
+  const show = !isCastRoute && resolved.active;
+
+  document.body.classList.toggle('has-wallpaper', show);
+  layer.style.display = show ? 'block' : 'none';
+
+  if (!show) {
+    ensureOrbitTimer(false);
+    return;
+  }
+
+  bg.style.background = resolved.bgValue;
+  bg.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
+  bg.classList.toggle('is-custom-photo', resolved.isCustomImage);
+
+  const isLight = getActiveWebTheme() === 'light';
+  scrim.style.background = computeWallpaperScrimCss(config.wallpaperDim, isLight);
+
+  ensureOrbitTimer(config.wallpaperBurnInGuard);
+  syncAutoRotateTimer();
+}

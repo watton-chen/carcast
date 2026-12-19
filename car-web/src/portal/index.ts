@@ -3,6 +3,14 @@ import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
+import {
+  buildWallpaperBackgroundCss,
+  CLOCK_DRIFT_OFFSETS,
+  getWallpaperAutoRotate,
+  getWallpaperLabel,
+  setWallpaperAutoRotate,
+  WALLPAPER_PRESETS
+} from '../utils/wallpaper';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
   loadPinnedApps,
@@ -23,6 +31,9 @@ export interface PortalViewOptions {
   getInfo: () => HostInfo | null;
   isWsConnected: () => boolean;
   onSelectTheme?: (theme: WebTheme) => void;
+  onUpdateWallpaper?: (
+    partial: Partial<Pick<PortalConfig, 'wallpaper' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
+  ) => void;
   navigate: (path: string) => void;
 }
 
@@ -43,6 +54,8 @@ export class PortalView {
   private lastClockStr = '';
   private nowPlayingTimer: number | null = null;
   private toastTimer: number | null = null;
+  private wpClockTimer: number | null = null;
+  private wpClockDimTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
 
   private stageTab: StageTab = 'featured';
@@ -214,6 +227,7 @@ export class PortalView {
           : '正在连接手机或 Mac...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
       const themeLabel = activeTheme === 'light' ? '☀️ 凝光浅色' : activeTheme === 'amoled' ? '🌑 纯黑 LTPO' : '🌙 光场深色';
+      const wpLabel = config.wallpaper === 'none' ? '🖼️ 壁纸' : `🖼️ ${getWallpaperLabel(config.wallpaper)}`;
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
@@ -225,6 +239,7 @@ export class PortalView {
         </div>
         <div class="cos-top-right">
           <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
+          <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${escapeHtml(wpLabel)}</button>
           <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeLabel}</button>
           <div class="cos-chip" id="topDateChip">${formatDateShortCN()}</div>
         </div>
@@ -267,6 +282,7 @@ export class PortalView {
     this.syncDockFullscreenBtn();
     dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
+    main.querySelector('#wallpaperBtn')?.addEventListener('click', () => this.openWallpaperModal(info));
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
       const next = cycleWebTheme(activeTheme);
       if (this.opts.onSelectTheme) {
@@ -722,6 +738,7 @@ export class PortalView {
     webGrid.className = 'cos-web-cards-grid';
     webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[1])); // 网易云音乐网页版
     webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[2])); // QQ音乐网页版
+    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[3])); // Apple Music 网页版
     webGrid.appendChild(
       this.buildNativeWebCard({
         icon: '🎬',
@@ -1134,6 +1151,202 @@ export class PortalView {
     });
   }
 
+  private openWallpaperModal(info: HostInfo | null): void {
+    document.getElementById('portalWallpaperModal')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'portalWallpaperModal';
+    overlay.className = 'cos-modal-backdrop';
+
+    const renderModalInner = () => {
+      const cfg = this.opts.getConfig();
+      const latestInfo = this.opts.getInfo() || info;
+      const hasCustom = Boolean(latestInfo?.wallpaperConfigured || cfg.wallpaper === 'custom');
+      const autoRotate = getWallpaperAutoRotate();
+      const customThumbUrl = appendPinQuery(`/api/wallpaper?v=${encodeURIComponent(String(cfg.wallpaperVersion || 0))}`);
+
+      const presetCardsHtml = WALLPAPER_PRESETS.map(
+        (p) => `
+          <button class="wp-preset-card ${cfg.wallpaper === p.id ? 'active' : ''}" data-wp-id="${p.id}">
+            <span class="wp-thumb" style="background:${p.previewCss};">
+              <span class="wp-ltpo-tag">${escapeHtml(p.ltpoBadge)}</span>
+            </span>
+            <span class="wp-preset-name">${escapeHtml(p.name)}</span>
+            <span class="wp-preset-desc">${escapeHtml(p.desc)}</span>
+          </button>
+        `
+      ).join('');
+
+      const customCardHtml = `
+        <button class="wp-preset-card ${cfg.wallpaper === 'custom' ? 'active' : ''} ${hasCustom ? '' : 'wp-unconfigured'}" data-wp-id="custom">
+          <span class="wp-thumb ${hasCustom ? 'wp-thumb-photo' : 'wp-thumb-empty'}" ${
+            hasCustom ? `style="background-image:url('${escapeHtml(customThumbUrl)}');"` : ''
+          }>
+            ${hasCustom ? '<span class="wp-ltpo-tag">已同步</span>' : '<span class="wp-empty-ico">📷</span>'}
+          </span>
+          <span class="wp-preset-name">自定义相册壁纸</span>
+          <span class="wp-preset-desc">${hasCustom ? '来自手机 / Mac 相册' : '在手机 / Mac「页面」选图上传'}</span>
+        </button>
+      `;
+
+      overlay.innerHTML = `
+        <div class="cos-modal-card wp-modal-card">
+          <div class="cos-modal-head">
+            <div>
+              <div class="cos-modal-title">🖼️ 座舱壁纸与 LTPO 防烧屏中心</div>
+              <div class="cos-modal-sub">支持预设氛围壁纸与手机/Mac 自定义相册 · 投屏播放页自动隐藏壁纸，保障 60fps 硬解流畅</div>
+            </div>
+            <button class="cast-pop-close" id="wpCloseBtn" aria-label="关闭">✕</button>
+          </div>
+
+          <div class="wp-preset-grid">
+            ${presetCardsHtml}
+            ${customCardHtml}
+          </div>
+
+          <div class="wp-controls-bar">
+            <div class="wp-ctrl-group">
+              <span class="wp-ctrl-label">背景压暗蒙层（护眼防烧屏）</span>
+              <div class="wp-dim-pills">
+                <button class="wp-pill-btn ${cfg.wallpaperDim <= 35 ? 'active' : ''}" data-wp-dim="30">清透 30%</button>
+                <button class="wp-pill-btn ${cfg.wallpaperDim > 35 && cfg.wallpaperDim < 58 ? 'active' : ''}" data-wp-dim="45">适中 45%</button>
+                <button class="wp-pill-btn ${cfg.wallpaperDim >= 58 ? 'active' : ''}" data-wp-dim="65">深邃 65%</button>
+              </div>
+            </div>
+
+            <div class="wp-ctrl-group">
+              <span class="wp-ctrl-label">LTPO OLED 防烧屏护盾（保持 1Hz 省电）</span>
+              <div class="wp-dim-pills">
+                <button class="wp-pill-btn ${cfg.wallpaperBurnInGuard ? 'active' : ''}" id="wpGuardToggleBtn">
+                  🛡️ 微移与峰值降亮：${cfg.wallpaperBurnInGuard ? '已开启' : '已关闭'}
+                </button>
+                <button class="wp-pill-btn ${autoRotate ? 'active' : ''}" id="wpAutoRotateBtn">
+                  🔄 5 分钟轮播：${autoRotate ? '已开启' : '关闭'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="cos-modal-actions wp-modal-foot">
+            <button class="btn wp-clock-launch-btn" id="wpClockLaunchBtn">🖼️ 纯享壁纸时钟（停车防烧屏屏保）</button>
+            <button class="cos-primary-btn" id="wpOkBtn" style="height:48px;padding:0 28px;font-size:15px;">完成</button>
+          </div>
+        </div>
+      `;
+
+      const close = () => overlay.remove();
+      overlay.querySelector('#wpCloseBtn')?.addEventListener('click', close);
+      overlay.querySelector('#wpOkBtn')?.addEventListener('click', close);
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.wpId as PortalConfig['wallpaper'] | undefined;
+          if (!id) return;
+          if (id === 'custom' && !hasCustom) {
+            this.showToast('请在手机或 Mac 的 JY Cast「页面」中点击「从相册选择壁纸」上传图片');
+            return;
+          }
+          this.opts.onUpdateWallpaper?.({ wallpaper: id });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-dim]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const dim = Number(btn.dataset.wpDim || 45);
+          this.opts.onUpdateWallpaper?.({ wallpaperDim: dim });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelector('#wpGuardToggleBtn')?.addEventListener('click', () => {
+        const next = !this.opts.getConfig().wallpaperBurnInGuard;
+        this.opts.onUpdateWallpaper?.({ wallpaperBurnInGuard: next });
+        this.showToast(next ? '已开启 LTPO 防烧屏保护（每分钟微移 + 峰值降亮）' : '已关闭壁纸防烧屏保护');
+        renderModalInner();
+      });
+
+      overlay.querySelector('#wpAutoRotateBtn')?.addEventListener('click', () => {
+        const next = !getWallpaperAutoRotate();
+        setWallpaperAutoRotate(next);
+        this.showToast(next ? '已开启每 5 分钟防烧屏壁纸自动轮播' : '已关闭壁纸自动轮播');
+        renderModalInner();
+      });
+
+      overlay.querySelector('#wpClockLaunchBtn')?.addEventListener('click', () => {
+        close();
+        this.openWallpaperClockScreen();
+      });
+    };
+
+    renderModalInner();
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) overlay.remove();
+    });
+    document.body.appendChild(overlay);
+  }
+
+  private closeWallpaperClockScreen(): void {
+    if (this.wpClockTimer !== null) {
+      window.clearInterval(this.wpClockTimer);
+      this.wpClockTimer = null;
+    }
+    if (this.wpClockDimTimer !== null) {
+      window.clearTimeout(this.wpClockDimTimer);
+      this.wpClockDimTimer = null;
+    }
+    document.getElementById('portalWallpaperClock')?.remove();
+  }
+
+  private openWallpaperClockScreen(): void {
+    this.closeWallpaperClockScreen();
+    const cfg = this.opts.getConfig();
+    const resolved = buildWallpaperBackgroundCss(
+      cfg.wallpaper === 'none'
+        ? { ...cfg, wallpaper: getActiveWebTheme() === 'amoled' ? 'ltpo_stars' : 'nebula' }
+        : cfg
+    );
+
+    const overlay = document.createElement('div');
+    overlay.id = 'portalWallpaperClock';
+    overlay.className = 'wp-clock-overlay';
+    overlay.innerHTML = `
+      <div class="wp-clock-bg ${cfg.wallpaperBurnInGuard ? 'burn-in-guard' : ''} ${resolved.isCustomImage ? 'is-custom-photo' : ''}" style="background:${resolved.bgValue};"></div>
+      <div class="wp-clock-veil"></div>
+      <div class="wp-clock-box" id="wpClockBox">
+        <div class="wp-clock-time" id="wpClockTime">${formatNow()}</div>
+        <div class="wp-clock-date" id="wpClockDate">${formatDateLongCN()}</div>
+        <div class="wp-clock-hint">🛡️ LTPO 防烧屏漂移保护中 · 3 分钟自动深暗省电 · 轻触任意处返回座舱</div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    let lastMinute = formatNow();
+    let driftIdx = 0;
+    const box = overlay.querySelector('#wpClockBox') as HTMLElement;
+    const timeEl = overlay.querySelector('#wpClockTime') as HTMLElement;
+    const dateEl = overlay.querySelector('#wpClockDate') as HTMLElement;
+
+    const applyMinuteDrift = () => {
+      const nowStr = formatNow();
+      if (nowStr === lastMinute) return;
+      lastMinute = nowStr;
+      timeEl.textContent = nowStr;
+      dateEl.textContent = formatDateLongCN();
+      driftIdx = (driftIdx + 1) % CLOCK_DRIFT_OFFSETS.length;
+      const [dx, dy] = CLOCK_DRIFT_OFFSETS[driftIdx];
+      box.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    };
+
+    // Only updates DOM when minute changes (1Hz LTPO idle between minutes)
+    this.wpClockTimer = window.setInterval(applyMinuteDrift, 5000);
+    // Auto-dims background to 78% veil after 3 minutes of inactivity
+    this.wpClockDimTimer = window.setTimeout(() => {
+      overlay.classList.add('deep-dim');
+    }, 180_000);
+
+    overlay.addEventListener('click', () => this.closeWallpaperClockScreen());
+  }
+
   private openAboutModal(info: HostInfo | null): void {
     document.getElementById('carcastAboutModal')?.remove();
     const overlay = document.createElement('div');
@@ -1206,10 +1419,12 @@ export class PortalView {
     if (this.clockTimer !== null) window.clearInterval(this.clockTimer);
     if (this.nowPlayingTimer !== null) window.clearInterval(this.nowPlayingTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
+    this.closeWallpaperClockScreen();
     this.unsubFs?.();
     document.getElementById('portalWebShell')?.remove();
     document.getElementById('portalLaunchingOverlay')?.remove();
     document.getElementById('portalNavModal')?.remove();
+    document.getElementById('portalWallpaperModal')?.remove();
   }
 }
 

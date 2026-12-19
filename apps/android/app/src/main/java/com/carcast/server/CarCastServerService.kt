@@ -602,6 +602,17 @@ class CarCastServerService : Service() {
                     }
                 }
 
+                get("/api/wallpaper") {
+                    if (!ensureAuthorized(call)) return@get
+                    val wpFile = configStore.wallpaperFile
+                    if (!wpFile.exists() || !wpFile.isFile) {
+                        call.respondText("""{"error":"wallpaper not configured"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
+                    call.respondBytes(wpFile.readBytes(), ContentType.Image.JPEG)
+                }
+
                 get("/api/media/roots") {
                     if (!ensureAuthorized(call)) return@get
                     val roots = configStore.load().mediaRoots.map { MediaRootDTO(it.id, it.name) }
@@ -1451,6 +1462,7 @@ class CarCastServerService : Service() {
             controlEnabled = controlEnabled && prefs.allowRemoteControl && (shizukuActive || CarCastAccessibilityService.isEnabled()),
             sourceName = if (rtcEngine.isVirtualMode) "独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
             customSiteConfigured = prefs.customSiteConfigured,
+            wallpaperConfigured = prefs.wallpaperConfigured && configStore.wallpaperFile.exists(),
             connectedClients = wsClients.size,
             pinRequired = prefs.pinEnabled,
             appsAvailable = true,

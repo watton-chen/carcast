@@ -21,6 +21,10 @@ data class PortalConfig(
     val showClock: Boolean = true,
     val showStatusBar: Boolean = true,
     val customSiteEntry: String = "index.html",
+    val wallpaper: String = "none",       // "none" | "nebula" | "aurora" | "sunset" | "ocean" | "ltpo_stars" | "custom"
+    val wallpaperDim: Int = 45,           // 20..75
+    val wallpaperVersion: Long = 0L,
+    val wallpaperBurnInGuard: Boolean = true,
     val widgets: List<PortalWidget> = defaultWidgets()
 ) {
     companion object {
@@ -51,6 +55,7 @@ data class AppPreferences(
     val privacyAccepted: Boolean = false,
     val privacyPolicyVersion: String = "",
     val customSiteConfigured: Boolean = false,
+    val wallpaperConfigured: Boolean = false,
     val mediaRoots: List<MediaRootConfig> = emptyList(),
     val portalConfig: PortalConfig = PortalConfig()
 )
@@ -68,6 +73,7 @@ data class HostInfo(
     val controlEnabled: Boolean,
     val sourceName: String,
     val customSiteConfigured: Boolean,
+    val wallpaperConfigured: Boolean = false,
     val connectedClients: Int,
     val pinRequired: Boolean = false,
     val appsAvailable: Boolean = true,
