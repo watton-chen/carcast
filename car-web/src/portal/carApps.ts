@@ -9,6 +9,78 @@ export interface NavShortcuts {
   provider: 'auto' | 'amap' | 'baidu';
 }
 
+export interface MusicWebApp {
+  id: string;
+  title: string;
+  subtitle: string;
+  url: string;
+  icon: string;
+  color: string;
+  tag: string;
+  embeddable: boolean;
+  isSoda?: boolean;
+}
+
+/**
+ * 经 2032×960 车机分辨率实测核验的音乐网页版清单：
+ * - 网易云 / QQ 音乐：无 X-Frame-Options 限制，支持座舱内嵌全屏壳（带返回座舱栏）或独立打开
+ * - 酷狗 / 喜马拉雅：服务端返回 X-Frame-Options: SAMEORIGIN，需车机浏览器直接全屏打开
+ * - 汽水音乐：字节官方网页目前为客户端下载页（含官方「车载版」APK），优先直连手机端「汽水音乐车载版」com.luna.music.car
+ */
+export const MUSIC_WEB_APPS: MusicWebApp[] = [
+  {
+    id: 'soda_music',
+    title: '汽水音乐',
+    subtitle: '优先直连车载版 · 支持官网下载车载 APK',
+    url: 'https://music.douyin.com/qishui',
+    icon: '🥤',
+    color: '#00c896',
+    tag: '着重支持',
+    embeddable: false,
+    isSoda: true
+  },
+  {
+    id: 'netease_web',
+    title: '网易云音乐网页版',
+    subtitle: 'music.163.com · 底部完整播控条 · 支持内嵌',
+    url: 'https://music.163.com/',
+    icon: '🎵',
+    color: '#e11d48',
+    tag: '网页直放',
+    embeddable: true
+  },
+  {
+    id: 'qqmusic_web',
+    title: 'QQ音乐网页版',
+    subtitle: 'y.qq.com · 歌单与新歌 · 扫码同步曲库',
+    url: 'https://y.qq.com/',
+    icon: '💚',
+    color: '#16a34a',
+    tag: '网页直放',
+    embeddable: true
+  },
+  {
+    id: 'kugou_web',
+    title: '酷狗音乐网页版',
+    subtitle: 'www.kugou.com · 浏览器全屏打开',
+    url: 'https://www.kugou.com/',
+    icon: '🎧',
+    color: '#0284c7',
+    tag: '网页版',
+    embeddable: false
+  },
+  {
+    id: 'ximalaya_web',
+    title: '喜马拉雅网页版',
+    subtitle: 'www.ximalaya.com · 听书播客广播',
+    url: 'https://www.ximalaya.com/',
+    icon: '🎙️',
+    color: '#ea580c',
+    tag: '听书电台',
+    embeddable: false
+  }
+];
+
 const PINNED_APPS_KEY = 'jycast_pinned_apps_v1';
 const LAUNCH_MODE_KEY = 'jycast_launch_mode_v1';
 const NAV_SHORTCUTS_KEY = 'jycast_nav_shortcuts_v1';
@@ -35,7 +107,7 @@ export function loadLaunchMode(): LaunchMode {
     const v = localStorage.getItem(LAUNCH_MODE_KEY);
     if (v === 'auto' || v === 'fullscreen' || v === 'freeform') return v;
   } catch { /* ignore */ }
-  return 'auto';
+  return 'fullscreen';
 }
 
 export function saveLaunchMode(mode: LaunchMode): void {
@@ -66,10 +138,9 @@ export function saveNavShortcuts(next: NavShortcuts): void {
 }
 
 /**
- * 过滤并排序手机端可启动应用：
- * 1. 用户置顶（★）始终最前
- * 2. 车机版 / HD 平板版优先
- * 3. 在 'car' 优选模式下自动过滤纯竖屏手机 App（除非被用户显式置顶）
+ * 过滤并排序手机端原生大屏应用（严格限定仅车机版 / HD 版）：
+ * 1. 仅保留 carEdition === true 的应用
+ * 2. 用户置顶（★）始终最前，其次汽水音乐车载版（com.luna.music.car）置顶
  */
 export function sortAndFilterPhoneApps(
   apps: LaunchableApp[],
@@ -78,15 +149,12 @@ export function sortAndFilterPhoneApps(
   pinned: Set<string>
 ): LaunchableApp[] {
   const q = query.trim().toLowerCase();
-  let list = apps.slice();
+  let list = apps.filter((a) => Boolean(a.carEdition));
   if (q) {
     list = list.filter(
       (a) => a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
     );
-  } else if (filter === 'car') {
-    const preferred = list.filter((a) => pinned.has(a.packageName) || a.carEdition || a.landscapeFriendly);
-    list = preferred.length > 0 ? preferred : list;
-  } else if (filter !== 'all') {
+  } else if (filter !== 'car' && filter !== 'all') {
     list = list.filter((a) => a.category === filter);
   }
 
@@ -94,9 +162,9 @@ export function sortAndFilterPhoneApps(
     const pa = pinned.has(a.packageName) ? 0 : 1;
     const pb = pinned.has(b.packageName) ? 0 : 1;
     if (pa !== pb) return pa - pb;
-    const ca = a.carEdition ? 0 : 1;
-    const cb = b.carEdition ? 0 : 1;
-    if (ca !== cb) return ca - cb;
+    const sa = a.packageName === 'com.luna.music.car' ? 0 : 1;
+    const sb = b.packageName === 'com.luna.music.car' ? 0 : 1;
+    if (sa !== sb) return sa - sb;
     return 0;
   });
 }

@@ -221,24 +221,18 @@ export class CastView {
             <div class="cast-pop-head">
               <div class="cast-pop-title-wrap">
                 <span class="cast-pop-dot"></span>
-                <span class="cast-pop-title">车机应用抽屉</span>
-                <span class="cast-pop-sub">已启用强制横屏重排 · 竖屏 App 可浮窗打开</span>
+                <span class="cast-pop-title">车机 / HD 应用切换</span>
+                <span class="cast-pop-sub">仅展示原生横屏大屏版 · 支持无缝切换</span>
               </div>
               <button class="cast-pop-close" id="appsCloseBtn" aria-label="关闭">✕</button>
             </div>
 
             <div class="cast-drawer-toolbar">
               <div class="cast-tab-pills" id="appsTabPills">
-                <button class="cast-tab-pill active" data-app-tab="car">🚗 横屏优选</button>
+                <button class="cast-tab-pill active" data-app-tab="car">🚗 全部车机/HD</button>
                 <button class="cast-tab-pill" data-app-tab="nav">🧭 导航</button>
                 <button class="cast-tab-pill" data-app-tab="music">🎵 音乐</button>
                 <button class="cast-tab-pill" data-app-tab="video">🎬 影音</button>
-                <button class="cast-tab-pill" data-app-tab="all">📱 全部</button>
-              </div>
-              <div class="cast-mode-pills" id="appsModePills" title="选择应用在车机大屏的打开方式">
-                <button class="cast-mode-pill" data-launch-mode="auto">智能适配</button>
-                <button class="cast-mode-pill" data-launch-mode="fullscreen">强制横屏</button>
-                <button class="cast-mode-pill" data-launch-mode="freeform">自由浮窗</button>
               </div>
             </div>
 
@@ -940,7 +934,7 @@ export class CastView {
     const list = sortAndFilterPhoneApps(this.cachedApps, this.activeAppTab, query, this.pinnedPkgs);
 
     if (list.length === 0) {
-      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">当前分类暂无匹配应用，可切换「📱 全部」或直接搜索</div>`;
+      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">未检测到车机版或 HD 版应用（推荐安装汽水音乐车载版、高德车机版、QQ音乐车机版、B站 HD）</div>`;
       return;
     }
 
@@ -987,13 +981,8 @@ export class CastView {
       lbl.textContent = app.label;
 
       const tag = document.createElement('span');
-      const willFreeform = this.launchMode === 'freeform' || (this.launchMode === 'auto' && Boolean(app.portraitLocked));
-      tag.className = `cast-app-tag${willFreeform ? ' freeform' : ''}`;
-      if (willFreeform) {
-        tag.textContent = app.portraitLocked ? '竖屏·浮窗' : '浮窗';
-      } else {
-        tag.textContent = app.categoryLabel || '横屏';
-      }
+      tag.className = 'cast-app-tag';
+      tag.textContent = app.categoryLabel || '车机/HD';
 
       tile.append(star, badge, lbl, tag);
       tile.addEventListener('click', () => void this.launchRemoteApp(app));
@@ -1010,13 +999,11 @@ export class CastView {
         body: JSON.stringify({
           packageName: app.packageName,
           activityName: app.activityName,
-          mode: this.launchMode,
-          portraitLocked: Boolean(app.portraitLocked)
+          mode: 'fullscreen'
         })
       });
-      const data = (await res.json()) as { ok?: boolean; windowingMode?: number };
-      const modeTip = data.windowingMode === 5 ? '（浮窗模式）' : data.windowingMode === 1 ? '（横屏铺满）' : '';
-      this.showToast(data.ok ? `已启动：${app.label}${modeTip}` : `启动 ${app.label} 失败`);
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      this.showToast(data.ok ? `已切换至：${app.label}` : `切换 ${app.label} 失败${data.error ? `：${data.error}` : ''}`);
     } catch {
       this.showToast(`启动 ${app.label} 失败`);
     }

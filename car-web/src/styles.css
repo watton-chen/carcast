@@ -2499,17 +2499,17 @@ body.light .pin-key {
 
 .cos-web-cards-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .cos-web-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 14px;
-  padding: 20px 22px;
-  border-radius: 24px;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 22px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--cos-border);
   cursor: pointer;
@@ -2518,6 +2518,153 @@ body.light .pin-key {
 
 .cos-web-card:active {
   transform: scale(0.975);
+}
+
+/* 汽水音乐着重支持专属横幅卡片 */
+.cos-soda-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 60% 100% at 10% 50%, rgba(0, 200, 150, 0.28), transparent 68%),
+    linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(14, 20, 32, 0.84));
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 12px 28px rgba(0, 0, 0, 0.24);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.cos-soda-hero:active {
+  transform: scale(0.985);
+}
+
+.soda-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.soda-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #10b981, #059669);
+  border: 1px solid rgba(167, 243, 208, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  flex-shrink: 0;
+  box-shadow: 0 10px 24px rgba(16, 185, 129, 0.36);
+}
+
+.soda-copy {
+  min-width: 0;
+}
+
+.soda-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.soda-title-row strong {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--cos-text);
+}
+
+.soda-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(110, 231, 183, 0.46);
+  color: #a7f3d0;
+}
+
+.soda-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--cos-text-sub);
+  overflow-wrap: anywhere;
+}
+
+.soda-cta-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(167, 243, 208, 0.44);
+  background: linear-gradient(145deg, #10b981, #059669);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.stage-empty-guide {
+  padding: 28px 24px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px dashed var(--cos-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guide-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--cos-text);
+}
+
+.guide-desc {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--cos-text-sub);
+}
+
+.guide-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guide-chips span {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(139, 70, 247, 0.16);
+  border: 1px solid rgba(196, 155, 255, 0.30);
+  color: var(--cos-text);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+body.light .cos-soda-hero {
+  background:
+    radial-gradient(ellipse 60% 100% at 10% 50%, rgba(16, 185, 129, 0.18), transparent 68%),
+    linear-gradient(135deg, rgba(236, 253, 245, 0.96), rgba(255, 255, 255, 0.92));
+  border-color: rgba(16, 185, 129, 0.36);
+  box-shadow: 0 10px 24px rgba(16, 185, 129, 0.10);
+}
+
+body.light .soda-pill {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #047857;
+}
+
+body.light .stage-empty-guide {
+  background: rgba(18, 21, 28, 0.03);
 }
 
 .card-icon-squircle.sm {

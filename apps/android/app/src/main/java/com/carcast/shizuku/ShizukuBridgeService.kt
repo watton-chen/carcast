@@ -269,26 +269,109 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         if (targetDisplay > 0 && windowingMode == 5) {
             applyGlobalCarDisplayTuning()
         }
-        if (activityName.isEmpty()) {
-            return runCmdArgs(
-                listOf("am", "start", "--display", targetDisplay.toString(), "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", packageName)
-            )
+
+        val component = resolveLauncherComponent(packageName, activityName)
+        if (component.isEmpty()) {
+            lastErrorMsg = "未找到可启动入口：$packageName"
+            return false
         }
-        val component = "$packageName/$activityName"
-        if (targetDisplay > 0 && (windowingMode == 1 || windowingMode == 5)) {
-            val okMode = runCmdArgs(
-                listOf(
-                    "am", "start",
-                    "--display", targetDisplay.toString(),
-                    "--windowingMode", windowingMode.toString(),
-                    "-n", component
-                )
+
+        // 检查目标应用当前是否正被困在手机主屏 (Display 0) 或已在当前虚拟副屏上运行
+        val existingDisplay = if (targetDisplay > 0) findPackageTaskDisplay(packageName) else -1
+
+        fun buildAmArgs(forceStop: Boolean, reorderFront: Boolean, withWinMode: Boolean): List<String> {
+            val args = mutableListOf("am", "start")
+            if (forceStop) args += "-S"
+            args += listOf("--display", targetDisplay.toString())
+            if (withWinMode && targetDisplay > 0 && windowingMode == 5) {
+                args += listOf("--windowingMode", "5")
+            }
+            args += listOf(
+                "-a", "android.intent.action.MAIN",
+                "-c", "android.intent.category.LAUNCHER",
+                "-f", "0x10200000" // FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
             )
-            if (okMode) return true
+            if (reorderFront) args += "--activity-reorder-to-front"
+            args += listOf("-n", component)
+            return args
         }
-        return runCmdArgs(
-            listOf("am", "start", "--display", targetDisplay.toString(), "-n", component)
+
+        // 场景 1：应用已在当前虚拟副屏运行 -> 直接置顶切换（不杀进程，保导航/播放进度）
+        if (targetDisplay > 0 && existingDisplay == targetDisplay) {
+            val (ok, _) = runCmdWithOutput(buildAmArgs(forceStop = false, reorderFront = true, withWinMode = false))
+            if (ok) return true
+        }
+
+        // 场景 2：应用正运行在手机主屏 Display 0 -> 使用 -S 迁入虚拟副屏，彻底解决“打不开 / 切不过来”
+        if (targetDisplay > 0 && existingDisplay >= 0 && existingDisplay != targetDisplay) {
+            val (ok, _) = runCmdWithOutput(buildAmArgs(forceStop = true, reorderFront = false, withWinMode = windowingMode == 5))
+            if (ok) return true
+        }
+
+        // 场景 3：正常冷启动到目标屏
+        val (okNormal, outNormal) = runCmdWithOutput(buildAmArgs(forceStop = false, reorderFront = false, withWinMode = windowingMode == 5))
+        if (okNormal && !outNormal.contains("Warning: Activity not started", ignoreCase = true)) {
+            return true
+        }
+
+        // 兜底：若出现 "Warning: Activity not started"（后台任务卡在主屏）或窗口模式被 ROM 拒绝，直接 -S 纯净拉起到虚拟副屏
+        val (okForce, _) = runCmdWithOutput(buildAmArgs(forceStop = true, reorderFront = false, withWinMode = false))
+        return okForce
+    }
+
+    private fun resolveLauncherComponent(packageName: String, hintActivity: String): String {
+        val resolved = readCmdOutput(
+            listOf(
+                "cmd", "package", "resolve-activity",
+                "--brief",
+                "-a", "android.intent.action.MAIN",
+                "-c", "android.intent.category.LAUNCHER",
+                packageName
+            )
         )
+        val candidate = resolved.lineSequence()
+            .map { it.trim() }
+            .lastOrNull { it.contains("/") && !it.startsWith("priority=") && !it.contains(" ") }
+        if (!candidate.isNullOrBlank()) {
+            return candidate
+        }
+        return if (hintActivity.isNotEmpty()) "$packageName/$hintActivity" else ""
+    }
+
+    private fun findPackageTaskDisplay(packageName: String): Int {
+        val raw = readCmdOutput(listOf("dumpsys", "activity", "activities"))
+        if (raw.isBlank()) return -1
+        var currentDisplay = -1
+        val displayRegex = Regex("""Display #(\d+)""")
+        for (rawLine in raw.lineSequence()) {
+            val line = rawLine.trim()
+            val dm = displayRegex.find(line)
+            if (dm != null) {
+                currentDisplay = dm.groupValues[1].toIntOrNull() ?: -1
+                continue
+            }
+            if (currentDisplay >= 0 && (line.contains("realActivity=$packageName/") || line.contains(":$packageName ") || line.contains("A=$packageName "))) {
+                return currentDisplay
+            }
+        }
+        return -1
+    }
+
+    private fun runCmdWithOutput(args: List<String>): Pair<Boolean, String> {
+        return runCatching {
+            val proc = ProcessBuilder(args).redirectErrorStream(true).start()
+            val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
+            val code = proc.waitFor()
+            val failed = code != 0 ||
+                out.contains("Error:", ignoreCase = true) ||
+                out.contains("Exception", ignoreCase = true)
+            if (failed) {
+                lastErrorMsg = out.take(240)
+            }
+            (!failed) to out
+        }.onFailure {
+            lastErrorMsg = it.message ?: "exec failed"
+        }.getOrDefault(false to "")
     }
 
     override fun prepareLandscapeVirtualDisplay(displayId: Int, enable: Boolean): Boolean {
@@ -384,34 +467,25 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             return false
         }
         val targetDisplay = if (displayId > 0) displayId else 0
-        if (targetDisplay > 0 && windowingMode == 5) {
-            applyGlobalCarDisplayTuning()
-        }
-        if (targetDisplay > 0 && (windowingMode == 1 || windowingMode == 5)) {
-            val args = mutableListOf(
-                "am", "start",
-                "--display", targetDisplay.toString(),
-                "--windowingMode", windowingMode.toString(),
-                "-a", "android.intent.action.VIEW",
-                "-d", cleanUri
-            )
-            if (cleanPkg.isNotEmpty()) {
-                args += "-p"
-                args += cleanPkg
+        if (targetDisplay > 0 && cleanPkg.isNotEmpty()) {
+            val existing = findPackageTaskDisplay(cleanPkg)
+            if (existing >= 0 && existing != targetDisplay) {
+                runCmdArgs(listOf("am", "force-stop", cleanPkg))
             }
-            if (runCmdArgs(args)) return true
         }
-        val fallbackArgs = mutableListOf(
+        val args = mutableListOf(
             "am", "start",
             "--display", targetDisplay.toString(),
             "-a", "android.intent.action.VIEW",
+            "-f", "0x10000000",
             "-d", cleanUri
         )
         if (cleanPkg.isNotEmpty()) {
-            fallbackArgs += "-p"
-            fallbackArgs += cleanPkg
+            args += "-p"
+            args += cleanPkg
         }
-        return runCmdArgs(fallbackArgs)
+        val (ok, _) = runCmdWithOutput(args)
+        return ok
     }
 
     override fun getNowPlayingSummary(): String {

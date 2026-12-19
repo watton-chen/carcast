@@ -3,14 +3,13 @@ import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
-  loadLaunchMode,
-  loadNavShortcuts,
   loadPinnedApps,
-  saveLaunchMode,
+  loadNavShortcuts,
+  MUSIC_WEB_APPS,
   saveNavShortcuts,
   savePinnedApps,
   sortAndFilterPhoneApps,
-  type LaunchMode,
+  type MusicWebApp,
   type NavShortcuts,
   type PhoneAppFilter
 } from './carApps';
@@ -24,7 +23,7 @@ export interface PortalViewOptions {
   navigate: (path: string) => void;
 }
 
-type StageTab = 'featured' | 'phone' | 'web';
+type StageTab = 'featured' | 'music' | 'phone' | 'web';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
   <path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/>
@@ -46,7 +45,6 @@ export class PortalView {
   private phoneFilter: PhoneAppFilter = 'car';
   private phoneQuery = '';
   private pinnedPkgs: Set<string> = loadPinnedApps();
-  private launchMode: LaunchMode = loadLaunchMode();
   private navShortcuts: NavShortcuts = loadNavShortcuts();
 
   private phoneApps: LaunchableApp[] = [];
@@ -439,15 +437,16 @@ export class PortalView {
       <div class="stage-head">
         <div class="stage-tabs" id="portalStageTabs">
           <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">★ 座舱应用中心</button>
-          ${proReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">📱 手机横屏直达</button>` : ''}
-          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">🌐 本地与 Web</button>
+          <button class="stage-tab ${this.stageTab === 'music' ? 'active' : ''}" data-stage-tab="music">🎵 音乐网页版</button>
+          ${proReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">📱 车机/HD 原生</button>` : ''}
+          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">🌐 本地与站点</button>
         </div>
         <div class="stage-head-right" id="portalStageControls">
           ${proReady ? `
-            <div class="stage-mode-group" title="手机原生 App 启动模式">
-              <button class="stage-mode-btn ${this.launchMode === 'auto' ? 'active' : ''}" data-portal-mode="auto">智能适配</button>
-              <button class="stage-mode-btn ${this.launchMode === 'fullscreen' ? 'active' : ''}" data-portal-mode="fullscreen">强制横屏</button>
-              <button class="stage-mode-btn ${this.launchMode === 'freeform' ? 'active' : ''}" data-portal-mode="freeform">自由浮窗</button>
+            <div class="stage-dpi-pills" title="虚拟副屏布局密度">
+              <button class="stage-dpi-btn ${dpiVal === 180 ? 'active' : ''}" data-portal-dpi="180">平板180</button>
+              <button class="stage-dpi-btn ${dpiVal === 200 ? 'active' : ''}" data-portal-dpi="200">推荐200</button>
+              <button class="stage-dpi-btn ${dpiVal === 240 ? 'active' : ''}" data-portal-dpi="240">大字240</button>
             </div>
           ` : `
             <span class="stage-tip-badge">2032×960 原生横屏适配</span>
@@ -458,19 +457,13 @@ export class PortalView {
       ${proReady ? `
         <div class="stage-phone-bar" id="portalPhoneBar" style="display:${this.stageTab === 'phone' ? 'flex' : 'none'};">
           <div class="stage-sub-pills">
-            <button class="stage-sub-pill ${this.phoneFilter === 'car' ? 'active' : ''}" data-phone-filter="car">🚗 横屏优选</button>
+            <button class="stage-sub-pill ${this.phoneFilter === 'car' ? 'active' : ''}" data-phone-filter="car">🚗 全部车机/HD</button>
             <button class="stage-sub-pill ${this.phoneFilter === 'nav' ? 'active' : ''}" data-phone-filter="nav">🧭 导航</button>
             <button class="stage-sub-pill ${this.phoneFilter === 'music' ? 'active' : ''}" data-phone-filter="music">🎵 音乐</button>
             <button class="stage-sub-pill ${this.phoneFilter === 'video' ? 'active' : ''}" data-phone-filter="video">🎬 影音</button>
-            <button class="stage-sub-pill ${this.phoneFilter === 'all' ? 'active' : ''}" data-phone-filter="all">全部</button>
           </div>
           <div class="stage-phone-right">
-            <input class="stage-search-input" id="portalAppSearch" type="search" value="${escapeHtml(this.phoneQuery)}" placeholder="搜索手机 App（★ 可置顶）..." autocomplete="off" />
-            <div class="stage-dpi-pills" title="虚拟副屏布局密度">
-              <button class="stage-dpi-btn ${dpiVal === 180 ? 'active' : ''}" data-portal-dpi="180">平板180</button>
-              <button class="stage-dpi-btn ${dpiVal === 200 ? 'active' : ''}" data-portal-dpi="200">推荐200</button>
-              <button class="stage-dpi-btn ${dpiVal === 240 ? 'active' : ''}" data-portal-dpi="240">大字240</button>
-            </div>
+            <input class="stage-search-input" id="portalAppSearch" type="search" value="${escapeHtml(this.phoneQuery)}" placeholder="搜索已装车机/HD版 App..." autocomplete="off" />
           </div>
         </div>
       ` : ''}
@@ -490,26 +483,6 @@ export class PortalView {
         const bar = document.getElementById('portalPhoneBar');
         if (bar) bar.style.display = this.stageTab === 'phone' ? 'flex' : 'none';
         this.renderStageBodyOnly();
-      });
-    });
-
-    stage.querySelectorAll<HTMLButtonElement>('[data-portal-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const m = btn.dataset.portalMode as LaunchMode | undefined;
-        if (!m) return;
-        this.launchMode = m;
-        saveLaunchMode(m);
-        stage.querySelectorAll<HTMLButtonElement>('[data-portal-mode]').forEach((b) =>
-          b.classList.toggle('active', b.dataset.portalMode === m)
-        );
-        this.renderStageBodyOnly();
-        const tip =
-          m === 'auto'
-            ? '智能适配：车机/横屏 App 铺满，竖屏 App 自由浮窗'
-            : m === 'fullscreen'
-              ? '强制横屏：全部强制铺满车机宽屏'
-              : '自由浮窗：全部以独立浮窗打开，可与导航同屏';
-        this.showToast(tip);
       });
     });
 
@@ -564,14 +537,52 @@ export class PortalView {
     const widgets = getVisibleWidgets(config);
     const webWidgets = widgets.filter((w) => w.type !== 'cast' && w.type !== 'media');
 
+    if (this.stageTab === 'music') {
+      const wrap = document.createElement('div');
+      wrap.className = 'stage-featured-wrap';
+      wrap.appendChild(this.buildSodaHeroCard(proReady));
+
+      const grid = document.createElement('div');
+      grid.className = 'cos-web-cards-grid';
+      for (const m of MUSIC_WEB_APPS.filter((x) => !x.isSoda)) {
+        grid.appendChild(this.buildMusicWebCard(m));
+      }
+      grid.appendChild(
+        this.buildNativeWebCard({
+          icon: '💿',
+          color: '#7c3aed',
+          tag: '本地无损',
+          title: '本地无损音乐台',
+          subtitle: 'FLAC / MP3 大封面连播 · 零广告零登录',
+          onClick: () => this.opts.navigate('/media?filter=audio')
+        })
+      );
+      wrap.appendChild(grid);
+      body.appendChild(wrap);
+      return;
+    }
+
     if (this.stageTab === 'phone' && proReady) {
       if (!this.phoneAppsLoaded) {
-        body.innerHTML = `<div class="stage-empty">正在读取手机上的车机版与横屏应用...</div>`;
+        body.innerHTML = `<div class="stage-empty">正在扫描手机上的车机版与 HD 平板版应用...</div>`;
         return;
       }
       const list = sortAndFilterPhoneApps(this.phoneApps, this.phoneFilter, this.phoneQuery, this.pinnedPkgs);
       if (list.length === 0) {
-        body.innerHTML = `<div class="stage-empty">未找到匹配应用，可切换「全部」或调整关键词</div>`;
+        body.innerHTML = `
+          <div class="stage-empty-guide">
+            <div class="guide-title">🚗 仅展示适配车机大屏的「车机版 / HD 版」应用</div>
+            <div class="guide-desc">为保证原生横屏体验，已自动过滤手机竖屏 App。推荐在手机安装以下原生横屏版本，安装后将自动出现在此处并支持一键直达：</div>
+            <div class="guide-chips">
+              <span>🥤 汽水音乐车载版</span>
+              <span>🧭 高德地图车机版</span>
+              <span>💚 QQ音乐车机/HD版</span>
+              <span>🎵 网易云车机版</span>
+              <span>📺 哔哩哔哩 HD</span>
+              <span>🎙️ 喜马拉雅车机版</span>
+            </div>
+          </div>
+        `;
         return;
       }
       const grid = document.createElement('div');
@@ -592,7 +603,7 @@ export class PortalView {
           color: '#10b981',
           tag: '60fps 硬解',
           title: '本地车机影院',
-          subtitle: 'MP4 / MKV 断点续播 · 倍速 · 零投屏原生流畅',
+          subtitle: 'MP4/MKV 断点续播 · 倍速 · 零投屏原生流畅',
           onClick: () => this.opts.navigate('/media?filter=video')
         })
       );
@@ -613,48 +624,55 @@ export class PortalView {
       return;
     }
 
-    // ===== 默认「★ 座舱应用中心」：原生本地影音 + 手机车机/横屏直达 + 快捷 Web 应用 =====
+    // ===== 默认「★ 座舱应用中心」：汽水音乐重点卡 + 车机/HD 原生直达 + 音乐网页版与本地影音 =====
     const wrap = document.createElement('div');
     wrap.className = 'stage-featured-wrap';
 
-    // 区块 1：手机横屏直达（高级模式 Shizuku 就绪时优先置顶展示，免投屏一键秒开！）
-    if (proReady) {
-      const secHeader = document.createElement('div');
-      secHeader.className = 'stage-sec-head';
-      secHeader.innerHTML = `
-        <span>📱 手机原生横屏直达 <small>（点图标后台自动拉起，无需手动开投屏）</small></span>
-        <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部应用 →</button>
-      `;
-      secHeader.querySelector('#portalSeeAllPhoneBtn')?.addEventListener('click', () => {
-        this.stageTab = 'phone';
-        this.render();
-      });
-      wrap.appendChild(secHeader);
+    // 1. 汽水音乐着重支持卡片（车载版一键直达 / 官方车载 APK 引导）
+    wrap.appendChild(this.buildSodaHeroCard(proReady));
 
-      if (!this.phoneAppsLoaded) {
-        const loading = document.createElement('div');
-        loading.className = 'stage-inline-hint';
-        loading.textContent = '正在扫描手机上的车机版 / 横屏优选 App...';
-        wrap.appendChild(loading);
-      } else {
-        const topPhone = sortAndFilterPhoneApps(this.phoneApps, 'car', '', this.pinnedPkgs).slice(0, 10);
+    // 2. 已安装的手机车机版 / HD 版原生应用（仅车机版 & HD 版）
+    if (proReady) {
+      const carHdApps = sortAndFilterPhoneApps(this.phoneApps, 'car', '', this.pinnedPkgs);
+      if (carHdApps.length > 0) {
+        const secHeader = document.createElement('div');
+        secHeader.className = 'stage-sec-head';
+        secHeader.innerHTML = `
+          <span>📱 车机版 / HD 原生直达 <small>（仅显示原生横屏大屏版，点图标自动切屏）</small></span>
+          <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length}) →</button>
+        `;
+        secHeader.querySelector('#portalSeeAllPhoneBtn')?.addEventListener('click', () => {
+          this.stageTab = 'phone';
+          this.render();
+        });
+        wrap.appendChild(secHeader);
+
         const phoneGrid = document.createElement('div');
         phoneGrid.className = 'cos-app-matrix compact';
-        for (const app of topPhone) {
+        for (const app of carHdApps.slice(0, 10)) {
           phoneGrid.appendChild(this.buildPhoneAppTile(app));
         }
         wrap.appendChild(phoneGrid);
       }
     }
 
-    // 区块 2：零投屏原生座舱应用（本地影院 / 无损音乐 / 自定义 HTML / 快捷 Web 应用）
+    // 3. 音乐网页版 & 本地车机影音（零投屏，直接可用）
     const webHead = document.createElement('div');
     webHead.className = 'stage-sec-head';
-    webHead.innerHTML = `<span>🌐 原生座舱与 Web 应用 <small>（零投屏，浏览器原生 60fps 运行）</small></span>`;
+    webHead.innerHTML = `
+      <span>🎵 音乐网页版 & 本地影院 <small>（零投屏，车机浏览器直接运行）</small></span>
+      <button class="pillar-ghost-btn" id="portalSeeMusicHubBtn">更多音乐网站 →</button>
+    `;
+    webHead.querySelector('#portalSeeMusicHubBtn')?.addEventListener('click', () => {
+      this.stageTab = 'music';
+      this.render();
+    });
     wrap.appendChild(webHead);
 
     const webGrid = document.createElement('div');
     webGrid.className = 'cos-web-cards-grid';
+    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[1])); // 网易云音乐网页版
+    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[2])); // QQ音乐网页版
     webGrid.appendChild(
       this.buildNativeWebCard({
         icon: '🎬',
@@ -665,21 +683,109 @@ export class PortalView {
         onClick: () => this.opts.navigate('/media?filter=video')
       })
     );
-    webGrid.appendChild(
-      this.buildNativeWebCard({
-        icon: '🎵',
-        color: '#0284c7',
-        tag: '无损音乐',
-        title: '本地音乐台',
-        subtitle: '大封面连播 · FLAC / MP3 零延迟直放',
-        onClick: () => this.opts.navigate('/media?filter=audio')
-      })
-    );
     for (const w of webWidgets) {
       webGrid.appendChild(this.buildWidgetWebCard(w, info));
     }
     wrap.appendChild(webGrid);
     body.appendChild(wrap);
+  }
+
+  private findSodaCarApp(): LaunchableApp | undefined {
+    return this.phoneApps.find(
+      (a) => a.packageName === 'com.luna.music.car' || (a.carEdition && a.label.includes('汽水'))
+    );
+  }
+
+  private buildSodaHeroCard(proReady: boolean): HTMLElement {
+    const sodaApp = proReady ? this.findSodaCarApp() : undefined;
+    const card = document.createElement('div');
+    card.className = 'cos-soda-hero';
+    card.innerHTML = `
+      <div class="soda-left">
+        <div class="soda-icon">🥤</div>
+        <div class="soda-copy">
+          <div class="soda-title-row">
+            <strong>汽水音乐 · 车机专属入口</strong>
+            <span class="soda-pill">${sodaApp ? '已检测到车载版 · 秒开' : '车载版优先 / 官网引导'}</span>
+          </div>
+          <div class="soda-sub">${
+            sodaApp
+              ? '点击立即无感拉起原生横屏「汽水音乐车载版」，主屏左侧同步歌名与切歌控制'
+              : '汽水音乐官方网页端暂未开放在线播放，点此查看官方「车载版 APK」直达或切换网易云/QQ音乐网页版'
+          }</div>
+        </div>
+      </div>
+      <div class="soda-actions">
+        <button class="soda-cta-btn" id="portalSodaLaunchBtn">${sodaApp ? '立即打开车载版 →' : '车机使用方案 →'}</button>
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      if (sodaApp) {
+        void this.quickLaunchPhoneApp(sodaApp);
+      } else {
+        this.openSodaGuideModal();
+      }
+    });
+    return card;
+  }
+
+  private buildMusicWebCard(m: MusicWebApp): HTMLElement {
+    return this.buildNativeWebCard({
+      icon: m.icon,
+      color: m.color,
+      tag: m.tag,
+      title: m.title,
+      subtitle: m.subtitle,
+      onClick: () => {
+        if (m.embeddable) {
+          this.openEmbeddedWebShell(`${m.title}（如扫码受限可点右上角独立打开）`, m.url);
+        } else {
+          window.location.href = m.url;
+        }
+      }
+    });
+  }
+
+  private openSodaGuideModal(): void {
+    document.getElementById('portalSodaModal')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'portalSodaModal';
+    overlay.className = 'cos-modal-backdrop';
+    overlay.innerHTML = `
+      <div class="cos-modal-card">
+        <div class="cos-modal-head">
+          <div>
+            <div class="cos-modal-title">🥤 汽水音乐车机端使用方案</div>
+            <div class="cos-modal-sub">经 2032×960 实测：抖音汽水音乐官网目前仅为客户端下载页，暂未提供网页在线播放器</div>
+          </div>
+          <button class="cast-pop-close" id="sodaCloseBtn" aria-label="关闭">✕</button>
+        </div>
+        <div class="cos-modal-body">
+          <p><strong>推荐方案 1（最佳原生横屏体验）：</strong>在手机安装官方<strong>「汽水音乐车载版」</strong>（包名 <code>com.luna.music.car</code>，官网直接提供「车载版」下载），开启 JY Cast 高级模式后，主屏点击即可后台自动拉起原生横屏界面，且左侧音乐卡实时同步歌名与切歌！</p>
+          <p><strong>推荐方案 2（免安装零投屏听歌）：</strong>可直接使用已实测可用的<strong>网易云音乐网页版</strong>（带底部完整播控条）、<strong>QQ音乐网页版</strong>或内置<strong>本地无损音乐台</strong>。</p>
+        </div>
+        <div class="cos-modal-actions" style="gap:10px;flex-wrap:wrap;">
+          <button class="btn" id="sodaGoNeteaseBtn">打开网易云网页版</button>
+          <button class="btn" id="sodaGoOfficialBtn">访问汽水音乐官网 ↗</button>
+          <button class="cos-primary-btn" id="sodaOkBtn" style="height:44px;padding:0 22px;font-size:14px;">知道了</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    const close = () => overlay.remove();
+    overlay.querySelector('#sodaCloseBtn')?.addEventListener('click', close);
+    overlay.querySelector('#sodaOkBtn')?.addEventListener('click', close);
+    overlay.querySelector('#sodaGoNeteaseBtn')?.addEventListener('click', () => {
+      close();
+      this.openEmbeddedWebShell('网易云音乐网页版', 'https://music.163.com/');
+    });
+    overlay.querySelector('#sodaGoOfficialBtn')?.addEventListener('click', () => {
+      close();
+      window.location.href = 'https://music.douyin.com/qishui';
+    });
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
   }
 
   private buildPhoneAppTile(app: LaunchableApp): HTMLElement {
@@ -720,14 +826,9 @@ export class PortalView {
     lbl.className = 'portal-app-label';
     lbl.textContent = app.label;
 
-    const willFreeform = this.launchMode === 'freeform' || (this.launchMode === 'auto' && Boolean(app.portraitLocked));
     const tag = document.createElement('span');
-    tag.className = `portal-app-tag${app.carEdition ? ' car-ed' : willFreeform ? ' freeform' : ''}`;
-    tag.textContent = app.carEdition
-      ? '车机/HD'
-      : willFreeform
-        ? (app.portraitLocked ? '竖屏·浮窗' : '浮窗')
-        : (app.categoryLabel || '横屏');
+    tag.className = 'portal-app-tag car-ed';
+    tag.textContent = app.categoryLabel || '车机/HD';
 
     tile.append(star, badge, lbl, tag);
     tile.addEventListener('click', () => void this.quickLaunchPhoneApp(app));
@@ -813,8 +914,7 @@ export class PortalView {
         body: JSON.stringify({
           packageName: app.packageName,
           activityName: app.activityName,
-          mode: this.launchMode,
-          portraitLocked: Boolean(app.portraitLocked)
+          mode: 'fullscreen'
         })
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };

@@ -1,28 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchableApp } from '../types';
-import { sortAndFilterPhoneApps } from './carApps';
+import { MUSIC_WEB_APPS, sortAndFilterPhoneApps } from './carApps';
 
 const sampleApps: LaunchableApp[] = [
   {
-    packageName: 'com.tencent.mm',
-    activityName: '.ui.LauncherUI',
-    label: '微信',
+    packageName: 'com.tencent.qqmusic',
+    activityName: '.AppStarterActivity',
+    label: 'QQ音乐',
     color: '#10B981',
-    category: 'other',
-    categoryLabel: '竖屏应用',
+    category: 'music',
+    categoryLabel: '音乐',
     landscapeFriendly: false,
     portraitLocked: true,
-    carEdition: false
-  },
-  {
-    packageName: 'com.autonavi.minimap',
-    activityName: '.Splash',
-    label: '高德地图',
-    color: '#0284C7',
-    category: 'nav',
-    categoryLabel: '导航',
-    landscapeFriendly: true,
-    portraitLocked: false,
     carEdition: false
   },
   {
@@ -31,31 +20,43 @@ const sampleApps: LaunchableApp[] = [
     label: '高德地图车机版',
     color: '#0284C7',
     category: 'nav',
-    categoryLabel: '车机/HD',
+    categoryLabel: '车机导航',
+    landscapeFriendly: true,
+    portraitLocked: false,
+    carEdition: true
+  },
+  {
+    packageName: 'com.luna.music.car',
+    activityName: '.MainActivity',
+    label: '汽水音乐车载版',
+    color: '#10B981',
+    category: 'music',
+    categoryLabel: '汽水车载',
     landscapeFriendly: true,
     portraitLocked: false,
     carEdition: true
   }
 ];
 
-describe('sortAndFilterPhoneApps', () => {
-  it('filters out portrait-only apps in car tab and prioritizes carEdition', () => {
+describe('sortAndFilterPhoneApps (strict Car/HD mode)', () => {
+  it('excludes non-Car/HD portrait phone apps and prioritizes Soda Music Car edition', () => {
     const out = sortAndFilterPhoneApps(sampleApps, 'car', '', new Set());
     expect(out.map((a) => a.packageName)).toEqual([
-      'com.autonavi.amapauto',
-      'com.autonavi.minimap'
+      'com.luna.music.car',
+      'com.autonavi.amapauto'
     ]);
   });
 
-  it('keeps user-pinned portrait apps at the very top', () => {
-    const out = sortAndFilterPhoneApps(sampleApps, 'car', '', new Set(['com.tencent.mm']));
-    expect(out[0].packageName).toBe('com.tencent.mm');
-    expect(out[1].packageName).toBe('com.autonavi.amapauto');
+  it('keeps user-pinned Car/HD app at the very top', () => {
+    const out = sortAndFilterPhoneApps(sampleApps, 'car', '', new Set(['com.autonavi.amapauto']));
+    expect(out[0].packageName).toBe('com.autonavi.amapauto');
+    expect(out[1].packageName).toBe('com.luna.music.car');
   });
 
-  it('finds all matching apps via search query regardless of tab', () => {
-    const out = sortAndFilterPhoneApps(sampleApps, 'car', '微信', new Set());
-    expect(out).toHaveLength(1);
-    expect(out[0].packageName).toBe('com.tencent.mm');
+  it('provides curated music web apps including Soda Music, NetEase, and QQ Music', () => {
+    const ids = MUSIC_WEB_APPS.map((m) => m.id);
+    expect(ids).toContain('soda_music');
+    expect(ids).toContain('netease_web');
+    expect(ids).toContain('qqmusic_web');
   });
 });

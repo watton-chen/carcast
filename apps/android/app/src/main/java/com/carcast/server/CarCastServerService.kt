@@ -507,7 +507,8 @@ class CarCastServerService : Service() {
                 get("/api/shizuku/apps") {
                     if (!ensureAuthorized(call)) return@get
                     if (!ensureShizukuAdvanced(call)) return@get
-                    val apps = queryLaunchableApps()
+                    val includeAll = call.request.queryParameters["includeAll"] == "1"
+                    val apps = queryLaunchableApps(carAndHdOnly = !includeAll)
                     call.respondText(json.encodeToString(apps), ContentType.Application.Json)
                 }
 
@@ -545,12 +546,11 @@ class CarCastServerService : Service() {
                     val windowingMode = when {
                         targetDisplay <= 0 -> 0
                         mode == "freeform" -> 5
-                        mode == "fullscreen" -> 1
-                        portraitLocked -> 5 // 智能适配：竖屏锁定 App 自动浮窗启动，避免拉伸变形
                         else -> 1
                     }
                     val ok = ShizukuManager.launchAppWithMode(pkg, act, targetDisplay, windowingMode)
-                    call.respondText("""{"ok":$ok,"displayId":$targetDisplay,"windowingMode":$windowingMode}""", ContentType.Application.Json)
+                    val err = if (ok) "" else ShizukuManager.getLastBridgeError().replace("\"", "'").replace("\n", " ")
+                    call.respondText("""{"ok":$ok,"displayId":$targetDisplay,"windowingMode":$windowingMode,"error":"$err"}""", ContentType.Application.Json)
                 }
 
                 post("/api/shizuku/quick-launch") {
@@ -560,8 +560,7 @@ class CarCastServerService : Service() {
                     val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
                     val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
                     val act = obj?.get("activityName")?.jsonPrimitive?.content?.trim().orEmpty()
-                    val mode = obj?.get("mode")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "auto" }
-                    val portraitLocked = obj?.get("portraitLocked")?.jsonPrimitive?.booleanOrNull ?: false
+                    val mode = obj?.get("mode")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "fullscreen" }
                     if (pkg.isEmpty()) {
                         call.respondText("""{"ok":false,"error":"missing packageName"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
                         return@post
@@ -572,15 +571,11 @@ class CarCastServerService : Service() {
                         return@post
                     }
                     if (autoStarted) delay(280)
-                    val windowingMode = when {
-                        mode == "freeform" -> 5
-                        mode == "fullscreen" -> 1
-                        portraitLocked -> 5
-                        else -> 1
-                    }
+                    val windowingMode = if (mode == "freeform") 5 else 1
                     val ok = ShizukuManager.launchAppWithMode(pkg, act, displayId, windowingMode)
+                    val err = if (ok) "" else ShizukuManager.getLastBridgeError().replace("\"", "'").replace("\n", " ")
                     call.respondText(
-                        """{"ok":$ok,"displayId":$displayId,"windowingMode":$windowingMode,"autoStartedCast":$autoStarted}""",
+                        """{"ok":$ok,"displayId":$displayId,"windowingMode":$windowingMode,"autoStartedCast":$autoStarted,"error":"$err"}""",
                         ContentType.Application.Json
                     )
                 }
@@ -945,6 +940,8 @@ class CarCastServerService : Service() {
         val enc = URLEncoder.encode(destination, "UTF-8")
         val amapAuto = "com.autonavi.amapauto"
         val amapPhone = "com.autonavi.minimap"
+        val baiduAuto = "com.baidu.naviauto"
+        val baiduAuto2 = "com.baidu.BaiduMap.auto"
         val baidu = "com.baidu.BaiduMap"
 
         fun amapTarget(pkg: String, label: String) = NavTarget(
@@ -953,15 +950,17 @@ class CarCastServerService : Service() {
             providerLabel = label
         )
 
-        fun baiduTarget() = NavTarget(
-            packageName = baidu,
+        fun baiduTarget(pkg: String, label: String) = NavTarget(
+            packageName = pkg,
             uri = "baidumap://map/direction?destination=$enc&mode=driving&src=JYCast",
-            providerLabel = "百度地图"
+            providerLabel = label
         )
 
         return when (providerPref.lowercase()) {
             "baidu" -> when {
-                isPackageInstalled(baidu) -> baiduTarget()
+                isPackageInstalled(baiduAuto) -> baiduTarget(baiduAuto, "百度车机版")
+                isPackageInstalled(baiduAuto2) -> baiduTarget(baiduAuto2, "百度车机版")
+                isPackageInstalled(baidu) -> baiduTarget(baidu, "百度地图")
                 isPackageInstalled(amapAuto) -> amapTarget(amapAuto, "高德车机版")
                 isPackageInstalled(amapPhone) -> amapTarget(amapPhone, "高德地图")
                 else -> null
@@ -969,7 +968,9 @@ class CarCastServerService : Service() {
             else -> when {
                 isPackageInstalled(amapAuto) -> amapTarget(amapAuto, "高德车机版")
                 isPackageInstalled(amapPhone) -> amapTarget(amapPhone, "高德地图")
-                isPackageInstalled(baidu) -> baiduTarget()
+                isPackageInstalled(baiduAuto) -> baiduTarget(baiduAuto, "百度车机版")
+                isPackageInstalled(baiduAuto2) -> baiduTarget(baiduAuto2, "百度车机版")
+                isPackageInstalled(baidu) -> baiduTarget(baidu, "百度地图")
                 else -> null
             }
         }
@@ -1060,19 +1061,67 @@ class CarCastServerService : Service() {
             ori == ActivityInfo.SCREEN_ORIENTATION_LOCKED
     }
 
-    private fun queryLaunchableApps(): List<LaunchableAppDTO> {
+    private fun queryLaunchableApps(carAndHdOnly: Boolean = true): List<LaunchableAppDTO> {
         val pm = packageManager
         val intent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
-        val navKeys = listOf("高德", "autonavi", "百度地图", "baidu.BaiduMap", "腾讯地图", "tencent.map", "搜狗地图", "凯立德", "google.android.apps.maps", "waze")
-        val musicKeys = listOf("qq音乐", "qqmusic", "网易云", "netease.cloudmusic", "酷狗", "kugou", "酷我", "kuwo", "汽水音乐", "喜马拉雅", "ximalaya", "蜻蜓", "懒人听书", "spotify", "apple.android.music", "海贝", "hiby", "椒盐", "poweramp", "波点")
-        val videoKeys = listOf("哔哩哔哩", "bilibili", "爱奇艺", "qiyi", "腾讯视频", "qqlive", "优酷", "youku", "芒果", "mgtv", "咪咕视频", "西瓜视频", "抖音", "aweme", "youtube", "vlc", "mxtech", "kodi", "plex", "emby", "jellyfin")
-        val browserKeys = listOf("chrome", "edge", "firefox", "夸克", "quark", "via", "alook", "uc浏览器", "ucmobile", "opera", "浏览器", "browser")
+        val knownCarHdPackages = setOf(
+            "com.luna.music.car",
+            "com.autonavi.amapauto",
+            "com.baidu.naviauto",
+            "com.baidu.BaiduMap.auto",
+            "com.tencent.qqmusiccar",
+            "com.tencent.qqmusicpad",
+            "com.tencent.qqmusic.pad",
+            "com.netease.cloudmusic.iot",
+            "com.netease.cloudmusic.car",
+            "com.kugou.android.auto",
+            "com.kugou.android.car",
+            "cn.kuwo.kwmusiccar",
+            "com.ximalaya.ting.android.car",
+            "tv.danmaku.bilibilihd",
+            "com.qiyi.video.pad",
+            "com.qiyi.video.iv",
+            "com.tencent.qqlivepad",
+            "com.tencent.qqlive.auto",
+            "com.youku.pad",
+            "com.youku.car",
+            "com.ss.android.ugc.aweme.car",
+            "com.ss.android.ugc.aweme.pad"
+        )
+        val navKeys = listOf("高德", "autonavi", "百度地图", "naviauto", "baidu.BaiduMap", "腾讯地图", "凯立德")
+        val musicKeys = listOf("汽水", "luna.music", "qq音乐", "qqmusic", "网易云", "netease.cloudmusic", "酷狗", "kugou", "酷我", "kuwo", "喜马拉雅", "ximalaya", "spotify", "apple.android.music")
+        val videoKeys = listOf("哔哩哔哩", "bilibili", "爱奇艺", "qiyi", "腾讯视频", "qqlive", "优酷", "youku", "芒果", "mgtv", "抖音", "aweme", "youtube", "vlc", "kodi", "emby", "jellyfin")
         val palette = listOf("#6B21D9", "#0284C7", "#10B981", "#E11D48", "#D97706", "#4F46E5", "#0891B2")
 
         fun matchesAny(text: String, pkg: String, keys: List<String>): Boolean =
             keys.any { text.contains(it, ignoreCase = true) || pkg.contains(it, ignoreCase = true) }
+
+        fun detectCarOrHd(pkg: String, label: String): Boolean {
+            if (pkg in knownCarHdPackages) return true
+            val low = pkg.lowercase()
+            if (low.contains("carrier") || low.contains("card") || low.contains("carcast")) return false
+            val pkgMatch = low.endsWith(".car") ||
+                low.contains(".car.") ||
+                low.endsWith("musiccar") ||
+                low.endsWith("amapauto") ||
+                low.endsWith("naviauto") ||
+                low.endsWith(".auto") ||
+                low.contains(".auto.") ||
+                low.endsWith(".iot") ||
+                low.endsWith(".hd") ||
+                low.endsWith("hd") && (low.contains("bili") || low.contains("video") || low.contains("music")) ||
+                low.endsWith(".pad") ||
+                low.contains(".pad.") ||
+                low.endsWith("pad") && (low.contains("qqlive") || low.contains("qqmusic") || low.contains("youku") || low.contains("qiyi"))
+            val labelMatch = label.contains("车机") ||
+                label.contains("车载") ||
+                label.contains("平板") ||
+                Regex("""(?i)(^|\s|·)HD($|\s|版)""").containsMatchIn(label) ||
+                Regex("""(?i)(^|\s|·)Pad($|\s|版)""").containsMatchIn(label)
+            return pkgMatch || labelMatch
+        }
 
         val resolved = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
         val seen = HashSet<String>()
@@ -1082,35 +1131,19 @@ class CarCastServerService : Service() {
             val pkg = ai.packageName ?: continue
             if (pkg == applicationContext.packageName || !seen.add(pkg)) continue
             val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault(pkg).ifBlank { pkg }
+            val isCarEd = detectCarOrHd(pkg, label)
+            if (carAndHdOnly && !isCarEd) continue
+
             val portraitLocked = isPortraitLockedOrientation(ai.screenOrientation)
-            val isCarEd = pkg.contains("auto", ignoreCase = true) ||
-                pkg.contains(".car", ignoreCase = true) ||
-                pkg.contains("car.", ignoreCase = true) ||
-                pkg.endsWith(".hd", ignoreCase = true) ||
-                pkg.contains("pad", ignoreCase = true) ||
-                label.contains("车机") ||
-                label.contains("HD", ignoreCase = true) ||
-                label.contains("Pad", ignoreCase = true)
-            val (cat, catLabel, rank, landscapeOk) = when {
-                isCarEd -> Quad(
-                    when {
-                        matchesAny(label, pkg, navKeys) -> "nav"
-                        matchesAny(label, pkg, musicKeys) -> "music"
-                        matchesAny(label, pkg, videoKeys) -> "video"
-                        else -> "landscape"
-                    },
-                    "车机/HD",
-                    5,
-                    true
-                )
-                matchesAny(label, pkg, navKeys) -> Quad("nav", "导航", 10, true)
-                matchesAny(label, pkg, musicKeys) -> Quad("music", "音乐", 20, true)
-                matchesAny(label, pkg, videoKeys) -> Quad("video", "影音", 30, true)
-                matchesAny(label, pkg, browserKeys) -> Quad("browser", "网页", 40, true)
-                !portraitLocked -> Quad("landscape", "横屏支持", 50, true)
-                else -> Quad("other", "竖屏应用", 100, false)
+            val isSodaCar = pkg == "com.luna.music.car" || (isCarEd && label.contains("汽水"))
+            val (cat, catLabel, rank) = when {
+                isSodaCar -> Triple("music", "汽水车载", 1)
+                matchesAny(label, pkg, navKeys) -> Triple("nav", if (isCarEd) "车机导航" else "导航", if (isCarEd) 2 else 20)
+                matchesAny(label, pkg, musicKeys) -> Triple("music", if (isCarEd) "车机音乐" else "音乐", if (isCarEd) 3 else 30)
+                matchesAny(label, pkg, videoKeys) -> Triple("video", if (isCarEd) "HD 影音" else "影音", if (isCarEd) 4 else 40)
+                else -> Triple("landscape", if (isCarEd) "车机/HD" else "其他", if (isCarEd) 10 else 100)
             }
-            val color = palette[(pkg.hashCode().and(0x7fffffff)) % palette.size]
+            val color = if (isSodaCar) "#10B981" else palette[(pkg.hashCode().and(0x7fffffff)) % palette.size]
             result += rank to LaunchableAppDTO(
                 packageName = pkg,
                 activityName = ai.name ?: "",
@@ -1118,14 +1151,14 @@ class CarCastServerService : Service() {
                 color = color,
                 category = cat,
                 categoryLabel = catLabel,
-                landscapeFriendly = landscapeOk,
+                landscapeFriendly = true,
                 portraitLocked = portraitLocked,
                 carEdition = isCarEd
             )
         }
         return result.sortedWith(compareBy<Pair<Int, LaunchableAppDTO>> { it.first }.thenBy { it.second.label.lowercase() })
             .map { it.second }
-            .take(120)
+            .take(80)
     }
 
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
