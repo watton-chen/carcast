@@ -1,6 +1,7 @@
 import type { MediaItem, MediaListResponse, MediaRoot } from '../types';
 import { appendPinQuery, authFetch } from '../utils/auth';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { jyIcon } from '../utils/icons';
 
 export interface MediaViewOptions {
   container: HTMLElement;
@@ -76,8 +77,8 @@ export class MediaView {
             <div class="cos-top-right">
               <div class="media-filter-pills" id="mediaFilterPills">
                 <button class="stage-sub-pill ${this.filter === 'all' ? 'active' : ''}" data-mfilter="all">全部</button>
-                <button class="stage-sub-pill ${this.filter === 'video' ? 'active' : ''}" data-mfilter="video">🎬 电影</button>
-                <button class="stage-sub-pill ${this.filter === 'audio' ? 'active' : ''}" data-mfilter="audio">🎵 音乐</button>
+                <button class="stage-sub-pill ${this.filter === 'video' ? 'active' : ''}" data-mfilter="video">${jyIcon('film', 15)}<span>电影</span></button>
+                <button class="stage-sub-pill ${this.filter === 'audio' ? 'active' : ''}" data-mfilter="audio">${jyIcon('music', 15)}<span>音乐</span></button>
               </div>
             </div>
           </div>
@@ -91,7 +92,7 @@ export class MediaView {
                 <video id="mediaPlayer" controls playsinline></video>
                 <div class="media-audio-stage" id="mediaAudioStage" style="display:none;">
                   <div class="media-disc" id="mediaDisc">
-                    <div class="media-disc-core">🎵</div>
+                    <div class="media-disc-core">${jyIcon('music', 34)}</div>
                   </div>
                   <div class="media-audio-title" id="mediaAudioTitle">无损音乐台</div>
                   <div class="media-audio-meta" id="mediaAudioMeta">本地局域网无损原声直出</div>
@@ -100,13 +101,13 @@ export class MediaView {
               <div class="media-now-bar">
                 <span class="media-now-title" id="mediaNowTitle">请选择左侧电影或无损音乐</span>
                 <div class="media-controls-bar">
-                  <button class="btn" id="mediaSeekBackBtn" title="快退 15 秒">⏪ 15s</button>
-                  <button class="btn" id="mediaPrevBtn" title="上一曲">⏮</button>
-                  <button class="btn primary" id="mediaPlayToggleBtn" title="播放/暂停">⏯</button>
-                  <button class="btn" id="mediaNextBtn" title="下一曲">⏭</button>
-                  <button class="btn" id="mediaSeekFwdBtn" title="快进 15 秒">15s ⏩</button>
+                  <button class="btn jy-btn-inline" id="mediaSeekBackBtn" title="快退 15 秒">${jyIcon('rewind', 16)}<span>15s</span></button>
+                  <button class="btn jy-btn-inline" id="mediaPrevBtn" title="上一曲">${jyIcon('prev', 18)}</button>
+                  <button class="btn primary jy-btn-inline" id="mediaPlayToggleBtn" title="播放/暂停">${jyIcon('playPause', 18)}</button>
+                  <button class="btn jy-btn-inline" id="mediaNextBtn" title="下一曲">${jyIcon('next', 18)}</button>
+                  <button class="btn jy-btn-inline" id="mediaSeekFwdBtn" title="快进 15 秒"><span>15s</span>${jyIcon('forward', 16)}</button>
                   <button class="btn" id="mediaSpeedBtn" title="切换倍速">1.0x</button>
-                  <button class="btn" id="mediaLoopBtn" title="切换循环模式">🔁 连播</button>
+                  <button class="btn jy-btn-inline" id="mediaLoopBtn" title="切换循环模式">${jyIcon('repeatAll', 16)}<span>连播</span></button>
                 </div>
               </div>
             </div>
@@ -166,7 +167,9 @@ export class MediaView {
     this.loopBtn.addEventListener('click', () => {
       this.singleLoop = !this.singleLoop;
       this.videoEl.loop = this.singleLoop;
-      this.loopBtn.textContent = this.singleLoop ? '🔂 单曲' : '🔁 连播';
+      this.loopBtn.innerHTML = this.singleLoop
+        ? `${jyIcon('repeatOne', 16)}<span>单曲</span>`
+        : `${jyIcon('repeatAll', 16)}<span>连播</span>`;
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-mfilter]').forEach((btn) => {
@@ -182,11 +185,11 @@ export class MediaView {
     });
 
     this.videoEl.addEventListener('play', () => {
-      this.playToggleBtn.textContent = '⏸';
+      this.playToggleBtn.innerHTML = jyIcon('pause', 18);
       this.audioDiscEl.classList.add('spinning');
     });
     this.videoEl.addEventListener('pause', () => {
-      this.playToggleBtn.textContent = '▶️';
+      this.playToggleBtn.innerHTML = jyIcon('play', 18);
       this.audioDiscEl.classList.remove('spinning');
       this.saveCurrentProgress(true);
     });
@@ -228,8 +231,8 @@ export class MediaView {
     el.innerHTML = '';
     for (const r of this.roots) {
       const b = document.createElement('button');
-      b.className = 'btn' + (r.id === this.activeRootId ? ' primary' : '');
-      b.textContent = `📁 ${r.name}`;
+      b.className = 'btn jy-btn-inline' + (r.id === this.activeRootId ? ' primary' : '');
+      b.innerHTML = `${jyIcon('folder', 15)}<span>${escapeHtml(r.name)}</span>`;
       b.onclick = () => {
         this.activeRootId = r.id;
         this.currentPath = '';
@@ -267,11 +270,17 @@ export class MediaView {
       const row = document.createElement('div');
       const isActive = this.currentItem?.path === item.path;
       row.className = 'media-item' + (isActive ? ' active' : '');
-      const icon = item.isDir ? '📁' : item.kind === 'video' ? '🎬' : item.kind === 'audio' ? '🎵' : '📄';
+      const icon = item.isDir
+        ? jyIcon('folder', 16)
+        : item.kind === 'video'
+          ? jyIcon('film', 16)
+          : item.kind === 'audio'
+            ? jyIcon('music', 16)
+            : jyIcon('code', 16);
       const savedSec = posMap[this.progressKeyFor(item.path)];
       const resumeBadge = !item.isDir && savedSec && savedSec > 10 ? ` · 续播 ${formatClock(savedSec)}` : '';
       const sizeStr = item.isDir ? '' : formatSize(item.size) + resumeBadge;
-      row.innerHTML = `<span class="media-row-name">${icon} ${escapeHtml(item.name)}</span><span class="media-row-meta">${escapeHtml(sizeStr)}</span>`;
+      row.innerHTML = `<span class="media-row-name">${icon}<span>${escapeHtml(item.name)}</span></span><span class="media-row-meta">${escapeHtml(sizeStr)}</span>`;
       row.onclick = () => {
         if (item.isDir) {
           this.currentPath = item.path;

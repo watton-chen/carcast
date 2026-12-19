@@ -3665,6 +3665,88 @@ body.light .wp-pill-btn.active {
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
+/* ===== 与手机端 JiyueLineIcon 1:1 统一的细线矢量图标 + 轻透色块圆角底托 ===== */
+.jy-svg {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.jy-inline-label,
+.jy-btn-inline,
+.cos-chip-btn,
+.stage-tab,
+.stage-sub-pill,
+.pillar-card-title,
+.pillar-ghost-btn,
+.wp-pill-btn,
+.wp-clock-launch-btn,
+.wp-clock-hint,
+.cast-pro-btn,
+.cast-tab-pill,
+.cast-exit-btn,
+.guide-title,
+.guide-chips span,
+.media-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wp-clock-launch-btn,
+.cast-pro-btn,
+.cast-exit-btn {
+  justify-content: center;
+}
+
+.cast-media-btn,
+.np-btn,
+.portal-app-pin,
+.cast-app-pin,
+.cast-mini-stop,
+.media-disc-core {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-icon-squircle.jy-tinted-box,
+.soda-icon.jy-tinted-box,
+.cast-mini-ico.jy-tinted-box,
+.nav-ico.jy-tinted-box {
+  background: var(--icon-bg-dark, rgba(107, 33, 217, 0.20));
+  border: 1px solid var(--icon-bd-dark, rgba(139, 70, 247, 0.34));
+  color: var(--icon-fg-dark, #c4b5fd);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.nav-ico.jy-tinted-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+body.light .card-icon-squircle.jy-tinted-box,
+body.light .soda-icon.jy-tinted-box,
+body.light .cast-mini-ico.jy-tinted-box,
+body.light .nav-ico.jy-tinted-box {
+  background: var(--icon-bg-light, rgba(107, 33, 217, 0.12));
+  border: 1px solid var(--icon-bd-light, rgba(107, 33, 217, 0.24));
+  color: var(--icon-fg-light, #6b21d9);
+  box-shadow: none;
+}
+
+body.amoled .card-icon-squircle.jy-tinted-box,
+body.amoled .soda-icon.jy-tinted-box,
+body.amoled .cast-mini-ico.jy-tinted-box,
+body.amoled .nav-ico.jy-tinted-box {
+  box-shadow: none;
+}
+
 /* ===== 常规小屏 / 竖屏响应式降级 ===== */
 @media (max-width: 1200px) {
   .cos-cockpit-grid {

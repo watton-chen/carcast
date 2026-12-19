@@ -2,7 +2,7 @@
 
 > 面向智能车机浏览器的 **零 Root · 纯局域网 · 60fps 硬件编解码** 跨端投屏与自定义座舱服务（支持 **Android 手机 + macOS + 车机 Web**）。
 
-- **当前版本**：`v1.6.0`（Build `160`）
+- **当前版本**：`v1.7.0`（Build `170`）
 - **设计语言**：光场流体美学（凝光视效 + 流体云 + 深色/浅色双模式，极越紫 `#6B21D9` 强调色）
 - **隐私承诺**：100% 本地局域网点对点直连，**零云端服务器、零账号体系、零第三方统计 SDK、零数据外传**
 
@@ -44,7 +44,7 @@
 
 ```text
 carcast-v2/
-├── VERSION                         # 全端统一版本号（1.6.0 / 160）
+├── VERSION                         # 全端统一版本号（1.7.0 / 170）
 ├── car-web/                        # 车机 Web 前端（Vite + TypeScript，gzip ~18KB）
 ├── apps/android/                   # Android 原生工程（Kotlin + Jetpack Compose + Ktor + WebRTC + Shizuku）
 ├── apps/macos/                     # macOS 原生工程（SwiftUI + Network.framework + ScreenCaptureKit + WebRTC）

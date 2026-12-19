@@ -5,6 +5,7 @@ import { PortalView } from './portal';
 import type { HostInfo, PortalConfig } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
+import { jyIcon } from './utils/icons';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
 import { applyWallpaperState, registerAutoRotateHandler } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
@@ -132,7 +133,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
       <div class="cos-modal-card cos-pin-card">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title">🔒 局域网安全验证</div>
+            <div class="cos-modal-title jy-inline-label">${jyIcon('lock', 20)}<span>局域网安全验证</span></div>
             <div class="cos-modal-sub">对方设备已开启 6 位访问安全码保护，请输入手机或 Mac 上显示的安全码</div>
           </div>
         </div>
@@ -227,7 +228,7 @@ function ensureDrivingSafetyNotice(): void {
   overlay.className = 'cos-modal-backdrop';
   overlay.innerHTML = `
     <div class="cos-modal-card">
-      <div class="cos-modal-title">🚗 行车安全与隐私须知</div>
+      <div class="cos-modal-title jy-inline-label">${jyIcon('shield', 20)}<span>行车安全与隐私须知</span></div>
       <div class="cos-modal-body">
         <p><strong>安全驾驶红线：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频。请在<strong>安全驻车（P 挡）</strong>状态下，或由副驾驶/后排乘客操作。</p>
         <p><strong>隐私保护声明：</strong>JY Cast v${WEB_APP_VERSION} 采用 100% 本地局域网点对点直连，零云端服务器、零个人数据上传。</p>

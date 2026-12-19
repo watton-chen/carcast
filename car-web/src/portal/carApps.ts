@@ -1,4 +1,5 @@
 import type { LaunchableApp } from '../types';
+import type { JiyueIconName } from '../utils/icons';
 
 export type LaunchMode = 'auto' | 'fullscreen' | 'freeform';
 export type PhoneAppFilter = 'car' | 'nav' | 'music' | 'video' | 'all';
@@ -14,7 +15,7 @@ export interface MusicWebApp {
   title: string;
   subtitle: string;
   url: string;
-  icon: string;
+  icon: JiyueIconName;
   color: string;
   tag: string;
   embeddable: boolean;
@@ -33,7 +34,7 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     title: '汽水音乐',
     subtitle: '优先直连车载版 · 支持官网下载车载 APK',
     url: 'https://music.douyin.com/qishui',
-    icon: '🥤',
+    icon: 'soda',
     color: '#00c896',
     tag: '着重支持',
     embeddable: false,
@@ -44,7 +45,7 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     title: '网易云音乐网页版',
     subtitle: 'music.163.com · 底部完整播控条 · 支持内嵌',
     url: 'https://music.163.com/',
-    icon: '🎵',
+    icon: 'music',
     color: '#e11d48',
     tag: '网页直放',
     embeddable: true
@@ -54,7 +55,7 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     title: 'QQ音乐网页版',
     subtitle: 'y.qq.com · 歌单与新歌 · 扫码同步曲库',
     url: 'https://y.qq.com/',
-    icon: '💚',
+    icon: 'musicWave',
     color: '#16a34a',
     tag: '网页直放',
     embeddable: true
@@ -64,7 +65,7 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     title: 'Apple Music 网页版',
     subtitle: 'music.apple.com · Apple ID 资料库与电台',
     url: 'https://music.apple.com/cn/new',
-    icon: '🍎',
+    icon: 'musicDouble',
     color: '#fa243c',
     tag: '网页直放',
     embeddable: false
@@ -74,7 +75,7 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     title: '酷狗音乐网页版',
     subtitle: 'www.kugou.com · 浏览器全屏打开',
     url: 'https://www.kugou.com/',
-    icon: '🎧',
+    icon: 'headphones',
     color: '#0284c7',
     tag: '网页版',
     embeddable: false
@@ -84,7 +85,7 @@ export const MUSIC_WEB_APPS: MusicWebApp[] = [
     title: '喜马拉雅网页版',
     subtitle: 'www.ximalaya.com · 听书播客广播',
     url: 'https://www.ximalaya.com/',
-    icon: '🎙️',
+    icon: 'radio',
     color: '#ea580c',
     tag: '听书电台',
     embeddable: false

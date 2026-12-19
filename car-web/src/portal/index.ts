@@ -2,6 +2,7 @@ import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidge
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
 import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
 import {
   buildWallpaperBackgroundCss,
@@ -46,7 +47,7 @@ const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" 
   <circle cx="512" cy="456" r="28" fill="#FFFFFF"/>
 </svg>`;
 
-const ARROW_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>`;
+const ARROW_SVG = jyIcon('arrowUpRight', 15);
 
 export class PortalView {
   private readonly opts: PortalViewOptions;
@@ -143,13 +144,13 @@ export class PortalView {
       artistEl.textContent = this.nowPlaying.artist || '手机正在播放媒体';
       stateEl.textContent = this.nowPlaying.playing ? '播放中' : '已暂停';
       stateEl.classList.toggle('live', this.nowPlaying.playing);
-      playBtn.textContent = this.nowPlaying.playing ? '⏸' : '▶️';
+      playBtn.innerHTML = jyIcon(this.nowPlaying.playing ? 'pause' : 'play', 20);
     } else {
       titleEl.textContent = '手机媒体待机中';
       artistEl.textContent = '点下方按钮直接控手机音乐，无需投屏';
       stateEl.textContent = '待机';
       stateEl.classList.remove('live');
-      playBtn.textContent = '⏯';
+      playBtn.innerHTML = jyIcon('playPause', 20);
     }
   }
 
@@ -192,19 +193,19 @@ export class PortalView {
       </div>
       <div class="dock-nav">
         <button class="dock-icon-btn active" id="dockHomeBtn" title="座舱主页">
-          <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          ${jyIcon('portal', 26, 'dock-icon-svg')}
           <span class="dock-icon-label">桌面</span>
         </button>
         <button class="dock-icon-btn" id="dockMediaBtn" title="本地影院与音乐">
-          <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          ${jyIcon('media', 26, 'dock-icon-svg')}
           <span class="dock-icon-label">影音</span>
         </button>
         <button class="dock-icon-btn ${info?.casting ? 'live-ring' : ''}" id="dockCastBtn" title="实时投屏（增强功能）">
-          <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8"/><path d="M2 16a5 5 0 0 1 4 4"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
+          ${jyIcon('cast', 26, 'dock-icon-svg')}
           <span class="dock-icon-label">投屏</span>
         </button>
         <button class="dock-icon-btn" id="dockFsBtn" title="全屏显示">
-          <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          ${jyIcon('fullscreen', 26, 'dock-icon-svg')}
           <span class="dock-icon-label">全屏</span>
         </button>
       </div>
@@ -226,8 +227,9 @@ export class PortalView {
           ? '设备已连接'
           : '正在连接手机或 Mac...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
-      const themeLabel = activeTheme === 'light' ? '☀️ 凝光浅色' : activeTheme === 'amoled' ? '🌑 纯黑 LTPO' : '🌙 光场深色';
-      const wpLabel = config.wallpaper === 'none' ? '🖼️ 壁纸' : `🖼️ ${getWallpaperLabel(config.wallpaper)}`;
+      const themeIcon = activeTheme === 'light' ? jyIcon('sun', 16) : activeTheme === 'amoled' ? jyIcon('amoled', 16) : jyIcon('moon', 16);
+      const themeText = activeTheme === 'light' ? '凝光浅色' : activeTheme === 'amoled' ? '纯黑 LTPO' : '光场深色';
+      const wpText = config.wallpaper === 'none' ? '壁纸' : getWallpaperLabel(config.wallpaper);
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
@@ -239,8 +241,8 @@ export class PortalView {
         </div>
         <div class="cos-top-right">
           <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
-          <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${escapeHtml(wpLabel)}</button>
-          <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeLabel}</button>
+          <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${jyIcon('wallpaper', 16)}<span>${escapeHtml(wpText)}</span></button>
+          <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeIcon}<span>${themeText}</span></button>
           <div class="cos-chip" id="topDateChip">${formatDateShortCN()}</div>
         </div>
       `;
@@ -335,16 +337,16 @@ export class PortalView {
       const workLabel = this.navShortcuts.work ? truncate(this.navShortcuts.work, 10) : '点此设置公司地址';
       navCard.innerHTML = `
         <div class="pillar-card-head">
-          <span class="pillar-card-title">🧭 原生车机导航</span>
-          <button class="pillar-ghost-btn" id="portalNavSettingsBtn">⚙ 地址</button>
+          <span class="pillar-card-title">${jyIcon('compass', 17)}<span>原生车机导航</span></span>
+          <button class="pillar-ghost-btn" id="portalNavSettingsBtn">${jyIcon('tune', 15)}<span>地址</span></button>
         </div>
         <div class="nav-quick-grid">
           <button class="nav-shortcut-btn" id="portalNavHomeBtn">
-            <span class="nav-ico">🏠</span>
+            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('home', 19)}</span>
             <span class="nav-meta"><strong>导航回家</strong><small>${escapeHtml(homeLabel)}</small></span>
           </button>
           <button class="nav-shortcut-btn" id="portalNavWorkBtn">
-            <span class="nav-ico">🏢</span>
+            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#0284c7')}">${jyIcon('building', 19)}</span>
             <span class="nav-meta"><strong>去公司</strong><small>${escapeHtml(workLabel)}</small></span>
           </button>
         </div>
@@ -392,7 +394,7 @@ export class PortalView {
       npCard.className = 'cos-now-card';
       npCard.innerHTML = `
         <div class="pillar-card-head">
-          <span class="pillar-card-title">🎵 手机音乐控制</span>
+          <span class="pillar-card-title">${jyIcon('music', 17)}<span>手机音乐控制</span></span>
           <span class="card-tag" id="portalNpState">${proReady ? '待机' : '免投屏直控'}</span>
         </div>
         <div class="np-info">
@@ -400,11 +402,11 @@ export class PortalView {
           <div class="np-artist" id="portalNpArtist">无需投屏 · 点下方大键随时暂停、切歌与调音量</div>
         </div>
         <div class="np-controls">
-          <button class="np-btn" data-np-key="VOL_DOWN" title="音量减">🔉</button>
-          <button class="np-btn" data-np-key="MEDIA_PREV" title="上一首">⏮</button>
-          <button class="np-btn primary" id="portalNpPlayBtn" data-np-key="MEDIA_PLAY_PAUSE" title="播放/暂停">⏯</button>
-          <button class="np-btn" data-np-key="MEDIA_NEXT" title="下一首">⏭</button>
-          <button class="np-btn" data-np-key="VOL_UP" title="音量加">🔊</button>
+          <button class="np-btn" data-np-key="VOL_DOWN" title="音量减">${jyIcon('volDown', 20)}</button>
+          <button class="np-btn" data-np-key="MEDIA_PREV" title="上一首">${jyIcon('prev', 20)}</button>
+          <button class="np-btn primary" id="portalNpPlayBtn" data-np-key="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('playPause', 20)}</button>
+          <button class="np-btn" data-np-key="MEDIA_NEXT" title="下一首">${jyIcon('next', 20)}</button>
+          <button class="np-btn" data-np-key="VOL_UP" title="音量加">${jyIcon('volUp', 20)}</button>
         </div>
       `;
       col.appendChild(npCard);
@@ -425,7 +427,7 @@ export class PortalView {
       cinemaCard.className = 'cos-media-hero cos-media-pillar';
       cinemaCard.innerHTML = `
         <div class="card-head">
-          <div class="card-icon-squircle" style="background:linear-gradient(145deg,#10b981cc,#05966988);border-color:rgba(167,243,208,0.42);">🎬</div>
+          <div class="card-icon-squircle jy-tinted-box" style="${buildIconSquircleStyle('#10b981')}">${jyIcon('media', 26)}</div>
           <span class="card-tag">60fps 硬件直解</span>
         </div>
         <div class="media-hero-mid">
@@ -450,14 +452,14 @@ export class PortalView {
     castMini.className = `cos-cast-mini-card${isLive ? ' live' : ''}`;
     castMini.innerHTML = `
       <div class="cast-mini-left" id="portalEnterCastArea">
-        <span class="cast-mini-ico">📡</span>
+        <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
         <div class="cast-mini-text">
           <div class="cast-mini-title">${isLive ? `LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}` : '实时投屏（增强功能）'}</div>
           <div class="cast-mini-sub">${isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机 / Mac 屏幕并触摸反控'}</div>
         </div>
       </div>
       <div class="cast-mini-actions">
-        ${isLive && info?.virtualMode && proReady ? `<button class="cast-mini-stop" id="portalStopVirtualBtn" title="关闭后台虚拟副屏省电">⏹</button>` : ''}
+        ${isLive && info?.virtualMode && proReady ? `<button class="cast-mini-stop" id="portalStopVirtualBtn" title="关闭后台虚拟副屏省电">${jyIcon('stop', 16)}</button>` : ''}
         <button class="cast-mini-go" id="portalEnterCastBtn">${isLive ? '观看' : '进入'} →</button>
       </div>
     `;
@@ -491,10 +493,10 @@ export class PortalView {
     stage.innerHTML = `
       <div class="stage-head">
         <div class="stage-tabs" id="portalStageTabs">
-          <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">★ 座舱应用中心</button>
-          <button class="stage-tab ${this.stageTab === 'music' ? 'active' : ''}" data-stage-tab="music">♫ 音乐网页版</button>
-          ${androidAppsReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">📱 车机/HD 原生</button>` : ''}
-          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">🌐 本地与站点</button>
+          <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">${jyIcon('sparkle', 16)}<span>座舱应用中心</span></button>
+          <button class="stage-tab ${this.stageTab === 'music' ? 'active' : ''}" data-stage-tab="music">${jyIcon('music', 16)}<span>音乐网页版</span></button>
+          ${androidAppsReady ? `<button class="stage-tab ${this.stageTab === 'phone' ? 'active' : ''}" data-stage-tab="phone">${jyIcon('phone', 16)}<span>车机/HD 原生</span></button>` : ''}
+          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">${jyIcon('globe', 16)}<span>本地与站点</span></button>
         </div>
         <div class="stage-head-right" id="portalStageControls">
           ${proReady ? `
@@ -512,10 +514,10 @@ export class PortalView {
       ${androidAppsReady ? `
         <div class="stage-phone-bar" id="portalPhoneBar" style="display:${this.stageTab === 'phone' ? 'flex' : 'none'};">
           <div class="stage-sub-pills">
-            <button class="stage-sub-pill ${this.phoneFilter === 'car' ? 'active' : ''}" data-phone-filter="car">🚗 全部车机/HD</button>
-            <button class="stage-sub-pill ${this.phoneFilter === 'nav' ? 'active' : ''}" data-phone-filter="nav">🧭 导航</button>
-            <button class="stage-sub-pill ${this.phoneFilter === 'music' ? 'active' : ''}" data-phone-filter="music">🎵 音乐</button>
-            <button class="stage-sub-pill ${this.phoneFilter === 'video' ? 'active' : ''}" data-phone-filter="video">🎬 影音</button>
+            <button class="stage-sub-pill ${this.phoneFilter === 'car' ? 'active' : ''}" data-phone-filter="car">${jyIcon('car', 15)}<span>全部车机/HD</span></button>
+            <button class="stage-sub-pill ${this.phoneFilter === 'nav' ? 'active' : ''}" data-phone-filter="nav">${jyIcon('compass', 15)}<span>导航</span></button>
+            <button class="stage-sub-pill ${this.phoneFilter === 'music' ? 'active' : ''}" data-phone-filter="music">${jyIcon('music', 15)}<span>音乐</span></button>
+            <button class="stage-sub-pill ${this.phoneFilter === 'video' ? 'active' : ''}" data-phone-filter="video">${jyIcon('film', 15)}<span>影音</span></button>
           </div>
           <div class="stage-phone-right">
             <input class="stage-search-input" id="portalAppSearch" type="search" value="${escapeHtml(this.phoneQuery)}" placeholder="搜索已装车机/HD版 App..." autocomplete="off" />
@@ -614,7 +616,7 @@ export class PortalView {
       }
       grid.appendChild(
         this.buildNativeWebCard({
-          icon: '💿',
+          icon: 'disc',
           color: '#7c3aed',
           tag: '本地无损',
           title: '本地无损音乐台',
@@ -636,15 +638,15 @@ export class PortalView {
       if (list.length === 0) {
         body.innerHTML = `
           <div class="stage-empty-guide">
-            <div class="guide-title">🚗 仅展示适配车机大屏的「车机版 / HD 版」应用</div>
+            <div class="guide-title">${jyIcon('car', 20)}<span>仅展示适配车机大屏的「车机版 / HD 版」应用</span></div>
             <div class="guide-desc">为保证原生横屏体验，已自动过滤手机竖屏 App。推荐在手机安装以下原生横屏版本，安装后将自动出现在此处并支持一键直达：</div>
             <div class="guide-chips">
-              <span>🥤 汽水音乐车载版</span>
-              <span>🧭 高德地图车机版</span>
-              <span>💚 QQ音乐车机/HD版</span>
-              <span>🎵 网易云车机版</span>
-              <span>📺 哔哩哔哩 HD</span>
-              <span>🎙️ 喜马拉雅车机版</span>
+              <span>${jyIcon('soda', 15)}汽水音乐车载版</span>
+              <span>${jyIcon('compass', 15)}高德地图车机版</span>
+              <span>${jyIcon('musicWave', 15)}QQ音乐车机/HD版</span>
+              <span>${jyIcon('music', 15)}网易云车机版</span>
+              <span>${jyIcon('film', 15)}哔哩哔哩 HD</span>
+              <span>${jyIcon('radio', 15)}喜马拉雅车机版</span>
             </div>
           </div>
         `;
@@ -664,7 +666,7 @@ export class PortalView {
       grid.className = 'cos-web-cards-grid';
       grid.appendChild(
         this.buildNativeWebCard({
-          icon: '🎬',
+          icon: 'film',
           color: '#10b981',
           tag: '60fps 硬解',
           title: '本地车机影院',
@@ -674,7 +676,7 @@ export class PortalView {
       );
       grid.appendChild(
         this.buildNativeWebCard({
-          icon: '🎵',
+          icon: 'disc',
           color: '#0284c7',
           tag: '无损音乐台',
           title: '本地无损音乐',
@@ -703,7 +705,7 @@ export class PortalView {
         const secHeader = document.createElement('div');
         secHeader.className = 'stage-sec-head';
         secHeader.innerHTML = `
-          <span>📱 车机版 / HD 原生直达 <small>（${proReady ? '独立副屏无感切屏' : '免 Shizuku · 点图标直接拉起'}）</small></span>
+          <span class="jy-inline-label">${jyIcon('phone', 16)}<span>车机版 / HD 原生直达 <small>（${proReady ? '独立副屏无感切屏' : '免 Shizuku · 点图标直接拉起'}）</small></span></span>
           <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length}) →</button>
         `;
         secHeader.querySelector('#portalSeeAllPhoneBtn')?.addEventListener('click', () => {
@@ -725,7 +727,7 @@ export class PortalView {
     const webHead = document.createElement('div');
     webHead.className = 'stage-sec-head';
     webHead.innerHTML = `
-      <span>🎵 音乐网页版 & 本地影院 <small>（零投屏，车机浏览器直接运行）</small></span>
+      <span class="jy-inline-label">${jyIcon('music', 16)}<span>音乐网页版 & 本地影院 <small>（零投屏，车机浏览器直接运行）</small></span></span>
       <button class="pillar-ghost-btn" id="portalSeeMusicHubBtn">更多音乐网站 →</button>
     `;
     webHead.querySelector('#portalSeeMusicHubBtn')?.addEventListener('click', () => {
@@ -741,7 +743,7 @@ export class PortalView {
     webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[3])); // Apple Music 网页版
     webGrid.appendChild(
       this.buildNativeWebCard({
-        icon: '🎬',
+        icon: 'film',
         color: '#10b981',
         tag: '60fps 影院',
         title: '本地车机影院',
@@ -768,7 +770,7 @@ export class PortalView {
     card.className = 'cos-soda-hero';
     card.innerHTML = `
       <div class="soda-left">
-        <div class="soda-icon">🥤</div>
+        <div class="soda-icon jy-tinted-box" style="${buildIconSquircleStyle('#10b981')}">${jyIcon('soda', 26)}</div>
         <div class="soda-copy">
           <div class="soda-title-row">
             <strong>汽水音乐 · 车机专属入口</strong>
@@ -823,7 +825,7 @@ export class PortalView {
       <div class="cos-modal-card">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title">🥤 汽水音乐车机端使用方案</div>
+            <div class="cos-modal-title jy-inline-label">${jyIcon('soda', 20)}<span>汽水音乐车机端使用方案</span></div>
             <div class="cos-modal-sub">经 2032×960 实测：抖音汽水音乐官网目前仅为客户端下载页，暂未提供网页在线播放器</div>
           </div>
           <button class="cast-pop-close" id="sodaCloseBtn" aria-label="关闭">✕</button>
@@ -866,7 +868,7 @@ export class PortalView {
     const star = document.createElement('button');
     star.className = `portal-app-pin${pinned ? ' pinned' : ''}`;
     star.title = pinned ? '取消置顶' : '置顶到座舱首页';
-    star.textContent = pinned ? '★' : '☆';
+    star.innerHTML = jyIcon(pinned ? 'starFilled' : 'star', 14);
     star.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (this.pinnedPkgs.has(app.packageName)) this.pinnedPkgs.delete(app.packageName);
@@ -904,7 +906,7 @@ export class PortalView {
   }
 
   private buildNativeWebCard(opts: {
-    icon: string;
+    icon: JiyueIconName;
     color: string;
     tag: string;
     tagLive?: boolean;
@@ -916,7 +918,7 @@ export class PortalView {
     card.className = 'cos-web-card';
     card.innerHTML = `
       <div class="card-head">
-        <div class="card-icon-squircle sm" style="background:linear-gradient(145deg,${escapeHtml(opts.color)}dd,${escapeHtml(opts.color)}66);border-color:rgba(255,255,255,0.28);">${opts.icon}</div>
+        <div class="card-icon-squircle sm jy-tinted-box" style="${buildIconSquircleStyle(opts.color)}">${jyIcon(opts.icon, 23)}</div>
         <span class="card-tag ${opts.tagLive ? 'live' : ''}">${escapeHtml(opts.tag)}</span>
       </div>
       <div class="mini-card-foot">
@@ -935,7 +937,7 @@ export class PortalView {
     const isCustom = w.type === 'custom';
     const tag = isCustom ? (info?.customSiteConfigured ? '已挂载站点' : '本地 HTML') : 'Web 应用';
     return this.buildNativeWebCard({
-      icon: isCustom ? '🧩' : '🌐',
+      icon: isCustom ? 'code' : 'globe',
       color: w.color || '#6b21d9',
       tag,
       tagLive: isCustom && Boolean(info?.customSiteConfigured),
@@ -966,7 +968,7 @@ export class PortalView {
         <button class="web-shell-back" id="webShellBackBtn">← 返回座舱</button>
         <span class="web-shell-title">${escapeHtml(title)}</span>
         <div class="web-shell-actions">
-          <button class="web-shell-ext" id="webShellFsBtn">⛶ 全屏</button>
+          <button class="web-shell-ext jy-btn-inline" id="webShellFsBtn">${jyIcon('fullscreen', 15)}<span>全屏</span></button>
           <a class="web-shell-ext" href="${escapeHtml(url)}">独立打开 ↗</a>
         </div>
       </div>
@@ -975,7 +977,11 @@ export class PortalView {
     document.body.appendChild(overlay);
     const fsBtn = overlay.querySelector('#webShellFsBtn') as HTMLButtonElement | null;
     const syncShellFs = () => {
-      if (fsBtn) fsBtn.textContent = isFullscreenActive() ? '✕ 退出全屏' : '⛶ 全屏';
+      if (fsBtn) {
+        fsBtn.innerHTML = isFullscreenActive()
+          ? `${jyIcon('exitFullscreen', 15)}<span>退出全屏</span>`
+          : `${jyIcon('fullscreen', 15)}<span>全屏</span>`;
+      }
     };
     const offFs = onFullscreenChange(syncShellFs);
     syncShellFs();
@@ -1093,22 +1099,22 @@ export class PortalView {
       <div class="cos-modal-card">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title">🧭 设置常用导航地址</div>
+            <div class="cos-modal-title jy-inline-label">${jyIcon('compass', 20)}<span>设置常用导航地址</span></div>
             <div class="cos-modal-sub">保存在本车机浏览器本地，点击「回家 / 去公司」直达高德或百度原生导航</div>
           </div>
           <button class="cast-pop-close" id="navModalCloseBtn" aria-label="关闭">✕</button>
         </div>
         <div class="nav-modal-form">
           <label class="nav-field">
-            <span>🏠 家的地址</span>
+            <span class="jy-inline-label">${jyIcon('home', 16)}<span>家的地址</span></span>
             <input class="nav-search-input" id="navHomeInput" type="text" value="${escapeHtml(this.navShortcuts.home)}" placeholder="例如：XX小区东门" />
           </label>
           <label class="nav-field">
-            <span>🏢 公司地址</span>
+            <span class="jy-inline-label">${jyIcon('building', 16)}<span>公司地址</span></span>
             <input class="nav-search-input" id="navWorkInput" type="text" value="${escapeHtml(this.navShortcuts.work)}" placeholder="例如：XX科技园 A 座" />
           </label>
           <div class="nav-field">
-            <span>🗺️ 优先导航引擎</span>
+            <span class="jy-inline-label">${jyIcon('compass', 16)}<span>优先导航引擎</span></span>
             <div class="stage-mode-group" id="navProviderGroup">
               <button class="stage-mode-btn ${this.navShortcuts.provider === 'auto' ? 'active' : ''}" data-nav-prov="auto">自动（高德优先）</button>
               <button class="stage-mode-btn ${this.navShortcuts.provider === 'amap' ? 'active' : ''}" data-nav-prov="amap">高德地图</button>
@@ -1181,7 +1187,7 @@ export class PortalView {
           <span class="wp-thumb ${hasCustom ? 'wp-thumb-photo' : 'wp-thumb-empty'}" ${
             hasCustom ? `style="background-image:url('${escapeHtml(customThumbUrl)}');"` : ''
           }>
-            ${hasCustom ? '<span class="wp-ltpo-tag">已同步</span>' : '<span class="wp-empty-ico">📷</span>'}
+            ${hasCustom ? '<span class="wp-ltpo-tag">已同步</span>' : `<span class="wp-empty-ico">${jyIcon('camera', 30)}</span>`}
           </span>
           <span class="wp-preset-name">自定义相册壁纸</span>
           <span class="wp-preset-desc">${hasCustom ? '来自手机 / Mac 相册' : '在手机 / Mac「页面」选图上传'}</span>
@@ -1192,7 +1198,7 @@ export class PortalView {
         <div class="cos-modal-card wp-modal-card">
           <div class="cos-modal-head">
             <div>
-              <div class="cos-modal-title">🖼️ 座舱壁纸与 LTPO 防烧屏中心</div>
+              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>座舱壁纸与 LTPO 防烧屏中心</span></div>
               <div class="cos-modal-sub">支持预设氛围壁纸与手机/Mac 自定义相册 · 投屏播放页自动隐藏壁纸，保障 60fps 硬解流畅</div>
             </div>
             <button class="cast-pop-close" id="wpCloseBtn" aria-label="关闭">✕</button>
@@ -1217,17 +1223,17 @@ export class PortalView {
               <span class="wp-ctrl-label">LTPO OLED 防烧屏护盾（保持 1Hz 省电）</span>
               <div class="wp-dim-pills">
                 <button class="wp-pill-btn ${cfg.wallpaperBurnInGuard ? 'active' : ''}" id="wpGuardToggleBtn">
-                  🛡️ 微移与峰值降亮：${cfg.wallpaperBurnInGuard ? '已开启' : '已关闭'}
+                  ${jyIcon('shield', 16)}<span>微移与峰值降亮：${cfg.wallpaperBurnInGuard ? '已开启' : '已关闭'}</span>
                 </button>
                 <button class="wp-pill-btn ${autoRotate ? 'active' : ''}" id="wpAutoRotateBtn">
-                  🔄 5 分钟轮播：${autoRotate ? '已开启' : '关闭'}
+                  ${jyIcon('refresh', 16)}<span>5 分钟轮播：${autoRotate ? '已开启' : '关闭'}</span>
                 </button>
               </div>
             </div>
           </div>
 
           <div class="cos-modal-actions wp-modal-foot">
-            <button class="btn wp-clock-launch-btn" id="wpClockLaunchBtn">🖼️ 纯享壁纸时钟（停车防烧屏屏保）</button>
+            <button class="btn wp-clock-launch-btn" id="wpClockLaunchBtn">${jyIcon('clock', 17)}<span>纯享壁纸时钟（停车防烧屏屏保）</span></button>
             <button class="cos-primary-btn" id="wpOkBtn" style="height:48px;padding:0 28px;font-size:15px;">完成</button>
           </div>
         </div>
@@ -1315,7 +1321,7 @@ export class PortalView {
       <div class="wp-clock-box" id="wpClockBox">
         <div class="wp-clock-time" id="wpClockTime">${formatNow()}</div>
         <div class="wp-clock-date" id="wpClockDate">${formatDateLongCN()}</div>
-        <div class="wp-clock-hint">🛡️ LTPO 防烧屏漂移保护中 · 3 分钟自动深暗省电 · 轻触任意处返回座舱</div>
+        <div class="wp-clock-hint">${jyIcon('shield', 15)}<span>LTPO 防烧屏漂移保护中 · 3 分钟自动深暗省电 · 轻触任意处返回座舱</span></div>
       </div>
     `;
     document.body.appendChild(overlay);
@@ -1352,7 +1358,7 @@ export class PortalView {
     const overlay = document.createElement('div');
     overlay.id = 'carcastAboutModal';
     overlay.className = 'cos-modal-backdrop';
-    const secStatus = info?.pinRequired ? '🔒 已开启 6 位局域网访问安全码' : '局域网直连（可在手机/Mac 端开启安全码）';
+    const secStatus = info?.pinRequired ? '已开启 6 位局域网访问安全码' : '局域网直连（可在手机/Mac 端开启安全码）';
     overlay.innerHTML = `
       <div class="cos-modal-card">
         <div class="cos-modal-head">

@@ -19,6 +19,7 @@ import {
   type FabDockState
 } from '../utils/floatingSnap';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { jyIcon } from '../utils/icons';
 import { PcmStreamPlayer } from '../utils/pcmPlayer';
 import type { CarCastWsClient } from '../utils/wsClient';
 
@@ -166,11 +167,11 @@ export class CastView {
 
           <div class="cast-primary-grid">
             <button class="cast-tile-btn warn" id="hudMuteBtn">
-              <span class="tile-ico">🔇</span>
+              <span class="tile-ico">${jyIcon('volMute', 20)}</span>
               <span class="tile-txt">车机出声: 关</span>
             </button>
             <button class="cast-tile-btn ok" id="hudControlBtn">
-              <span class="tile-ico">👆</span>
+              <span class="tile-ico">${jyIcon('touch', 20)}</span>
               <span class="tile-txt">触控手机: 开</span>
             </button>
           </div>
@@ -198,17 +199,17 @@ export class CastView {
           <div class="cast-pro-section" id="castProSection" style="display:none;">
             <div class="cast-tier-label">媒体切歌与快捷控制</div>
             <div class="cast-media-bar">
-              <button class="cast-media-btn" data-media="VOL_DOWN" title="音量减">🔉</button>
-              <button class="cast-media-btn" data-media="VOL_UP" title="音量加">🔊</button>
-              <button class="cast-media-btn" data-media="MUTE" title="静音">🔇</button>
-              <button class="cast-media-btn" data-media="MEDIA_PREV" title="上一曲">⏮</button>
-              <button class="cast-media-btn" data-media="MEDIA_PLAY_PAUSE" title="播放/暂停">⏯</button>
-              <button class="cast-media-btn" data-media="MEDIA_NEXT" title="下一曲">⏭</button>
+              <button class="cast-media-btn" data-media="VOL_DOWN" title="音量减">${jyIcon('volDown', 18)}</button>
+              <button class="cast-media-btn" data-media="VOL_UP" title="音量加">${jyIcon('volUp', 18)}</button>
+              <button class="cast-media-btn" data-media="MUTE" title="静音">${jyIcon('volMute', 18)}</button>
+              <button class="cast-media-btn" data-media="MEDIA_PREV" title="上一曲">${jyIcon('prev', 18)}</button>
+              <button class="cast-media-btn" data-media="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('playPause', 18)}</button>
+              <button class="cast-media-btn" data-media="MEDIA_NEXT" title="下一曲">${jyIcon('next', 18)}</button>
             </div>
             <div class="cast-pro-grid">
-              <button class="cast-pro-btn" id="hudAppsBtn">📱 应用抽屉</button>
-              <button class="cast-pro-btn" id="hudTextBtn">⌨️ 发文字</button>
-              <button class="cast-pro-btn" id="hudScreenBtn">🌙 物理熄屏</button>
+              <button class="cast-pro-btn" id="hudAppsBtn">${jyIcon('portal', 15)}<span>应用抽屉</span></button>
+              <button class="cast-pro-btn" id="hudTextBtn">${jyIcon('keyboard', 15)}<span>发文字</span></button>
+              <button class="cast-pro-btn" id="hudScreenBtn">${jyIcon('moon', 15)}<span>物理熄屏</span></button>
             </div>
             <div class="cast-more-body" id="castVirtualRows" style="display:none;">
               <div class="cast-sub-row">
@@ -222,7 +223,7 @@ export class CastView {
             </div>
           </div>
 
-          <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">⏹ 返回主屏并关闭副屏省电</button>
+          <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">${jyIcon('stop', 16)}<span>返回主屏并关闭副屏省电</span></button>
         </div>
 
         <!-- 车机端「应用抽屉」弹窗（真实图标 + 横屏优选分类 + 智能浮窗/强制横屏切换） -->
@@ -239,10 +240,10 @@ export class CastView {
 
             <div class="cast-drawer-toolbar">
               <div class="cast-tab-pills" id="appsTabPills">
-                <button class="cast-tab-pill active" data-app-tab="car">🚗 全部车机/HD</button>
-                <button class="cast-tab-pill" data-app-tab="nav">🧭 导航</button>
-                <button class="cast-tab-pill" data-app-tab="music">🎵 音乐</button>
-                <button class="cast-tab-pill" data-app-tab="video">🎬 影音</button>
+                <button class="cast-tab-pill active" data-app-tab="car">${jyIcon('car', 15)}<span>全部车机/HD</span></button>
+                <button class="cast-tab-pill" data-app-tab="nav">${jyIcon('compass', 15)}<span>导航</span></button>
+                <button class="cast-tab-pill" data-app-tab="music">${jyIcon('music', 15)}<span>音乐</span></button>
+                <button class="cast-tab-pill" data-app-tab="video">${jyIcon('film', 15)}<span>影音</span></button>
               </div>
             </div>
 
@@ -328,11 +329,11 @@ export class CastView {
         this.videoEl.play().catch(() => {});
         await this.pcmPlayer.enable().catch(() => {});
         this.muteBtn.className = 'cast-tile-btn ok';
-        this.muteBtn.innerHTML = '<span class="tile-ico">🔊</span><span class="tile-txt">车机出声: 开</span>';
+        this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volUp', 20)}</span><span class="tile-txt">车机出声: 开</span>`;
       } else {
         this.pcmPlayer.disable();
         this.muteBtn.className = 'cast-tile-btn warn';
-        this.muteBtn.innerHTML = '<span class="tile-ico">🔇</span><span class="tile-txt">车机出声: 关</span>';
+        this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">车机出声: 关</span>`;
       }
       this.bumpHud();
     });
@@ -341,8 +342,8 @@ export class CastView {
       this.controlActive = !this.controlActive;
       this.controlBtn.className = this.controlActive ? 'cast-tile-btn ok' : 'cast-tile-btn';
       this.controlBtn.innerHTML = this.controlActive
-        ? '<span class="tile-ico">👆</span><span class="tile-txt">触控手机: 开</span>'
-        : '<span class="tile-ico">🚫</span><span class="tile-txt">触控手机: 关</span>';
+        ? `<span class="tile-ico">${jyIcon('touch', 20)}</span><span class="tile-txt">触控手机: 开</span>`
+        : `<span class="tile-ico">${jyIcon('lock', 20)}</span><span class="tile-txt">触控手机: 关</span>`;
       this.bumpHud();
     });
 
@@ -958,7 +959,9 @@ export class CastView {
     this.stopVirtualBtn.style.display = isVirtual ? 'block' : 'none';
 
     this.currentScreenOff = Boolean(info?.screenOff);
-    this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
+    this.screenBtn.innerHTML = this.currentScreenOff
+      ? `${jyIcon('sun', 15)}<span>唤醒手机</span>`
+      : `${jyIcon('moon', 15)}<span>物理熄屏</span>`;
     this.screenBtn.classList.toggle('active', this.currentScreenOff);
 
     if (typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
@@ -1038,7 +1041,7 @@ export class CastView {
       const star = document.createElement('button');
       star.className = `cast-app-pin${pinned ? ' pinned' : ''}`;
       star.title = pinned ? '取消置顶' : '置顶到横屏优选';
-      star.textContent = pinned ? '★' : '☆';
+      star.innerHTML = jyIcon(pinned ? 'starFilled' : 'star', 14);
       star.addEventListener('click', (ev) => {
         ev.stopPropagation();
         if (this.pinnedPkgs.has(app.packageName)) {
@@ -1136,7 +1139,9 @@ export class CastView {
       const data = (await res.json()) as { ok?: boolean; screenOff?: boolean };
       if (data.ok) {
         this.currentScreenOff = Boolean(data.screenOff);
-        this.screenBtn.textContent = this.currentScreenOff ? '💡 唤醒手机' : '🌙 物理熄屏';
+        this.screenBtn.innerHTML = this.currentScreenOff
+          ? `${jyIcon('sun', 15)}<span>唤醒手机</span>`
+          : `${jyIcon('moon', 15)}<span>物理熄屏</span>`;
         this.screenBtn.classList.toggle('active', this.currentScreenOff);
         this.showToast(this.currentScreenOff ? '手机屏幕已熄灭（投屏与触控不受影响）' : '已唤醒手机屏幕');
       } else {
