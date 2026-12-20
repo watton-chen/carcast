@@ -181,11 +181,16 @@ export class PortalView {
     return Boolean(info?.advancedEnabled && info?.shizukuReady);
   }
 
+  private isMobileHost(): boolean {
+    const info = this.opts.getInfo();
+    return Boolean(info && (info.platform === 'android' || info.platform === 'ios' || info.appsAvailable));
+  }
+
   private ensureProDataIfReady(): void {
     if (this.isAndroidAppsReady() && !this.phoneAppsLoaded && !this.phoneAppsLoading) {
       void this.fetchPhoneApps();
     }
-    if (this.isAndroidAppsReady() || this.isProReady()) {
+    if (this.isMobileHost() || this.isProReady()) {
       void this.pollNowPlaying();
     }
   }
@@ -206,7 +211,7 @@ export class PortalView {
   }
 
   private async pollNowPlaying(): Promise<void> {
-    if (!this.isAndroidAppsReady() && !this.isProReady()) return;
+    if (!this.isMobileHost() && !this.isProReady()) return;
     try {
       const endpoint = this.isProReady() ? '/api/shizuku/now-playing' : '/api/now-playing';
       const res = await authFetch(endpoint);
@@ -710,12 +715,12 @@ export class PortalView {
         });
       });
     } else {
-      // 标准模式：突出原生 60fps 本地影院与无损音乐台（无需投屏！）
+      // iOS / 标准模式：本地影院卡 + 高保真黑胶音乐卡（支持 Apple Music / 系统媒体联动）
       const cinemaCard = document.createElement('div');
-      cinemaCard.className = 'cos-media-hero cos-media-pillar';
+      cinemaCard.className = 'cos-media-hero';
       cinemaCard.innerHTML = `
         <div class="card-head">
-          <div class="card-icon-squircle jy-tinted-box" style="${buildIconSquircleStyle('#10b981')}">${jyIcon('media', 26)}</div>
+          <div class="card-icon-squircle jy-tinted-box" style="${buildIconSquircleStyle('#10b981')}">${jyIcon('media', 24)}</div>
           <span class="card-tag">60fps 硬件直解</span>
         </div>
         <div class="media-hero-mid">
@@ -724,7 +729,7 @@ export class PortalView {
         </div>
         <div class="media-hero-foot">
           <div class="hero-specs">
-            <span class="spec-pill">MP4 / MKV</span>
+            <span class="spec-pill">MP4 / MOV</span>
             <span class="spec-pill">FLAC / MP3</span>
           </div>
           <span class="cos-soft-btn">进入影音 →</span>
@@ -732,6 +737,81 @@ export class PortalView {
       `;
       cinemaCard.addEventListener('click', () => this.opts.navigate('/media'));
       col.appendChild(cinemaCard);
+
+      const iosVinyl = document.createElement('div');
+      iosVinyl.id = 'portalVinylCard';
+      iosVinyl.className = 'cos-now-card vinyl-card';
+      iosVinyl.dataset.vinylState = 'idle';
+      iosVinyl.dataset.hasCover = '0';
+      iosVinyl.innerHTML = `
+        <div class="vinyl-deck" aria-hidden="true">
+          <svg class="vinyl-progress-svg" viewBox="0 0 136 136">
+            <defs>
+              <linearGradient id="vinylProgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="52%" stop-color="#2dd4bf"/>
+                <stop offset="100%" stop-color="#7dd3fc"/>
+              </linearGradient>
+              <filter id="vinylDotGlow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="2.6" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <circle class="vinyl-prog-track" cx="68" cy="68" r="58"/>
+            <circle class="vinyl-prog-arc" id="vinylProgArc" cx="68" cy="68" r="58" transform="rotate(-90 68 68)" stroke="url(#vinylProgGrad)" stroke-dasharray="364.42" stroke-dashoffset="364.42"/>
+            <circle class="vinyl-prog-dot" id="vinylProgDot" cx="68" cy="10" r="3.8" filter="url(#vinylDotGlow)"/>
+          </svg>
+          <div class="vinyl-disc-wrap">
+            <div class="vinyl-disc" id="vinylDisc">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-sheen"></div>
+              <div class="vinyl-label-default"><span class="vinyl-label-ring"></span><span class="vinyl-spindle"></span></div>
+              <img class="vinyl-cover-img" id="vinylCoverImg" alt="" style="display:none;" />
+            </div>
+          </div>
+          <svg class="vinyl-tonearm-svg" id="vinylTonearm" viewBox="0 0 60 124">
+            <defs>
+              <linearGradient id="armMetal" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#cbd5e1"/><stop offset="48%" stop-color="#f8fafc"/><stop offset="100%" stop-color="#94a3b8"/></linearGradient>
+              <linearGradient id="armBase" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#475569"/><stop offset="100%" stop-color="#0f172a"/></linearGradient>
+              <linearGradient id="armHead" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0f172a"/></linearGradient>
+            </defs>
+            <circle cx="30" cy="18" r="10.5" fill="url(#armBase)" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+            <circle cx="30" cy="18" r="5.2" fill="#e2e8f0"/><circle cx="30" cy="18" r="2.2" fill="#1e293b"/>
+            <path d="M30 24 L30 74 Q30 85 21 95" fill="none" stroke="rgba(15,23,42,0.28)" stroke-width="6.5" stroke-linecap="round" transform="translate(1.5,2)"/>
+            <path d="M30 24 L30 74 Q30 85 21 95" fill="none" stroke="url(#armMetal)" stroke-width="4.4" stroke-linecap="round"/>
+            <g transform="translate(17 92) rotate(34)">
+              <rect x="-5.5" y="-2" width="11" height="17" rx="3.2" fill="url(#armHead)" stroke="rgba(255,255,255,0.35)" stroke-width="0.8"/>
+              <rect x="-2.4" y="2.2" width="4.8" height="7" rx="1.2" fill="#cbd5e1" opacity="0.72"/>
+              <line x1="0" y1="15" x2="0" y2="18.5" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </div>
+        <div class="vinyl-body">
+          <div class="vinyl-meta-row">
+            <div class="vinyl-text-stack">
+              <div class="vinyl-title" id="portalNpTitle">未在播放</div>
+              <div class="vinyl-artist" id="portalNpArtist" style="display:none;"></div>
+            </div>
+            <div class="vinyl-vol-mini">
+              <button class="vinyl-vol-btn" data-np-key="VOL_DOWN" title="音量减">${jyIcon('volDown', 15)}</button>
+              <button class="vinyl-vol-btn" data-np-key="VOL_UP" title="音量加">${jyIcon('volUp', 15)}</button>
+            </div>
+          </div>
+          <div class="vinyl-transport-pill">
+            <button class="vinyl-ctrl-btn" data-np-key="MEDIA_PREV" title="上一首">${jyIcon('solidPrev', 22)}</button>
+            <button class="vinyl-play-btn" id="portalNpPlayBtn" data-np-key="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('solidPlay', 22)}</button>
+            <button class="vinyl-ctrl-btn" data-np-key="MEDIA_NEXT" title="下一首">${jyIcon('solidNext', 22)}</button>
+          </div>
+        </div>
+      `;
+      col.appendChild(iosVinyl);
+      iosVinyl.querySelectorAll<HTMLButtonElement>('[data-np-key]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const code = btn.dataset.npKey as PhotoFrameMediaKey | undefined;
+          if (!code) return;
+          this.dispatchMediaKey(code);
+        });
+      });
     }
 
     // 4) 底部：实时投屏（退居增强功能胶囊）

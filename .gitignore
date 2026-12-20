@@ -13,3 +13,7 @@ apps/android/local.properties
 *.jks
 *.iml
 .DS_Store
+
+# iOS Xcode
+apps/ios/build/
+**/xcuserdata/

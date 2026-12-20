@@ -1,0 +1,535 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		F5DAE2CCAD34FE3C827C3C41 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4E28FCD02F64E4DA7130B9 /* Models.swift */; };
+		3E6DD8330C6304235ED10D45 /* SecurityGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1492921563D930F55E612019 /* SecurityGuard.swift */; };
+		AF315945AE221CCA2F252E77 /* NetworkUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA1595870ABC07F14FCDE6B /* NetworkUtils.swift */; };
+		5EDEF60108A0F48F716D2846 /* ConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DFD4D184C402430ADF8CCFA /* ConfigStore.swift */; };
+		CFCB37B613533885B9BD0BDA /* NowPlayingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CCDE270204AD61C4739CCAE /* NowPlayingBridge.swift */; };
+		5080ACFF50CB6B6561B87286 /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5903D220BC2E0D59F7892A94 /* BackgroundKeepAlive.swift */; };
+		A168AA7C6024DB20C186F3B0 /* WebSocketFramer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C997FABE614E1CBBB583754 /* WebSocketFramer.swift */; };
+		3C174EF99A34F6235889E1B9 /* LocalIngestReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FB519E1A999FF0FC79954E7 /* LocalIngestReceiver.swift */; };
+		1B79A2392C08ACEFCB1A1689 /* CarCastHTTPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4241E372BF9E31AB53ADEFB7 /* CarCastHTTPServer.swift */; };
+		6297EDC4D4A0B2FEF1EBB3EE /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABBBACEF5554E9EA47E0C989 /* AppState.swift */; };
+		3611029F08DE93A612644784 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61913C829CB13021480D339 /* Theme.swift */; };
+		A8B927CD6219986A157E3177 /* Pickers.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC94EAB765A66633F517C43F /* Pickers.swift */; };
+		E0FBD8A8BBBAEECD1CB4EE61 /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC7619DFBD7A9685D851B9A2 /* MainTabView.swift */; };
+		9D72920BC08F7F90B8DBC682 /* DashboardTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 218E1AC683DEDD4126F7ED62 /* DashboardTab.swift */; };
+		37054E6B2A23AE3A9886802B /* PortalThemeTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857AB614283A9A4FAECDF59E /* PortalThemeTab.swift */; };
+		4DB322630A745584140BFF3F /* MediaLibraryTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = D28684E8741262DFC9848C16 /* MediaLibraryTab.swift */; };
+		B76F0820FC764E210A7AA234 /* SecurityAboutTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E41D80826F4C9843D95555E /* SecurityAboutTab.swift */; };
+		79E803AEB3EF981A3F3DB5A4 /* JYCastApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E5AA664F1B375F92B28A735 /* JYCastApp.swift */; };
+		993C71BF1B7A46C07922722B /* Fmp4Muxer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10EEDB1186FAF77000DAC311 /* Fmp4Muxer.swift */; };
+		232BCA69B092C84F4FCF21AF /* H264Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7206D3F649E6C01F9173656A /* H264Encoder.swift */; };
+		C0F3261ABB3D7F8A0355CA7E /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61D07E0C7B8E7C41F8A3BF4F /* SampleHandler.swift */; };
+		DC935376A7C1C1CB8F42C90F /* Fmp4Muxer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10EEDB1186FAF77000DAC311 /* Fmp4Muxer.swift */; };
+		C4148ED5E02EECDC5E3D3867 /* JYCastCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01BCF989E1061049D7CF7E7D /* JYCastCoreTests.swift */; };
+		744A9C8B4A9AA8D91B279076 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3629767EF64D90F35944AF57 /* Assets.xcassets */; };
+		7A9FE62F432C0867FED590C9 /* car-web in Resources */ = {isa = PBXBuildFile; fileRef = 88A234B4D1F144585F765053 /* car-web */; };
+		205DBDFBE31365FF08ADE7B1 /* JYCastBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A8DAC8DD441C2F7056A83CE /* JYCastBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		430394038AEAE6E6B37B8E00 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BED1D53B41DEE3B4E6C8E850 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 19417CB2156534CC50515B55;
+			remoteInfo = JYCastBroadcast;
+		};
+		51CF54FF65426FB5E7DCD1B9 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BED1D53B41DEE3B4E6C8E850 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 47C45B309737483CCF342E1D;
+			remoteInfo = JYCast;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		57A082725893C2DE0CAD2D08 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				205DBDFBE31365FF08ADE7B1 /* JYCastBroadcast.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		1F4E28FCD02F64E4DA7130B9 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/Models.swift"; sourceTree = "<group>"; };
+		1492921563D930F55E612019 /* SecurityGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/SecurityGuard.swift"; sourceTree = "<group>"; };
+		AEA1595870ABC07F14FCDE6B /* NetworkUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/NetworkUtils.swift"; sourceTree = "<group>"; };
+		5DFD4D184C402430ADF8CCFA /* ConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/ConfigStore.swift"; sourceTree = "<group>"; };
+		7CCDE270204AD61C4739CCAE /* NowPlayingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/NowPlayingBridge.swift"; sourceTree = "<group>"; };
+		5903D220BC2E0D59F7892A94 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
+		6C997FABE614E1CBBB583754 /* WebSocketFramer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/WebSocketFramer.swift"; sourceTree = "<group>"; };
+		1FB519E1A999FF0FC79954E7 /* LocalIngestReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/LocalIngestReceiver.swift"; sourceTree = "<group>"; };
+		4241E372BF9E31AB53ADEFB7 /* CarCastHTTPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/CarCastHTTPServer.swift"; sourceTree = "<group>"; };
+		ABBBACEF5554E9EA47E0C989 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/AppState.swift"; sourceTree = "<group>"; };
+		B61913C829CB13021480D339 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/Theme.swift"; sourceTree = "<group>"; };
+		DC94EAB765A66633F517C43F /* Pickers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/Pickers.swift"; sourceTree = "<group>"; };
+		DC7619DFBD7A9685D851B9A2 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/MainTabView.swift"; sourceTree = "<group>"; };
+		218E1AC683DEDD4126F7ED62 /* DashboardTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/DashboardTab.swift"; sourceTree = "<group>"; };
+		857AB614283A9A4FAECDF59E /* PortalThemeTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/PortalThemeTab.swift"; sourceTree = "<group>"; };
+		D28684E8741262DFC9848C16 /* MediaLibraryTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/MediaLibraryTab.swift"; sourceTree = "<group>"; };
+		5E41D80826F4C9843D95555E /* SecurityAboutTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/SecurityAboutTab.swift"; sourceTree = "<group>"; };
+		2E5AA664F1B375F92B28A735 /* JYCastApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/UI/JYCastApp.swift"; sourceTree = "<group>"; };
+		10EEDB1186FAF77000DAC311 /* Fmp4Muxer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastBroadcast/Fmp4Muxer.swift"; sourceTree = "<group>"; };
+		7206D3F649E6C01F9173656A /* H264Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastBroadcast/H264Encoder.swift"; sourceTree = "<group>"; };
+		61D07E0C7B8E7C41F8A3BF4F /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastBroadcast/SampleHandler.swift"; sourceTree = "<group>"; };
+		01BCF989E1061049D7CF7E7D /* JYCastCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastTests/JYCastCoreTests.swift"; sourceTree = "<group>"; };
+		3629767EF64D90F35944AF57 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "JYCast/Assets.xcassets"; sourceTree = "<group>"; };
+		88A234B4D1F144585F765053 /* car-web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "car-web"; path = "JYCast/Resources/car-web"; sourceTree = "<group>"; };
+		BE16CADF3360EF8305F302A1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "JYCast/Info.plist"; sourceTree = "<group>"; };
+		9945F3CD729FD848703C621D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "JYCastBroadcast/Info.plist"; sourceTree = "<group>"; };
+		86EFED9EF4FAD9FFE8B2D1B9 /* JYCast.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JYCast.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A8DAC8DD441C2F7056A83CE /* JYCastBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = JYCastBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		8985F8E8F14FB39BB2D2E64B /* JYCastTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JYCastTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0321F187D153D3C99F909313 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A8463473A9FB9C0C12DF65C6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AA662B49717045FCA588CE46 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		9D0F8F6D2709E354B007F475 = {
+			isa = PBXGroup;
+			children = (
+				98E77E5229330217AC7F23F4 /* JYCast */,
+				1B9BD25D8EE19A82384AFDE9 /* JYCastBroadcast */,
+				91595C3F759B0970A664089E /* JYCastTests */,
+				D0E72E68B8A48084EE535660 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		98E77E5229330217AC7F23F4 /* JYCast */ = {
+			isa = PBXGroup;
+			children = (
+				1F4E28FCD02F64E4DA7130B9,
+				1492921563D930F55E612019,
+				AEA1595870ABC07F14FCDE6B,
+				5DFD4D184C402430ADF8CCFA,
+				7CCDE270204AD61C4739CCAE,
+				5903D220BC2E0D59F7892A94,
+				6C997FABE614E1CBBB583754,
+				1FB519E1A999FF0FC79954E7,
+				4241E372BF9E31AB53ADEFB7,
+				ABBBACEF5554E9EA47E0C989,
+				B61913C829CB13021480D339,
+				DC94EAB765A66633F517C43F,
+				DC7619DFBD7A9685D851B9A2,
+				218E1AC683DEDD4126F7ED62,
+				857AB614283A9A4FAECDF59E,
+				D28684E8741262DFC9848C16,
+				5E41D80826F4C9843D95555E,
+				2E5AA664F1B375F92B28A735,
+				3629767EF64D90F35944AF57,
+				88A234B4D1F144585F765053,
+				BE16CADF3360EF8305F302A1,
+			);
+			name = JYCast;
+			sourceTree = "<group>";
+		};
+		1B9BD25D8EE19A82384AFDE9 /* JYCastBroadcast */ = {
+			isa = PBXGroup;
+			children = (
+				10EEDB1186FAF77000DAC311,
+				7206D3F649E6C01F9173656A,
+				61D07E0C7B8E7C41F8A3BF4F,
+				9945F3CD729FD848703C621D,
+			);
+			name = JYCastBroadcast;
+			sourceTree = "<group>";
+		};
+		91595C3F759B0970A664089E /* JYCastTests */ = {
+			isa = PBXGroup;
+			children = (
+				01BCF989E1061049D7CF7E7D,
+			);
+			name = JYCastTests;
+			sourceTree = "<group>";
+		};
+		D0E72E68B8A48084EE535660 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				86EFED9EF4FAD9FFE8B2D1B9 /* JYCast.app */,
+				5A8DAC8DD441C2F7056A83CE /* JYCastBroadcast.appex */,
+				8985F8E8F14FB39BB2D2E64B /* JYCastTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		47C45B309737483CCF342E1D /* JYCast */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3FE5D1E3F9F434CECC9352F8 /* Build configuration list for PBXNativeTarget "JYCast" */;
+			buildPhases = (
+				89312BD1B0E2A454817D8034 /* Sources */,
+				0321F187D153D3C99F909313 /* Frameworks */,
+				718AFB8941762901A46272F3 /* Resources */,
+				57A082725893C2DE0CAD2D08 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				E4E858ED4992A03489FD3EA1 /* PBXTargetDependency */,
+			);
+			name = JYCast;
+			productName = JYCast;
+			productReference = 86EFED9EF4FAD9FFE8B2D1B9 /* JYCast.app */;
+			productType = "com.apple.product-type.application";
+		};
+		19417CB2156534CC50515B55 /* JYCastBroadcast */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F2D1459011E009A691033F32 /* Build configuration list for PBXNativeTarget "JYCastBroadcast" */;
+			buildPhases = (
+				6EBEF9DAE521888187B60DF6 /* Sources */,
+				A8463473A9FB9C0C12DF65C6 /* Frameworks */,
+				9330C30A1B44BF48F12C5512 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = JYCastBroadcast;
+			productName = JYCastBroadcast;
+			productReference = 5A8DAC8DD441C2F7056A83CE /* JYCastBroadcast.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		CCFFB47DBA432CB9B7B5A0F4 /* JYCastTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FF6545616D7E2ADF963F09DF /* Build configuration list for PBXNativeTarget "JYCastTests" */;
+			buildPhases = (
+				BCFEF311614B539F4908732F /* Sources */,
+				AA662B49717045FCA588CE46 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8AB26F55381C798267D9B9C9 /* PBXTargetDependency */,
+			);
+			name = JYCastTests;
+			productName = JYCastTests;
+			productReference = 8985F8E8F14FB39BB2D2E64B /* JYCastTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BED1D53B41DEE3B4E6C8E850 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 6C79E9BF3136A0793CE91F71 /* Build configuration list for PBXProject "JYCast" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = 9D0F8F6D2709E354B007F475;
+			productRefGroup = D0E72E68B8A48084EE535660 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				47C45B309737483CCF342E1D /* JYCast */,
+				19417CB2156534CC50515B55 /* JYCastBroadcast */,
+				CCFFB47DBA432CB9B7B5A0F4 /* JYCastTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		718AFB8941762901A46272F3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				744A9C8B4A9AA8D91B279076 /* Assets.xcassets in Resources */,
+				7A9FE62F432C0867FED590C9 /* car-web in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9330C30A1B44BF48F12C5512 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		89312BD1B0E2A454817D8034 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F5DAE2CCAD34FE3C827C3C41,
+				3E6DD8330C6304235ED10D45,
+				AF315945AE221CCA2F252E77,
+				5EDEF60108A0F48F716D2846,
+				CFCB37B613533885B9BD0BDA,
+				5080ACFF50CB6B6561B87286,
+				A168AA7C6024DB20C186F3B0,
+				3C174EF99A34F6235889E1B9,
+				1B79A2392C08ACEFCB1A1689,
+				6297EDC4D4A0B2FEF1EBB3EE,
+				3611029F08DE93A612644784,
+				A8B927CD6219986A157E3177,
+				E0FBD8A8BBBAEECD1CB4EE61,
+				9D72920BC08F7F90B8DBC682,
+				37054E6B2A23AE3A9886802B,
+				4DB322630A745584140BFF3F,
+				B76F0820FC764E210A7AA234,
+				79E803AEB3EF981A3F3DB5A4,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6EBEF9DAE521888187B60DF6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				993C71BF1B7A46C07922722B,
+				232BCA69B092C84F4FCF21AF,
+				C0F3261ABB3D7F8A0355CA7E,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BCFEF311614B539F4908732F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C4148ED5E02EECDC5E3D3867,
+				DC935376A7C1C1CB8F42C90F,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		E4E858ED4992A03489FD3EA1 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 19417CB2156534CC50515B55 /* JYCastBroadcast */;
+			targetProxy = 430394038AEAE6E6B37B8E00 /* PBXContainerItemProxy */;
+		};
+		8AB26F55381C798267D9B9C9 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 47C45B309737483CCF342E1D /* JYCast */;
+			targetProxy = 51CF54FF65426FB5E7DCD1B9 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		8F71E6A8DAE10539BFCEE9C0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.9.3;
+				CURRENT_PROJECT_VERSION = 193;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0B34A00D8EF8E6EEA671AF4D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.9.3;
+				CURRENT_PROJECT_VERSION = 193;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8734DE918AEF0D5A80098DAD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = JYCast/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			};
+			name = Debug;
+		};
+		E3FC4ED90378D67A20875812 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = JYCast/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			};
+			name = Release;
+		};
+		9C4F0987BF917EDE2713D375 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = JYCastBroadcast/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.broadcast;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			};
+			name = Debug;
+		};
+		C569DD0978B0AF69347111A6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = JYCastBroadcast/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.broadcast;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+			};
+			name = Release;
+		};
+		BF2AD9653A532BB3B5FF5604 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JYCast.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JYCast";
+			};
+			name = Debug;
+		};
+		98452525B17048821D3F95E4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JYCast.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JYCast";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		6C79E9BF3136A0793CE91F71 /* Build configuration list for PBXProject "JYCast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8F71E6A8DAE10539BFCEE9C0 /* Debug */,
+				0B34A00D8EF8E6EEA671AF4D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3FE5D1E3F9F434CECC9352F8 /* Build configuration list for PBXNativeTarget "JYCast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8734DE918AEF0D5A80098DAD /* Debug */,
+				E3FC4ED90378D67A20875812 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F2D1459011E009A691033F32 /* Build configuration list for PBXNativeTarget "JYCastBroadcast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9C4F0987BF917EDE2713D375 /* Debug */,
+				C569DD0978B0AF69347111A6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FF6545616D7E2ADF963F09DF /* Build configuration list for PBXNativeTarget "JYCastTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BF2AD9653A532BB3B5FF5604 /* Debug */,
+				98452525B17048821D3F95E4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = BED1D53B41DEE3B4E6C8E850 /* Project object */;
+}

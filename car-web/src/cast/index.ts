@@ -20,6 +20,7 @@ import {
   type FabDockState
 } from '../utils/floatingSnap';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { Fmp4StreamPlayer, isFmp4Packet } from '../utils/fmp4Player';
 import { jyIcon } from '../utils/icons';
 import { PcmStreamPlayer } from '../utils/pcmPlayer';
 import { safeLocalStorage } from '../utils/storage';
@@ -137,6 +138,7 @@ export class CastView {
   private dragRafId: number | null = null;
 
   private readonly pcmPlayer = new PcmStreamPlayer(48000, 2);
+  private readonly fmp4Player = new Fmp4StreamPlayer();
   private unsubJson: (() => void) | null = null;
   private unsubBin: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
@@ -650,6 +652,24 @@ export class CastView {
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
     this.unsubBin = this.opts.ws.onBinary((buf) => {
+      if (isFmp4Packet(buf)) {
+        if (!this.fmp4Player.isActive()) {
+          this.activeCodec = 'H264-MSE';
+          this.fmp4Player.attach(this.videoEl, {
+            onFirstFrame: () => {
+              this.lastPresentedAtMs = performance.now();
+              this.autoplayBlocked = false;
+              this.playOverlayBtn.style.display = 'none';
+              this.compatFallbackBtn.style.display = 'none';
+              this.placeholderEl.style.display = 'none';
+            },
+            onError: (msg) => this.showToast(msg)
+          });
+        }
+        this.fmp4Player.pushPacket(buf);
+        this.lastPresentedAtMs = performance.now();
+        return;
+      }
       if (this.audioMode !== 'phone') {
         this.pcmPlayer.pushPacket(buf);
       }
@@ -1055,13 +1075,33 @@ export class CastView {
     if (type === 'status') {
       const info = msg.info as HostInfo | undefined;
       this.syncHostCapabilities(info ?? null);
-      if (info?.casting && !this.pc && !this.preemptedByPeer) {
+      if (info?.casting && !this.pc && !this.fmp4Player.isActive() && !this.preemptedByPeer) {
         this.joinIfReady();
       } else if (info && !info.casting) {
         this.preemptedByPeer = false;
         this.takeoverBtn.style.display = 'none';
         this.closePeer();
       }
+      return;
+    }
+
+    if (type === 'fmp4_init') {
+      const codec = typeof msg.codec === 'string' ? msg.codec : undefined;
+      this.activeCodec = 'H264-MSE';
+      this.fmp4Player.attach(
+        this.videoEl,
+        {
+          onFirstFrame: () => {
+            this.lastPresentedAtMs = performance.now();
+            this.autoplayBlocked = false;
+            this.playOverlayBtn.style.display = 'none';
+            this.compatFallbackBtn.style.display = 'none';
+            this.placeholderEl.style.display = 'none';
+          },
+          onError: (errMsg) => this.showToast(errMsg)
+        },
+        codec
+      );
       return;
     }
 
@@ -1242,6 +1282,7 @@ export class CastView {
       try { this.pc.close(); } catch { /* ignore */ }
       this.pc = null;
     }
+    this.fmp4Player.destroy();
     this.videoEl.srcObject = null;
     this.rvfcActiveSession = 0;
     this.lastPresentedAtMs = null;
@@ -1344,14 +1385,23 @@ export class CastView {
   }
 
   private syncHostCapabilities(info: HostInfo | null): void {
+    const isIos = info?.platform === 'ios';
     const isAndroid = Boolean(info && (info.platform === 'android' || info.appsAvailable));
     const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
     const isVirtual = Boolean(proReady && info?.virtualMode);
-    const nextMirrorNavMode = Boolean(info?.casting && !info?.virtualMode);
+    const nextMirrorNavMode = Boolean(info?.casting && !info?.virtualMode && !isIos);
     if (nextMirrorNavMode !== this.isMirrorNavMode || this.barEl.dataset.mode !== (nextMirrorNavMode ? 'mirror' : 'compact')) {
       this.isMirrorNavMode = nextMirrorNavMode;
       this.barEl.dataset.mode = nextMirrorNavMode ? 'mirror' : 'compact';
       this.applyDockedPosition(false);
+    }
+    if (isIos) {
+      this.controlActive = false;
+      this.controlBtn.className = 'cast-tile-btn';
+      this.controlBtn.disabled = true;
+      this.controlBtn.innerHTML = `<span class="tile-ico">${jyIcon('lock', 20)}</span><span class="tile-txt">iOS 仅观看</span>`;
+    } else {
+      this.controlBtn.disabled = false;
     }
     // 媒体切歌、音量控制与车机/HD 应用抽屉对所有 Android 手机直接开放（免 Shizuku！）
     this.proSectionEl.style.display = isAndroid ? 'flex' : 'none';

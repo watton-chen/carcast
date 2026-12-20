@@ -38,12 +38,13 @@ export interface PortalConfig {
 }
 
 export interface HostInfo {
-  platform: 'android' | 'mock';
+  platform: 'android' | 'ios' | 'mock';
   deviceName: string;
   version: string;
   port: number;
   ips: string[];
   casting: boolean;
+  videoMode?: 'webrtc' | 'ws_fmp4';
   audioEnabled: boolean;
   audioMode: 'webrtc' | 'ws_pcm';
   controlEnabled: boolean;
