@@ -1,5 +1,6 @@
 import type { PortalConfig, WallpaperAlbumItem, WallpaperPresetId } from '../types';
 import { appendPinQuery } from './auth';
+import { safeLocalStorage } from './storage';
 import { getActiveWebTheme } from './theme';
 
 export interface WallpaperPresetMeta {
@@ -9,6 +10,8 @@ export interface WallpaperPresetMeta {
   ltpoBadge: string;
   backgroundCss: string;
   previewCss: string;
+  lightBackgroundCss: string;
+  lightPreviewCss: string;
 }
 
 export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
@@ -19,13 +22,16 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
     ltpoBadge: '随主题',
     backgroundCss: '',
     previewCss:
-      'radial-gradient(circle at 28% 24%, rgba(139,70,247,0.45), transparent 60%), linear-gradient(145deg, #0a0f1c 0%, #151b2e 100%)'
+      'radial-gradient(circle at 28% 24%, rgba(139,70,247,0.45), transparent 60%), linear-gradient(145deg, #0a0f1c 0%, #151b2e 100%)',
+    lightBackgroundCss: '',
+    lightPreviewCss:
+      'radial-gradient(circle at 28% 24%, rgba(139,70,247,0.22), transparent 62%), linear-gradient(145deg, #f3f5fc 0%, #e7ecf8 100%)'
   },
   {
     id: 'nebula',
     name: '极越星云',
-    desc: '极越紫星云流光 · 低眩光深邃底色',
-    ltpoBadge: 'LTPO 友好',
+    desc: '日夜双态星云流光 · 低眩光柔光底色',
+    ltpoBadge: '日夜双态',
     backgroundCss: [
       'radial-gradient(ellipse 68% 58% at 20% 18%, rgba(124, 58, 237, 0.52) 0%, rgba(10, 12, 22, 0) 68%)',
       'radial-gradient(ellipse 56% 52% at 84% 26%, rgba(56, 189, 248, 0.30) 0%, rgba(10, 12, 22, 0) 64%)',
@@ -33,13 +39,21 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
       'linear-gradient(150deg, #06070f 0%, #110b24 52%, #080d1a 100%)'
     ].join(', '),
     previewCss:
-      'radial-gradient(circle at 22% 24%, rgba(139,70,247,0.72), transparent 58%), radial-gradient(circle at 82% 76%, rgba(56,189,248,0.42), transparent 56%), linear-gradient(145deg, #080916 0%, #190e38 100%)'
+      'radial-gradient(circle at 22% 24%, rgba(139,70,247,0.72), transparent 58%), radial-gradient(circle at 82% 76%, rgba(56,189,248,0.42), transparent 56%), linear-gradient(145deg, #080916 0%, #190e38 100%)',
+    lightBackgroundCss: [
+      'radial-gradient(ellipse 68% 58% at 20% 18%, rgba(139, 92, 246, 0.34) 0%, rgba(244, 246, 252, 0) 68%)',
+      'radial-gradient(ellipse 56% 52% at 84% 26%, rgba(56, 189, 248, 0.28) 0%, rgba(244, 246, 252, 0) 64%)',
+      'radial-gradient(ellipse 64% 60% at 62% 88%, rgba(192, 132, 252, 0.30) 0%, rgba(244, 246, 252, 0) 70%)',
+      'linear-gradient(150deg, #f5f3ff 0%, #ede9fe 52%, #eef6ff 100%)'
+    ].join(', '),
+    lightPreviewCss:
+      'radial-gradient(circle at 22% 24%, rgba(139,92,246,0.48), transparent 60%), radial-gradient(circle at 82% 76%, rgba(56,189,248,0.36), transparent 58%), linear-gradient(145deg, #f5f3ff 0%, #e0e7ff 100%)'
   },
   {
     id: 'aurora',
     name: '极地极光',
-    desc: '青绿极光弧带 · 夜间护眼舒缓',
-    ltpoBadge: 'LTPO 护眼',
+    desc: '昼间薄荷清岚 · 夜间青绿极光护眼',
+    ltpoBadge: '日夜双态',
     backgroundCss: [
       'radial-gradient(ellipse 76% 42% at 24% 20%, rgba(16, 185, 129, 0.42) 0%, rgba(4, 14, 18, 0) 68%)',
       'radial-gradient(ellipse 64% 48% at 78% 30%, rgba(14, 165, 233, 0.36) 0%, rgba(4, 14, 18, 0) 66%)',
@@ -47,13 +61,20 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
       'linear-gradient(160deg, #030a0e 0%, #071923 48%, #040914 100%)'
     ].join(', '),
     previewCss:
-      'radial-gradient(circle at 26% 24%, rgba(16,185,129,0.68), transparent 58%), radial-gradient(circle at 78% 36%, rgba(14,165,233,0.52), transparent 56%), linear-gradient(150deg, #030b10 0%, #09202c 100%)'
+      'radial-gradient(circle at 26% 24%, rgba(16,185,129,0.68), transparent 58%), radial-gradient(circle at 78% 36%, rgba(14,165,233,0.52), transparent 56%), linear-gradient(150deg, #030b10 0%, #09202c 100%)',
+    lightBackgroundCss: [
+      'radial-gradient(ellipse 76% 44% at 24% 20%, rgba(16, 185, 129, 0.28) 0%, rgba(240, 253, 250, 0) 68%)',
+      'radial-gradient(ellipse 64% 48% at 78% 30%, rgba(14, 165, 233, 0.26) 0%, rgba(240, 253, 250, 0) 66%)',
+      'linear-gradient(160deg, #ecfdf5 0%, #e0f2fe 52%, #eef2ff 100%)'
+    ].join(', '),
+    lightPreviewCss:
+      'radial-gradient(circle at 26% 24%, rgba(16,185,129,0.44), transparent 60%), radial-gradient(circle at 78% 36%, rgba(14,165,233,0.38), transparent 58%), linear-gradient(150deg, #ecfdf5 0%, #e0f2fe 100%)'
   },
   {
     id: 'sunset',
     name: '落日熔金',
-    desc: '暖琥珀黄昏地平线 · 温馨座舱氛围',
-    ltpoBadge: '柔和降亮',
+    desc: '昼间晨曦香槟 · 夜间暖琥珀地平线',
+    ltpoBadge: '日夜双态',
     backgroundCss: [
       'radial-gradient(ellipse 74% 52% at 78% 24%, rgba(245, 158, 11, 0.36) 0%, rgba(18, 10, 14, 0) 64%)',
       'radial-gradient(ellipse 68% 54% at 32% 76%, rgba(225, 29, 72, 0.32) 0%, rgba(18, 10, 14, 0) 68%)',
@@ -61,20 +82,34 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
       'linear-gradient(155deg, #0d0812 0%, #23111c 52%, #130b0e 100%)'
     ].join(', '),
     previewCss:
-      'radial-gradient(circle at 76% 24%, rgba(245,158,11,0.62), transparent 58%), radial-gradient(circle at 28% 78%, rgba(225,29,72,0.50), transparent 58%), linear-gradient(145deg, #120916 0%, #291320 100%)'
+      'radial-gradient(circle at 76% 24%, rgba(245,158,11,0.62), transparent 58%), radial-gradient(circle at 28% 78%, rgba(225,29,72,0.50), transparent 58%), linear-gradient(145deg, #120916 0%, #291320 100%)',
+    lightBackgroundCss: [
+      'radial-gradient(ellipse 74% 52% at 78% 24%, rgba(251, 146, 60, 0.30) 0%, rgba(255, 247, 237, 0) 66%)',
+      'radial-gradient(ellipse 68% 54% at 32% 76%, rgba(244, 114, 182, 0.24) 0%, rgba(255, 247, 237, 0) 68%)',
+      'linear-gradient(155deg, #fff7ed 0%, #fef2f2 52%, #fdf4ff 100%)'
+    ].join(', '),
+    lightPreviewCss:
+      'radial-gradient(circle at 76% 24%, rgba(251,146,60,0.46), transparent 60%), radial-gradient(circle at 28% 78%, rgba(244,114,182,0.34), transparent 58%), linear-gradient(145deg, #fff7ed 0%, #fce7f3 100%)'
   },
   {
     id: 'ocean',
     name: '深海静谧',
-    desc: '深蓝潜航微光 · 沉浸式无干扰',
-    ltpoBadge: '低蓝光',
+    desc: '昼间冰川晴空 · 夜间深蓝潜航微光',
+    ltpoBadge: '日夜双态',
     backgroundCss: [
       'radial-gradient(ellipse 70% 56% at 76% 18%, rgba(37, 99, 235, 0.42) 0%, rgba(4, 10, 22, 0) 66%)',
       'radial-gradient(ellipse 64% 54% at 18% 82%, rgba(6, 182, 212, 0.30) 0%, rgba(4, 10, 22, 0) 66%)',
       'linear-gradient(155deg, #030812 0%, #07162c 54%, #030915 100%)'
     ].join(', '),
     previewCss:
-      'radial-gradient(circle at 74% 24%, rgba(37,99,235,0.68), transparent 58%), radial-gradient(circle at 22% 78%, rgba(6,182,212,0.46), transparent 56%), linear-gradient(145deg, #030914 0%, #081c38 100%)'
+      'radial-gradient(circle at 74% 24%, rgba(37,99,235,0.68), transparent 58%), radial-gradient(circle at 22% 78%, rgba(6,182,212,0.46), transparent 56%), linear-gradient(145deg, #030914 0%, #081c38 100%)',
+    lightBackgroundCss: [
+      'radial-gradient(ellipse 70% 56% at 76% 18%, rgba(59, 130, 246, 0.28) 0%, rgba(239, 246, 255, 0) 66%)',
+      'radial-gradient(ellipse 64% 54% at 18% 82%, rgba(6, 182, 212, 0.24) 0%, rgba(239, 246, 255, 0) 66%)',
+      'linear-gradient(155deg, #eff6ff 0%, #e0f2fe 54%, #f0f9ff 100%)'
+    ].join(', '),
+    lightPreviewCss:
+      'radial-gradient(circle at 74% 24%, rgba(59,130,246,0.44), transparent 58%), radial-gradient(circle at 22% 78%, rgba(6,182,212,0.34), transparent 56%), linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%)'
   },
   {
     id: 'ltpo_stars',
@@ -92,7 +127,13 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
       '#000000'
     ].join(', '),
     previewCss:
-      'radial-gradient(2px 2px at 22% 30%, rgba(255,255,255,0.75), transparent 100%), radial-gradient(2px 2px at 72% 28%, rgba(196,181,253,0.72), transparent 100%), radial-gradient(2px 2px at 54% 72%, rgba(147,197,253,0.66), transparent 100%), radial-gradient(circle at 50% 50%, rgba(107,33,217,0.22), #000000 75%)'
+      'radial-gradient(2px 2px at 22% 30%, rgba(255,255,255,0.75), transparent 100%), radial-gradient(2px 2px at 72% 28%, rgba(196,181,253,0.72), transparent 100%), radial-gradient(2px 2px at 54% 72%, rgba(147,197,253,0.66), transparent 100%), radial-gradient(circle at 50% 50%, rgba(107,33,217,0.22), #000000 75%)',
+    lightBackgroundCss: [
+      'radial-gradient(ellipse 46% 36% at 50% 42%, rgba(139, 92, 246, 0.14) 0%, transparent 72%)',
+      'linear-gradient(155deg, #f8fafc 0%, #eef2ff 55%, #f1f5f9 100%)'
+    ].join(', '),
+    lightPreviewCss:
+      'radial-gradient(circle at 50% 45%, rgba(139,92,246,0.22), transparent 65%), linear-gradient(145deg, #f8fafc 0%, #e2e8f0 100%)'
   }
 ];
 
@@ -169,17 +210,11 @@ export function getWallpaperLabel(id: WallpaperPresetId): string {
 }
 
 export function getWallpaperAutoRotate(): boolean {
-  try {
-    return localStorage.getItem(AUTOROTATE_KEY) === '1';
-  } catch {
-    return false;
-  }
+  return safeLocalStorage.getItem(AUTOROTATE_KEY) === '1';
 }
 
 export function setWallpaperAutoRotate(enabled: boolean): void {
-  try {
-    localStorage.setItem(AUTOROTATE_KEY, enabled ? '1' : '0');
-  } catch { /* ignore */ }
+  safeLocalStorage.setItem(AUTOROTATE_KEY, enabled ? '1' : '0');
   syncAutoRotateTimer();
 }
 
@@ -194,7 +229,7 @@ export function computeWallpaperScrimCss(dim: number, isLight: boolean): string 
   return `rgba(4, 6, 12, ${alpha.toFixed(2)})`;
 }
 
-export function buildWallpaperBackgroundCss(config: PortalConfig): {
+export function buildWallpaperBackgroundCss(config: PortalConfig, isLight = false): {
   active: boolean;
   isCustomImage: boolean;
   bgValue: string;
@@ -212,13 +247,14 @@ export function buildWallpaperBackgroundCss(config: PortalConfig): {
     };
   }
   const preset = getWallpaperPreset(config.wallpaper);
-  if (!preset || !preset.backgroundCss) {
+  const bg = isLight ? preset?.lightBackgroundCss : preset?.backgroundCss;
+  if (!preset || !bg) {
     return { active: false, isCustomImage: false, bgValue: '' };
   }
   return {
     active: true,
     isCustomImage: false,
-    bgValue: preset.backgroundCss
+    bgValue: bg
   };
 }
 
@@ -312,8 +348,9 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   lastAppliedConfig = config;
   lastIsCastRoute = isCastRoute;
 
+  const isLight = getActiveWebTheme() === 'light';
   const { layer, bg, scrim } = ensureWallpaperLayerDom();
-  const resolved = buildWallpaperBackgroundCss(config);
+  const resolved = buildWallpaperBackgroundCss(config, isLight);
   const show = !isCastRoute && resolved.active;
 
   document.body.classList.toggle('has-wallpaper', show);
@@ -328,7 +365,6 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   bg.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
   bg.classList.toggle('is-custom-photo', resolved.isCustomImage);
 
-  const isLight = getActiveWebTheme() === 'light';
   scrim.style.background = computeWallpaperScrimCss(config.wallpaperDim, isLight);
 
   ensureOrbitTimer(config.wallpaperBurnInGuard);

@@ -1,3 +1,5 @@
+import { safeLocalStorage } from './storage';
+
 export type WebTheme = 'dark' | 'light' | 'amoled';
 
 const THEME_STORAGE_KEY = 'jycast_web_theme_v1';
@@ -26,17 +28,13 @@ export function normalizeWebTheme(value: unknown): WebTheme {
 }
 
 export function loadSavedWebTheme(): WebTheme | null {
-  try {
-    const raw = localStorage.getItem(THEME_STORAGE_KEY);
-    if (raw === 'dark' || raw === 'light' || raw === 'amoled') return raw;
-  } catch { /* ignore */ }
+  const raw = safeLocalStorage.getItem(THEME_STORAGE_KEY);
+  if (raw === 'dark' || raw === 'light' || raw === 'amoled') return raw;
   return null;
 }
 
 export function saveWebTheme(theme: WebTheme): void {
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-  } catch { /* ignore */ }
+  safeLocalStorage.setItem(THEME_STORAGE_KEY, theme);
 }
 
 export function getActiveWebTheme(): WebTheme {

@@ -796,6 +796,70 @@ body.light .cos-edge-vignette {
   margin: 0;
   color: var(--cos-text-sub);
   font-size: 15px;
+  max-width: 640px;
+  line-height: 1.5;
+}
+
+.cast-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.cast-audio-unlock-pill {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.56);
+  background: rgba(146, 64, 14, 0.92);
+  color: #fef3c7;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-hud-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  background: transparent;
+}
+
+.cast-pop-vp {
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: rgba(216, 180, 254, 0.85);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(139, 70, 247, 0.18);
+  border: 1px solid rgba(139, 70, 247, 0.34);
+}
+
+.cast-audio-return-btn {
+  width: 100%;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(236, 240, 252, 0.86);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cast-audio-return-btn:active {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .cast-stats-badge {

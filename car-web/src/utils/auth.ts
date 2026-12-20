@@ -1,6 +1,8 @@
+import { safeSessionStorage } from './storage';
+
 const PIN_STORAGE_KEY = 'carcast_session_pin_v1';
 
-export const WEB_APP_VERSION = '1.8.5';
+export const WEB_APP_VERSION = '1.9.0';
 
 export function absorbPinFromUrl(): string | null {
   try {
@@ -17,22 +19,16 @@ export function absorbPinFromUrl(): string | null {
 }
 
 export function getSessionPin(): string | null {
-  try {
-    const val = sessionStorage.getItem(PIN_STORAGE_KEY)?.trim();
-    return val ? val : null;
-  } catch {
-    return null;
-  }
+  const val = safeSessionStorage.getItem(PIN_STORAGE_KEY)?.trim();
+  return val ? val : null;
 }
 
 export function setSessionPin(pin: string | null): void {
-  try {
-    if (pin && pin.trim()) {
-      sessionStorage.setItem(PIN_STORAGE_KEY, pin.trim());
-    } else {
-      sessionStorage.removeItem(PIN_STORAGE_KEY);
-    }
-  } catch { /* ignore */ }
+  if (pin && pin.trim()) {
+    safeSessionStorage.setItem(PIN_STORAGE_KEY, pin.trim());
+  } else {
+    safeSessionStorage.removeItem(PIN_STORAGE_KEY);
+  }
 }
 
 export function appendPinQuery(url: string): string {

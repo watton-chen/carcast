@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JY Cast · 兼容模式投屏</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #080b12; color: #f4f6fc;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+    #shell { position: relative; width: 100%; height: 100%; background: #000; }
+    #topbar {
+      position: fixed; top: 14px; left: 16px; right: 16px; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px;
+      background: rgba(16, 20, 34, 0.90);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      font-size: 14px; font-weight: 600;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #a855f7; display: inline-block; }
+    .dot.ok { background: #22c55e; }
+    .btn {
+      pointer-events: auto;
+      height: 42px; padding: 0 16px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      background: rgba(20, 24, 38, 0.92); color: #fff;
+      font-size: 14px; font-weight: 600; cursor: pointer; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .btn.primary { background: #6b21d9; border-color: rgba(255, 255, 255, 0.30); }
+    .btn.ok { background: rgba(22, 163, 74, 0.32); border-color: rgba(74, 222, 128, 0.55); color: #dcfce7; }
+    #stageWrap {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; touch-action: none;
+    }
+    #stage { position: relative; display: none; width: 100%; height: 100%; }
+    .frameImg {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      object-fit: contain; display: none; pointer-events: none;
+    }
+    #stage.cover .frameImg { object-fit: cover; }
+    #panel {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 15;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 28px;
+      background: #080b12;
+    }
+    #panel h1 { margin: 0 0 10px; font-size: 26px; font-weight: 600; }
+    #panel p { margin: 0 0 20px; color: rgba(235, 240, 252, 0.72); font-size: 15px; max-width: 580px; line-height: 1.5; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    #menuShield { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 25; display: none; }
+    #menuBox {
+      position: fixed; top: 68px; right: 16px; z-index: 35; width: 290px;
+      padding: 16px; border-radius: 22px; display: none;
+      background: rgba(16, 20, 34, 0.96); border: 1px solid rgba(255, 255, 255, 0.20);
+    }
+    #menuBox .btn { width: 100%; margin-bottom: 10px; }
+    #menuBox .btn:last-child { margin-bottom: 0; }
+    #metrics { font-size: 12px; color: rgba(216, 180, 254, 0.86); margin: 4px 0 12px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div id="shell">
+    <div id="topbar">
+      <div class="pill"><span class="dot" id="statusDot"></span><span>JY Cast 兼容模式</span><span id="statusText">正在连接…</span></div>
+      <div style="display:flex;gap:8px;pointer-events:auto;">
+        <a class="btn" id="portalBtn" href="/portal">返回座舱</a>
+        <button class="btn primary" id="menuBtn" type="button">控制菜单</button>
+      </div>
+    </div>
+
+    <div id="stageWrap">
+      <div id="stage">
+        <img id="frame0" class="frameImg" alt="">
+        <img id="frame1" class="frameImg" alt="">
+      </div>
+    </div>
+
+    <div id="panel">
+      <h1 id="headline">JY Cast 老旧车机兼容模式</h1>
+      <p id="hint">无需 WebRTC，通过双缓冲画面与低带宽音频保障各类车机浏览器稳定显示。请在手机端启动投屏。</p>
+      <div class="actions">
+        <button class="btn primary" id="retryBtn" type="button">立即刷新连接</button>
+        <a class="btn" id="stdLink" href="/cast">切回标准 60fps 模式</a>
+      </div>
+    </div>
+
+    <div id="menuShield"></div>
+    <div id="menuBox">
+      <div id="metrics">等待画面…</div>
+      <button class="btn" id="soundBtn" type="button">开启车机声音</button>
+      <button class="btn" id="fitBtn" type="button">画面比例：完整显示</button>
+      <button class="btn" id="fsBtn" type="button">全屏显示</button>
+      <button class="btn" id="navBackBtn" type="button">手机返回键</button>
+      <a class="btn primary" id="menuStdLink" href="/cast">切回标准 60fps 模式</a>
+      <a class="btn" id="menuPortalLink" href="/portal">返回座舱主页</a>
+    </div>
+  </div>
+  <script src="/compat.js"></script>
+</body>
+</html>

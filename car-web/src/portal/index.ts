@@ -1278,11 +1278,12 @@ export class PortalView {
       const hasCustom = Boolean(album.length > 0 || latestInfo?.wallpaperConfigured || cfg.wallpaper === 'custom');
       const autoRotate = getWallpaperAutoRotate();
       const activeId = cfg.activeWallpaperId || album[0]?.id || '';
+      const isLightTheme = getActiveWebTheme() === 'light';
 
       const presetCardsHtml = WALLPAPER_PRESETS.map(
         (p) => `
           <button class="wp-preset-card ${cfg.wallpaper === p.id ? 'active' : ''}" data-wp-id="${p.id}">
-            <span class="wp-thumb" style="background:${p.previewCss};">
+            <span class="wp-thumb" style="background:${isLightTheme ? p.lightPreviewCss : p.previewCss};">
               <span class="wp-ltpo-tag">${escapeHtml(p.ltpoBadge)}</span>
             </span>
             <span class="wp-preset-name">${escapeHtml(p.name)}</span>

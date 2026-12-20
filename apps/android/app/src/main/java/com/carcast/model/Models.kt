@@ -59,6 +59,7 @@ data class AppPreferences(
     val pinEnabled: Boolean = false,
     val accessPin: String = "",
     val allowRemoteControl: Boolean = true,
+    val keepScreenOn: Boolean = true,
     val privacyAccepted: Boolean = false,
     val privacyPolicyVersion: String = "",
     val customSiteConfigured: Boolean = false,
@@ -72,7 +73,7 @@ data class AppPreferences(
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "1.8.5",
+    val version: String = "1.9.0",
     val port: Int,
     val ips: List<String>,
     val casting: Boolean,

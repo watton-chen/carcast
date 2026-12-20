@@ -45,7 +45,9 @@ import com.carcast.security.AppMeta
 import com.carcast.security.PinCheckResult
 import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
+import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
+import com.carcast.util.ViewportScaler
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -106,9 +108,11 @@ class CarCastServerService : Service() {
         const val ACTION_STOP_SERVER = "com.carcast.STOP_SERVER"
         const val ACTION_START_CAST = "com.carcast.START_CAST"
         const val ACTION_START_VIRTUAL_CAST = "com.carcast.START_VIRTUAL_CAST"
+        const val ACTION_START_SYNTHETIC_CAST = "com.carcast.START_SYNTHETIC_CAST"
         const val ACTION_UPDATE_QUALITY = "com.carcast.UPDATE_QUALITY"
         const val ACTION_STOP_CAST = "com.carcast.STOP_CAST"
         const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
+        const val EXTRA_AUTO_VIEWPORT = "autoViewport"
 
         const val EXTRA_RESULT_CODE = "resultCode"
         const val EXTRA_DATA_INTENT = "dataIntent"
@@ -130,6 +134,12 @@ class CarCastServerService : Service() {
 
         private val _virtualMode = MutableStateFlow(false)
         val virtualMode: StateFlow<Boolean> = _virtualMode
+
+        private val _syntheticMode = MutableStateFlow(false)
+        val syntheticMode: StateFlow<Boolean> = _syntheticMode
+
+        private val _detectedCarViewport = MutableStateFlow<Pair<Int, Int>?>(null)
+        val detectedCarViewport: StateFlow<Pair<Int, Int>?> = _detectedCarViewport
 
         private val _virtualDisplayId = MutableStateFlow(-1)
         val virtualDisplayId: StateFlow<Int> = _virtualDisplayId
@@ -191,6 +201,16 @@ class CarCastServerService : Service() {
     private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
     private val wsClients = ConcurrentHashMap<String, WsPeer>()
+    private val compatAudioQueue = ArrayDeque<ByteArray>(20)
+
+    @Volatile
+    private var activeRtcViewerId: String? = null
+
+    @Volatile
+    private var autoViewportMatch = true
+
+    @Volatile
+    private var lastClientViewport: Pair<Int, Int>? = null
 
     @Volatile
     private var audioEnabled = true
@@ -256,12 +276,16 @@ class CarCastServerService : Service() {
                     wsClients[clientId]?.session?.let { runCatching { it.send(Frame.Text(text)) } }
                 }
             },
-            onAudioPcm = { pcm ->
+            onAudioPcm = { packet ->
+                synchronized(compatAudioQueue) {
+                    if (compatAudioQueue.size >= 16) compatAudioQueue.removeFirst()
+                    compatAudioQueue.addLast(packet)
+                }
                 if (wsClients.values.any { it.wantAudio }) {
                     scope.launch {
                         wsClients.values.forEach { peer ->
                             if (peer.wantAudio) {
-                                runCatching { peer.session.send(Frame.Binary(true, pcm)) }
+                                runCatching { peer.session.send(Frame.Binary(true, packet)) }
                             }
                         }
                     }
@@ -273,8 +297,12 @@ class CarCastServerService : Service() {
             onCaptureStopped = { reason ->
                 _casting.value = false
                 _virtualMode.value = false
+                _syntheticMode.value = false
                 _virtualDisplayId.value = -1
-                if (!reason.isNullOrBlank()) _lastError.value = reason
+                if (!reason.isNullOrBlank()) {
+                    _lastError.value = reason
+                    LogBook.w("CAST", "Capture stopped: $reason")
+                }
                 updateNotification()
                 broadcastStatus()
             }
@@ -344,11 +372,45 @@ class CarCastServerService : Service() {
                     val h = intent.getIntExtra(EXTRA_HEIGHT, 800)
                     val dpi = intent.getIntExtra(EXTRA_DPI, 200)
                     val fps = intent.getIntExtra(EXTRA_FPS, 60)
+                    autoViewportMatch = intent.getBooleanExtra(EXTRA_AUTO_VIEWPORT, true)
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
-                    startVirtualDisplayInternal(w, h, dpi, fps)
+                    val (effW, effH) = if (autoViewportMatch && lastClientViewport != null) {
+                        val vp = lastClientViewport!!
+                        ViewportScaler.computeAdaptiveVirtualSize(vp.first, vp.second)
+                    } else {
+                        w to h
+                    }
+                    startVirtualDisplayInternal(effW, effH, dpi, fps)
                 }.onFailure { err ->
                     stopCastingInternal()
                     _lastError.value = "启动独立虚拟副屏失败：${err.message}"
+                    LogBook.e("CAST", "Virtual cast failed", err)
+                    updateNotification()
+                    broadcastStatus()
+                }
+            }
+            ACTION_START_SYNTHETIC_CAST -> {
+                _lastError.value = null
+                runCatching {
+                    promoteForeground(includeMediaProjection = false)
+                    if (ktorServer == null) startHttpServer()
+                    val vp = lastClientViewport
+                    val (w, h) = if (vp != null) {
+                        ViewportScaler.computeAdaptiveVirtualSize(vp.first, vp.second)
+                    } else {
+                        1600 to 800
+                    }
+                    rtcEngine.startSyntheticDiagnosticCapture(w, h, 60)
+                    _casting.value = true
+                    _virtualMode.value = false
+                    _syntheticMode.value = true
+                    _virtualDisplayId.value = -1
+                    updateNotification()
+                    broadcastStatus()
+                }.onFailure { err ->
+                    stopCastingInternal()
+                    _lastError.value = "启动诊断测试画面失败：${err.message}"
+                    LogBook.e("CAST", "Synthetic cast failed", err)
                     updateNotification()
                     broadcastStatus()
                 }
@@ -356,12 +418,18 @@ class CarCastServerService : Service() {
             ACTION_UPDATE_QUALITY -> {
                 val fps = intent.getIntExtra(EXTRA_FPS, lastFps)
                 lastFps = fps
+                autoViewportMatch = intent.getBooleanExtra(EXTRA_AUTO_VIEWPORT, autoViewportMatch)
                 if (rtcEngine.isCasting) {
                     if (rtcEngine.isVirtualMode) {
-                        val w = intent.getIntExtra(EXTRA_WIDTH, rtcEngine.currentWidth)
-                        val h = intent.getIntExtra(EXTRA_HEIGHT, rtcEngine.currentHeight)
+                        val (w, h) = if (autoViewportMatch && lastClientViewport != null) {
+                            val vp = lastClientViewport!!
+                            ViewportScaler.computeAdaptiveVirtualSize(vp.first, vp.second)
+                        } else {
+                            intent.getIntExtra(EXTRA_WIDTH, rtcEngine.currentWidth) to
+                                intent.getIntExtra(EXTRA_HEIGHT, rtcEngine.currentHeight)
+                        }
                         rtcEngine.updateOrientation(w, h, fps)
-                    } else {
+                    } else if (!rtcEngine.isSyntheticMode) {
                         val targetHeight = intent.getIntExtra(EXTRA_HEIGHT, lastTargetHeight)
                         lastTargetHeight = targetHeight
                         val (outW, outH) = computeCaptureDimensions(targetHeight)
@@ -413,6 +481,10 @@ class CarCastServerService : Service() {
     }
 
     private fun dispatchControlPayload(payload: ControlPayload) {
+        if (rtcEngine.isSyntheticMode && payload.t == "touch" && payload.x != null && payload.y != null) {
+            rtcEngine.recordDiagnosticTouch(payload.x, payload.y)
+            return
+        }
         val prefs = configStore.load()
         val isMediaKey = payload.t == "key" && payload.code in setOf(
             "VOL_UP", "VOL_DOWN", "MUTE", "MEDIA_PREV", "MEDIA_PLAY_PAUSE", "MEDIA_NEXT"
@@ -622,6 +694,57 @@ class CarCastServerService : Service() {
                     }
                     call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
                     call.respondBytes(wpFile.readBytes(), ContentType.Image.JPEG)
+                }
+
+                // ===== 浏览器 pagehide 快速释放与老旧车机 ES5 兼容模式端点 =====
+                post("/api/cast/release") {
+                    if (!ensureAuthorized(call)) return@post
+                    val active = activeRtcViewerId
+                    if (active != null && !wsClients.containsKey(active)) {
+                        rtcEngine.closeSession(active)
+                        activeRtcViewerId = null
+                    }
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
+                get("/api/compat/frame") {
+                    if (!ensureAuthorized(call)) return@get
+                    if (!rtcEngine.isCasting) {
+                        call.respond(HttpStatusCode.NoContent)
+                        return@get
+                    }
+                    val jpg = rtcEngine.getCompatJpegFrame()
+                    if (jpg == null) {
+                        call.respond(HttpStatusCode.NoContent)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.respondBytes(jpg, ContentType.Image.JPEG)
+                }
+
+                get("/api/compat/audio") {
+                    if (!ensureAuthorized(call)) return@get
+                    val pkt = synchronized(compatAudioQueue) {
+                        if (compatAudioQueue.isEmpty()) null else compatAudioQueue.removeFirst()
+                    }
+                    if (pkt == null) {
+                        call.respond(HttpStatusCode.NoContent)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.respondBytes(pkt, ContentType.Application.OctetStream)
+                }
+
+                post("/api/compat/touch") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val payload = runCatching { json.decodeFromString<ControlPayload>(body) }.getOrNull()
+                    if (payload == null) {
+                        call.respondText("""{"ok":false}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    dispatchControlPayload(payload)
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
                 }
 
                 get("/api/media/roots") {
@@ -1040,6 +1163,7 @@ class CarCastServerService : Service() {
                 get("/portal") { serveAssetFile("car-web/index.html", call) }
                 get("/cast") { serveAssetFile("car-web/index.html", call) }
                 get("/media") { serveAssetFile("car-web/index.html", call) }
+                get("/compat") { serveAssetFile("car-web/compat.html", call) }
 
                 get("/custom/{path...}") {
                     if (!ensureAuthorized(call)) return@get
@@ -1154,8 +1278,40 @@ class CarCastServerService : Service() {
         when (obj["type"]?.jsonPrimitive?.content) {
             "rtc_join" -> {
                 wsClients[clientId]?.wantAudio = obj["wantAudio"]?.jsonPrimitive?.content == "true"
+                val prev = activeRtcViewerId
+                if (prev != null && prev != clientId && wsClients.containsKey(prev)) {
+                    // 独占会话保护：新标签页接入时优雅通知旧标签页暂停，避免双路推流争抢带宽
+                    rtcEngine.closeSession(prev)
+                    scope.launch {
+                        wsClients[prev]?.session?.let {
+                            runCatching { it.send(Frame.Text("""{"type":"rtc_preempted"}""")) }
+                        }
+                    }
+                    LogBook.i("WS", "Viewer $clientId took over stream from $prev")
+                }
+                activeRtcViewerId = clientId
                 if (rtcEngine.isCasting) {
                     rtcEngine.createOffer(clientId)
+                }
+            }
+            "rtc_recover_video" -> {
+                if (rtcEngine.isCasting) {
+                    rtcEngine.requestKeyFrame(clientId)
+                }
+            }
+            "client_viewport" -> {
+                val vw = obj["width"]?.jsonPrimitive?.intOrNull ?: 0
+                val vh = obj["height"]?.jsonPrimitive?.intOrNull ?: 0
+                if (vw >= 320 && vh >= 240) {
+                    lastClientViewport = vw to vh
+                    _detectedCarViewport.value = vw to vh
+                    LogBook.i("VIEWPORT", "Car viewport reported: ${vw}x${vh}")
+                    if (autoViewportMatch && rtcEngine.isCasting && rtcEngine.isVirtualMode) {
+                        val (targetW, targetH) = ViewportScaler.computeAdaptiveVirtualSize(vw, vh)
+                        if (targetW != rtcEngine.currentWidth || targetH != rtcEngine.currentHeight) {
+                            rtcEngine.updateOrientation(targetW, targetH, lastFps)
+                        }
+                    }
                 }
             }
             "rtc_audio" -> {
@@ -1163,6 +1319,7 @@ class CarCastServerService : Service() {
             }
             "rtc_leave" -> {
                 wsClients[clientId]?.wantAudio = false
+                if (activeRtcViewerId == clientId) activeRtcViewerId = null
                 rtcEngine.closeSession(clientId)
             }
             "rtc_answer" -> {
@@ -1279,7 +1436,9 @@ class CarCastServerService : Service() {
         rtcEngine.stopCapture()
         _casting.value = false
         _virtualMode.value = false
+        _syntheticMode.value = false
         _virtualDisplayId.value = -1
+        synchronized(compatAudioQueue) { compatAudioQueue.clear() }
     }
 
     private fun stopHttpServer() {
@@ -1472,7 +1631,11 @@ class CarCastServerService : Service() {
             audioEnabled = rtcEngine.activeAudioCapturing,
             audioMode = "ws_pcm",
             controlEnabled = controlEnabled && prefs.allowRemoteControl && (shizukuActive || CarCastAccessibilityService.isEnabled()),
-            sourceName = if (rtcEngine.isVirtualMode) "独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
+            sourceName = when {
+                rtcEngine.isSyntheticMode -> "60fps 合成诊断画面"
+                rtcEngine.isVirtualMode -> "独立虚拟副屏 (#${rtcEngine.activeDisplayId})"
+                else -> "手机屏幕"
+            },
             customSiteConfigured = prefs.customSiteConfigured,
             wallpaperConfigured = albumCount > 0 || (prefs.wallpaperConfigured && configStore.wallpaperFile.exists()),
             wallpaperCount = albumCount,

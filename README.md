@@ -2,7 +2,7 @@
 
 > 面向智能车机浏览器的 **零 Root · 纯局域网 · 60fps 硬件编解码** 手机端投屏与自定义座舱服务（**Android 手机 + 车机 Web**）。
 
-- **当前版本**：`v1.8.5`（Build `185`）
+- **当前版本**：`v1.9.0`（Build `190`）
 - **设计语言**：光场流体美学（凝光视效 + 流体云 + 深色/浅色双模式，极越紫 `#6B21D9` 强调色）
 - **隐私承诺**：100% 本地局域网点对点直连，**零云端服务器、零账号体系、零第三方统计 SDK、零数据外传**
 
@@ -43,7 +43,7 @@
 
 ```text
 carcast-v2/
-├── VERSION                         # 全端统一版本号（1.8.5 / 185）
+├── VERSION                         # 全端统一版本号（1.9.0 / 190）
 ├── car-web/                        # 车机 Web 前端（Vite + TypeScript，gzip ~22KB）
 ├── apps/android/                   # Android 原生工程（Kotlin + Jetpack Compose + Ktor + WebRTC + Shizuku）
 ├── protocol/api-spec.md            # HTTP / Range / WS / WebRTC 统一协议规范

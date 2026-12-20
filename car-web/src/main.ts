@@ -11,6 +11,8 @@ import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } 
 import { applyWallpaperState, registerAutoRotateHandler, setWallpaperAlbum } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
 
+(window as unknown as { __JYCAST_BOOT_OK__?: boolean }).__JYCAST_BOOT_OK__ = true;
+
 const appEl = document.getElementById('app') as HTMLElement;
 const ws = new CarCastWsClient();
 

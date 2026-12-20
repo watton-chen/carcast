@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -125,6 +126,7 @@ import com.carcast.ui.JiyueSurfaceCard
 import com.carcast.ui.LocalLuminousPalette
 import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.rememberAnimatedLuminousPalette
+import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -218,7 +220,19 @@ private fun CarCastMainScreen(
     val running by CarCastServerService.running.collectAsState()
     val casting by CarCastServerService.casting.collectAsState()
     val virtualMode by CarCastServerService.virtualMode.collectAsState()
+    val syntheticMode by CarCastServerService.syntheticMode.collectAsState()
+    val detectedCarViewport by CarCastServerService.detectedCarViewport.collectAsState()
     val virtualDisplayId by CarCastServerService.virtualDisplayId.collectAsState()
+
+    // 投屏期智能防息屏租约：服务/投屏活跃且开关开启时保持窗口常亮，退出或断开立即自动释放
+    SideEffect {
+        val win = (ctx as? Activity)?.window ?: return@SideEffect
+        if (prefs.keepScreenOn && (running || casting)) {
+            win.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            win.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
     val clientCount by CarCastServerService.clientCount.collectAsState()
     val lastError by CarCastServerService.lastError.collectAsState()
     val shizukuStatus by ShizukuManager.status.collectAsState()
@@ -510,8 +524,9 @@ private fun CarCastMainScreen(
         } else {
             val (vw, vh) = when (virtualPreset) {
                 0 -> 1600 to 800
-                1 -> 1920 to 960
-                2 -> 1280 to 720
+                1 -> 1600 to 800
+                2 -> 1920 to 960
+                3 -> 1280 to 720
                 else -> 1920 to 1080
             }
             val intent = Intent(ctx, CarCastServerService::class.java).apply {
@@ -521,6 +536,7 @@ private fun CarCastMainScreen(
                 putExtra(CarCastServerService.EXTRA_DPI, virtualDpi)
                 putExtra(CarCastServerService.EXTRA_FPS, targetFps)
                 putExtra(CarCastServerService.EXTRA_CONTROL, controlEnabled)
+                putExtra(CarCastServerService.EXTRA_AUTO_VIEWPORT, virtualPreset == 0)
             }
             ContextCompat.startForegroundService(ctx, intent)
         }
@@ -644,11 +660,12 @@ private fun CarCastMainScreen(
                         onShizukuAction = { handleShizukuAction() },
                         onTogglePhysicalScreen = { togglePhysicalScreenPower() },
                         onCycleQuality = {
-                            virtualPreset = (virtualPreset + 1) % 4
+                            virtualPreset = (virtualPreset + 1) % 5
                             val (vw, vh, fps, label) = when (virtualPreset) {
-                                0 -> Quadruple(1600, 800, 60, "流畅宽屏 60fps（1600×800）")
-                                1 -> Quadruple(1920, 960, 60, "高清宽屏 60fps（1920×960）")
-                                2 -> Quadruple(1280, 720, 60, "标准 720P 60fps（1280×720）")
+                                0 -> Quadruple(1600, 800, 60, "自适应车机零黑边 60fps")
+                                1 -> Quadruple(1600, 800, 60, "流畅宽屏 60fps（1600×800）")
+                                2 -> Quadruple(1920, 960, 60, "高清宽屏 60fps（1920×960）")
+                                3 -> Quadruple(1280, 720, 60, "标准 720P 60fps（1280×720）")
                                 else -> Quadruple(1920, 1080, 30, "超清 1080P 30fps（1920×1080）")
                             }
                             targetHeight = vh
@@ -659,6 +676,7 @@ private fun CarCastMainScreen(
                                     putExtra(CarCastServerService.EXTRA_WIDTH, vw)
                                     putExtra(CarCastServerService.EXTRA_HEIGHT, vh)
                                     putExtra(CarCastServerService.EXTRA_FPS, fps)
+                                    putExtra(CarCastServerService.EXTRA_AUTO_VIEWPORT, virtualPreset == 0)
                                 })
                             }
                             Toast.makeText(ctx, "画质已切换为：$label", Toast.LENGTH_SHORT).show()
@@ -727,10 +745,42 @@ private fun CarCastMainScreen(
                         ips = ips,
                         shizukuStatus = shizukuStatus,
                         physicalScreenOff = physicalScreenOff,
+                        syntheticMode = syntheticMode,
+                        detectedCarViewport = detectedCarViewport,
                         virtualDpi = virtualDpi,
                         accessibilityReady = accessibilityReady,
                         audioPermGranted = audioPermGranted,
                         overlayPermGranted = overlayPermGranted,
+                        onToggleSyntheticDiag = {
+                            if (casting && syntheticMode) {
+                                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                                    action = CarCastServerService.ACTION_STOP_CAST
+                                })
+                                Toast.makeText(ctx, "已停止诊断测试画面", Toast.LENGTH_SHORT).show()
+                            } else {
+                                ContextCompat.startForegroundService(
+                                    ctx,
+                                    Intent(ctx, CarCastServerService::class.java).apply {
+                                        action = CarCastServerService.ACTION_START_SYNTHETIC_CAST
+                                    }
+                                )
+                                Toast.makeText(ctx, "已发送 60fps 诊断测试画面，请在车机浏览器进入投屏页校验", Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        onShareDiagLog = {
+                            val header = "JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE}) | ${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} | CarVP=${detectedCarViewport?.let { "${it.first}x${it.second}" } ?: "未上报"}"
+                            val report = LogBook.snapshotText(header)
+                            runCatching {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "JY Cast 诊断日志")
+                                    putExtra(Intent.EXTRA_TEXT, report)
+                                }
+                                ctx.startActivity(Intent.createChooser(sendIntent, "导出脱敏诊断日志"))
+                            }.onFailure {
+                                copyToClipboard(report, "已复制脱敏诊断日志到剪贴板")
+                            }
+                        },
                         onRequestOrManageAudioPerm = {
                             if (audioPermGranted) {
                                 openAppDetailsSettings("已打开系统应用权限页，可随时查看或管理")
@@ -942,9 +992,10 @@ private fun LuminousHomeDashboard(
         else -> "未开启"
     }
     val presetText = when (virtualPreset) {
-        0 -> "流畅宽屏 · ${targetFps}fps"
-        1 -> "高清宽屏 · ${targetFps}fps"
-        2 -> "720P · ${targetFps}fps"
+        0 -> "自适应零黑边 · ${targetFps}fps"
+        1 -> "流畅宽屏 · ${targetFps}fps"
+        2 -> "高清宽屏 · ${targetFps}fps"
+        3 -> "720P · ${targetFps}fps"
         else -> "1080P · ${targetFps}fps"
     }
     val fluidStatus = when {
@@ -1854,10 +1905,14 @@ private fun SecurityAndAboutTab(
     ips: List<String>,
     shizukuStatus: ShizukuStatus,
     physicalScreenOff: Boolean,
+    syntheticMode: Boolean,
+    detectedCarViewport: Pair<Int, Int>?,
     virtualDpi: Int,
     accessibilityReady: Boolean,
     audioPermGranted: Boolean,
     overlayPermGranted: Boolean,
+    onToggleSyntheticDiag: () -> Unit,
+    onShareDiagLog: () -> Unit,
     onRequestOrManageAudioPerm: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPerm: () -> Unit,
@@ -1966,6 +2021,60 @@ private fun SecurityAndAboutTab(
                         onCheckedChange = { onUpdatePrefs(prefs.copy(allowRemoteControl = it)) }
                     )
                 }
+
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("投屏与服务在线时保持屏幕常亮", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                        Text("仅 App 前台运行且连接活跃时生效，退出或断开自动恢复系统锁屏", fontSize = 11.5.sp, color = palette.textSecondary)
+                    }
+                    Switch(
+                        checked = prefs.keepScreenOn,
+                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
+                        onCheckedChange = { onUpdatePrefs(prefs.copy(keepScreenOn = it)) }
+                    )
+                }
+            }
+        }
+    }
+
+    val diagCard: @Composable () -> Unit = {
+        val vpDesc = detectedCarViewport?.let { "已探测车机视口 ${it.first}×${it.second}" } ?: "车机连入投屏页后自动探测真实分辨率"
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("车机连接诊断与脱敏日志", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
+            JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                LuminousListRow(
+                    glyph = JiyueGlyph.QUALITY,
+                    title = "发送 60fps 合成诊断画面",
+                    subtitle = if (syntheticMode) "正在推送自检测试图 · 可在车机校验帧率与触控落点" else "免录屏授权与 Shizuku，一键验证车机硬解流畅度与零黑边",
+                    iconBg = if (syntheticMode) palette.emeraldSoft else palette.cyanSoft,
+                    iconTint = if (syntheticMode) JiyueColors.Emerald else JiyueColors.Cyan,
+                    statusPill = if (syntheticMode) "停止测试" else "开始测试",
+                    statusActive = syntheticMode,
+                    showDivider = true,
+                    onClick = onToggleSyntheticDiag
+                )
+                LuminousListRow(
+                    glyph = JiyueGlyph.TUNE,
+                    title = "查看与导出脱敏诊断日志",
+                    subtitle = "$vpDesc · 当前缓冲 ${LogBook.size()} 条（已自动屏蔽安全码）",
+                    iconBg = palette.accentSoft,
+                    iconTint = JiyueColors.PurpleLight,
+                    statusPill = "导出日志",
+                    showDivider = true,
+                    onClick = onShareDiagLog
+                )
+                LuminousListRow(
+                    glyph = JiyueGlyph.PORTAL,
+                    title = "老旧车机兼容模式直达地址",
+                    subtitle = "$baseUrl/compat（无 WebRTC / 老旧车机浏览器自动降级入口）",
+                    iconBg = palette.cardSubtle,
+                    iconTint = palette.iconPrimary,
+                    statusPill = "复制地址",
+                    onClick = {
+                        val compatUrl = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$baseUrl/compat?pin=${prefs.accessPin}" else "$baseUrl/compat"
+                        onCopyText(compatUrl, "已复制兼容模式直达地址")
+                    }
+                )
             }
         }
     }
@@ -2218,6 +2327,7 @@ private fun SecurityAndAboutTab(
             ) {
                 headerBlock()
                 securityCard()
+                diagCard()
                 if (prefs.advancedModeEnabled) {
                     advancedCard()
                 }
@@ -2241,6 +2351,7 @@ private fun SecurityAndAboutTab(
         LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { headerBlock() }
             item { securityCard() }
+            item { diagCard() }
             if (prefs.advancedModeEnabled) {
                 item { advancedCard() }
             }

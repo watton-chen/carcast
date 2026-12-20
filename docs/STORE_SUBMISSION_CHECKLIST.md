@@ -6,7 +6,7 @@
 
 ## 一、全端通用上架项
 
-- [x] **统一版本号**：`VERSION` 文件定义 `1.8.5`（Build `185`），Android `build.gradle.kts`、Car Web `package.json`、`auth.ts` 及内置关于页完全一致。
+- [x] **统一版本号**：`VERSION` 文件定义 `1.9.0`（Build `190`），Android `build.gradle.kts`、Car Web `package.json`、`auth.ts` 及内置关于页完全一致。
 - [x] **合规法律文档**：仓库根目录及 Android App / 车机 Web 内置均可直接阅读《隐私政策》《用户服务协议（含行车安全免责）》《第三方开源软件许可》。
 - [x] **隐私最小化**：零云端数据收集、零第三方统计 SDK、首次启动合规同意弹窗（同意前不自动启动后台服务）。
 - [x] **安全加固**：6 位局域网访问安全码 + 常量时间校验 + 5 次错误锁 30 秒防爆破 + WebSocket Origin 防 CSWSH + HTTP 安全头 + Zip-Slip/Zip-Bomb 防护 + `allowBackup="false"`。

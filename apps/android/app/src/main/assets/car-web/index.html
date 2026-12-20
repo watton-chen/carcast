@@ -7,10 +7,22 @@
   <meta name="theme-color" id="metaThemeColor" content="#080b12">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>JY Cast · 智联座舱</title>
-  <script type="module" crossorigin src="/assets/index-DHJ7yM1k.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CW9r64yE.css">
+  <script type="module" crossorigin src="/assets/index-IzZOYEED.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-C2KvsE2A.css">
 </head>
 <body>
   <div id="app"></div>
+  <script nomodule>
+    window.location.replace('/compat.html' + (window.location.search || ''));
+  </script>
+  <script>
+    (function () {
+      window.setTimeout(function () {
+        if (!window.__JYCAST_BOOT_OK__) {
+          window.location.replace('/compat.html' + (window.location.search || ''));
+        }
+      }, 3200);
+    }());
+  </script>
 </body>
 </html>

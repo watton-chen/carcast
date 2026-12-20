@@ -9,6 +9,7 @@ import {
   type PhoneAppFilter
 } from '../portal/carApps';
 import { appendPinQuery, authFetch } from '../utils/auth';
+import { CastRecoveryTracker } from '../utils/castRecovery';
 import { mapClientToNormalizedVideo } from '../utils/coord';
 import {
   barSizeForEdge,
@@ -21,6 +22,7 @@ import {
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
 import { PcmStreamPlayer } from '../utils/pcmPlayer';
+import { safeLocalStorage } from '../utils/storage';
 import type { CarCastWsClient } from '../utils/wsClient';
 
 export interface CastViewOptions {
@@ -53,6 +55,15 @@ export class CastView {
 
   private videoEl!: HTMLVideoElement;
   private placeholderEl!: HTMLElement;
+  private placeholderTitleEl!: HTMLElement;
+  private placeholderDescEl!: HTMLElement;
+  private playOverlayBtn!: HTMLButtonElement;
+  private compatFallbackBtn!: HTMLButtonElement;
+  private takeoverBtn!: HTMLButtonElement;
+  private audioUnlockBtn!: HTMLButtonElement;
+  private hudShieldEl!: HTMLElement;
+  private hudViewportLabelEl!: HTMLElement;
+  private hudPhoneAudioBtn!: HTMLButtonElement;
   private statsEl!: HTMLElement;
   private barEl!: HTMLElement;
   private dockFsBtnEl!: HTMLButtonElement;
@@ -80,13 +91,25 @@ export class CastView {
 
   private objectFit: 'contain' | 'cover' = 'contain';
   private controlActive = true;
-  private soundUnlocked = false;
+  private audioMode: 'phone' | 'browser' | 'browser_muted' = 'phone';
+  private audioPlayBlocked = false;
+  private autoplayBlocked = false;
+  private preemptedByPeer = false;
   private showStats = false;
   private hudOpen = false;
   private hudTimer: number | null = null;
   private dockIdleTimer: number | null = null;
   private statsTimer: number | null = null;
+  private healthTimer: number | null = null;
+  private reconnectTimer: number | null = null;
+  private viewportTimer: number | null = null;
   private toastTimer: number | null = null;
+  private lastViewportKey = '';
+  private lastPresentedAtMs: number | null = null;
+  private lastPacketsReceived = 0;
+  private lastFramesDecoded = 0;
+  private rvfcActiveSession = 0;
+  private readonly recovery = new CastRecoveryTracker();
   private cachedApps: LaunchableApp[] = [];
   private pinnedPkgs: Set<string> = loadPinnedApps();
   private launchMode: LaunchMode = loadLaunchMode();
@@ -118,12 +141,16 @@ export class CastView {
   private unsubBin: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
   private unsubFs: (() => void) | null = null;
+  private resizeObserver: ResizeObserver | null = null;
   private readonly handleResizeBound = () => {
     this.cachedVideoRect = null;
     this.applyDockedPosition(false);
+    this.scheduleViewportReport();
   };
   private readonly handleVisibilityBound = () => {
     if (document.visibilityState !== 'visible') return;
+    this.scheduleViewportReport();
+    if (this.preemptedByPeer) return;
     const info = this.opts.getInfo();
     if (!info?.casting) return;
     const state = this.pc?.connectionState;
@@ -132,6 +159,15 @@ export class CastView {
     } else if (this.videoEl.paused) {
       this.videoEl.play().catch(() => {});
     }
+  };
+  private readonly handlePageHideBound = () => {
+    this.opts.ws.sendJson({ type: 'rtc_leave' });
+    try {
+      void fetch(appendPinQuery('/api/cast/release'), {
+        method: 'POST',
+        keepalive: true
+      }).catch(() => {});
+    } catch { /* ignore */ }
   };
 
   constructor(opts: CastViewOptions) {
@@ -155,13 +191,22 @@ export class CastView {
 
         <div class="cast-placeholder" id="castPlaceholder">
           <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
-          <h2>等待手机开始投屏</h2>
-          <p>请在手机 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
-          <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
+          <h2 id="castPlaceholderTitle">等待手机开始投屏</h2>
+          <p id="castPlaceholderDesc">请在手机 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
+          <div class="cast-placeholder-actions">
+            <button class="btn primary" id="castPlayOverlayBtn" style="display:none;">立即播放画面</button>
+            <button class="btn primary" id="castTakeoverBtn" style="display:none;">接管投屏到当前页</button>
+            <button class="btn warn" id="castCompatBtn" style="display:none;">切换老旧车机兼容模式</button>
+            <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
+          </div>
         </div>
 
+        <button class="cast-audio-unlock-pill" id="castAudioUnlockBtn" style="display:none;">${jyIcon('volUp', 16)}<span>点击开启车机声音</span></button>
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
         <div class="cast-toast" id="castToast" style="display:none;"></div>
+
+        <!-- 菜单展开时的全屏透明挡板：防止点击空白收起气泡时误穿透到底层手机画面 -->
+        <div class="cast-hud-shield" id="castHudShield" style="display:none;" aria-hidden="true"></div>
 
         <!-- 自由拖动 + 四边自动磁吸悬浮控制条：仅主屏镜像时展示手机 3 导航键（6 键），专属副屏与待机自动收敛为 3 键 -->
         <div class="cast-dock-bar" id="castDockBar" data-edge="left" data-mode="compact">
@@ -180,6 +225,7 @@ export class CastView {
             <div class="cast-pop-title-wrap">
               <span class="cast-pop-dot"></span>
               <span class="cast-pop-title">更多控制</span>
+              <span class="cast-pop-vp" id="hudViewportLabel"></span>
             </div>
             <button class="cast-pop-close" id="hudCloseBtn" aria-label="收起">✕</button>
           </div>
@@ -194,6 +240,7 @@ export class CastView {
               <span class="tile-txt">触控手机: 开</span>
             </button>
           </div>
+          <button class="cast-audio-return-btn" id="hudPhoneAudioBtn" style="display:none;">切回手机 / 车载蓝牙输出（释放车机声音）</button>
 
           <div class="cast-quick-grid">
             <button class="cast-quick-btn" id="hudFitBtn">
@@ -208,9 +255,9 @@ export class CastView {
               <span class="quick-lbl">帧率与码率</span>
               <strong class="quick-val">关闭</strong>
             </button>
-            <button class="cast-quick-btn" id="hudResetFabBtn">
-              <span class="quick-lbl">悬浮条复位</span>
-              <strong class="quick-val">回到左侧</strong>
+            <button class="cast-quick-btn" id="hudCompatModeBtn">
+              <span class="quick-lbl">老旧车机兜底</span>
+              <strong class="quick-val">兼容模式</strong>
             </button>
           </div>
 
@@ -308,6 +355,15 @@ export class CastView {
 
     this.videoEl = document.getElementById('castVideo') as HTMLVideoElement;
     this.placeholderEl = document.getElementById('castPlaceholder') as HTMLElement;
+    this.placeholderTitleEl = document.getElementById('castPlaceholderTitle') as HTMLElement;
+    this.placeholderDescEl = document.getElementById('castPlaceholderDesc') as HTMLElement;
+    this.playOverlayBtn = document.getElementById('castPlayOverlayBtn') as HTMLButtonElement;
+    this.compatFallbackBtn = document.getElementById('castCompatBtn') as HTMLButtonElement;
+    this.takeoverBtn = document.getElementById('castTakeoverBtn') as HTMLButtonElement;
+    this.audioUnlockBtn = document.getElementById('castAudioUnlockBtn') as HTMLButtonElement;
+    this.hudShieldEl = document.getElementById('castHudShield') as HTMLElement;
+    this.hudViewportLabelEl = document.getElementById('hudViewportLabel') as HTMLElement;
+    this.hudPhoneAudioBtn = document.getElementById('hudPhoneAudioBtn') as HTMLButtonElement;
     this.statsEl = document.getElementById('castStats') as HTMLElement;
     this.barEl = document.getElementById('castDockBar') as HTMLElement;
     this.dockFsBtnEl = document.getElementById('castFsBtn') as HTMLButtonElement;
@@ -365,20 +421,92 @@ export class CastView {
     });
     document.getElementById('hudCloseBtn')?.addEventListener('click', () => this.setHudOpen(false));
 
-    this.muteBtn.addEventListener('click', async () => {
-      this.soundUnlocked = !this.soundUnlocked;
-      this.videoEl.muted = !this.soundUnlocked;
-      this.opts.ws.sendJson({ type: 'rtc_audio', enabled: this.soundUnlocked });
-      if (this.soundUnlocked) {
+    // 全屏透明防穿透挡板：拦截 pointerdown，直到 click 才收起气泡，防止误点底层手机画面
+    this.hudShieldEl.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    });
+    this.hudShieldEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      this.setHudOpen(false);
+    });
+
+    this.playOverlayBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.autoplayBlocked = false;
+      this.playOverlayBtn.style.display = 'none';
+      this.videoEl.muted = this.audioMode !== 'browser';
+      this.videoEl.play().then(() => {
+        this.placeholderEl.style.display = 'none';
+      }).catch(() => {
+        this.videoEl.muted = true;
         this.videoEl.play().catch(() => {});
-        await this.pcmPlayer.enable().catch(() => {});
-        this.muteBtn.className = 'cast-tile-btn ok';
-        this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volUp', 20)}</span><span class="tile-txt">车机出声: 开</span>`;
-      } else {
-        this.pcmPlayer.disable();
-        this.muteBtn.className = 'cast-tile-btn warn';
-        this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">车机出声: 关</span>`;
+      });
+    });
+
+    this.takeoverBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.preemptedByPeer = false;
+      this.takeoverBtn.style.display = 'none';
+      this.joinIfReady(true);
+    });
+
+    const openCompatPage = () => {
+      window.location.href = appendPinQuery('/compat.html');
+    };
+    this.compatFallbackBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      openCompatPage();
+    });
+    document.getElementById('hudCompatModeBtn')?.addEventListener('click', () => {
+      openCompatPage();
+    });
+
+    const activateBrowserAudio = async () => {
+      this.audioMode = 'browser';
+      this.audioPlayBlocked = false;
+      this.pcmPlayer.setMuted(false);
+      this.videoEl.muted = false;
+      this.opts.ws.sendJson({ type: 'rtc_audio', enabled: true });
+      this.videoEl.play().catch(() => {});
+      try {
+        const running = await this.pcmPlayer.enable();
+        this.audioPlayBlocked = !running;
+      } catch {
+        this.audioPlayBlocked = true;
       }
+      this.syncAudioButtons();
+    };
+
+    this.muteBtn.addEventListener('click', async () => {
+      if (this.audioMode === 'phone') {
+        await activateBrowserAudio();
+      } else if (this.audioMode === 'browser' && !this.audioPlayBlocked) {
+        // 仅静音车机浏览器，不切回手机外放
+        this.audioMode = 'browser_muted';
+        this.pcmPlayer.setMuted(true);
+        this.videoEl.muted = true;
+        this.syncAudioButtons();
+      } else {
+        await activateBrowserAudio();
+      }
+      this.bumpHud();
+    });
+
+    this.audioUnlockBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      void activateBrowserAudio();
+    });
+
+    this.hudPhoneAudioBtn.addEventListener('click', () => {
+      this.audioMode = 'phone';
+      this.audioPlayBlocked = false;
+      this.pcmPlayer.disable();
+      this.videoEl.muted = true;
+      this.opts.ws.sendJson({ type: 'rtc_audio', enabled: false });
+      this.syncAudioButtons();
+      this.showToast('声音已切回手机 / 车载蓝牙输出');
       this.bumpHud();
     });
 
@@ -415,12 +543,7 @@ export class CastView {
       this.bumpHud();
     });
 
-    document.getElementById('hudResetFabBtn')?.addEventListener('click', () => {
-      this.dockState = { edge: 'left', ratio: 0.5 };
-      saveDockState(this.dockState);
-      this.applyDockedPosition(true);
-      this.bumpHud();
-    });
+    document.getElementById('hudCompatModeBtn')?.blur();
 
     this.proSectionEl.querySelectorAll<HTMLButtonElement>('[data-media]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -507,27 +630,152 @@ export class CastView {
     this.bindDraggableDockBar();
     this.bindTouchControl();
     window.addEventListener('resize', this.handleResizeBound);
+    window.addEventListener('pagehide', this.handlePageHideBound);
     document.addEventListener('visibilitychange', this.handleVisibilityBound);
+    if (typeof ResizeObserver !== 'undefined') {
+      const shell = document.getElementById('castShell');
+      if (shell) {
+        this.resizeObserver = new ResizeObserver(() => this.scheduleViewportReport());
+        this.resizeObserver.observe(shell);
+      }
+    }
     this.unsubFs = onFullscreenChange(() => {
       this.cachedVideoRect = null;
       this.syncFullscreenButtons();
       this.applyDockedPosition(false);
+      this.scheduleViewportReport();
     });
     this.syncFullscreenButtons();
+    this.syncAudioButtons();
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
     this.unsubBin = this.opts.ws.onBinary((buf) => {
-      if (this.soundUnlocked) {
-        this.pcmPlayer.pushInt16Interleaved(buf);
+      if (this.audioMode !== 'phone') {
+        this.pcmPlayer.pushPacket(buf);
       }
     });
     this.unsubState = this.opts.ws.onState((connected) => {
-      if (connected) this.joinIfReady();
+      if (connected) {
+        this.scheduleViewportReport(true);
+        if (!this.preemptedByPeer) this.joinIfReady();
+      }
     });
 
     this.statsTimer = window.setInterval(() => { void this.updateStats(); }, 1500);
+    this.healthTimer = window.setInterval(() => { void this.pollStreamHealth(); }, 500);
     this.setHudOpen(false);
     this.scheduleDockIdleDim();
+    this.scheduleViewportReport(true);
+  }
+
+  private syncAudioButtons(): void {
+    if (this.audioMode === 'phone') {
+      this.muteBtn.className = 'cast-tile-btn warn';
+      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">车机出声: 关</span>`;
+      this.hudPhoneAudioBtn.style.display = 'none';
+      this.audioUnlockBtn.style.display = 'none';
+    } else if (this.audioMode === 'browser_muted') {
+      this.muteBtn.className = 'cast-tile-btn warn';
+      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">车机已静音</span>`;
+      this.hudPhoneAudioBtn.style.display = 'block';
+      this.audioUnlockBtn.style.display = 'none';
+    } else {
+      this.muteBtn.className = 'cast-tile-btn ok';
+      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volUp', 20)}</span><span class="tile-txt">${this.audioPlayBlocked ? '点击开启声音' : '车机出声: 开'}</span>`;
+      this.hudPhoneAudioBtn.style.display = 'block';
+      this.audioUnlockBtn.style.display = this.audioPlayBlocked ? 'inline-flex' : 'none';
+    }
+  }
+
+  private scheduleViewportReport(immediate = false): void {
+    if (this.viewportTimer !== null) {
+      window.clearTimeout(this.viewportTimer);
+      this.viewportTimer = null;
+    }
+    const emit = () => {
+      const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
+      const cssW = Math.max(320, Math.round(window.innerWidth));
+      const cssH = Math.max(240, Math.round(window.innerHeight));
+      const physW = Math.round((cssW * dpr) / 2) * 2;
+      const physH = Math.round((cssH * dpr) / 2) * 2;
+      this.hudViewportLabelEl.textContent = `${physW}×${physH}`;
+      const key = `${physW}x${physH}@${dpr.toFixed(2)}`;
+      if (!immediate && key === this.lastViewportKey) return;
+      this.lastViewportKey = key;
+      this.opts.ws.sendJson({
+        type: 'client_viewport',
+        width: physW,
+        height: physH,
+        cssWidth: cssW,
+        cssHeight: cssH,
+        dpr
+      });
+    };
+    if (immediate) emit();
+    else this.viewportTimer = window.setTimeout(emit, 250);
+  }
+
+  private async pollStreamHealth(): Promise<void> {
+    if (this.preemptedByPeer) return;
+    const info = this.opts.getInfo();
+    const casting = Boolean(info?.casting);
+
+    if (this.pc) {
+      try {
+        const reports = await this.pc.getStats();
+        reports.forEach((stat) => {
+          if (stat.type === 'inbound-rtp' && (stat.kind === 'video' || stat.mediaType === 'video')) {
+            const rec = stat as unknown as Record<string, unknown>;
+            const pkts = Number(rec['packetsReceived'] || 0);
+            const dec = Number(rec['framesDecoded'] || 0);
+            if (Number.isFinite(pkts)) this.lastPacketsReceived = pkts;
+            if (Number.isFinite(dec)) this.lastFramesDecoded = dec;
+          }
+        });
+      } catch { /* ignore */ }
+    }
+
+    const decision = this.recovery.evaluate({
+      nowMs: performance.now(),
+      casting,
+      pageVisible: document.visibilityState === 'visible',
+      wsConnected: this.opts.ws.isConnected(),
+      packetsReceived: this.lastPacketsReceived,
+      framesDecoded: this.lastFramesDecoded,
+      lastPresentedAtMs: this.lastPresentedAtMs,
+      videoReadyState: this.videoEl.readyState,
+      videoPaused: this.videoEl.paused,
+      autoplayBlocked: this.autoplayBlocked
+    });
+
+    if (decision.status === 'ready') {
+      if (this.placeholderEl.style.display !== 'none') {
+        this.placeholderEl.style.display = 'none';
+      }
+      this.playOverlayBtn.style.display = 'none';
+      this.compatFallbackBtn.style.display = 'none';
+      return;
+    }
+
+    if (casting && decision.status !== 'idle') {
+      this.placeholderTitleEl.textContent = decision.headline;
+      this.placeholderDescEl.textContent = decision.detail;
+      this.playOverlayBtn.style.display = decision.status === 'autoplay_blocked' ? 'inline-flex' : 'none';
+      this.compatFallbackBtn.style.display = decision.status === 'suggest_compat' ? 'inline-flex' : 'none';
+      if (this.lastPresentedAtMs === null || decision.status === 'suggest_compat' || decision.status === 'autoplay_blocked') {
+        this.placeholderEl.style.display = 'flex';
+      }
+    } else if (!casting) {
+      this.placeholderTitleEl.textContent = '等待手机开始投屏';
+      this.placeholderDescEl.textContent = '请在手机 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院';
+      this.playOverlayBtn.style.display = 'none';
+      this.compatFallbackBtn.style.display = 'none';
+    }
+
+    if (decision.action === 'request_idr') {
+      this.opts.ws.sendJson({ type: 'rtc_recover_video', sessionId: this.activeSessionId });
+      this.showToast('检测到画面卡顿，正在自动刷新关键帧…');
+    }
   }
 
   private wakeDockBar(): void {
@@ -792,9 +1040,13 @@ export class CastView {
     }
   }
 
-  private joinIfReady(): void {
+  private joinIfReady(forceTakeover = false): void {
     if (this.opts.ws.isConnected()) {
-      this.opts.ws.sendJson({ type: 'rtc_join', wantAudio: this.soundUnlocked });
+      this.opts.ws.sendJson({
+        type: 'rtc_join',
+        wantAudio: this.audioMode !== 'phone',
+        forceTakeover
+      });
     }
   }
 
@@ -803,15 +1055,30 @@ export class CastView {
     if (type === 'status') {
       const info = msg.info as HostInfo | undefined;
       this.syncHostCapabilities(info ?? null);
-      if (info?.casting && !this.pc) {
+      if (info?.casting && !this.pc && !this.preemptedByPeer) {
         this.joinIfReady();
       } else if (info && !info.casting) {
+        this.preemptedByPeer = false;
+        this.takeoverBtn.style.display = 'none';
         this.closePeer();
       }
       return;
     }
 
+    if (type === 'rtc_preempted') {
+      this.preemptedByPeer = true;
+      this.closePeer();
+      this.placeholderEl.style.display = 'flex';
+      this.placeholderTitleEl.textContent = '已在其他车机标签页接管投屏';
+      this.placeholderDescEl.textContent = '为避免多标签页争抢局域网带宽导致卡顿，当前页已暂停接收';
+      this.takeoverBtn.style.display = 'inline-flex';
+      this.compatFallbackBtn.style.display = 'none';
+      return;
+    }
+
     if (type === 'rtc_offer') {
+      this.preemptedByPeer = false;
+      this.takeoverBtn.style.display = 'none';
       const sessionId = Number(msg.sessionId || 0);
       const sdp = msg.sdp as RTCSessionDescriptionInit | undefined;
       if (!sdp) return;
@@ -860,19 +1127,30 @@ export class CastView {
       const stream = ev.streams && ev.streams[0] ? ev.streams[0] : new MediaStream([ev.track]);
       const hidePlaceholderOnce = () => {
         if (pc !== this.pc) return;
+        this.lastPresentedAtMs = performance.now();
+        this.autoplayBlocked = false;
+        this.playOverlayBtn.style.display = 'none';
+        this.compatFallbackBtn.style.display = 'none';
         this.placeholderEl.style.display = 'none';
       };
       const tryPlay = () => {
         const p = this.videoEl.play();
         if (p && typeof p.catch === 'function') {
-          p.catch(() => {
-            this.videoEl.muted = true;
-            this.videoEl.play().catch(() => {});
+          p.catch((err: unknown) => {
+            const name = (err as { name?: string } | null)?.name;
+            if (name === 'NotAllowedError') {
+              this.videoEl.muted = true;
+              this.videoEl.play().catch(() => {
+                this.autoplayBlocked = true;
+                this.playOverlayBtn.style.display = 'inline-flex';
+                this.placeholderEl.style.display = 'flex';
+              });
+            }
           });
         }
       };
       this.videoEl.srcObject = stream;
-      this.videoEl.muted = !this.soundUnlocked;
+      this.videoEl.muted = this.audioMode !== 'browser';
       this.videoEl.disablePictureInPicture = true;
       this.videoEl.onloadedmetadata = tryPlay;
       this.videoEl.onplaying = hidePlaceholderOnce;
@@ -881,13 +1159,25 @@ export class CastView {
         requestVideoFrameCallback?: (cb: () => void) => number;
       };
       if (typeof vidWithRvfc.requestVideoFrameCallback === 'function') {
-        try {
-          vidWithRvfc.requestVideoFrameCallback(hidePlaceholderOnce);
-        } catch {
-          hidePlaceholderOnce();
-        }
+        const mySess = sessionId;
+        this.rvfcActiveSession = mySess;
+        const watchFrame = () => {
+          if (pc !== this.pc || this.rvfcActiveSession !== mySess) return;
+          try {
+            vidWithRvfc.requestVideoFrameCallback!(() => {
+              if (pc !== this.pc || this.rvfcActiveSession !== mySess) return;
+              this.lastPresentedAtMs = performance.now();
+              if (this.placeholderEl.style.display !== 'none') {
+                this.placeholderEl.style.display = 'none';
+              }
+              watchFrame();
+            });
+          } catch {
+            hidePlaceholderOnce();
+          }
+        };
+        watchFrame();
       }
-      window.setTimeout(hidePlaceholderOnce, 600);
       tryPlay();
       this.setHudOpen(false);
     };
@@ -905,13 +1195,16 @@ export class CastView {
       const ice = pc.iceConnectionState;
       if (state === 'failed' || ice === 'failed') {
         this.placeholderEl.style.display = 'flex';
-        if (!retriedOnFail && this.opts.getInfo()?.casting) {
+        if (!retriedOnFail && this.opts.getInfo()?.casting && !this.preemptedByPeer) {
           retriedOnFail = true;
-          window.setTimeout(() => {
-            if (pc === this.pc && this.opts.getInfo()?.casting) {
+          const delay = this.recovery.nextReconnectDelayMs();
+          if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
+          this.reconnectTimer = window.setTimeout(() => {
+            this.reconnectTimer = null;
+            if (pc === this.pc && this.opts.getInfo()?.casting && !this.preemptedByPeer) {
               this.joinIfReady();
             }
-          }, 800);
+          }, delay);
         }
       } else if (state === 'disconnected' || state === 'closed') {
         this.placeholderEl.style.display = 'flex';
@@ -950,6 +1243,12 @@ export class CastView {
       this.pc = null;
     }
     this.videoEl.srcObject = null;
+    this.rvfcActiveSession = 0;
+    this.lastPresentedAtMs = null;
+    this.lastPacketsReceived = 0;
+    this.lastFramesDecoded = 0;
+    this.autoplayBlocked = false;
+    this.recovery.reset();
     this.lastBytesReceived = 0;
     this.activeCodec = '';
     this.activeBitrateMbps = '';
@@ -959,6 +1258,7 @@ export class CastView {
   private setHudOpen(open: boolean): void {
     this.hudOpen = open;
     this.moreBtnEl.classList.toggle('active', open);
+    this.hudShieldEl.style.display = open ? 'block' : 'none';
     if (open) {
       this.hudEl.classList.remove('dim');
       this.positionPopover();
@@ -1313,11 +1613,17 @@ export class CastView {
       this.dragRafId = null;
     }
     window.removeEventListener('resize', this.handleResizeBound);
+    window.removeEventListener('pagehide', this.handlePageHideBound);
     document.removeEventListener('visibilitychange', this.handleVisibilityBound);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.unsubFs?.();
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
     if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);
     if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
+    if (this.healthTimer !== null) window.clearInterval(this.healthTimer);
+    if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
+    if (this.viewportTimer !== null) window.clearTimeout(this.viewportTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.unsubJson?.();
     this.unsubBin?.();
@@ -1327,7 +1633,7 @@ export class CastView {
 
 function loadDockState(): FabDockState {
   try {
-    const raw = localStorage.getItem(FAB_STORAGE_KEY);
+    const raw = safeLocalStorage.getItem(FAB_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<FabDockState>;
       if (parsed.edge === 'left' || parsed.edge === 'right' || parsed.edge === 'top' || parsed.edge === 'bottom') {
@@ -1339,7 +1645,5 @@ function loadDockState(): FabDockState {
 }
 
 function saveDockState(state: FabDockState): void {
-  try {
-    localStorage.setItem(FAB_STORAGE_KEY, JSON.stringify(state));
-  } catch { /* ignore */ }
+  safeLocalStorage.setItem(FAB_STORAGE_KEY, JSON.stringify(state));
 }

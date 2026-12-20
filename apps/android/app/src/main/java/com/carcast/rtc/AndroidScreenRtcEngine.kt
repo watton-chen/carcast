@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageFormat
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.YuvImage
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioAttributes
@@ -19,6 +25,7 @@ import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.carcast.model.ControlPayload
 import com.carcast.shizuku.ShizukuManager
+import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
 import kotlinx.serialization.json.Json
 import org.webrtc.DataChannel
@@ -36,8 +43,13 @@ import org.webrtc.RtpSender
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoFrame
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -74,12 +86,38 @@ class AndroidScreenRtcEngine(
 
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
+    private var syntheticThread: Thread? = null
 
     @Volatile
     private var audioRunning = false
 
     @Volatile
+    private var syntheticRunning = false
+
+    @Volatile
+    private var diagTouchX = -1f
+
+    @Volatile
+    private var diagTouchY = -1f
+
+    @Volatile
+    private var diagTouchAtMs = 0L
+
+    @Volatile
+    private var lastCompatFrameRequestMs = 0L
+
+    @Volatile
+    private var lastCompatCaptureMs = 0L
+
+    @Volatile
+    private var latestCompatJpeg: ByteArray? = null
+
+    @Volatile
     var isCasting: Boolean = false
+        private set
+
+    @Volatile
+    var isSyntheticMode: Boolean = false
         private set
 
     @Volatile
@@ -196,12 +234,13 @@ class AndroidScreenRtcEngine(
         helper.startListening { frame ->
             if (isCasting) {
                 vSource.capturerObserver.onFrameCaptured(frame)
+                maybeCaptureCompatJpeg(frame)
             }
         }
 
         videoTrack = pcf.createVideoTrack("carcast_video_0", vSource).apply { setEnabled(true) }
 
-        // 可选：复用同一个 MediaProjection 采集系统音频（48kHz 立体声 Int16LE PCM → /ws 推送）
+        // 可选：复用同一个 MediaProjection 采集系统音频（48kHz 立体声 4:1 IMA-ADPCM → /ws 推送）
         activeAudioCapturing = false
         if (captureAudio) {
             startSystemAudioCapture(projection)
@@ -209,10 +248,12 @@ class AndroidScreenRtcEngine(
 
         isCasting = true
         isVirtualMode = false
+        isSyntheticMode = false
         activeDisplayId = 0
         currentWidth = width
         currentHeight = height
         currentFps = safeFps
+        LogBook.i("RTC", "Main screen mirror started ${width}x${height}@${safeFps}fps audio=$activeAudioCapturing")
     }
 
     /**
@@ -284,6 +325,7 @@ class AndroidScreenRtcEngine(
         helper.startListening { frame ->
             if (isCasting) {
                 vSource.capturerObserver.onFrameCaptured(frame)
+                maybeCaptureCompatJpeg(frame)
             }
         }
 
@@ -291,12 +333,242 @@ class AndroidScreenRtcEngine(
 
         isCasting = true
         isVirtualMode = true
+        isSyntheticMode = false
         activeDisplayId = displayId
         activeAudioCapturing = false
         currentWidth = width
         currentHeight = height
         currentFps = safeFps
+        LogBook.i("RTC", "Virtual display started id=$displayId ${width}x${height}@${safeFps}fps dpi=$dpi")
         return displayId
+    }
+
+    /**
+     * 60fps 合成诊断画面源（免录屏弹窗、免 Shizuku）：
+     * 用于验证车机浏览器硬解帧率、清晰度、黑边比例与触摸反控回环延迟。
+     */
+    fun startSyntheticDiagnosticCapture(rawWidth: Int, rawHeight: Int, fps: Int = 60) {
+        stopCapture()
+        val width = align16(rawWidth)
+        val height = align16(rawHeight)
+        val safeFps = fps.coerceIn(24, 60)
+
+        if (webrtcInitialized.compareAndSet(false, true)) {
+            PeerConnectionFactory.initialize(
+                PeerConnectionFactory.InitializationOptions.builder(context.applicationContext)
+                    .setEnableInternalTracer(false)
+                    .createInitializationOptions()
+            )
+        }
+
+        val egl = EglBase.create()
+        eglBase = egl
+        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
+        val pcf = PeerConnectionFactory.builder()
+            .setVideoEncoderFactory(encoderFactory)
+            .setVideoDecoderFactory(decoderFactory)
+            .createPeerConnectionFactory()
+        factory = pcf
+
+        val helper = SurfaceTextureHelper.create("CarCastDiagThread", egl.eglBaseContext)
+            ?: throw IllegalStateException("无法创建诊断画面 SurfaceTextureHelper")
+        surfaceHelper = helper
+        helper.setTextureSize(width, height)
+
+        val vSource = pcf.createVideoSource(false)
+        videoSource = vSource
+        vSource.adaptOutputFormat(width, height, safeFps)
+
+        val surface = Surface(helper.surfaceTexture)
+        virtualSurface = surface
+
+        vSource.capturerObserver.onCapturerStarted(true)
+        helper.startListening { frame ->
+            if (isCasting) {
+                vSource.capturerObserver.onFrameCaptured(frame)
+                maybeCaptureCompatJpeg(frame)
+            }
+        }
+        videoTrack = pcf.createVideoTrack("carcast_video_0", vSource).apply { setEnabled(true) }
+
+        isCasting = true
+        isVirtualMode = false
+        isSyntheticMode = true
+        activeDisplayId = 0
+        activeAudioCapturing = false
+        currentWidth = width
+        currentHeight = height
+        currentFps = safeFps
+        syntheticRunning = true
+
+        val thread = Thread({
+            val bgPaint = Paint()
+            val barPaint = Paint().apply { isAntiAlias = true }
+            val textPaint = Paint().apply {
+                isAntiAlias = true
+                color = Color.WHITE
+                textAlign = Paint.Align.CENTER
+                textSize = (height * 0.068f).coerceIn(32f, 72f)
+            }
+            val subPaint = Paint().apply {
+                isAntiAlias = true
+                color = Color.rgb(196, 181, 253)
+                textAlign = Paint.Align.CENTER
+                textSize = (height * 0.036f).coerceIn(20f, 38f)
+            }
+            val touchPaint = Paint().apply {
+                isAntiAlias = true
+                color = Color.rgb(52, 211, 153)
+                style = Paint.Style.STROKE
+                strokeWidth = 6f
+            }
+            val sdf = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+            var frameNo = 0L
+            val framePeriodMs = (1000L / safeFps).coerceAtLeast(16L)
+
+            while (syntheticRunning && isCasting) {
+                val t0 = System.currentTimeMillis()
+                try {
+                    val canvas: Canvas = surface.lockCanvas(null)
+                    try {
+                        bgPaint.color = Color.rgb(10, 14, 24)
+                        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+                        val barW = width * 0.14f
+                        val sweepX = ((frameNo * 14L) % (width + barW.toInt())).toFloat() - barW
+                        barPaint.color = Color.rgb(107, 33, 217)
+                        canvas.drawRect(sweepX, height * 0.72f, sweepX + barW, height * 0.80f, barPaint)
+                        barPaint.color = Color.rgb(14, 165, 233)
+                        val sweep2 = ((frameNo * 9L) % (width + barW.toInt())).toFloat() - barW
+                        canvas.drawRect(sweep2, height * 0.82f, sweep2 + barW * 0.7f, height * 0.87f, barPaint)
+
+                        barPaint.color = Color.rgb(168, 85, 247)
+                        canvas.drawRect(12f, 12f, 54f, 20f, barPaint)
+                        canvas.drawRect(12f, 12f, 20f, 54f, barPaint)
+                        canvas.drawRect(width - 54f, height - 20f, width - 12f, height - 12f, barPaint)
+                        canvas.drawRect(width - 20f, height - 54f, width - 12f, height - 12f, barPaint)
+
+                        canvas.drawText("JY Cast · 60fps 诊断测试画面", width / 2f, height * 0.34f, textPaint)
+                        canvas.drawText(
+                            "${width}×${height} @ ${safeFps}fps  ·  Frame #$frameNo  ·  ${sdf.format(Date(t0))}",
+                            width / 2f,
+                            height * 0.48f,
+                            subPaint
+                        )
+                        canvas.drawText("轻触车机屏幕任意位置可实时校验反控坐标落点", width / 2f, height * 0.58f, subPaint)
+
+                        if (diagTouchX in 0f..1f && diagTouchY in 0f..1f && t0 - diagTouchAtMs < 2000L) {
+                            val cx = diagTouchX * width
+                            val cy = diagTouchY * height
+                            canvas.drawCircle(cx, cy, 42f, touchPaint)
+                            canvas.drawCircle(cx, cy, 10f, touchPaint)
+                        }
+                    } finally {
+                        surface.unlockCanvasAndPost(canvas)
+                    }
+                } catch (_: Throwable) {
+                    break
+                }
+                frameNo += 1
+                val spent = System.currentTimeMillis() - t0
+                val sleep = framePeriodMs - spent
+                if (sleep > 1L) {
+                    runCatching { Thread.sleep(sleep) }
+                }
+            }
+        }, "CarCastSyntheticDiag")
+        thread.isDaemon = true
+        thread.start()
+        syntheticThread = thread
+        LogBook.i("RTC", "Synthetic diagnostic stream started ${width}x${height}@${safeFps}fps")
+    }
+
+    fun recordDiagnosticTouch(normX: Double, normY: Double) {
+        diagTouchX = normX.toFloat().coerceIn(0f, 1f)
+        diagTouchY = normY.toFloat().coerceIn(0f, 1f)
+        diagTouchAtMs = System.currentTimeMillis()
+    }
+
+    fun getCompatJpegFrame(): ByteArray? {
+        lastCompatFrameRequestMs = System.currentTimeMillis()
+        return latestCompatJpeg
+    }
+
+    fun requestKeyFrame(clientId: String) {
+        if (!isCasting) return
+        LogBook.i("RTC", "KeyFrame/IDR recovery requested by $clientId")
+        val session = sessions[clientId]
+        if (session == null) {
+            createOffer(clientId)
+            return
+        }
+        val state = session.pc.connectionState()
+        if (state == PeerConnection.PeerConnectionState.FAILED ||
+            state == PeerConnection.PeerConnectionState.CLOSED ||
+            state == PeerConnection.PeerConnectionState.DISCONNECTED
+        ) {
+            createOffer(clientId)
+        } else {
+            applySenderEncodingParams(session.videoSender)
+            createOffer(clientId)
+        }
+    }
+
+    private fun maybeCaptureCompatJpeg(frame: VideoFrame) {
+        val now = System.currentTimeMillis()
+        if (now - lastCompatFrameRequestMs > 3500L) return
+        if (now - lastCompatCaptureMs < 65L) return
+        lastCompatCaptureMs = now
+
+        val i420 = runCatching { frame.buffer.toI420() }.getOrNull() ?: return
+        try {
+            val w = i420.width
+            val h = i420.height
+            if (w <= 0 || h <= 0) return
+            val nv21 = i420ToNv21(i420)
+            val baos = ByteArrayOutputStream(32 * 1024)
+            val yuv = YuvImage(nv21, ImageFormat.NV21, w, h, null)
+            if (yuv.compressToJpeg(Rect(0, 0, w, h), 72, baos)) {
+                latestCompatJpeg = baos.toByteArray()
+            }
+        } catch (_: Throwable) {
+            // ignore transient frame error
+        } finally {
+            i420.release()
+        }
+    }
+
+    private fun i420ToNv21(i420: VideoFrame.I420Buffer): ByteArray {
+        val width = i420.width
+        val height = i420.height
+        val ySize = width * height
+        val uvHeight = height / 2
+        val uvWidth = width / 2
+        val out = ByteArray(ySize + ySize / 2)
+
+        val yBuf = i420.dataY
+        val yStride = i420.strideY
+        var dst = 0
+        for (row in 0 until height) {
+            yBuf.position(row * yStride)
+            yBuf.get(out, dst, width)
+            dst += width
+        }
+
+        val uBuf = i420.dataU
+        val vBuf = i420.dataV
+        val uStride = i420.strideU
+        val vStride = i420.strideV
+        for (row in 0 until uvHeight) {
+            val uRowOff = row * uStride
+            val vRowOff = row * vStride
+            for (col in 0 until uvWidth) {
+                out[dst++] = vBuf.get(vRowOff + col)
+                out[dst++] = uBuf.get(uRowOff + col)
+            }
+        }
+        return out
     }
 
     /**
@@ -367,14 +639,15 @@ class AndroidScreenRtcEngine(
             activeAudioCapturing = true
             record.startRecording()
 
-            // 每 20ms 发送一帧 PCM：48000 * 0.02 * 2ch * 2bytes = 3840 bytes
+            // 每 20ms 采集 3840B 立体声 PCM 并实时 4:1 IMA-ADPCM 压缩为 971B（省 75% 带宽）
             val chunkSize = 3840
             val thread = Thread({
                 val buf = ByteArray(chunkSize)
                 while (audioRunning) {
                     val read = record.read(buf, 0, buf.size)
                     if (read > 0) {
-                        onAudioPcm(if (read == buf.size) buf.copyOf() else buf.copyOf(read))
+                        val packet = AudioAdpcmCodec.encodeStereoInt16Le(buf, read)
+                        if (packet.isNotEmpty()) onAudioPcm(packet)
                     } else if (read < 0) {
                         break
                     }
@@ -523,6 +796,10 @@ class AndroidScreenRtcEngine(
         val wasVirtual = isVirtualMode
         isCasting = false
         isVirtualMode = false
+        isSyntheticMode = false
+        syntheticRunning = false
+        syntheticThread = null
+        latestCompatJpeg = null
         activeDisplayId = 0
         activeAudioCapturing = false
 
