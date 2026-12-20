@@ -727,7 +727,7 @@ private fun CarCastMainScreen(
                             Toast.makeText(ctx, "已清空自定义壁纸图集", Toast.LENGTH_SHORT).show()
                         },
                         onPhotoFrameCommand = { frameAct ->
-                            if (!serverRunning) {
+                            if (!running) {
                                 Toast.makeText(ctx, "请先在「智联」页启动车机服务", Toast.LENGTH_SHORT).show()
                             } else {
                                 ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
@@ -1650,7 +1650,12 @@ private fun PortalEditorTab(
                     )
                 }
 
-                HorizontalDivider(color = palette.divider)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(palette.divider)
+                )
                 Text("车机「息屏相框」一键遥控", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 Text("驻车休息时一键将车机大屏切入电子相框，支持画廊双屏、满屏轮播与 LTPO 极暗省电", fontSize = 11.sp, color = palette.textSecondary)
                 Row(
