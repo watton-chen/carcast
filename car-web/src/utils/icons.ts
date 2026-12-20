@@ -38,6 +38,10 @@ export type JiyueIconName =
   | 'play'
   | 'pause'
   | 'playPause'
+  | 'solidPrev'
+  | 'solidNext'
+  | 'solidPlay'
+  | 'solidPause'
   | 'rewind'
   | 'forward'
   | 'repeatAll'
@@ -133,6 +137,14 @@ const ICON_PATHS: Record<JiyueIconName, string> = {
     '<rect x="6.5" y="5.5" width="3.8" height="13" rx="1.2"/><rect x="13.7" y="5.5" width="3.8" height="13" rx="1.2"/>',
   playPause:
     '<polygon points="4.5 6.8 12.2 12 4.5 17.2 4.5 6.8"/><line x1="15.5" y1="6.8" x2="15.5" y2="17.2"/><line x1="19.5" y1="6.8" x2="19.5" y2="17.2"/>',
+  solidPrev:
+    '<rect x="5" y="5.5" width="2.6" height="13" rx="1.2" fill="currentColor" stroke="none"/><path d="M18.6 6.4a1.1 1.1 0 0 0-1.66-.95l-8.4 5.6a1.1 1.1 0 0 0 0 1.9l8.4 5.6a1.1 1.1 0 0 0 1.66-.95V6.4z" fill="currentColor" stroke="none"/>',
+  solidNext:
+    '<rect x="16.4" y="5.5" width="2.6" height="13" rx="1.2" fill="currentColor" stroke="none"/><path d="M5.4 6.4a1.1 1.1 0 0 1 1.66-.95l8.4 5.6a1.1 1.1 0 0 1 0 1.9l-8.4 5.6a1.1 1.1 0 0 1-1.66-.95V6.4z" fill="currentColor" stroke="none"/>',
+  solidPlay:
+    '<path d="M8 5.6a1.2 1.2 0 0 1 1.82-1.03l10.2 6.4a1.2 1.2 0 0 1 0 2.06l-10.2 6.4A1.2 1.2 0 0 1 8 18.4V5.6z" fill="currentColor" stroke="none"/>',
+  solidPause:
+    '<rect x="6.5" y="5.2" width="4" height="13.6" rx="1.6" fill="currentColor" stroke="none"/><rect x="13.5" y="5.2" width="4" height="13.6" rx="1.6" fill="currentColor" stroke="none"/>',
   rewind:
     '<polygon points="11.5 7.2 4.5 12 11.5 16.8 11.5 7.2"/><polygon points="19.5 7.2 12.5 12 19.5 16.8 19.5 7.2"/>',
   forward:

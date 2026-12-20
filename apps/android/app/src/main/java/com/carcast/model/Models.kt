@@ -17,7 +17,10 @@ data class PortalWidget(
 @Serializable
 data class WallpaperItem(
     val id: String,
-    val addedAt: Long
+    val addedAt: Long,
+    val mediaType: String = "image", // "image" | "video" | "gif"
+    val ext: String = "jpg",
+    val mimeType: String = "image/jpeg"
 )
 
 @Serializable
@@ -116,7 +119,10 @@ data class NowPlayingDTO(
     val playing: Boolean = false,
     val title: String = "",
     val artist: String = "",
-    val packageName: String = ""
+    val packageName: String = "",
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val artworkUrl: String = ""
 )
 
 @Serializable

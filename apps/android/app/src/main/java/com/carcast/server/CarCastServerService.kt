@@ -691,17 +691,27 @@ class CarCastServerService : Service() {
                 get("/api/wallpaper") {
                     if (!ensureAuthorized(call)) return@get
                     val reqId = call.request.queryParameters["id"]?.trim().orEmpty()
-                    val wpFile = if (reqId.isNotEmpty()) {
-                        configStore.wallpaperFileFor(reqId)
-                    } else {
-                        configStore.resolveActiveWallpaperFile()
+                    val wantThumb = call.request.queryParameters["thumb"] == "1"
+                    val wpFile = when {
+                        wantThumb && reqId.isNotEmpty() -> configStore.wallpaperThumbFileFor(reqId)
+                        reqId.isNotEmpty() -> configStore.wallpaperFileFor(reqId)
+                        else -> configStore.resolveActiveWallpaperFile()
                     }
                     if (wpFile == null || !wpFile.exists() || !wpFile.isFile) {
                         call.respondText("""{"error":"wallpaper not configured"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
                         return@get
                     }
                     call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
-                    call.respondBytes(wpFile.readBytes(), ContentType.Image.JPEG)
+                    val ext = wpFile.extension.lowercase()
+                    when (ext) {
+                        "mp4", "webm", "mov" -> {
+                            // Ktor PartialContent + respondFile 原生支持 206 Byte-Range 分片流，大视频壁纸零内存占用且无缝循环
+                            call.respondFile(wpFile)
+                        }
+                        "gif" -> call.respondBytes(wpFile.readBytes(), ContentType.Image.GIF)
+                        "webp" -> call.respondBytes(wpFile.readBytes(), ContentType.parse("image/webp"))
+                        else -> call.respondBytes(wpFile.readBytes(), ContentType.Image.JPEG)
+                    }
                 }
 
                 // ===== 浏览器 pagehide 快速释放与老旧车机 ES5 兼容模式端点 =====
@@ -929,6 +939,29 @@ class CarCastServerService : Service() {
                     call.respondText("""{"ok":$ok}""", ContentType.Application.Json)
                 }
 
+                get("/api/now-playing") {
+                    if (!ensureAuthorized(call)) return@get
+                    val prefs = configStore.load()
+                    val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+                    val dto = if (shizukuActive) {
+                        parseNowPlayingRaw(ShizukuManager.getNowPlayingSummary())
+                    } else {
+                        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                        val isPlaying = runCatching { am?.isMusicActive == true }.getOrDefault(false)
+                        if (isPlaying) {
+                            NowPlayingDTO(
+                                active = true,
+                                playing = true,
+                                title = "手机音乐播放中",
+                                artist = "蓝牙 / 局域网音频播放中"
+                            )
+                        } else {
+                            NowPlayingDTO(active = false, playing = false)
+                        }
+                    }
+                    call.respondText(json.encodeToString(dto), ContentType.Application.Json)
+                }
+
                 // ===== 高级实验模式（Shizuku 增强）专属端点 =====
                 get("/api/shizuku/apps") {
                     if (!ensureAuthorized(call)) return@get
@@ -1038,19 +1071,7 @@ class CarCastServerService : Service() {
                 get("/api/shizuku/now-playing") {
                     if (!ensureAuthorized(call)) return@get
                     if (!ensureShizukuAdvanced(call)) return@get
-                    val raw = ShizukuManager.getNowPlayingSummary()
-                    val dto = if (raw.isBlank()) {
-                        NowPlayingDTO(active = false)
-                    } else {
-                        val parts = raw.split("|")
-                        NowPlayingDTO(
-                            active = parts.getOrNull(1).orEmpty().isNotBlank(),
-                            playing = parts.getOrNull(0) == "1",
-                            title = parts.getOrNull(1).orEmpty(),
-                            artist = parts.getOrNull(2).orEmpty(),
-                            packageName = parts.getOrNull(3).orEmpty()
-                        )
-                    }
+                    val dto = parseNowPlayingRaw(ShizukuManager.getNowPlayingSummary())
                     call.respondText(json.encodeToString(dto), ContentType.Application.Json)
                 }
 
@@ -1624,6 +1645,20 @@ class CarCastServerService : Service() {
     }
 
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+    private fun parseNowPlayingRaw(raw: String): NowPlayingDTO {
+        if (raw.isBlank()) return NowPlayingDTO(active = false)
+        val parts = raw.split("|")
+        return NowPlayingDTO(
+            active = parts.getOrNull(1).orEmpty().isNotBlank(),
+            playing = parts.getOrNull(0) == "1",
+            title = parts.getOrNull(1).orEmpty(),
+            artist = parts.getOrNull(2).orEmpty(),
+            packageName = parts.getOrNull(3).orEmpty(),
+            positionMs = parts.getOrNull(4)?.toLongOrNull() ?: 0L,
+            durationMs = parts.getOrNull(5)?.toLongOrNull() ?: 0L
+        )
+    }
 
     private fun buildHostInfo(): HostInfo {
         val prefs = configStore.load()

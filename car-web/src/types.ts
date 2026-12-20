@@ -18,6 +18,9 @@ export type WallpaperPresetId = 'none' | 'nebula' | 'aurora' | 'sunset' | 'ocean
 export interface WallpaperAlbumItem {
   id: string;
   addedAt: number;
+  mediaType?: 'image' | 'video' | 'gif';
+  ext?: string;
+  mimeType?: string;
 }
 
 export interface PortalConfig {
@@ -79,6 +82,9 @@ export interface NowPlayingInfo {
   title: string;
   artist: string;
   packageName: string;
+  positionMs?: number;
+  durationMs?: number;
+  artworkUrl?: string;
 }
 
 export interface MediaRoot {

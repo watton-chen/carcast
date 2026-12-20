@@ -20,8 +20,12 @@ import {
   getWallpaperAlbum,
   getWallpaperAutoRotate,
   getWallpaperLabel,
+  getWallpaperLiveMotion,
+  isGifWallpaperItem,
+  isVideoWallpaperItem,
   setWallpaperAlbum,
   setWallpaperAutoRotate,
+  setWallpaperLiveMotion,
   WALLPAPER_PRESETS
 } from '../utils/wallpaper';
 import type { CarCastWsClient } from '../utils/wsClient';
@@ -95,6 +99,8 @@ export class PortalView {
   private phoneAppsLoaded = false;
   private phoneAppsLoading = false;
   private nowPlaying: NowPlayingInfo | null = null;
+  private vinylProgress = 0;
+  private vinylProgressTickTimer: number | null = null;
   private renderedAndroidReady: boolean | null = null;
   private renderedProReady: boolean | null = null;
 
@@ -118,7 +124,8 @@ export class PortalView {
     this.render();
     this.clockTimer = window.setInterval(() => this.updateClock(), 1000);
     this.ensureProDataIfReady();
-    this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4500);
+    this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4000);
+    this.vinylProgressTickTimer = window.setInterval(() => this.tickVinylProgress(), 1000);
     this.unsubFs = onFullscreenChange(() => this.syncDockFullscreenBtn());
     window.addEventListener('pointerdown', this.onUserActivityBound, { passive: true });
     window.addEventListener('keydown', this.onUserActivityBound, { passive: true });
@@ -181,7 +188,7 @@ export class PortalView {
     if (this.isAndroidAppsReady() && !this.phoneAppsLoaded && !this.phoneAppsLoading) {
       void this.fetchPhoneApps();
     }
-    if (this.isProReady()) {
+    if (this.isAndroidAppsReady() || this.isProReady()) {
       void this.pollNowPlaying();
     }
   }
@@ -202,35 +209,109 @@ export class PortalView {
   }
 
   private async pollNowPlaying(): Promise<void> {
-    if (!this.isProReady()) return;
+    if (!this.isAndroidAppsReady() && !this.isProReady()) return;
     try {
-      const res = await authFetch('/api/shizuku/now-playing');
+      const endpoint = this.isProReady() ? '/api/shizuku/now-playing' : '/api/now-playing';
+      const res = await authFetch(endpoint);
       if (!res.ok) return;
-      this.nowPlaying = (await res.json()) as NowPlayingInfo;
+      const incoming = (await res.json()) as NowPlayingInfo;
+      const prevTitle = this.nowPlaying?.title || '';
+      this.nowPlaying = incoming;
+      if (!incoming.active) {
+        this.vinylProgress = 0;
+      } else if (incoming.durationMs && incoming.durationMs > 0 && typeof incoming.positionMs === 'number') {
+        this.vinylProgress = Math.max(0.02, Math.min(0.98, incoming.positionMs / incoming.durationMs));
+      } else if (incoming.title !== prevTitle || this.vinylProgress <= 0) {
+        // 未提供总时长时按位置估算或从 0.24 平滑推进，确保进度环与光珠自然生动
+        const pos = incoming.positionMs || 0;
+        this.vinylProgress = pos > 0 ? Math.max(0.06, Math.min(0.94, (pos % 210_000) / 210_000)) : 0.28;
+      }
       this.updateNowPlayingDom();
     } catch { /* ignore */ }
   }
 
+  private tickVinylProgress(): void {
+    if (!this.nowPlaying?.active || !this.nowPlaying.playing) return;
+    const step = this.nowPlaying.durationMs && this.nowPlaying.durationMs > 0
+      ? 1000 / this.nowPlaying.durationMs
+      : 1 / 210;
+    this.vinylProgress += step;
+    if (this.vinylProgress >= 0.98) this.vinylProgress = 0.04;
+    this.updateVinylRingDom();
+  }
+
+  private updateVinylRingDom(): void {
+    const arc = document.getElementById('vinylProgArc') as SVGCircleElement | null;
+    const dot = document.getElementById('vinylProgDot') as SVGCircleElement | null;
+    if (!arc || !dot) return;
+
+    const isActive = Boolean(this.nowPlaying?.active && this.nowPlaying.title);
+    const radius = 58;
+    const circumference = 2 * Math.PI * radius;
+    if (!isActive || this.vinylProgress <= 0) {
+      arc.style.opacity = '0';
+      dot.style.opacity = '0';
+      arc.style.strokeDashoffset = String(circumference);
+      return;
+    }
+
+    const p = Math.max(0.02, Math.min(0.98, this.vinylProgress));
+    arc.style.opacity = '1';
+    arc.style.strokeDasharray = `${circumference}`;
+    arc.style.strokeDashoffset = String(circumference * (1 - p));
+
+    // 光珠坐标计算（圆心 68, 68，起点 12 点钟方向 -90° 顺时针）
+    const rad = (-90 + p * 360) * (Math.PI / 180);
+    const dx = 68 + radius * Math.cos(rad);
+    const dy = 68 + radius * Math.sin(rad);
+    dot.setAttribute('cx', dx.toFixed(2));
+    dot.setAttribute('cy', dy.toFixed(2));
+    dot.style.opacity = '1';
+  }
+
   private updateNowPlayingDom(): void {
+    const cardEl = document.getElementById('portalVinylCard');
     const titleEl = document.getElementById('portalNpTitle');
     const artistEl = document.getElementById('portalNpArtist');
-    const stateEl = document.getElementById('portalNpState');
     const playBtn = document.getElementById('portalNpPlayBtn');
-    if (!titleEl || !artistEl || !stateEl || !playBtn) return;
+    const coverImg = document.getElementById('vinylCoverImg') as HTMLImageElement | null;
+    if (!cardEl || !titleEl || !artistEl || !playBtn) return;
 
-    if (this.nowPlaying?.active && this.nowPlaying.title) {
-      titleEl.textContent = this.nowPlaying.title;
-      artistEl.textContent = this.nowPlaying.artist || '手机正在播放媒体';
-      stateEl.textContent = this.nowPlaying.playing ? '播放中' : '已暂停';
-      stateEl.classList.toggle('live', this.nowPlaying.playing);
-      playBtn.innerHTML = jyIcon(this.nowPlaying.playing ? 'pause' : 'play', 20);
+    const np = this.nowPlaying;
+    const isActive = Boolean(np?.active && np.title);
+    const isPlaying = Boolean(isActive && np?.playing);
+    const hasCover = Boolean(isActive && np?.artworkUrl);
+
+    const vinylState: 'idle' | 'playing' | 'paused' = !isActive ? 'idle' : isPlaying ? 'playing' : 'paused';
+    cardEl.dataset.vinylState = vinylState;
+    cardEl.dataset.hasCover = hasCover ? '1' : '0';
+
+    if (isActive && np) {
+      titleEl.textContent = np.title;
+      artistEl.textContent = np.artist || '未知艺术家';
+      artistEl.style.display = 'block';
+      playBtn.innerHTML = jyIcon(isPlaying ? 'solidPause' : 'solidPlay', 22);
+      if (coverImg) {
+        if (hasCover && np.artworkUrl) {
+          if (coverImg.dataset.src !== np.artworkUrl) {
+            coverImg.dataset.src = np.artworkUrl;
+            coverImg.src = np.artworkUrl;
+          }
+          coverImg.style.display = 'block';
+        } else {
+          coverImg.style.display = 'none';
+        }
+      }
     } else {
-      titleEl.textContent = '手机媒体待机中';
-      artistEl.textContent = '点下方按钮直接控手机音乐，无需投屏';
-      stateEl.textContent = '待机';
-      stateEl.classList.remove('live');
-      playBtn.innerHTML = jyIcon('playPause', 20);
+      titleEl.textContent = '未在播放';
+      artistEl.textContent = '';
+      artistEl.style.display = 'none';
+      playBtn.innerHTML = jyIcon('solidPlay', 22);
+      if (coverImg) {
+        coverImg.style.display = 'none';
+      }
     }
+    this.updateVinylRingDom();
   }
 
   render(): void {
@@ -493,24 +574,96 @@ export class PortalView {
         }
       });
 
-      // 3) Android 端（免 Shizuku 可用！）：🎵 手机音乐直控卡（直接切歌、暂停、调音量）
+      // 3) Android 端（免 Shizuku 可用！）：高保真「黑胶唱臂」音乐空间卡片
+      // 4 态完整还原：01 未播放 / 02 暂无封面（黑胶旋转+唱臂入轨）/ 03 正在播放（封面+光环+唱臂）/ 04 已暂停（唱臂离轨）
       const npCard = document.createElement('div');
-      npCard.className = 'cos-now-card';
+      npCard.id = 'portalVinylCard';
+      npCard.className = 'cos-now-card vinyl-card';
+      npCard.dataset.vinylState = 'idle';
+      npCard.dataset.hasCover = '0';
       npCard.innerHTML = `
-        <div class="pillar-card-head">
-          <span class="pillar-card-title">${jyIcon('music', 17)}<span>手机音乐控制</span></span>
-          <span class="card-tag" id="portalNpState">${proReady ? '待机' : '免投屏直控'}</span>
+        <div class="vinyl-deck" aria-hidden="true">
+          <svg class="vinyl-progress-svg" viewBox="0 0 136 136">
+            <defs>
+              <linearGradient id="vinylProgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="52%" stop-color="#2dd4bf"/>
+                <stop offset="100%" stop-color="#7dd3fc"/>
+              </linearGradient>
+              <filter id="vinylDotGlow" x="-80%" y="-80%" width="260%" height="260%">
+                <feGaussianBlur stdDeviation="2.6" result="blur"/>
+                <feMerge>
+                  <feMergeNode in="blur"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
+            </defs>
+            <circle class="vinyl-prog-track" cx="68" cy="68" r="58"/>
+            <circle class="vinyl-prog-arc" id="vinylProgArc" cx="68" cy="68" r="58" transform="rotate(-90 68 68)" stroke="url(#vinylProgGrad)" stroke-dasharray="364.42" stroke-dashoffset="364.42"/>
+            <circle class="vinyl-prog-dot" id="vinylProgDot" cx="68" cy="10" r="3.8" filter="url(#vinylDotGlow)"/>
+          </svg>
+
+          <div class="vinyl-disc-wrap">
+            <div class="vinyl-disc" id="vinylDisc">
+              <div class="vinyl-grooves"></div>
+              <div class="vinyl-sheen"></div>
+              <div class="vinyl-label-default">
+                <span class="vinyl-label-ring"></span>
+                <span class="vinyl-spindle"></span>
+              </div>
+              <img class="vinyl-cover-img" id="vinylCoverImg" alt="" style="display:none;" />
+            </div>
+          </div>
+
+          <svg class="vinyl-tonearm-svg" id="vinylTonearm" viewBox="0 0 60 124">
+            <defs>
+              <linearGradient id="armMetal" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#cbd5e1"/>
+                <stop offset="48%" stop-color="#f8fafc"/>
+                <stop offset="100%" stop-color="#94a3b8"/>
+              </linearGradient>
+              <linearGradient id="armBase" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#475569"/>
+                <stop offset="100%" stop-color="#0f172a"/>
+              </linearGradient>
+              <linearGradient id="armHead" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#334155"/>
+                <stop offset="100%" stop-color="#0f172a"/>
+              </linearGradient>
+            </defs>
+            <!-- 顶枢转轴底座 -->
+            <circle cx="30" cy="18" r="10.5" fill="url(#armBase)" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+            <circle cx="30" cy="18" r="5.2" fill="#e2e8f0"/>
+            <circle cx="30" cy="18" r="2.2" fill="#1e293b"/>
+            <!-- 金属唱臂管身 -->
+            <path d="M30 24 L30 74 Q30 85 21 95" fill="none" stroke="rgba(15,23,42,0.28)" stroke-width="6.5" stroke-linecap="round" transform="translate(1.5,2)"/>
+            <path d="M30 24 L30 74 Q30 85 21 95" fill="none" stroke="url(#armMetal)" stroke-width="4.4" stroke-linecap="round"/>
+            <!-- 唱头与唱针 -->
+            <g transform="translate(17 92) rotate(34)">
+              <rect x="-5.5" y="-2" width="11" height="17" rx="3.2" fill="url(#armHead)" stroke="rgba(255,255,255,0.35)" stroke-width="0.8"/>
+              <rect x="-2.4" y="2.2" width="4.8" height="7" rx="1.2" fill="#cbd5e1" opacity="0.72"/>
+              <line x1="0" y1="15" x2="0" y2="18.5" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+          </svg>
         </div>
-        <div class="np-info">
-          <div class="np-title" id="portalNpTitle">${proReady ? '手机媒体待机中' : '直接控制手机音乐播放'}</div>
-          <div class="np-artist" id="portalNpArtist">无需投屏 · 点下方大键随时暂停、切歌与调音量</div>
-        </div>
-        <div class="np-controls">
-          <button class="np-btn" data-np-key="VOL_DOWN" title="音量减">${jyIcon('volDown', 20)}</button>
-          <button class="np-btn" data-np-key="MEDIA_PREV" title="上一首">${jyIcon('prev', 20)}</button>
-          <button class="np-btn primary" id="portalNpPlayBtn" data-np-key="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('playPause', 20)}</button>
-          <button class="np-btn" data-np-key="MEDIA_NEXT" title="下一首">${jyIcon('next', 20)}</button>
-          <button class="np-btn" data-np-key="VOL_UP" title="音量加">${jyIcon('volUp', 20)}</button>
+
+        <div class="vinyl-body">
+          <div class="vinyl-meta-row">
+            <div class="vinyl-text-stack">
+              <div class="vinyl-title" id="portalNpTitle">未在播放</div>
+              <div class="vinyl-artist" id="portalNpArtist" style="display:none;"></div>
+            </div>
+            <div class="vinyl-vol-mini">
+              <button class="vinyl-vol-btn" data-np-key="VOL_DOWN" title="音量减">${jyIcon('volDown', 15)}</button>
+              <button class="vinyl-vol-btn" data-np-key="VOL_UP" title="音量加">${jyIcon('volUp', 15)}</button>
+            </div>
+          </div>
+
+          <div class="vinyl-transport-pill">
+            <button class="vinyl-ctrl-btn" data-np-key="MEDIA_PREV" title="上一首">${jyIcon('solidPrev', 22)}</button>
+            <button class="vinyl-play-btn" id="portalNpPlayBtn" data-np-key="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('solidPlay', 22)}</button>
+            <button class="vinyl-ctrl-btn" data-np-key="MEDIA_NEXT" title="下一首">${jyIcon('solidNext', 22)}</button>
+          </div>
         </div>
       `;
       col.appendChild(npCard);
@@ -520,9 +673,24 @@ export class PortalView {
           const code = btn.dataset.npKey;
           if (!code) return;
           this.opts.ws.sendJson({ type: 'control', payload: { t: 'key', code } });
-          if (proReady) {
-            window.setTimeout(() => void this.pollNowPlaying(), 600);
+          // 乐观切换唱臂视觉状态，600ms 后再从手机实况校准
+          if (code === 'MEDIA_PLAY_PAUSE') {
+            if (this.nowPlaying?.active) {
+              this.nowPlaying = { ...this.nowPlaying, playing: !this.nowPlaying.playing };
+              this.updateNowPlayingDom();
+            } else {
+              this.nowPlaying = {
+                active: true,
+                playing: true,
+                title: '手机音乐播放中',
+                artist: '已连接手机音频',
+                packageName: ''
+              };
+              this.vinylProgress = 0.24;
+              this.updateNowPlayingDom();
+            }
           }
+          window.setTimeout(() => void this.pollNowPlaying(), 650);
         });
       });
     } else {
@@ -1338,6 +1506,7 @@ export class PortalView {
       const album = getWallpaperAlbum();
       const hasCustom = Boolean(album.length > 0 || latestInfo?.wallpaperConfigured || cfg.wallpaper === 'custom');
       const autoRotate = getWallpaperAutoRotate();
+      const liveMotion = getWallpaperLiveMotion();
       const activeId = cfg.activeWallpaperId || album[0]?.id || '';
       const isLightTheme = getActiveWebTheme() === 'light';
 
@@ -1357,16 +1526,20 @@ export class PortalView {
         ? `
           <div class="wp-album-sec">
             <div class="wp-album-head">
-              <span class="wp-ctrl-label">${jyIcon('camera', 15)}<span>我的相册图集（${album.length} 张 · 支持点击切图与 5 分钟防烧屏轮播）</span></span>
+              <span class="wp-ctrl-label">${jyIcon('camera', 15)}<span>我的相册与视频壁纸（${album.length} 个 · 支持静态图 / MP4 视频 / GIF 动态）</span></span>
             </div>
             <div class="wp-album-grid">
               ${album
                 .map((item, idx) => {
                   const isActive = cfg.wallpaper === 'custom' && (activeId === item.id || (!activeId && idx === 0));
-                  const thumbUrl = buildWallpaperPhotoUrl(item.id, cfg.wallpaperVersion || item.addedAt);
+                  const isVid = isVideoWallpaperItem(item);
+                  const isGif = isGifWallpaperItem(item);
+                  const thumbUrl = buildWallpaperPhotoUrl(item.id, cfg.wallpaperVersion || item.addedAt, isVid);
+                  const mediaTag = isVid ? '<span class="wp-album-media-tag">视频</span>' : isGif ? '<span class="wp-album-media-tag">GIF</span>' : '';
                   return `
                     <button class="wp-album-tile ${isActive ? 'active' : ''}" data-album-id="${escapeHtml(item.id)}">
                       <span class="wp-album-img" style="background-image:url('${escapeHtml(thumbUrl)}');"></span>
+                      ${mediaTag}
                       <span class="wp-album-idx">#${idx + 1}</span>
                     </button>
                   `;
@@ -1379,8 +1552,8 @@ export class PortalView {
           <div class="wp-album-empty">
             <span class="wp-empty-ico">${jyIcon('camera', 26)}</span>
             <div class="wp-album-empty-copy">
-              <strong>支持手机相册多选导入图集（最多 30 张）</strong>
-              <span>在手机 JY Cast「页面」点击「批量添加相册壁纸（多选）」，导入后实时同步到这里，支持息屏相框无裁切轮播。</span>
+              <strong>支持手机相册多选导入照片、MP4 视频与 GIF 动态壁纸（最多 30 个）</strong>
+              <span>在手机 JY Cast「页面」点击「添加照片 / 视频壁纸（多选）」，导入后实时同步到车机桌面与息屏相框。</span>
             </div>
           </div>
         `;
@@ -1423,13 +1596,16 @@ export class PortalView {
             </div>
 
             <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">LTPO OLED 防烧屏护盾</span>
+              <span class="wp-ctrl-label">LTPO OLED 防烧屏与动态壁纸</span>
               <div class="wp-dim-pills">
                 <button class="wp-pill-btn ${cfg.wallpaperBurnInGuard ? 'active' : ''}" id="wpGuardToggleBtn">
-                  ${jyIcon('shield', 16)}<span>微移与降亮：${cfg.wallpaperBurnInGuard ? '开' : '关'}</span>
+                  ${jyIcon('shield', 16)}<span>防烧屏：${cfg.wallpaperBurnInGuard ? '开' : '关'}</span>
+                </button>
+                <button class="wp-pill-btn ${liveMotion ? 'active' : ''}" id="wpLiveMotionBtn">
+                  ${jyIcon('sparkle', 16)}<span>预设流光动态：${liveMotion ? '开' : '关'}</span>
                 </button>
                 <button class="wp-pill-btn ${autoRotate ? 'active' : ''}" id="wpAutoRotateBtn">
-                  ${jyIcon('refresh', 16)}<span>桌面 5 分钟轮播：${autoRotate ? '开' : '关'}</span>
+                  ${jyIcon('refresh', 16)}<span>5 分钟轮播：${autoRotate ? '开' : '关'}</span>
                 </button>
               </div>
             </div>
@@ -1491,6 +1667,13 @@ export class PortalView {
         const next = !this.opts.getConfig().wallpaperBurnInGuard;
         this.opts.onUpdateWallpaper?.({ wallpaperBurnInGuard: next });
         this.showToast(next ? '已开启 LTPO 防烧屏保护（每分钟微移 + 峰值降亮）' : '已关闭壁纸防烧屏保护');
+        renderModalInner();
+      });
+
+      overlay.querySelector('#wpLiveMotionBtn')?.addEventListener('click', () => {
+        const next = !getWallpaperLiveMotion();
+        setWallpaperLiveMotion(next);
+        this.showToast(next ? '已开启内置壁纸柔和动态流光（GPU 合成）' : '已切换为静谧 LTPO 1Hz 省电态');
         renderModalInner();
       });
 
@@ -1691,6 +1874,7 @@ export class PortalView {
   destroy(): void {
     if (this.clockTimer !== null) window.clearInterval(this.clockTimer);
     if (this.nowPlayingTimer !== null) window.clearInterval(this.nowPlayingTimer);
+    if (this.vinylProgressTickTimer !== null) window.clearInterval(this.vinylProgressTickTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     if (this.idleFrameTimer !== null) window.clearTimeout(this.idleFrameTimer);
     window.removeEventListener('pointerdown', this.onUserActivityBound);

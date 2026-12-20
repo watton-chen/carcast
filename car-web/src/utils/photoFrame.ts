@@ -8,7 +8,10 @@ import {
   buildWallpaperBackgroundCss,
   buildWallpaperPhotoUrl,
   CLOCK_DRIFT_OFFSETS,
-  getWallpaperAlbum
+  getWallpaperAlbum,
+  isGifWallpaperItem,
+  isVideoWallpaperItem,
+  setWallpaperVideoPausedForOverlay
 } from './wallpaper';
 
 export type PhotoFrameLayout = 'gallery' | 'full' | 'pure' | 'aod';
@@ -205,10 +208,10 @@ export class PhotoFrameController {
         <div class="pf-ambient-slot" id="pfAmbB"></div>
       </div>
 
-      <!-- 满屏/纯图模式双图层高清照片 -->
+      <!-- 满屏/纯图模式双图层高清照片 / 视频 -->
       <div class="pf-stage-full" id="pfStageFull">
-        <div class="pf-photo-slot active" id="pfFullA"><img class="pf-img" alt="" decoding="async" /></div>
-        <div class="pf-photo-slot" id="pfFullB"><img class="pf-img" alt="" decoding="async" /></div>
+        <div class="pf-photo-slot active" id="pfFullA"><img class="pf-img" alt="" decoding="async" /><video class="pf-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
+        <div class="pf-photo-slot" id="pfFullB"><img class="pf-img" alt="" decoding="async" /><video class="pf-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
         <div class="pf-preset-fallback" id="pfPresetBg"></div>
       </div>
 
@@ -228,13 +231,13 @@ export class PhotoFrameController {
 
         <!-- 画廊双屏 / 极暗 OLED 专用圆角相框舞台 -->
         <div class="pf-frame-card" id="pfFrameCard">
-          <div class="pf-card-slot active" id="pfCardA"><img class="pf-card-img" alt="" decoding="async" /></div>
-          <div class="pf-card-slot" id="pfCardB"><img class="pf-card-img" alt="" decoding="async" /></div>
+          <div class="pf-card-slot active" id="pfCardA"><img class="pf-card-img" alt="" decoding="async" /><video class="pf-card-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
+          <div class="pf-card-slot" id="pfCardB"><img class="pf-card-img" alt="" decoding="async" /><video class="pf-card-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
           <div class="pf-card-preset" id="pfCardPreset"></div>
           <div class="pf-card-empty" id="pfCardEmpty" style="display:none;">
             <span>${jyIcon('camera', 34)}</span>
-            <strong>在手机 JY Cast 批量导入照片</strong>
-            <small>支持最多 30 张高清相册轮播 · 竖图智能不裁切</small>
+            <strong>在手机 JY Cast 批量导入照片或视频壁纸</strong>
+            <small>支持最多 30 个照片 / MP4 视频 / GIF 动态壁纸 · 竖图智能不裁切</small>
           </div>
         </div>
       </div>
@@ -260,6 +263,7 @@ export class PhotoFrameController {
 
     document.body.appendChild(overlay);
     this.overlay = overlay;
+    setWallpaperVideoPausedForOverlay(true);
 
     this.bindOverlayEvents(overlay);
     this.applyVisualState();
@@ -335,6 +339,12 @@ export class PhotoFrameController {
     const el = this.overlay;
     this.overlay = null;
     if (!el) return;
+    el.querySelectorAll<HTMLVideoElement>('video').forEach((v) => {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+    });
+    setWallpaperVideoPausedForOverlay(false);
     if (animated) {
       closeOverlayAnimated(el, () => this.opts.onClosed?.());
     } else {
@@ -440,6 +450,22 @@ export class PhotoFrameController {
     this.overlay.dataset.layout = this.prefs.layout;
     this.overlay.dataset.fit = this.prefs.fit;
     this.overlay.dataset.brightness = this.prefs.brightness;
+    this.syncActiveVideoPlayback();
+  }
+
+  private syncActiveVideoPlayback(): void {
+    if (!this.overlay) return;
+    const isCardLayout = this.prefs.layout === 'gallery' || this.prefs.layout === 'aod';
+    const activeFull = this.overlay.querySelector(this.activeSlot === 'a' ? '#pfFullA video' : '#pfFullB video') as HTMLVideoElement | null;
+    const activeCard = this.overlay.querySelector(this.activeSlot === 'a' ? '#pfCardA video' : '#pfCardB video') as HTMLVideoElement | null;
+    if (activeFull && activeFull.style.display !== 'none') {
+      if (isCardLayout) activeFull.pause();
+      else void activeFull.play().catch(() => {});
+    }
+    if (activeCard && activeCard.style.display !== 'none') {
+      if (isCardLayout) void activeCard.play().catch(() => {});
+      else activeCard.pause();
+    }
   }
 
   private renderCurrentPhoto(immediate: boolean): void {
@@ -482,8 +508,21 @@ export class PhotoFrameController {
     cardEmpty.style.display = 'none';
 
     const item = this.album[this.cursor] || this.album[0];
-    const url = buildWallpaperPhotoUrl(item.id, cfg.wallpaperVersion || item.addedAt);
+    const ver = cfg.wallpaperVersion || item.addedAt;
+    const isVideo = isVideoWallpaperItem(item);
+    const url = buildWallpaperPhotoUrl(item.id, ver, false);
+    const ambUrl = isVideo ? buildWallpaperPhotoUrl(item.id, ver, true) : url;
     const nextSlot: 'a' | 'b' = immediate ? 'a' : this.activeSlot === 'a' ? 'b' : 'a';
+
+    const resetSlotVideo = (slot: HTMLElement) => {
+      const v = slot.querySelector('video') as HTMLVideoElement | null;
+      if (v) {
+        v.pause();
+        v.style.display = 'none';
+        v.removeAttribute('src');
+        v.load();
+      }
+    };
 
     const applyToSlot = () => {
       if (!this.overlay) return;
@@ -496,9 +535,33 @@ export class PhotoFrameController {
 
       const fImg = targetFull.querySelector('img') as HTMLImageElement;
       const cImg = targetCard.querySelector('img') as HTMLImageElement;
-      fImg.src = url;
-      cImg.src = url;
-      targetAmb.style.backgroundImage = `url("${url}")`;
+      const fVid = targetFull.querySelector('video') as HTMLVideoElement;
+      const cVid = targetCard.querySelector('video') as HTMLVideoElement;
+
+      if (isVideo) {
+        fImg.style.display = 'none';
+        cImg.style.display = 'none';
+        fVid.style.display = 'block';
+        cVid.style.display = 'block';
+        fVid.muted = true;
+        fVid.loop = true;
+        fVid.playsInline = true;
+        fVid.poster = ambUrl;
+        fVid.src = url;
+        cVid.muted = true;
+        cVid.loop = true;
+        cVid.playsInline = true;
+        cVid.poster = ambUrl;
+        cVid.src = url;
+      } else {
+        resetSlotVideo(targetFull);
+        resetSlotVideo(targetCard);
+        fImg.style.display = 'block';
+        cImg.style.display = 'block';
+        fImg.src = url;
+        cImg.src = url;
+      }
+      targetAmb.style.backgroundImage = `url("${ambUrl}")`;
 
       targetFull.classList.add('active');
       prevFull.classList.remove('active');
@@ -506,10 +569,16 @@ export class PhotoFrameController {
       prevCard.classList.remove('active');
       targetAmb.classList.add('active');
       prevAmb.classList.remove('active');
+
+      // 暂停上一槽位视频，确保全屏仅有一个视频解码器运行
+      (prevFull.querySelector('video') as HTMLVideoElement | null)?.pause();
+      (prevCard.querySelector('video') as HTMLVideoElement | null)?.pause();
+
       this.activeSlot = nextSlot;
+      if (isVideo) this.syncActiveVideoPlayback();
     };
 
-    if (immediate) {
+    if (immediate || isVideo) {
       applyToSlot();
     } else {
       const pre = new Image();
@@ -640,7 +709,9 @@ export class PhotoFrameController {
       if (this.album.length > 0) {
         const cur = String(this.cursor + 1).padStart(2, '0');
         const tot = String(this.album.length).padStart(2, '0');
-        countBadge.textContent = `相册 ${cur} / ${tot}${this.paused && hasMulti ? ' · 已暂停' : ''}`;
+        const curItem = this.album[this.cursor];
+        const kindTag = isVideoWallpaperItem(curItem) ? ' · 视频壁纸' : isGifWallpaperItem(curItem) ? ' · 动态 GIF' : '';
+        countBadge.textContent = `相册 ${cur} / ${tot}${kindTag}${this.paused && hasMulti ? ' · 已暂停' : ''}`;
       } else {
         countBadge.textContent = '默认光场壁纸';
       }

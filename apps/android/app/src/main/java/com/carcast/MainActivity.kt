@@ -412,7 +412,7 @@ private fun CarCastMainScreen(
 
     fun importWallpapersAsync(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        val msg = if (uris.size == 1) "正在处理并同步壁纸..." else "正在处理并同步 ${uris.size} 张壁纸..."
+        val msg = if (uris.size == 1) "正在处理并同步照片/视频壁纸..." else "正在处理并同步 ${uris.size} 个壁纸素材..."
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
         ioScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -425,7 +425,7 @@ private fun CarCastMainScreen(
                         action = CarCastServerService.ACTION_RELOAD_CONFIG
                     })
                 }
-                Toast.makeText(ctx, "已添加 $count 张壁纸到图集并同步车机（含防烧屏保护）", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "已添加 $count 个壁纸素材到图集并同步车机", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(ctx, "导入壁纸失败：${err.message ?: err.javaClass.simpleName}", Toast.LENGTH_LONG).show()
             }
@@ -700,7 +700,7 @@ private fun CarCastMainScreen(
                         modifier = mod.padding(horizontal = hPad),
                         isExpanded = isExpanded,
                         prefs = prefs,
-                        wallpaperFileResolver = { id -> store.wallpaperFileFor(id) },
+                        wallpaperFileResolver = { id -> store.wallpaperThumbFileFor(id) },
                         onUpdate = { saveAndNotify(it) },
                         onImportCustomSite = { customSiteLauncher.launch(arrayOf("text/html", "application/zip", "*/*")) },
                         onClearCustomSite = {
@@ -710,10 +710,10 @@ private fun CarCastMainScreen(
                         onPickWallpaper = {
                             runCatching {
                                 wallpaperPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
                                 )
                             }.onFailure {
-                                wallpaperFallbackLauncher.launch(arrayOf("image/*"))
+                                wallpaperFallbackLauncher.launch(arrayOf("image/*", "video/*"))
                             }
                         },
                         onRemoveWallpaper = { id ->
@@ -1472,8 +1472,8 @@ private fun PortalEditorTab(
     val wallpaperCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("车机自定义壁纸与息屏相框（含 LTPO 防烧屏）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Text("支持手机相册批量多选（最多 30 张高清大图），车机端支持 4 种息屏相框版式、无裁切竖图适配与防烧屏轮播", fontSize = 11.5.sp, color = palette.textSecondary)
+                Text("车机自定义壁纸与息屏相框（支持视频 / 动态壁纸）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("支持手机相册批量多选照片、MP4 视频壁纸与 GIF 动态壁纸（最多 30 个），车机支持 4 套息屏相框版式与防烧屏护盾", fontSize = 11.5.sp, color = palette.textSecondary)
 
                 val wpPresetsRow1 = listOf(
                     "none" to "默认光场",
@@ -1571,7 +1571,7 @@ private fun PortalEditorTab(
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
-                            if (prefs.wallpaperAlbum.isNotEmpty()) "批量添加壁纸（${prefs.wallpaperAlbum.size}/30）" else "批量添加相册壁纸（多选）",
+                            if (prefs.wallpaperAlbum.isNotEmpty()) "添加照片/视频（${prefs.wallpaperAlbum.size}/30）" else "添加照片 / 视频壁纸（多选）",
                             fontSize = 13.sp
                         )
                     }
@@ -2666,6 +2666,24 @@ private fun WallpaperThumbTile(
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("壁纸", fontSize = 10.sp, color = palette.textSecondary)
+            }
+        }
+
+        if (item.mediaType == "video" || item.mediaType == "gif") {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF0EA5E9).copy(alpha = 0.88f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    if (item.mediaType == "video") "视频" else "GIF",
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
             }
         }
 

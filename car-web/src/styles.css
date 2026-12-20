@@ -4490,6 +4490,808 @@ body.light .cos-pf-launch-chip {
   opacity: 1;
 }
 
+/* ============================================================================
+ * JY Cast v1.9.2 冰透凝霜玻璃设计体系 + 黑胶唱臂音乐卡 + 视频/动态壁纸引擎
+ * ============================================================================ */
+
+/* ----- 1. 视频壁纸 & 预设流光动态壁纸 ----- */
+.cos-wallpaper-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: none;
+  pointer-events: none;
+  transform: translate3d(var(--wp-orbit-x, 0px), var(--wp-orbit-y, 0px), 0);
+  transition: transform 0.9s var(--cos-ease-spring);
+}
+
+.cos-wallpaper-video.burn-in-guard {
+  transform: translate3d(var(--wp-orbit-x, 0px), var(--wp-orbit-y, 0px), 0) scale(1.03);
+  filter: brightness(0.84) saturate(0.96);
+}
+
+@keyframes jyLiveDrift {
+  0% { transform: translate3d(0px, 0px, 0) scale(1.06); }
+  50% { transform: translate3d(-14px, -10px, 0) scale(1.11); }
+  100% { transform: translate3d(0px, 0px, 0) scale(1.06); }
+}
+
+.cos-wallpaper-bg.live-motion {
+  animation: jyLiveDrift 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pf-vid,
+.pf-card-vid {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.pf-overlay[data-fit="cover"] .pf-vid,
+.pf-overlay[data-fit="cover"] .pf-card-vid {
+  object-fit: cover;
+}
+
+.wp-album-media-tag {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(14, 165, 233, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+/* ----- 2. 全座舱冰透凝霜玻璃体系（Light = 冰蓝釉玻璃 / Dark = 深海冰曜玻璃 / AMOLED = 纯黑 LTPO） ----- */
+:root {
+  --ice-surface-dark: linear-gradient(138deg, rgba(28, 43, 72, 0.78) 0%, rgba(18, 28, 50, 0.74) 52%, rgba(25, 34, 64, 0.82) 100%);
+  --ice-surface-light: linear-gradient(135deg, rgba(212, 237, 253, 0.84) 0%, rgba(227, 238, 255, 0.80) 50%, rgba(206, 220, 252, 0.86) 100%);
+  --ice-bevel-dark:
+    inset 0 1.5px 1px rgba(224, 242, 255, 0.22),
+    inset 0 -1.5px 2px rgba(4, 8, 18, 0.44),
+    inset 0 0 0 3px rgba(168, 208, 255, 0.055),
+    0 18px 40px rgba(4, 10, 24, 0.42);
+  --ice-bevel-light:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(134, 162, 216, 0.26),
+    inset 0 0 0 3px rgba(255, 255, 255, 0.28),
+    0 14px 32px rgba(84, 114, 168, 0.15);
+  --ice-well-dark: rgba(8, 14, 28, 0.36);
+  --ice-well-light: rgba(18, 36, 70, 0.068);
+  --ice-ink: #152238;
+}
+
+html:not(.theme-light):not(.theme-amoled),
+body:not(.light):not(.amoled),
+body:not(.light):not(.amoled) #app {
+  background:
+    radial-gradient(ellipse 56% 62% at 14% 16%, rgba(56, 189, 248, 0.16) 0%, rgba(7, 12, 24, 0) 64%),
+    radial-gradient(ellipse 54% 64% at 48% 12%, rgba(99, 102, 241, 0.22) 0%, rgba(7, 12, 24, 0) 66%),
+    radial-gradient(ellipse 46% 54% at 88% 84%, rgba(45, 212, 191, 0.12) 0%, rgba(7, 12, 24, 0) 68%),
+    #070c18;
+}
+
+html.theme-light,
+body.light,
+body.light #app {
+  background:
+    radial-gradient(ellipse 58% 60% at 18% 14%, rgba(186, 230, 253, 0.62) 0%, rgba(226, 236, 249, 0) 66%),
+    radial-gradient(ellipse 54% 58% at 86% 84%, rgba(199, 210, 254, 0.56) 0%, rgba(226, 236, 249, 0) 68%),
+    linear-gradient(155deg, #e7f0fa 0%, #dce7f5 52%, #cfdcf0 100%);
+  --cos-text: #152238;
+  --cos-text-sub: rgba(21, 34, 56, 0.68);
+  --cos-text-muted: rgba(21, 34, 56, 0.48);
+  --cos-border: rgba(255, 255, 255, 0.78);
+}
+
+/* 统一主容器双层冰透釉面材质（仅 Portal/Modal，绝不影响 /cast 60fps 硬解） */
+.cos-dock,
+.cos-flux-card,
+.cos-nav-card,
+.cos-now-card,
+.cos-cast-mini-card,
+.cos-app-stage,
+.cos-modal-card {
+  background: var(--ice-surface-dark);
+  border: 1.5px solid rgba(196, 224, 255, 0.20);
+  box-shadow: var(--ice-bevel-dark);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+}
+
+body.light .cos-dock,
+body.light .cos-flux-card,
+body.light .cos-nav-card,
+body.light .cos-now-card,
+body.light .cos-cast-mini-card,
+body.light .cos-app-stage,
+body.light .cos-modal-card {
+  background: var(--ice-surface-light);
+  border: 1.5px solid rgba(255, 255, 255, 0.86);
+  box-shadow: var(--ice-bevel-light);
+  backdrop-filter: blur(22px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+}
+
+body.amoled .cos-dock,
+body.amoled .cos-flux-card,
+body.amoled .cos-nav-card,
+body.amoled .cos-now-card,
+body.amoled .cos-cast-mini-card,
+body.amoled .cos-app-stage,
+body.amoled .cos-modal-card {
+  background: linear-gradient(150deg, rgba(16, 22, 34, 0.92), rgba(6, 9, 16, 0.96));
+  border: 1px solid rgba(186, 220, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 255, 0.12);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 顶栏流体云 & 冰透胶囊 Chip */
+.cos-fluid-cloud {
+  background: var(--ice-surface-dark);
+  border: 1.5px solid rgba(196, 224, 255, 0.22);
+  box-shadow: inset 0 1.5px 1px rgba(224, 242, 255, 0.22), 0 12px 28px rgba(4, 10, 24, 0.36);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.fluid-mark,
+.dock-brand-badge,
+.flux-orb-core {
+  background: linear-gradient(145deg, #38bdf8, #4f46e5);
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 8px 22px rgba(56, 189, 248, 0.32);
+}
+
+.cos-chip {
+  background: rgba(24, 38, 66, 0.66);
+  border: 1.5px solid rgba(196, 224, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 255, 0.16);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+body.light .cos-fluid-cloud {
+  background: var(--ice-surface-light);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  box-shadow: var(--ice-bevel-light);
+  color: var(--ice-ink);
+}
+
+body.light .cos-fluid-cloud .fluid-cta {
+  background: var(--ice-ink) !important;
+  border-color: rgba(21, 34, 56, 0.18) !important;
+  color: #ffffff !important;
+}
+
+body.light .cos-chip {
+  background: linear-gradient(135deg, rgba(220, 240, 254, 0.84), rgba(212, 226, 252, 0.86));
+  border: 1.5px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), 0 8px 20px rgba(84, 114, 168, 0.12);
+  color: var(--ice-ink);
+}
+
+body.light .cos-chip-btn.active-chip,
+body.light .cos-pf-launch-chip {
+  background: var(--ice-ink) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(21, 34, 56, 0.24);
+}
+
+.cos-pf-launch-chip {
+  background: linear-gradient(145deg, rgba(56, 189, 248, 0.28), rgba(79, 70, 229, 0.34)) !important;
+  border-color: rgba(125, 211, 252, 0.48) !important;
+  color: #f0f9ff !important;
+}
+
+/* 左侧 Dock 按钮（内凹磨砂槽 + 实心高对比激活态） */
+.dock-icon-btn {
+  background: var(--ice-well-dark);
+  border: 1px solid rgba(196, 224, 255, 0.12);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+
+.dock-icon-btn.active {
+  background: linear-gradient(145deg, #38bdf8, #4f46e5);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 10px 24px rgba(56, 189, 248, 0.34);
+}
+
+body.light .dock-icon-btn {
+  background: var(--ice-well-light);
+  border-color: rgba(255, 255, 255, 0.52);
+  color: #263854;
+  box-shadow: inset 0 1px 2px rgba(21, 34, 56, 0.06);
+}
+
+body.light .dock-icon-btn.active {
+  background: linear-gradient(145deg, #1d3050, #121e33);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #ffffff;
+  box-shadow: 0 10px 22px rgba(21, 34, 56, 0.28);
+}
+
+body.light .dock-pulse {
+  background: var(--ice-well-light);
+  border-color: rgba(255, 255, 255, 0.56);
+  color: #334663;
+}
+
+/* 导航卡 & 内凹胶囊输入框 & 按钮 */
+.cos-nav-card {
+  padding: 15px 18px;
+  gap: 10px;
+}
+
+.nav-shortcut-btn {
+  min-height: 58px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  background: var(--ice-well-dark);
+  border: 1px solid rgba(196, 224, 255, 0.12);
+}
+
+body.light .nav-shortcut-btn {
+  background: rgba(255, 255, 255, 0.46);
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.nav-search-input {
+  height: 46px;
+  border-radius: 999px;
+  background: var(--ice-well-dark);
+  border: 1px solid rgba(196, 224, 255, 0.14);
+}
+
+body.light .nav-search-input,
+body.light .stage-search-input {
+  background: rgba(255, 255, 255, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  color: var(--ice-ink);
+}
+
+body.light .nav-search-input::placeholder,
+body.light .stage-search-input::placeholder {
+  color: rgba(21, 34, 56, 0.46);
+}
+
+.nav-go-btn,
+.cos-primary-btn,
+.soda-cta-btn {
+  border-radius: 999px;
+  background: linear-gradient(145deg, #38bdf8, #4f46e5);
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.28);
+}
+
+.nav-go-btn {
+  height: 46px;
+  padding: 0 20px;
+}
+
+body.light .nav-go-btn,
+body.light .cos-primary-btn {
+  background: linear-gradient(145deg, #1d3050, #132036);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(21, 34, 56, 0.24);
+}
+
+/* 右侧舞台 Tab 内凹胶囊槽 + 冰透卡片 */
+.stage-tabs {
+  padding: 5px;
+  border-radius: 999px;
+  background: var(--ice-well-dark);
+  border: 1px solid rgba(196, 224, 255, 0.12);
+  gap: 4px;
+}
+
+body.light .stage-tabs {
+  background: var(--ice-well-light);
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  box-shadow: inset 0 1px 2px rgba(21, 34, 56, 0.06);
+}
+
+.stage-tab {
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 1px solid transparent;
+  background: transparent;
+}
+
+.stage-tab.active {
+  background: linear-gradient(145deg, #38bdf8, #4f46e5);
+  border-color: rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(56, 189, 248, 0.30);
+}
+
+body.light .stage-tab {
+  color: #364966;
+}
+
+body.light .stage-tab.active {
+  background: var(--ice-ink);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(21, 34, 56, 0.22);
+}
+
+.stage-sub-pill.active,
+.stage-dpi-btn.active,
+.stage-mode-btn.active,
+.wp-pill-btn.active {
+  background: linear-gradient(145deg, #38bdf8, #4f46e5);
+  border-color: rgba(186, 230, 253, 0.44);
+  color: #ffffff;
+}
+
+.wp-preset-card.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.16);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+.wp-album-tile.active {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28);
+}
+
+body.light .wp-preset-card.active {
+  border-color: var(--ice-ink);
+  background: rgba(21, 34, 56, 0.08);
+  box-shadow: 0 0 0 3px rgba(21, 34, 56, 0.14);
+}
+
+body.light .wp-album-tile.active {
+  border-color: var(--ice-ink);
+  box-shadow: 0 0 0 3px rgba(21, 34, 56, 0.16);
+}
+
+body.light .stage-sub-pill.active,
+body.light .stage-dpi-btn.active,
+body.light .stage-mode-btn.active,
+body.light .wp-pill-btn.active {
+  background: var(--ice-ink);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.cos-web-card,
+.portal-app-tile {
+  background: rgba(255, 255, 255, 0.055);
+  border: 1.5px solid rgba(196, 224, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(224, 242, 255, 0.12);
+}
+
+body.light .cos-web-card,
+body.light .portal-app-tile {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.64) 0%, rgba(235, 244, 255, 0.52) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.84);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 8px 20px rgba(84, 114, 168, 0.08);
+  color: var(--ice-ink);
+}
+
+body.light .cos-soda-hero {
+  background:
+    radial-gradient(ellipse 56% 100% at 8% 50%, rgba(45, 212, 191, 0.24), transparent 68%),
+    linear-gradient(135deg, rgba(224, 247, 250, 0.82) 0%, rgba(235, 244, 255, 0.78) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 10px 24px rgba(45, 160, 180, 0.12);
+}
+
+body.light .soda-cta-btn {
+  background: linear-gradient(145deg, #0d9488, #0284c7);
+  color: #ffffff;
+}
+
+body.light .cast-mini-go,
+body.light .pillar-ghost-btn {
+  background: rgba(255, 255, 255, 0.54);
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  color: var(--ice-ink);
+}
+
+body.light .cos-cast-mini-card.live .cast-mini-go {
+  background: var(--ice-ink);
+  color: #ffffff;
+}
+
+body.light .stage-tip-badge {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(255, 255, 255, 0.86);
+  color: #324766;
+}
+
+/* ----- 3. 高保真「黑胶唱臂」音乐空间卡片（1:1 复刻参考图 4 态：未播放 / 暂无封面 / 正在播放 / 已暂停） ----- */
+.cos-left-pillar {
+  gap: 16px;
+}
+
+.cos-flux-card {
+  padding: 20px 24px;
+}
+
+.flux-time {
+  font-size: 62px;
+}
+
+.cos-nav-card {
+  padding: 20px 22px;
+  gap: 14px;
+}
+
+.nav-shortcut-btn {
+  min-height: 66px;
+  padding: 13px 16px;
+}
+
+.nav-search-input,
+.nav-go-btn {
+  height: 50px;
+}
+
+.cos-now-card.vinyl-card {
+  flex: 1;
+  min-height: 196px;
+  max-height: 238px;
+  flex-direction: row;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px;
+  border-radius: 32px;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 左侧黑胶唱盘总成 */
+.vinyl-deck {
+  position: relative;
+  width: 162px;
+  height: 152px;
+  flex-shrink: 0;
+}
+
+.vinyl-progress-svg {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  width: 152px;
+  height: 152px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.vinyl-prog-track {
+  fill: none;
+  stroke: rgba(196, 224, 255, 0.14);
+  stroke-width: 4;
+}
+
+body.light .vinyl-prog-track {
+  stroke: rgba(255, 255, 255, 0.52);
+}
+
+.vinyl-prog-arc {
+  fill: none;
+  stroke-width: 4.4;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: stroke-dashoffset 0.85s linear, opacity 0.3s ease;
+}
+
+.vinyl-prog-dot {
+  fill: #e0f7ff;
+  stroke: #38bdf8;
+  stroke-width: 1.6;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.vinyl-disc-wrap {
+  position: absolute;
+  left: 11px;
+  top: 15px;
+  width: 122px;
+  height: 122px;
+  border-radius: 50%;
+  box-shadow:
+    0 12px 26px rgba(8, 16, 36, 0.36),
+    0 0 0 2px rgba(255, 255, 255, 0.26);
+  z-index: 2;
+}
+
+@keyframes vinylSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.vinyl-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 50%, #1c222e 0%, #090c12 72%, #191f2a 100%);
+  animation: vinylSpin 14s linear infinite;
+  animation-play-state: paused;
+  will-change: transform;
+}
+
+.vinyl-card[data-vinyl-state="playing"] .vinyl-disc {
+  animation-play-state: running;
+}
+
+/* 同心黑胶密纹 */
+.vinyl-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle at 50% 50%,
+      rgba(255, 255, 255, 0.065) 0px,
+      rgba(255, 255, 255, 0.065) 1px,
+      rgba(0, 0, 0, 0) 1px,
+      rgba(0, 0, 0, 0) 3.2px
+    );
+}
+
+/* 斜向黑胶光泽高光反射 */
+.vinyl-sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 28deg,
+    rgba(255, 255, 255, 0.16) 0deg,
+    rgba(255, 255, 255, 0.0) 34deg,
+    rgba(255, 255, 255, 0.0) 176deg,
+    rgba(255, 255, 255, 0.15) 204deg,
+    rgba(255, 255, 255, 0.0) 244deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+  pointer-events: none;
+}
+
+/* 01/02 无封面时的哑光银灰金属唱片中心标 */
+.vinyl-label-default {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 50px;
+  height: 50px;
+  margin-left: -25px;
+  margin-top: -25px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #cbd5e1 0%, #8f9cad 52%, #64748b 100%);
+  border: 2px solid #222936;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vinyl-label-ring {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.2px solid rgba(15, 23, 42, 0.34);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vinyl-spindle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #475569, #0f172a);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+
+/* 03/04 有封面时的居中圆形唱片封面（保留外圈真实黑胶纹路） */
+.vinyl-cover-img {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 88px;
+  height: 88px;
+  margin-left: -44px;
+  margin-top: -44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(15, 23, 42, 0.62);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+  z-index: 2;
+}
+
+.vinyl-card[data-has-cover="1"] .vinyl-label-default {
+  opacity: 0;
+}
+
+/* 精密金属唱臂（停靠外侧 = -18deg，落针入轨 = +6deg） */
+.vinyl-tonearm-svg {
+  position: absolute;
+  left: 110px;
+  top: 4px;
+  width: 58px;
+  height: 122px;
+  z-index: 5;
+  pointer-events: none;
+  transform-origin: 50% 14.5%;
+  transform: rotate(-18deg);
+  transition: transform 0.62s cubic-bezier(0.22, 1.16, 0.36, 1);
+  will-change: transform;
+}
+
+.vinyl-card[data-vinyl-state="playing"] .vinyl-tonearm-svg {
+  transform: rotate(6deg);
+}
+
+/* 右侧歌名与内凹播控胶囊 */
+.vinyl-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding-left: 2px;
+}
+
+.vinyl-meta-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vinyl-text-stack {
+  min-width: 0;
+  flex: 1;
+}
+
+.vinyl-title {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  color: var(--cos-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vinyl-artist {
+  margin-top: 3px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--cos-text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vinyl-vol-mini {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.vinyl-vol-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 224, 255, 0.16);
+  background: var(--ice-well-dark);
+  color: var(--cos-text-sub);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.14s var(--cos-ease-spring), background-color 0.15s ease;
+}
+
+.vinyl-vol-btn:active {
+  transform: scale(0.88);
+}
+
+body.light .vinyl-vol-btn {
+  background: rgba(21, 34, 56, 0.055);
+  border-color: rgba(255, 255, 255, 0.65);
+  color: #364966;
+}
+
+/* 标志性内凹全圆角播控胶囊 */
+.vinyl-transport-pill {
+  height: 62px;
+  border-radius: 999px;
+  padding: 5px 12px;
+  background: var(--ice-well-dark);
+  border: 1px solid rgba(196, 224, 255, 0.12);
+  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.24);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+
+body.light .vinyl-transport-pill {
+  background: rgba(21, 38, 72, 0.068);
+  border: 1px solid rgba(255, 255, 255, 0.56);
+  box-shadow: inset 0 1.5px 3px rgba(21, 34, 56, 0.075), 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.vinyl-ctrl-btn {
+  height: 48px;
+  border: none;
+  background: transparent;
+  color: rgba(232, 242, 255, 0.90);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 999px;
+  transition: transform 0.14s var(--cos-ease-spring), background-color 0.15s ease;
+}
+
+.vinyl-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.vinyl-ctrl-btn:active {
+  transform: scale(0.88);
+}
+
+body.light .vinyl-ctrl-btn {
+  color: #243652;
+}
+
+body.light .vinyl-ctrl-btn:hover {
+  background: rgba(21, 34, 56, 0.06);
+}
+
+.vinyl-play-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: #edf5ff;
+  color: #132036;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.28);
+  transition: transform 0.16s var(--cos-ease-pop), opacity 0.14s ease;
+}
+
+.vinyl-play-btn:active {
+  transform: scale(0.90);
+}
+
+body.light .vinyl-play-btn {
+  background: #152238;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(21, 34, 56, 0.28);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

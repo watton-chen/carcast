@@ -495,6 +495,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         var currentPlaying = false
         var currentActive = false
         var currentDesc = ""
+        var currentPosMs = 0L
         var bestResult = ""
 
         fun flushCandidate() {
@@ -503,7 +504,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                 val title = parts.getOrNull(0).orEmpty().replace("|", " ")
                 val artist = parts.getOrNull(1).orEmpty().replace("|", " ")
                 if (title.isNotEmpty()) {
-                    val candidate = "${if (currentPlaying) "1" else "0"}|$title|$artist|${currentPkg.replace("|", "")}"
+                    val candidate = "${if (currentPlaying) "1" else "0"}|$title|$artist|${currentPkg.replace("|", "")}|$currentPosMs|0"
                     if (currentPlaying || bestResult.isEmpty()) {
                         bestResult = candidate
                     }
@@ -511,6 +512,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             }
         }
 
+        val posRegex = Regex("""position=(\d+)""")
         for (rawLine in raw.lineSequence()) {
             val line = rawLine.trim()
             if (line.startsWith("package=")) {
@@ -519,12 +521,14 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                 currentPlaying = false
                 currentActive = false
                 currentDesc = ""
+                currentPosMs = 0L
             } else if (line.startsWith("active=")) {
                 currentActive = line.startsWith("active=true")
             } else if (line.startsWith("state=PlaybackState")) {
                 // PlaybackState.STATE_PLAYING == 3, STATE_BUFFERING == 6
                 val isPlay = line.contains("state=3") || line.contains("state=PLAYING") || line.contains("state=6")
                 currentPlaying = isPlay && (currentActive || true)
+                posRegex.find(line)?.groupValues?.getOrNull(1)?.toLongOrNull()?.let { currentPosMs = it }
             } else if (line.startsWith("metadata:") && line.contains("description=")) {
                 currentDesc = line.substringAfter("description=").trim()
             }

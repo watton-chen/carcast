@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PORTAL_CONFIG } from './config';
 import {
   buildWallpaperBackgroundCss,
+  buildWallpaperPhotoUrl,
   CLOCK_DRIFT_OFFSETS,
   computeWallpaperScrimCss,
+  isGifWallpaperItem,
+  isVideoWallpaperItem,
   nextAutoRotatePreset,
   nextAutoRotateTarget,
+  setWallpaperAlbum,
   WALLPAPER_ORBIT_POINTS,
   WALLPAPER_PRESETS
 } from './wallpaper';
@@ -71,5 +75,38 @@ describe('wallpaper utils & LTPO burn-in guards', () => {
       wallpaper: 'custom',
       activeWallpaperId: 'wp_a'
     });
+  });
+
+  it('resolves video & GIF live wallpapers with videoUrl and poster thumbnail URL', () => {
+    setWallpaperAlbum([
+      { id: 'wp_vid1', addedAt: 100, mediaType: 'video', ext: 'mp4', mimeType: 'video/mp4' },
+      { id: 'wp_gif1', addedAt: 200, mediaType: 'gif', ext: 'gif', mimeType: 'image/gif' }
+    ]);
+    expect(isVideoWallpaperItem({ id: 'wp_vid1', addedAt: 100, mediaType: 'video' })).toBe(true);
+    expect(isGifWallpaperItem({ id: 'wp_gif1', addedAt: 200, mediaType: 'gif' })).toBe(true);
+    expect(buildWallpaperPhotoUrl('wp_vid1', 999, true)).toContain('thumb=1');
+
+    const vid = buildWallpaperBackgroundCss({
+      ...DEFAULT_PORTAL_CONFIG,
+      wallpaper: 'custom',
+      activeWallpaperId: 'wp_vid1',
+      wallpaperVersion: 999
+    });
+    expect(vid.active).toBe(true);
+    expect(vid.isVideo).toBe(true);
+    expect(vid.videoUrl).toContain('id=wp_vid1');
+    expect(vid.bgValue).toContain('thumb=1');
+
+    const gif = buildWallpaperBackgroundCss({
+      ...DEFAULT_PORTAL_CONFIG,
+      wallpaper: 'custom',
+      activeWallpaperId: 'wp_gif1',
+      wallpaperVersion: 999
+    });
+    expect(gif.active).toBe(true);
+    expect(gif.isVideo).toBe(false);
+    expect(gif.bgValue).toContain('id=wp_gif1');
+
+    setWallpaperAlbum([]);
   });
 });

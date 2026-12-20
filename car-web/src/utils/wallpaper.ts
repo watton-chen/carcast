@@ -175,6 +175,7 @@ export const CLOCK_DRIFT_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 ];
 
 const AUTOROTATE_KEY = 'jycast_wp_autorotate_v1';
+const LIVEMOTION_KEY = 'jycast_wp_livemotion_v1';
 
 let orbitIdx = 0;
 let orbitTimer: number | null = null;
@@ -183,6 +184,8 @@ let autoRotateCallback: ((patch: { wallpaper: WallpaperPresetId; activeWallpaper
 let lastAppliedConfig: PortalConfig | null = null;
 let lastIsCastRoute = false;
 let cachedAlbum: WallpaperAlbumItem[] = [];
+let overlayPausedVideo = false;
+let currentVideoSrc = '';
 
 export function setWallpaperAlbum(items: WallpaperAlbumItem[]): void {
   cachedAlbum = Array.isArray(items) ? items.filter((i) => i && typeof i.id === 'string' && i.id.length > 0) : [];
@@ -192,10 +195,28 @@ export function getWallpaperAlbum(): WallpaperAlbumItem[] {
   return cachedAlbum;
 }
 
-export function buildWallpaperPhotoUrl(id?: string, version?: number): string {
+export function isVideoWallpaperItem(item?: WallpaperAlbumItem | null): boolean {
+  return item?.mediaType === 'video';
+}
+
+export function isGifWallpaperItem(item?: WallpaperAlbumItem | null): boolean {
+  return item?.mediaType === 'gif';
+}
+
+export function resolveActiveAlbumItem(config: Pick<PortalConfig, 'wallpaper' | 'activeWallpaperId'>): WallpaperAlbumItem | undefined {
+  if (config.wallpaper !== 'custom' || cachedAlbum.length === 0) return undefined;
+  if (config.activeWallpaperId) {
+    const found = cachedAlbum.find((i) => i.id === config.activeWallpaperId);
+    if (found) return found;
+  }
+  return cachedAlbum[0];
+}
+
+export function buildWallpaperPhotoUrl(id?: string, version?: number, thumb = false): string {
   const qs = new URLSearchParams();
   if (id) qs.set('id', id);
   if (version) qs.set('v', String(version));
+  if (thumb) qs.set('thumb', '1');
   const query = qs.toString();
   return appendPinQuery(query ? `/api/wallpaper?${query}` : '/api/wallpaper');
 }
@@ -205,7 +226,7 @@ export function getWallpaperPreset(id: WallpaperPresetId): WallpaperPresetMeta |
 }
 
 export function getWallpaperLabel(id: WallpaperPresetId): string {
-  if (id === 'custom') return '自定义相册';
+  if (id === 'custom') return '动态相册';
   return getWallpaperPreset(id)?.name || '默认光场';
 }
 
@@ -216,6 +237,28 @@ export function getWallpaperAutoRotate(): boolean {
 export function setWallpaperAutoRotate(enabled: boolean): void {
   safeLocalStorage.setItem(AUTOROTATE_KEY, enabled ? '1' : '0');
   syncAutoRotateTimer();
+}
+
+export function getWallpaperLiveMotion(): boolean {
+  return safeLocalStorage.getItem(LIVEMOTION_KEY) === '1';
+}
+
+export function setWallpaperLiveMotion(enabled: boolean): void {
+  safeLocalStorage.setItem(LIVEMOTION_KEY, enabled ? '1' : '0');
+  if (lastAppliedConfig) {
+    applyWallpaperState(lastAppliedConfig, lastIsCastRoute);
+  }
+}
+
+export function setWallpaperVideoPausedForOverlay(paused: boolean): void {
+  overlayPausedVideo = paused;
+  const video = document.getElementById('cosWallpaperVideo') as HTMLVideoElement | null;
+  if (!video) return;
+  if (paused) {
+    video.pause();
+  } else if (video.style.display !== 'none' && currentVideoSrc && !lastIsCastRoute) {
+    void video.play().catch(() => {});
+  }
 }
 
 export function computeWallpaperScrimCss(dim: number, isLight: boolean): string {
@@ -232,45 +275,71 @@ export function computeWallpaperScrimCss(dim: number, isLight: boolean): string 
 export function buildWallpaperBackgroundCss(config: PortalConfig, isLight = false): {
   active: boolean;
   isCustomImage: boolean;
+  isVideo: boolean;
+  videoUrl: string;
   bgValue: string;
 } {
   if (config.wallpaper === 'none') {
-    return { active: false, isCustomImage: false, bgValue: '' };
+    return { active: false, isCustomImage: false, isVideo: false, videoUrl: '', bgValue: '' };
   }
   if (config.wallpaper === 'custom') {
-    const targetId = config.activeWallpaperId || cachedAlbum[0]?.id || '';
-    const url = buildWallpaperPhotoUrl(targetId, config.wallpaperVersion || 0);
+    const activeItem = resolveActiveAlbumItem(config);
+    const targetId = activeItem?.id || config.activeWallpaperId || '';
+    const version = config.wallpaperVersion || activeItem?.addedAt || 0;
+    if (isVideoWallpaperItem(activeItem)) {
+      const videoUrl = buildWallpaperPhotoUrl(targetId, version, false);
+      const posterUrl = buildWallpaperPhotoUrl(targetId, version, true);
+      return {
+        active: true,
+        isCustomImage: true,
+        isVideo: true,
+        videoUrl,
+        bgValue: `url("${posterUrl}") center / cover no-repeat`
+      };
+    }
+    const url = buildWallpaperPhotoUrl(targetId, version, false);
     return {
       active: true,
       isCustomImage: true,
+      isVideo: false,
+      videoUrl: '',
       bgValue: `url("${url}") center / cover no-repeat`
     };
   }
   const preset = getWallpaperPreset(config.wallpaper);
   const bg = isLight ? preset?.lightBackgroundCss : preset?.backgroundCss;
   if (!preset || !bg) {
-    return { active: false, isCustomImage: false, bgValue: '' };
+    return { active: false, isCustomImage: false, isVideo: false, videoUrl: '', bgValue: '' };
   }
   return {
     active: true,
     isCustomImage: false,
+    isVideo: false,
+    videoUrl: '',
     bgValue: bg
   };
 }
 
-function ensureWallpaperLayerDom(): { layer: HTMLElement; bg: HTMLElement; scrim: HTMLElement } {
+function ensureWallpaperLayerDom(): { layer: HTMLElement; bg: HTMLElement; video: HTMLVideoElement; scrim: HTMLElement } {
   let layer = document.getElementById('cosWallpaperLayer');
   if (!layer) {
     layer = document.createElement('div');
     layer.id = 'cosWallpaperLayer';
     layer.className = 'cos-wallpaper-layer';
     layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = `<div class="cos-wallpaper-bg" id="cosWallpaperBg"></div><div class="cos-wallpaper-scrim" id="cosWallpaperScrim"></div>`;
+    layer.innerHTML = `<div class="cos-wallpaper-bg" id="cosWallpaperBg"></div><video class="cos-wallpaper-video" id="cosWallpaperVideo" autoplay loop muted playsinline preload="auto"></video><div class="cos-wallpaper-scrim" id="cosWallpaperScrim"></div>`;
     document.body.insertBefore(layer, document.body.firstChild);
+    document.addEventListener('visibilitychange', () => {
+      const v = document.getElementById('cosWallpaperVideo') as HTMLVideoElement | null;
+      if (!v || v.style.display === 'none') return;
+      if (document.hidden) v.pause();
+      else if (!overlayPausedVideo && !lastIsCastRoute && currentVideoSrc) void v.play().catch(() => {});
+    });
   }
   const bg = layer.querySelector('#cosWallpaperBg') as HTMLElement;
+  const video = layer.querySelector('#cosWallpaperVideo') as HTMLVideoElement;
   const scrim = layer.querySelector('#cosWallpaperScrim') as HTMLElement;
-  return { layer, bg, scrim };
+  return { layer, bg, video, scrim };
 }
 
 function stepOrbitOnce(): void {
@@ -349,7 +418,7 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   lastIsCastRoute = isCastRoute;
 
   const isLight = getActiveWebTheme() === 'light';
-  const { layer, bg, scrim } = ensureWallpaperLayerDom();
+  const { layer, bg, video, scrim } = ensureWallpaperLayerDom();
   const resolved = buildWallpaperBackgroundCss(config, isLight);
   const show = !isCastRoute && resolved.active;
 
@@ -357,6 +426,14 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   layer.style.display = show ? 'block' : 'none';
 
   if (!show) {
+    video.pause();
+    video.style.display = 'none';
+    if (currentVideoSrc) {
+      video.removeAttribute('src');
+      video.load();
+      currentVideoSrc = '';
+    }
+    bg.classList.remove('live-motion');
     ensureOrbitTimer(false);
     return;
   }
@@ -364,6 +441,32 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   bg.style.background = resolved.bgValue;
   bg.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
   bg.classList.toggle('is-custom-photo', resolved.isCustomImage);
+  bg.classList.toggle('live-motion', !resolved.isCustomImage && getWallpaperLiveMotion());
+
+  if (resolved.isVideo && resolved.videoUrl) {
+    video.style.display = 'block';
+    video.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
+    if (currentVideoSrc !== resolved.videoUrl) {
+      currentVideoSrc = resolved.videoUrl;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.src = resolved.videoUrl;
+    }
+    if (!overlayPausedVideo && !document.hidden) {
+      void video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  } else {
+    video.pause();
+    video.style.display = 'none';
+    if (currentVideoSrc) {
+      video.removeAttribute('src');
+      video.load();
+      currentVideoSrc = '';
+    }
+  }
 
   scrim.style.background = computeWallpaperScrimCss(config.wallpaperDim, isLight);
 

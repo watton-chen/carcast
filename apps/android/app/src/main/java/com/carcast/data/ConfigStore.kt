@@ -7,7 +7,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.Rect
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.carcast.model.AppPreferences
 import com.carcast.model.PortalConfig
 import com.carcast.model.WallpaperItem
@@ -39,24 +41,46 @@ class ConfigStore(private val context: Context) {
     val wallpapersDir: File
         get() = File(context.filesDir, "wallpapers").apply { mkdirs() }
 
+    private val supportedWallpaperExts = listOf("jpg", "mp4", "webm", "mov", "gif", "webp")
+
     fun wallpaperFileFor(id: String): File? {
         if (!Regex("^[a-zA-Z0-9_-]{1,40}$").matches(id)) return null
+        for (ext in supportedWallpaperExts) {
+            val candidate = File(wallpapersDir, "$id.$ext")
+            if (candidate.exists() && candidate.isFile) return candidate
+        }
         return File(wallpapersDir, "$id.jpg")
+    }
+
+    fun wallpaperFileFor(item: WallpaperItem): File? {
+        if (!Regex("^[a-zA-Z0-9_-]{1,40}$").matches(item.id)) return null
+        val safeExt = item.ext.lowercase().takeIf { it in supportedWallpaperExts } ?: "jpg"
+        val exact = File(wallpapersDir, "${item.id}.$safeExt")
+        if (exact.exists() && exact.isFile) return exact
+        return wallpaperFileFor(item.id)
+    }
+
+    fun wallpaperThumbFileFor(id: String): File? {
+        if (!Regex("^[a-zA-Z0-9_-]{1,40}$").matches(id)) return null
+        val thumb = File(wallpapersDir, "${id}_thumb.jpg")
+        return if (thumb.exists() && thumb.isFile) thumb else wallpaperFileFor(id)
     }
 
     fun existingWallpaperAlbum(prefs: AppPreferences = load()): List<WallpaperItem> {
         return prefs.wallpaperAlbum.filter { item ->
-            wallpaperFileFor(item.id)?.let { it.exists() && it.isFile } == true
+            wallpaperFileFor(item)?.let { it.exists() && it.isFile } == true
         }
     }
 
     fun resolveActiveWallpaperFile(prefs: AppPreferences = load()): File? {
         val activeId = prefs.portalConfig.activeWallpaperId.trim()
         if (activeId.isNotEmpty()) {
-            wallpaperFileFor(activeId)?.takeIf { it.exists() && it.isFile }?.let { return it }
+            val matchedItem = prefs.wallpaperAlbum.firstOrNull { it.id == activeId }
+            val matchedFile = if (matchedItem != null) wallpaperFileFor(matchedItem) else wallpaperFileFor(activeId)
+            matchedFile?.takeIf { it.exists() && it.isFile }?.let { return it }
         }
         prefs.wallpaperAlbum.firstNotNullOfOrNull { item ->
-            wallpaperFileFor(item.id)?.takeIf { it.exists() && it.isFile }
+            wallpaperFileFor(item)?.takeIf { it.exists() && it.isFile }
         }?.let { return it }
         return wallpaperFile.takeIf { it.exists() && it.isFile }
     }
@@ -197,10 +221,10 @@ class ConfigStore(private val context: Context) {
     }
 
     /**
-     * 从手机相册单选或多选导入车机座舱壁纸图集（上限 20 张）：
-     * 1. 优先使用 API 29+ 原生 ImageDecoder（单次读取，完整支持 JPEG/PNG/WebP/HEIC/HEIF/AVIF/10-bit ProXDR 及 EXIF 自动旋转）
-     * 2. 若相册提供非 seekable 虚拟流，自动单次拷贝至本地缓存文件后二次解码（含 BitmapFactory 兜底）
-     * 3. 统一绘制到 ARGB_8888 画布并压缩为最长边 ≤ 2032px 的 JPEG，彻底杜绝硬件位图/F16/透明通道编码失败
+     * 从手机相册单选或多选导入车机座舱壁纸图集（上限 30 个）：
+     * - 支持静态照片（JPEG/PNG/WebP/HEIC/AVIF/10-bit ProXDR，统一转 ARGB_8888 ≤ 2032px JPEG）
+     * - 支持视频壁纸（MP4/WebM/MOV，≤ 120MB，自动提取封面缩略图，车机硬件循环直放）
+     * - 支持动态图片（GIF 完整保留动画帧，≤ 30MB）
      */
     fun importWallpaperUris(uris: List<Uri>, maxAlbumSize: Int = 30): Int {
         if (uris.isEmpty()) return 0
@@ -211,41 +235,22 @@ class ConfigStore(private val context: Context) {
 
         for (uri in uris) {
             val itemResult = runCatching {
-                val decoded = decodeWallpaperBitmap(uri, maxDim)
-                val outBmp = try {
-                    val longEdge = max(decoded.width, decoded.height).coerceAtLeast(1)
-                    val scale = if (longEdge > maxDim) maxDim.toFloat() / longEdge.toFloat() else 1f
-                    val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
-                    val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-                    Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888).also { canvasBmp ->
-                        val canvas = Canvas(canvasBmp)
-                        canvas.drawColor(Color.rgb(8, 11, 18))
-                        canvas.drawBitmap(decoded, null, Rect(0, 0, dstW, dstH), null)
-                    }
-                } finally {
-                    if (!decoded.isRecycled) decoded.recycle()
-                }
-
                 val id = "wp_${UUID.randomUUID().toString().replace("-", "").take(10)}"
-                val targetFile = File(dir, "$id.jpg")
-                val tmp = File(dir, "$id.jpg.tmp")
-                try {
-                    tmp.outputStream().use { out ->
-                        if (!outBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
-                            throw IllegalStateException("壁纸 JPEG 编码失败")
-                        }
-                        out.flush()
-                    }
-                    if (targetFile.exists()) targetFile.delete()
-                    if (!tmp.renameTo(targetFile)) {
-                        tmp.copyTo(targetFile, overwrite = true)
-                        tmp.delete()
-                    }
-                } finally {
-                    if (!outBmp.isRecycled) outBmp.recycle()
-                    if (tmp.exists()) runCatching { tmp.delete() }
+                val mime = (context.contentResolver.getType(uri) ?: "").lowercase()
+                val displayName = queryUriDisplayName(uri).lowercase()
+
+                val isVideo = mime.startsWith("video/") ||
+                    displayName.endsWith(".mp4") ||
+                    displayName.endsWith(".webm") ||
+                    displayName.endsWith(".mov") ||
+                    displayName.endsWith(".m4v")
+                val isGif = mime == "image/gif" || displayName.endsWith(".gif")
+
+                when {
+                    isVideo -> importVideoWallpaper(uri, id, mime, displayName, dir)
+                    isGif -> importGifWallpaper(uri, id, dir)
+                    else -> importStaticImageWallpaper(uri, id, maxDim, dir)
                 }
-                WallpaperItem(id = id, addedAt = System.currentTimeMillis())
             }
 
             if (itemResult.isSuccess) {
@@ -256,7 +261,7 @@ class ConfigStore(private val context: Context) {
         }
 
         if (addedItems.isEmpty()) {
-            throw firstErr ?: IllegalArgumentException("所选图片均无法解码导入")
+            throw firstErr ?: IllegalArgumentException("所选照片或视频均无法解码导入")
         }
 
         val version = System.currentTimeMillis()
@@ -266,7 +271,7 @@ class ConfigStore(private val context: Context) {
         val overflowCount = (merged.size - maxAlbumSize).coerceAtLeast(0)
         if (overflowCount > 0) {
             merged.take(overflowCount).forEach { old ->
-                runCatching { wallpaperFileFor(old.id)?.delete() }
+                deleteWallpaperFiles(old.id)
             }
         }
         val trimmed = merged.takeLast(maxAlbumSize)
@@ -286,13 +291,197 @@ class ConfigStore(private val context: Context) {
         return addedItems.size
     }
 
+    private fun queryUriDisplayName(uri: Uri): String {
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0).orEmpty() else ""
+            }.orEmpty()
+        }.getOrDefault("")
+    }
+
+    private fun copyUriToFileAtomic(uri: Uri, targetFile: File, maxBytes: Long, typeLabel: String) {
+        val resolver = context.contentResolver
+        val stream = runCatching { resolver.openInputStream(uri) }.getOrNull()
+            ?: runCatching { resolver.openAssetFileDescriptor(uri, "r")?.createInputStream() }.getOrNull()
+            ?: throw IllegalArgumentException("无法读取所选$typeLabel（无读取权限）")
+        val tmp = File(targetFile.parentFile, "${targetFile.name}.tmp")
+        try {
+            stream.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(32_768)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > maxBytes) {
+                            throw IllegalArgumentException("所选$typeLabel 超过 ${maxBytes / (1024 * 1024)}MB 大小上限")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                }
+            }
+            if (!tmp.exists() || tmp.length() == 0L) {
+                throw IllegalArgumentException("所选$typeLabel 内容为空，请确认已下载到本地")
+            }
+            if (targetFile.exists()) targetFile.delete()
+            if (!tmp.renameTo(targetFile)) {
+                tmp.copyTo(targetFile, overwrite = true)
+                tmp.delete()
+            }
+        } finally {
+            if (tmp.exists()) runCatching { tmp.delete() }
+        }
+    }
+
+    private fun writeThumbnailJpeg(src: Bitmap, thumbFile: File, maxEdge: Int = 960) {
+        val longEdge = max(src.width, src.height).coerceAtLeast(1)
+        val scale = if (longEdge > maxEdge) maxEdge.toFloat() / longEdge.toFloat() else 1f
+        val dstW = (src.width * scale).roundToInt().coerceAtLeast(1)
+        val dstH = (src.height * scale).roundToInt().coerceAtLeast(1)
+        val norm = Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(norm)
+            canvas.drawColor(Color.rgb(8, 11, 18))
+            canvas.drawBitmap(src, null, Rect(0, 0, dstW, dstH), null)
+            thumbFile.outputStream().use { out ->
+                norm.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                out.flush()
+            }
+        } finally {
+            if (!norm.isRecycled) norm.recycle()
+        }
+    }
+
+    private fun importVideoWallpaper(
+        uri: Uri,
+        id: String,
+        mime: String,
+        displayName: String,
+        dir: File
+    ): WallpaperItem {
+        val ext = when {
+            mime.contains("webm") || displayName.endsWith(".webm") -> "webm"
+            mime.contains("quicktime") || displayName.endsWith(".mov") -> "mov"
+            else -> "mp4"
+        }
+        val normalizedMime = when (ext) {
+            "webm" -> "video/webm"
+            "mov" -> "video/quicktime"
+            else -> "video/mp4"
+        }
+        val targetFile = File(dir, "$id.$ext")
+        copyUriToFileAtomic(uri, targetFile, 120L * 1024L * 1024L, "视频壁纸")
+
+        // 提取高清封面帧作为缩略图与息屏相框模糊衬底
+        val thumbFile = File(dir, "${id}_thumb.jpg")
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(targetFile.absolutePath)
+                val frame = retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    ?: retriever.getFrameAtTime(0L)
+                if (frame != null) {
+                    try {
+                        writeThumbnailJpeg(frame, thumbFile, 960)
+                    } finally {
+                        if (!frame.isRecycled) frame.recycle()
+                    }
+                }
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+        return WallpaperItem(
+            id = id,
+            addedAt = System.currentTimeMillis(),
+            mediaType = "video",
+            ext = ext,
+            mimeType = normalizedMime
+        )
+    }
+
+    private fun importGifWallpaper(uri: Uri, id: String, dir: File): WallpaperItem {
+        val targetFile = File(dir, "$id.gif")
+        copyUriToFileAtomic(uri, targetFile, 30L * 1024L * 1024L, "GIF 动态壁纸")
+        // 生成首帧缩略图供手机相册条快速渲染
+        val thumbFile = File(dir, "${id}_thumb.jpg")
+        runCatching {
+            val firstFrame = decodeWithImageDecoder(ImageDecoder.createSource(targetFile), 720)
+            try {
+                writeThumbnailJpeg(firstFrame, thumbFile, 720)
+            } finally {
+                if (!firstFrame.isRecycled) firstFrame.recycle()
+            }
+        }
+        return WallpaperItem(
+            id = id,
+            addedAt = System.currentTimeMillis(),
+            mediaType = "gif",
+            ext = "gif",
+            mimeType = "image/gif"
+        )
+    }
+
+    private fun importStaticImageWallpaper(uri: Uri, id: String, maxDim: Int, dir: File): WallpaperItem {
+        val decoded = decodeWallpaperBitmap(uri, maxDim)
+        val outBmp = try {
+            val longEdge = max(decoded.width, decoded.height).coerceAtLeast(1)
+            val scale = if (longEdge > maxDim) maxDim.toFloat() / longEdge.toFloat() else 1f
+            val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+            val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+            Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888).also { canvasBmp ->
+                val canvas = Canvas(canvasBmp)
+                canvas.drawColor(Color.rgb(8, 11, 18))
+                canvas.drawBitmap(decoded, null, Rect(0, 0, dstW, dstH), null)
+            }
+        } finally {
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+
+        val targetFile = File(dir, "$id.jpg")
+        val tmp = File(dir, "$id.jpg.tmp")
+        try {
+            tmp.outputStream().use { out ->
+                if (!outBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
+                    throw IllegalStateException("壁纸 JPEG 编码失败")
+                }
+                out.flush()
+            }
+            if (targetFile.exists()) targetFile.delete()
+            if (!tmp.renameTo(targetFile)) {
+                tmp.copyTo(targetFile, overwrite = true)
+                tmp.delete()
+            }
+        } finally {
+            if (!outBmp.isRecycled) outBmp.recycle()
+            if (tmp.exists()) runCatching { tmp.delete() }
+        }
+        return WallpaperItem(
+            id = id,
+            addedAt = System.currentTimeMillis(),
+            mediaType = "image",
+            ext = "jpg",
+            mimeType = "image/jpeg"
+        )
+    }
+
+    private fun deleteWallpaperFiles(id: String) {
+        if (!Regex("^[a-zA-Z0-9_-]{1,40}$").matches(id)) return
+        for (ext in supportedWallpaperExts) {
+            runCatching { File(wallpapersDir, "$id.$ext").delete() }
+        }
+        runCatching { File(wallpapersDir, "${id}_thumb.jpg").delete() }
+    }
+
     fun importWallpaperUri(uri: Uri): Long {
         importWallpaperUris(listOf(uri))
         return load().portalConfig.wallpaperVersion
     }
 
     fun removeWallpaper(id: String) {
-        runCatching { wallpaperFileFor(id)?.delete() }
+        deleteWallpaperFiles(id)
         val current = load()
         val remaining = existingWallpaperAlbum(current).filterNot { it.id == id }
         val wasActive = current.portalConfig.activeWallpaperId == id
