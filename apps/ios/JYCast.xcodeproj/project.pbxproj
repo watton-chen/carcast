@@ -30,7 +30,10 @@
 		C0F3261ABB3D7F8A0355CA7E /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61D07E0C7B8E7C41F8A3BF4F /* SampleHandler.swift */; };
 		DC935376A7C1C1CB8F42C90F /* Fmp4Muxer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10EEDB1186FAF77000DAC311 /* Fmp4Muxer.swift */; };
 		C4148ED5E02EECDC5E3D3867 /* JYCastCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01BCF989E1061049D7CF7E7D /* JYCastCoreTests.swift */; };
-		744A9C8B4A9AA8D91B279076 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3629767EF64D90F35944AF57 /* Assets.xcassets */; };
+		1DA8D75F2941C6CB8B3A78F0 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 59E1E701415293A055B10665 /* AppIcon60x60@2x.png */; };
+		CA582EE4F23D35060AFBAE16 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = A705FAA666997B2118D466E2 /* AppIcon60x60@3x.png */; };
+		A83D77194FC4D7806D7F651E /* AppIcon76x76@2x~ipad.png in Resources */ = {isa = PBXBuildFile; fileRef = 6C23E40021AAA4FA6D2D9576 /* AppIcon76x76@2x~ipad.png */; };
+		7882A62CD7EC0F9D8E019874 /* AppIcon83.5x83.5@2x~ipad.png in Resources */ = {isa = PBXBuildFile; fileRef = DD529F093D2CC51E23E9E67C /* AppIcon83.5x83.5@2x~ipad.png */; };
 		7A9FE62F432C0867FED590C9 /* car-web in Resources */ = {isa = PBXBuildFile; fileRef = 88A234B4D1F144585F765053 /* car-web */; };
 		205DBDFBE31365FF08ADE7B1 /* JYCastBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A8DAC8DD441C2F7056A83CE /* JYCastBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -89,7 +92,10 @@
 		7206D3F649E6C01F9173656A /* H264Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastBroadcast/H264Encoder.swift"; sourceTree = "<group>"; };
 		61D07E0C7B8E7C41F8A3BF4F /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastBroadcast/SampleHandler.swift"; sourceTree = "<group>"; };
 		01BCF989E1061049D7CF7E7D /* JYCastCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCastTests/JYCastCoreTests.swift"; sourceTree = "<group>"; };
-		3629767EF64D90F35944AF57 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "JYCast/Assets.xcassets"; sourceTree = "<group>"; };
+		59E1E701415293A055B10665 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "JYCast/Resources/Icons/AppIcon60x60@2x.png"; sourceTree = "<group>"; };
+		A705FAA666997B2118D466E2 /* AppIcon60x60@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "JYCast/Resources/Icons/AppIcon60x60@3x.png"; sourceTree = "<group>"; };
+		6C23E40021AAA4FA6D2D9576 /* AppIcon76x76@2x~ipad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "JYCast/Resources/Icons/AppIcon76x76@2x~ipad.png"; sourceTree = "<group>"; };
+		DD529F093D2CC51E23E9E67C /* AppIcon83.5x83.5@2x~ipad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "JYCast/Resources/Icons/AppIcon83.5x83.5@2x~ipad.png"; sourceTree = "<group>"; };
 		88A234B4D1F144585F765053 /* car-web */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "car-web"; path = "JYCast/Resources/car-web"; sourceTree = "<group>"; };
 		BE16CADF3360EF8305F302A1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "JYCast/Info.plist"; sourceTree = "<group>"; };
 		9945F3CD729FD848703C621D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "JYCastBroadcast/Info.plist"; sourceTree = "<group>"; };
@@ -154,7 +160,10 @@
 				D28684E8741262DFC9848C16,
 				5E41D80826F4C9843D95555E,
 				2E5AA664F1B375F92B28A735,
-				3629767EF64D90F35944AF57,
+				59E1E701415293A055B10665,
+				A705FAA666997B2118D466E2,
+				6C23E40021AAA4FA6D2D9576,
+				DD529F093D2CC51E23E9E67C,
 				88A234B4D1F144585F765053,
 				BE16CADF3360EF8305F302A1,
 			);
@@ -282,8 +291,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				744A9C8B4A9AA8D91B279076 /* Assets.xcassets in Resources */,
-				7A9FE62F432C0867FED590C9 /* car-web in Resources */,
+				1DA8D75F2941C6CB8B3A78F0,
+				CA582EE4F23D35060AFBAE16,
+				A83D77194FC4D7806D7F651E,
+				7882A62CD7EC0F9D8E019874,
+				7A9FE62F432C0867FED590C9,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -361,6 +373,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				APP_BUNDLE_PREFIX = com.carcast.ios;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				ENABLE_TESTABILITY = YES;
@@ -379,6 +392,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
+				APP_BUNDLE_PREFIX = com.carcast.ios;
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -395,7 +409,6 @@
 		8734DE918AEF0D5A80098DAD /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JYCast/Info.plist;
@@ -403,7 +416,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_PREFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			};
@@ -412,7 +425,6 @@
 		E3FC4ED90378D67A20875812 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = JYCast/Info.plist;
@@ -420,7 +432,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_PREFIX)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 			};
@@ -438,7 +450,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.broadcast;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_PREFIX).broadcast";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -457,7 +469,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.broadcast;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_PREFIX).broadcast";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -470,7 +482,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_PREFIX).tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JYCast.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JYCast";
@@ -483,7 +495,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.carcast.ios.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_PREFIX).tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JYCast.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JYCast";

@@ -247,6 +247,8 @@ public enum AppMeta {
     public static let versionName = "1.9.3"
     public static let versionCode = 193
     public static let policyVersion = "2026.12"
-    public static let broadcastBundleId = "com.carcast.ios.broadcast"
+    public static var broadcastBundleId: String {
+        (Bundle.main.bundleIdentifier ?? "com.carcast.ios") + ".broadcast"
+    }
     public static let ingestPort: UInt16 = 8890
 }
