@@ -10,10 +10,12 @@ import android.graphics.Rect
 import android.net.Uri
 import com.carcast.model.AppPreferences
 import com.carcast.model.PortalConfig
+import com.carcast.model.WallpaperItem
 import com.carcast.security.SecurityGuard
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -34,21 +36,67 @@ class ConfigStore(private val context: Context) {
     val wallpaperFile: File
         get() = File(context.filesDir, "wallpaper.jpg")
 
+    val wallpapersDir: File
+        get() = File(context.filesDir, "wallpapers").apply { mkdirs() }
+
+    fun wallpaperFileFor(id: String): File? {
+        if (!Regex("^[a-zA-Z0-9_-]{1,40}$").matches(id)) return null
+        return File(wallpapersDir, "$id.jpg")
+    }
+
+    fun existingWallpaperAlbum(prefs: AppPreferences = load()): List<WallpaperItem> {
+        return prefs.wallpaperAlbum.filter { item ->
+            wallpaperFileFor(item.id)?.let { it.exists() && it.isFile } == true
+        }
+    }
+
+    fun resolveActiveWallpaperFile(prefs: AppPreferences = load()): File? {
+        val activeId = prefs.portalConfig.activeWallpaperId.trim()
+        if (activeId.isNotEmpty()) {
+            wallpaperFileFor(activeId)?.takeIf { it.exists() && it.isFile }?.let { return it }
+        }
+        prefs.wallpaperAlbum.firstNotNullOfOrNull { item ->
+            wallpaperFileFor(item.id)?.takeIf { it.exists() && it.isFile }
+        }?.let { return it }
+        return wallpaperFile.takeIf { it.exists() && it.isFile }
+    }
+
     @Synchronized
     fun load(): AppPreferences {
-        val loaded = try {
+        var loaded = try {
             if (!prefsFile.exists()) AppPreferences()
             else json.decodeFromString<AppPreferences>(prefsFile.readText(Charsets.UTF_8))
         } catch (_: Exception) {
             AppPreferences()
         }
-        return if (loaded.accessPin.isBlank()) {
-            val initialized = loaded.copy(accessPin = SecurityGuard.generatePin(6))
-            runCatching { save(initialized) }
-            initialized
-        } else {
-            loaded
+        var dirty = false
+        if (loaded.accessPin.isBlank()) {
+            loaded = loaded.copy(accessPin = SecurityGuard.generatePin(6))
+            dirty = true
         }
+        // 自动平滑迁移旧版单张壁纸到多图相册目录
+        if (loaded.wallpaperAlbum.isEmpty() && wallpaperFile.exists() && wallpaperFile.isFile) {
+            val legacyId = "wp_legacy"
+            val target = File(wallpapersDir, "$legacyId.jpg")
+            runCatching {
+                if (!target.exists()) wallpaperFile.copyTo(target, overwrite = true)
+            }
+            if (target.exists() && target.isFile) {
+                val ts = wallpaperFile.lastModified().takeIf { it > 0L } ?: System.currentTimeMillis()
+                loaded = loaded.copy(
+                    wallpaperConfigured = true,
+                    wallpaperAlbum = listOf(WallpaperItem(legacyId, ts)),
+                    portalConfig = loaded.portalConfig.copy(
+                        activeWallpaperId = loaded.portalConfig.activeWallpaperId.ifBlank { legacyId }
+                    )
+                )
+                dirty = true
+            }
+        }
+        if (dirty) {
+            runCatching { save(loaded) }
+        }
+        return loaded
     }
 
     @Synchronized
@@ -149,57 +197,126 @@ class ConfigStore(private val context: Context) {
     }
 
     /**
-     * 从手机相册导入车机座舱壁纸：
+     * 从手机相册单选或多选导入车机座舱壁纸图集（上限 20 张）：
      * 1. 优先使用 API 29+ 原生 ImageDecoder（单次读取，完整支持 JPEG/PNG/WebP/HEIC/HEIF/AVIF/10-bit ProXDR 及 EXIF 自动旋转）
      * 2. 若相册提供非 seekable 虚拟流，自动单次拷贝至本地缓存文件后二次解码（含 BitmapFactory 兜底）
      * 3. 统一绘制到 ARGB_8888 画布并压缩为最长边 ≤ 2032px 的 JPEG，彻底杜绝硬件位图/F16/透明通道编码失败
      */
-    fun importWallpaperUri(uri: Uri): Long {
+    fun importWallpaperUris(uris: List<Uri>, maxAlbumSize: Int = 20): Int {
+        if (uris.isEmpty()) return 0
         val maxDim = 2032
-        val decoded = decodeWallpaperBitmap(uri, maxDim)
-        val outBmp = try {
-            val longEdge = max(decoded.width, decoded.height).coerceAtLeast(1)
-            val scale = if (longEdge > maxDim) maxDim.toFloat() / longEdge.toFloat() else 1f
-            val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
-            val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
-            Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888).also { canvasBmp ->
-                val canvas = Canvas(canvasBmp)
-                canvas.drawColor(Color.rgb(8, 11, 18))
-                canvas.drawBitmap(decoded, null, Rect(0, 0, dstW, dstH), null)
+        val addedItems = mutableListOf<WallpaperItem>()
+        var firstErr: Throwable? = null
+        val dir = wallpapersDir
+
+        for (uri in uris) {
+            val itemResult = runCatching {
+                val decoded = decodeWallpaperBitmap(uri, maxDim)
+                val outBmp = try {
+                    val longEdge = max(decoded.width, decoded.height).coerceAtLeast(1)
+                    val scale = if (longEdge > maxDim) maxDim.toFloat() / longEdge.toFloat() else 1f
+                    val dstW = (decoded.width * scale).roundToInt().coerceAtLeast(1)
+                    val dstH = (decoded.height * scale).roundToInt().coerceAtLeast(1)
+                    Bitmap.createBitmap(dstW, dstH, Bitmap.Config.ARGB_8888).also { canvasBmp ->
+                        val canvas = Canvas(canvasBmp)
+                        canvas.drawColor(Color.rgb(8, 11, 18))
+                        canvas.drawBitmap(decoded, null, Rect(0, 0, dstW, dstH), null)
+                    }
+                } finally {
+                    if (!decoded.isRecycled) decoded.recycle()
+                }
+
+                val id = "wp_${UUID.randomUUID().toString().replace("-", "").take(10)}"
+                val targetFile = File(dir, "$id.jpg")
+                val tmp = File(dir, "$id.jpg.tmp")
+                try {
+                    tmp.outputStream().use { out ->
+                        if (!outBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
+                            throw IllegalStateException("壁纸 JPEG 编码失败")
+                        }
+                        out.flush()
+                    }
+                    if (targetFile.exists()) targetFile.delete()
+                    if (!tmp.renameTo(targetFile)) {
+                        tmp.copyTo(targetFile, overwrite = true)
+                        tmp.delete()
+                    }
+                } finally {
+                    if (!outBmp.isRecycled) outBmp.recycle()
+                    if (tmp.exists()) runCatching { tmp.delete() }
+                }
+                WallpaperItem(id = id, addedAt = System.currentTimeMillis())
             }
-        } finally {
-            if (!decoded.isRecycled) decoded.recycle()
+
+            if (itemResult.isSuccess) {
+                addedItems += itemResult.getOrThrow()
+            } else if (firstErr == null) {
+                firstErr = itemResult.exceptionOrNull()
+            }
         }
 
-        try {
-            val tmp = File(context.filesDir, "wallpaper.jpg.tmp")
-            tmp.outputStream().use { out ->
-                if (!outBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)) {
-                    throw IllegalStateException("壁纸 JPEG 编码失败")
-                }
-                out.flush()
-            }
-            if (wallpaperFile.exists()) wallpaperFile.delete()
-            if (!tmp.renameTo(wallpaperFile)) {
-                tmp.copyTo(wallpaperFile, overwrite = true)
-                tmp.delete()
-            }
-        } finally {
-            if (!outBmp.isRecycled) outBmp.recycle()
+        if (addedItems.isEmpty()) {
+            throw firstErr ?: IllegalArgumentException("所选图片均无法解码导入")
         }
 
         val version = System.currentTimeMillis()
         val current = load()
+        val existing = existingWallpaperAlbum(current)
+        val merged = existing + addedItems
+        val overflowCount = (merged.size - maxAlbumSize).coerceAtLeast(0)
+        if (overflowCount > 0) {
+            merged.take(overflowCount).forEach { old ->
+                runCatching { wallpaperFileFor(old.id)?.delete() }
+            }
+        }
+        val trimmed = merged.takeLast(maxAlbumSize)
+        val nextActiveId = addedItems.first().id
+
         save(
             current.copy(
-                wallpaperConfigured = true,
+                wallpaperConfigured = trimmed.isNotEmpty(),
+                wallpaperAlbum = trimmed,
                 portalConfig = current.portalConfig.copy(
                     wallpaper = "custom",
+                    activeWallpaperId = nextActiveId,
                     wallpaperVersion = version
                 )
             )
         )
-        return version
+        return addedItems.size
+    }
+
+    fun importWallpaperUri(uri: Uri): Long {
+        importWallpaperUris(listOf(uri))
+        return load().portalConfig.wallpaperVersion
+    }
+
+    fun removeWallpaper(id: String) {
+        runCatching { wallpaperFileFor(id)?.delete() }
+        val current = load()
+        val remaining = existingWallpaperAlbum(current).filterNot { it.id == id }
+        val wasActive = current.portalConfig.activeWallpaperId == id
+        val nextActiveId = when {
+            remaining.isEmpty() -> ""
+            wasActive || current.portalConfig.activeWallpaperId.isBlank() -> remaining.first().id
+            else -> current.portalConfig.activeWallpaperId
+        }
+        val nextWp = if (remaining.isEmpty() && current.portalConfig.wallpaper == "custom") {
+            "none"
+        } else {
+            current.portalConfig.wallpaper
+        }
+        save(
+            current.copy(
+                wallpaperConfigured = remaining.isNotEmpty(),
+                wallpaperAlbum = remaining,
+                portalConfig = current.portalConfig.copy(
+                    wallpaper = nextWp,
+                    activeWallpaperId = nextActiveId,
+                    wallpaperVersion = System.currentTimeMillis()
+                )
+            )
+        )
     }
 
     private fun decodeWithImageDecoder(source: ImageDecoder.Source, maxDim: Int): Bitmap {
@@ -287,13 +404,18 @@ class ConfigStore(private val context: Context) {
 
     fun clearWallpaper() {
         if (wallpaperFile.exists()) wallpaperFile.delete()
+        runCatching {
+            wallpapersDir.listFiles()?.forEach { it.delete() }
+        }
         val current = load()
         val nextWp = if (current.portalConfig.wallpaper == "custom") "none" else current.portalConfig.wallpaper
         save(
             current.copy(
                 wallpaperConfigured = false,
+                wallpaperAlbum = emptyList(),
                 portalConfig = current.portalConfig.copy(
                     wallpaper = nextWp,
+                    activeWallpaperId = "",
                     wallpaperVersion = 0L
                 )
             )

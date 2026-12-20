@@ -1,4 +1,4 @@
-import type { PortalConfig, WallpaperPresetId } from '../types';
+import type { PortalConfig, WallpaperAlbumItem, WallpaperPresetId } from '../types';
 import { appendPinQuery } from './auth';
 import { getActiveWebTheme } from './theme';
 
@@ -138,9 +138,26 @@ const AUTOROTATE_KEY = 'jycast_wp_autorotate_v1';
 let orbitIdx = 0;
 let orbitTimer: number | null = null;
 let autoRotateTimer: number | null = null;
-let autoRotateCallback: ((nextPreset: WallpaperPresetId) => void) | null = null;
+let autoRotateCallback: ((patch: { wallpaper: WallpaperPresetId; activeWallpaperId?: string }) => void) | null = null;
 let lastAppliedConfig: PortalConfig | null = null;
 let lastIsCastRoute = false;
+let cachedAlbum: WallpaperAlbumItem[] = [];
+
+export function setWallpaperAlbum(items: WallpaperAlbumItem[]): void {
+  cachedAlbum = Array.isArray(items) ? items.filter((i) => i && typeof i.id === 'string' && i.id.length > 0) : [];
+}
+
+export function getWallpaperAlbum(): WallpaperAlbumItem[] {
+  return cachedAlbum;
+}
+
+export function buildWallpaperPhotoUrl(id?: string, version?: number): string {
+  const qs = new URLSearchParams();
+  if (id) qs.set('id', id);
+  if (version) qs.set('v', String(version));
+  const query = qs.toString();
+  return appendPinQuery(query ? `/api/wallpaper?${query}` : '/api/wallpaper');
+}
 
 export function getWallpaperPreset(id: WallpaperPresetId): WallpaperPresetMeta | undefined {
   return WALLPAPER_PRESETS.find((p) => p.id === id);
@@ -186,8 +203,8 @@ export function buildWallpaperBackgroundCss(config: PortalConfig): {
     return { active: false, isCustomImage: false, bgValue: '' };
   }
   if (config.wallpaper === 'custom') {
-    const ver = config.wallpaperVersion || 0;
-    const url = appendPinQuery(`/api/wallpaper?v=${encodeURIComponent(String(ver))}`);
+    const targetId = config.activeWallpaperId || cachedAlbum[0]?.id || '';
+    const url = buildWallpaperPhotoUrl(targetId, config.wallpaperVersion || 0);
     return {
       active: true,
       isCustomImage: true,
@@ -243,7 +260,9 @@ function ensureOrbitTimer(shouldRun: boolean): void {
   }
 }
 
-export function registerAutoRotateHandler(cb: (nextPreset: WallpaperPresetId) => void): void {
+export function registerAutoRotateHandler(
+  cb: (patch: { wallpaper: WallpaperPresetId; activeWallpaperId?: string }) => void
+): void {
   autoRotateCallback = cb;
   syncAutoRotateTimer();
 }
@@ -252,6 +271,18 @@ export function nextAutoRotatePreset(current: WallpaperPresetId): Exclude<Wallpa
   const idx = AUTO_ROTATE_PRESETS.indexOf(current as Exclude<WallpaperPresetId, 'none' | 'custom'>);
   if (idx < 0) return AUTO_ROTATE_PRESETS[0];
   return AUTO_ROTATE_PRESETS[(idx + 1) % AUTO_ROTATE_PRESETS.length];
+}
+
+export function nextAutoRotateTarget(
+  config: Pick<PortalConfig, 'wallpaper' | 'activeWallpaperId'>,
+  album: readonly WallpaperAlbumItem[]
+): { wallpaper: WallpaperPresetId; activeWallpaperId?: string } {
+  if (config.wallpaper === 'custom' && album.length >= 2) {
+    const curIdx = album.findIndex((i) => i.id === config.activeWallpaperId);
+    const nextItem = album[(curIdx + 1) % album.length];
+    return { wallpaper: 'custom', activeWallpaperId: nextItem.id };
+  }
+  return { wallpaper: nextAutoRotatePreset(config.wallpaper) };
 }
 
 function syncAutoRotateTimer(): void {
@@ -266,7 +297,7 @@ function syncAutoRotateTimer(): void {
   if (autoRotateTimer === null) {
     autoRotateTimer = window.setInterval(() => {
       if (lastIsCastRoute || !lastAppliedConfig || !autoRotateCallback) return;
-      const next = nextAutoRotatePreset(lastAppliedConfig.wallpaper);
+      const next = nextAutoRotateTarget(lastAppliedConfig, cachedAlbum);
       autoRotateCallback(next);
     }, 300_000); // 5 minutes
   }

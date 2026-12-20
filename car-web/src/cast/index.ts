@@ -31,7 +31,8 @@ export interface CastViewOptions {
 }
 
 const BAR_SHORT = 72;
-const BAR_LONG = 404;
+const BAR_LONG_MIRROR = 404;
+const BAR_LONG_COMPACT = 212;
 const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
@@ -95,10 +96,11 @@ export class CastView {
   private forceLandscapeOn = true;
 
   private dockState: FabDockState = loadDockState();
+  private isMirrorNavMode = false;
   private barX = 10;
   private barY = 360;
   private barW = BAR_SHORT;
-  private barH = BAR_LONG;
+  private barH = BAR_LONG_COMPACT;
 
   private lastFrames = 0;
   private lastStatsTs = performance.now();
@@ -141,10 +143,11 @@ export class CastView {
     this.joinIfReady();
   }
 
-  private buildDom(): void {
-    const info = this.opts.getInfo();
-    const isAndroidHost = info?.platform !== 'macos';
+  private currentBarLong(): number {
+    return this.isMirrorNavMode ? BAR_LONG_MIRROR : BAR_LONG_COMPACT;
+  }
 
+  private buildDom(): void {
     this.opts.container.innerHTML = `
       <div class="cast-shell" id="castShell">
         <video class="cast-video" id="castVideo" autoplay playsinline muted></video>
@@ -152,19 +155,19 @@ export class CastView {
 
         <div class="cast-placeholder" id="castPlaceholder">
           <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
-          <h2>等待手机 / Mac 开始投屏</h2>
-          <p>请在手机或 Mac 的 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
+          <h2>等待手机开始投屏</h2>
+          <p>请在手机 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
           <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
         </div>
 
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
         <div class="cast-toast" id="castToast" style="display:none;"></div>
 
-        <!-- 自由拖动 + 四边自动磁吸 6 键分区大触控悬浮控制条（手机 3 导航键 | 切回主屏 + 全屏 + 更多） -->
-        <div class="cast-dock-bar" id="castDockBar" data-edge="left">
-          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'BACK' : 'ESC'}" title="${isAndroidHost ? '返回' : 'ESC'}" aria-label="返回">${ICON_BACK}</button>
-          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'HOME' : 'SPACE'}" title="${isAndroidHost ? '手机桌面' : '空格/暂停'}" aria-label="手机桌面">${ICON_HOME}</button>
-          <button class="cast-dock-btn" data-nav="${isAndroidHost ? 'RECENTS' : 'TAB'}" title="${isAndroidHost ? '多任务' : '切换窗口'}" aria-label="多任务">${ICON_RECENTS}</button>
+        <!-- 自由拖动 + 四边自动磁吸悬浮控制条：仅主屏镜像时展示手机 3 导航键（6 键），专属副屏与待机自动收敛为 3 键 -->
+        <div class="cast-dock-bar" id="castDockBar" data-edge="left" data-mode="compact">
+          <button class="cast-dock-btn cast-nav-only" data-nav="BACK" title="返回" aria-label="返回">${ICON_BACK}</button>
+          <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}</button>
+          <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}</button>
           <span class="cast-dock-sep" aria-hidden="true"></span>
           <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}</button>
           <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}</button>
@@ -229,6 +232,10 @@ export class CastView {
             </div>
             <div class="cast-more-body" id="castVirtualRows" style="display:none;">
               <div class="cast-sub-row">
+                <span class="sub-label">副屏应用操作</span>
+                <button class="cast-pill-btn" id="hudVirtualBackBtn">返回上一级</button>
+              </div>
+              <div class="cast-sub-row">
                 <span class="sub-label">画面文字大小</span>
                 <button class="cast-pill-btn" id="hudDpiBtn">推荐 200</button>
               </div>
@@ -239,6 +246,7 @@ export class CastView {
             </div>
           </div>
 
+          <button class="cast-exit-btn" id="hudReturnPortalBtn">${jyIcon('portal', 16)}<span>返回座舱主页</span></button>
           <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">${jyIcon('stop', 16)}<span>返回主屏并关闭副屏省电</span></button>
         </div>
 
@@ -326,14 +334,34 @@ export class CastView {
     this.textInputEl = document.getElementById('castTextInput') as HTMLInputElement;
   }
 
+  private returnToPortal(stopVirtual = false): void {
+    this.setHudOpen(false);
+    this.closeModals();
+    if (stopVirtual) {
+      void authFetch('/api/shizuku/stop-virtual', {
+        method: 'POST',
+        keepalive: true
+      }).catch(() => {});
+    }
+    this.opts.navigate('/portal');
+  }
+
   private bindEvents(): void {
-    document.getElementById('castBackHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
-    document.getElementById('hudHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
-    this.stopVirtualBtn.addEventListener('click', async () => {
-      try {
-        await authFetch('/api/shizuku/stop-virtual', { method: 'POST' });
-      } catch { /* ignore */ }
-      this.opts.navigate('/portal');
+    document.getElementById('castBackHomeBtn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.returnToPortal(false);
+    });
+    document.getElementById('hudReturnPortalBtn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.returnToPortal(false);
+    });
+    document.getElementById('hudVirtualBackBtn')?.addEventListener('click', () => {
+      this.sendControl({ t: 'key', code: 'BACK' });
+      this.bumpHud();
+    });
+    this.stopVirtualBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.returnToPortal(true);
     });
     document.getElementById('hudCloseBtn')?.addEventListener('click', () => this.setHudOpen(false));
 
@@ -518,29 +546,40 @@ export class CastView {
   }
 
   /**
-   * 4 键胶囊条：短按（<8px）直接触发对应导航键或「⋯」更多气泡，拖动（>=8px）自由移动并松手磁吸四边（自动横竖排）
+   * 可自由拖动并自动磁吸四边的悬浮控制条：
+   * - 移动 < 18px 时不捕获指针，走浏览器原生 click，确保车机宽指触控 100% 稳定触发按钮；
+   * - 移动 >= 18px 时进入 rAF 60fps 拖动模式并在松手后弹性吸附四边。
    */
   private bindDraggableDockBar(): void {
     let dragging = false;
     let moved = false;
+    let suppressNextClick = false;
     let startClientX = 0;
     let startClientY = 0;
     let originX = 0;
     let originY = 0;
-    let pressedBtn: HTMLButtonElement | null = null;
+
+    this.barEl.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+      const btn = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+      this.wakeDockBar();
+      this.handleBarButtonClick(btn);
+    });
 
     this.barEl.addEventListener('pointerdown', (ev) => {
       ev.stopPropagation();
       this.wakeDockBar();
       dragging = true;
       moved = false;
+      suppressNextClick = false;
       startClientX = ev.clientX;
       startClientY = ev.clientY;
       originX = this.barX;
       originY = this.barY;
-      pressedBtn = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null;
-      this.barEl.setPointerCapture?.(ev.pointerId);
-      this.barEl.classList.add('dragging');
       this.barEl.classList.remove('snapping');
     });
 
@@ -548,8 +587,11 @@ export class CastView {
       if (!dragging) return;
       const dx = ev.clientX - startClientX;
       const dy = ev.clientY - startClientY;
-      if (!moved && Math.hypot(dx, dy) > 10) {
+      if (!moved && Math.hypot(dx, dy) >= 18) {
         moved = true;
+        suppressNextClick = true;
+        this.barEl.setPointerCapture?.(ev.pointerId);
+        this.barEl.classList.add('dragging');
         if (this.hudOpen) this.setHudOpen(false);
       }
       if (!moved) return;
@@ -573,18 +615,16 @@ export class CastView {
         this.dragRafId = null;
       }
       this.barEl.classList.remove('dragging');
-      try { this.barEl.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
-
-      if (!moved) {
-        this.handleBarButtonClick(pressedBtn);
-        pressedBtn = null;
+      if (moved) {
+        try { this.barEl.releasePointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+      } else {
         return;
       }
-      pressedBtn = null;
 
+      const barLong = this.currentBarLong();
       const cx = this.barX + this.barW / 2;
       const cy = this.barY + this.barH / 2;
-      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, BAR_LONG);
+      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, barLong);
       this.dockState = { edge: snapped.edge, ratio: snapped.ratio };
       this.barX = snapped.x;
       this.barY = snapped.y;
@@ -594,6 +634,7 @@ export class CastView {
       this.barEl.dataset.edge = snapped.edge;
       this.barEl.classList.add('snapping');
       this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
+      window.setTimeout(() => { suppressNextClick = false; }, 120);
     };
 
     this.barEl.addEventListener('pointerup', endDrag);
@@ -607,8 +648,7 @@ export class CastView {
       return;
     }
     if (btn.dataset.action === 'portal') {
-      this.setHudOpen(false);
-      this.opts.navigate('/portal');
+      this.returnToPortal(false);
       return;
     }
     if (btn.dataset.action === 'fullscreen') {
@@ -618,7 +658,7 @@ export class CastView {
     const nav = btn.dataset.nav;
     if (!nav) return;
     if (nav === 'PORTAL') {
-      this.opts.navigate('/portal');
+      this.returnToPortal(false);
       return;
     }
     const code = nav as ControlMessage extends { t: 'key'; code: infer C } ? C : never;
@@ -626,8 +666,8 @@ export class CastView {
   }
 
   private async handleToggleFullscreen(): Promise<void> {
-    const shell = document.getElementById('castShell');
-    await toggleBrowserFullscreen(shell);
+    // 使用 document.documentElement 作为全屏宿主，避免切换回 /portal 销毁 #castShell 引发车机 WebView 全屏卡死
+    await toggleBrowserFullscreen(document.documentElement);
     this.syncFullscreenButtons();
   }
 
@@ -642,10 +682,11 @@ export class CastView {
   }
 
   private applyDockedPosition(animate: boolean): void {
-    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, BAR_SHORT, BAR_LONG);
+    const barLong = this.currentBarLong();
+    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, BAR_SHORT, barLong);
     this.barX = rect.x;
     this.barY = rect.y;
-    const sz = barSizeForEdge(this.dockState.edge, BAR_SHORT, BAR_LONG);
+    const sz = barSizeForEdge(this.dockState.edge, BAR_SHORT, barLong);
     this.barW = sz.width;
     this.barH = sz.height;
     this.barEl.dataset.edge = this.dockState.edge;
@@ -940,7 +981,15 @@ export class CastView {
   }
 
   private bumpHud(): void {
-    this.setHudOpen(true);
+    // 仅刷新自动隐藏倒计时，绝不在 pointerdown 时重复调用 positionPopover() 导致滚动区底部按钮位移取消点击
+    if (!this.hudOpen) return;
+    if (this.hudTimer !== null) {
+      window.clearTimeout(this.hudTimer);
+      this.hudTimer = null;
+    }
+    this.hudTimer = window.setTimeout(() => {
+      if (this.pc) this.setHudOpen(false);
+    }, 6500);
   }
 
   private async updateStats(): Promise<void> {
@@ -998,13 +1047,19 @@ export class CastView {
     const isAndroid = Boolean(info && (info.platform === 'android' || info.appsAvailable));
     const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
     const isVirtual = Boolean(proReady && info?.virtualMode);
+    const nextMirrorNavMode = Boolean(info?.casting && !info?.virtualMode);
+    if (nextMirrorNavMode !== this.isMirrorNavMode || this.barEl.dataset.mode !== (nextMirrorNavMode ? 'mirror' : 'compact')) {
+      this.isMirrorNavMode = nextMirrorNavMode;
+      this.barEl.dataset.mode = nextMirrorNavMode ? 'mirror' : 'compact';
+      this.applyDockedPosition(false);
+    }
     // 媒体切歌、音量控制与车机/HD 应用抽屉对所有 Android 手机直接开放（免 Shizuku！）
     this.proSectionEl.style.display = isAndroid ? 'flex' : 'none';
     this.textBtn.style.display = proReady ? 'inline-flex' : 'none';
     this.screenBtn.style.display = proReady ? 'inline-flex' : 'none';
     this.virtualRowsEl.style.display = isVirtual ? 'flex' : 'none';
     this.appsDpiBarEl.style.display = isVirtual ? 'flex' : 'none';
-    this.stopVirtualBtn.style.display = isVirtual ? 'block' : 'none';
+    this.stopVirtualBtn.style.display = isVirtual ? 'inline-flex' : 'none';
 
     this.currentScreenOff = Boolean(info?.screenOff);
     this.screenBtn.innerHTML = this.currentScreenOff

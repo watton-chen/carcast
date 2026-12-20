@@ -1,16 +1,16 @@
 # JY Cast 应用商店上架检查清单
 
-本文档面向 **国内安卓应用市场（华为应用市场 / 小米 / vivo / 应用宝）**、**Google Play** 及 **macOS 分发（Developer ID 公证 / Mac App Store）**，逐项对照当前工程准备状态与发布前人工步骤。
+本文档面向 **国内安卓应用市场（华为应用市场 / 小米 / vivo / 应用宝）** 及 **Google Play**，逐项对照当前工程准备状态与发布前人工步骤。
 
 ---
 
 ## 一、全端通用上架项
 
-- [x] **统一版本号**：`VERSION` 文件定义 `1.8.0`（Build `180`），Android `build.gradle.kts`、macOS `Info.plist` / `AppMeta.swift`、Car Web `package.json` 及内置关于页四处完全一致。
-- [x] **合规法律文档**：仓库根目录及三端 App 内置均可直接阅读《隐私政策》《用户服务协议（含行车安全免责）》《第三方开源软件许可》。
+- [x] **统一版本号**：`VERSION` 文件定义 `1.8.5`（Build `185`），Android `build.gradle.kts`、Car Web `package.json`、`auth.ts` 及内置关于页完全一致。
+- [x] **合规法律文档**：仓库根目录及 Android App / 车机 Web 内置均可直接阅读《隐私政策》《用户服务协议（含行车安全免责）》《第三方开源软件许可》。
 - [x] **隐私最小化**：零云端数据收集、零第三方统计 SDK、首次启动合规同意弹窗（同意前不自动启动后台服务）。
 - [x] **安全加固**：6 位局域网访问安全码 + 常量时间校验 + 5 次错误锁 30 秒防爆破 + WebSocket Origin 防 CSWSH + HTTP 安全头 + Zip-Slip/Zip-Bomb 防护 + `allowBackup="false"`。
-- [ ] **应用图标与商店宣传图**：已提供高分辨率矢量品牌图标（`assets/brand/carcast-logo.svg`、`AppIcon.icns`、Android Adaptive Icon）；提交商店前建议导出 512×512 PNG 与 4–5 张真机/车机 2032×960 宣传截图。
+- [ ] **应用图标与商店宣传图**：已提供高分辨率矢量品牌图标（`assets/brand/carcast-logo.svg`、Android Adaptive Icon）；提交商店前建议导出 512×512 PNG 与 4–5 张真机/车机 2032×960 宣传截图。
 
 ---
 
@@ -33,13 +33,3 @@
      - `ANDROID_KEY_ALIAS`
      - `ANDROID_KEY_PASSWORD`
 - [ ] **国内应用市场备案**：上线国内安卓应用商店需提前完成 **ICP 移动互联网应用程序（App）备案** 及软著/电子版权认证。
-
----
-
-## 三、macOS 上架 / 独立分发特别事项
-
-- [x] **`Info.plist` 完整度**：已补齐 `CFBundleShortVersionString` (`1.8.0`)、`CFBundleVersion` (`180`)、`LSApplicationCategoryType` (`public.app-category.utilities`)、`NSHumanReadableCopyright`、`NSScreenCaptureUsageDescription`、`NSLocalNetworkUsageDescription`、`NSAppleEventsUsageDescription`。
-- [ ] **Developer ID 签名与 Apple 公证（推荐，因辅助功能反控需非沙盒权限）**：
-  1. 准备 Apple Developer ID Application 证书；
-  2. 启用 Hardened Runtime 签名并提交 `notarytool` 公证 + `stapler` 装订后打包为 `.dmg` 发布。
-  - *注*：Mac App Store 强制 App Sandbox，会拦截全局 `CGEvent` 鼠标键盘反控；若上架 Mac App Store，建议将反控能力设为仅独立公证版提供，或上架纯投屏+影音版。

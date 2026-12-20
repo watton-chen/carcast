@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -26,7 +27,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -70,6 +73,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,7 +81,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +102,7 @@ import com.carcast.data.ConfigStore
 import com.carcast.model.AppPreferences
 import com.carcast.model.MediaRootConfig
 import com.carcast.model.PortalWidget
+import com.carcast.model.WallpaperItem
 import com.carcast.server.CarCastServerService
 import com.carcast.security.AppMeta
 import com.carcast.security.LegalDocs
@@ -123,6 +131,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -387,20 +396,22 @@ private fun CarCastMainScreen(
 
     val ioScope = rememberCoroutineScope()
 
-    fun importWallpaperAsync(uri: Uri) {
-        Toast.makeText(ctx, "正在处理并同步壁纸...", Toast.LENGTH_SHORT).show()
+    fun importWallpapersAsync(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val msg = if (uris.size == 1) "正在处理并同步壁纸..." else "正在处理并同步 ${uris.size} 张壁纸..."
+        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
         ioScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { store.importWallpaperUri(uri) }
+                runCatching { store.importWallpaperUris(uris) }
             }
-            result.onSuccess {
+            result.onSuccess { count ->
                 onPrefsChanged(store.load())
                 if (running) {
                     ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
                         action = CarCastServerService.ACTION_RELOAD_CONFIG
                     })
                 }
-                Toast.makeText(ctx, "座舱壁纸已同步到车机大屏（已开启 LTPO 防烧屏保护）", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, "已添加 $count 张壁纸到图集并同步车机（含防烧屏保护）", Toast.LENGTH_SHORT).show()
             }.onFailure { err ->
                 Toast.makeText(ctx, "导入壁纸失败：${err.message ?: err.javaClass.simpleName}", Toast.LENGTH_LONG).show()
             }
@@ -408,15 +419,15 @@ private fun CarCastMainScreen(
     }
 
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) importWallpaperAsync(uri)
+        ActivityResultContracts.PickMultipleVisualMedia(20)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) importWallpapersAsync(uris)
     }
 
     val wallpaperFallbackLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) importWallpaperAsync(uri)
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) importWallpapersAsync(uris)
     }
 
     fun handleShizukuAction() {
@@ -671,6 +682,7 @@ private fun CarCastMainScreen(
                         modifier = mod.padding(horizontal = hPad),
                         isExpanded = isExpanded,
                         prefs = prefs,
+                        wallpaperFileResolver = { id -> store.wallpaperFileFor(id) },
                         onUpdate = { saveAndNotify(it) },
                         onImportCustomSite = { customSiteLauncher.launch(arrayOf("text/html", "application/zip", "*/*")) },
                         onClearCustomSite = {
@@ -686,10 +698,15 @@ private fun CarCastMainScreen(
                                 wallpaperFallbackLauncher.launch(arrayOf("image/*"))
                             }
                         },
+                        onRemoveWallpaper = { id ->
+                            store.removeWallpaper(id)
+                            saveAndNotify(store.load())
+                            Toast.makeText(ctx, "已从相册图集移除该壁纸", Toast.LENGTH_SHORT).show()
+                        },
                         onClearWallpaper = {
                             store.clearWallpaper()
                             saveAndNotify(store.load())
-                            Toast.makeText(ctx, "已清除自定义壁纸", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "已清空自定义壁纸图集", Toast.LENGTH_SHORT).show()
                         }
                     )
 
@@ -1247,10 +1264,12 @@ private fun PortalEditorTab(
     modifier: Modifier,
     isExpanded: Boolean,
     prefs: AppPreferences,
+    wallpaperFileResolver: (String) -> File?,
     onUpdate: (AppPreferences) -> Unit,
     onImportCustomSite: () -> Unit,
     onClearCustomSite: () -> Unit,
     onPickWallpaper: () -> Unit,
+    onRemoveWallpaper: (String) -> Unit,
     onClearWallpaper: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
@@ -1385,8 +1404,8 @@ private fun PortalEditorTab(
     val wallpaperCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("车机座舱壁纸（含 LTPO 防烧屏）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Text("可选择内置低眩光预设或从手机相册选图，投屏播放页自动隐藏壁纸以保障 60fps 流畅", fontSize = 11.5.sp, color = palette.textSecondary)
+                Text("车机座舱壁纸与相册图集（含 LTPO 防烧屏）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("支持内置暗色护屏预设或手机相册批量多选（最多 20 张），车机大屏可直接点选切换并按 5 分钟自动巡展", fontSize = 11.5.sp, color = palette.textSecondary)
 
                 val wpPresetsRow1 = listOf(
                     "none" to "默认光场",
@@ -1428,23 +1447,85 @@ private fun PortalEditorTab(
                     }
                 }
 
+                if (prefs.wallpaperAlbum.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "我的相册图集（${prefs.wallpaperAlbum.size} / 20）",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                "点击切换 · 右上角删除",
+                                fontSize = 11.sp,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            prefs.wallpaperAlbum.forEach { item ->
+                                val isSelected = cfg.wallpaper == "custom" && cfg.activeWallpaperId == item.id
+                                WallpaperThumbTile(
+                                    item = item,
+                                    file = wallpaperFileResolver(item.id),
+                                    version = cfg.wallpaperVersion,
+                                    selected = isSelected,
+                                    onSelect = {
+                                        onUpdate(
+                                            prefs.copy(
+                                                portalConfig = cfg.copy(
+                                                    wallpaper = "custom",
+                                                    activeWallpaperId = item.id
+                                                )
+                                            )
+                                        )
+                                    },
+                                    onRemove = { onRemoveWallpaper(item.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         onClick = onPickWallpaper,
                         colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
                         shape = RoundedCornerShape(999.dp)
                     ) {
-                        Text(if (prefs.wallpaperConfigured) "更换相册壁纸" else "从相册选择壁纸", fontSize = 13.sp)
+                        Text(
+                            if (prefs.wallpaperAlbum.isNotEmpty()) "批量添加壁纸（${prefs.wallpaperAlbum.size}/20）" else "批量添加相册壁纸（多选）",
+                            fontSize = 13.sp
+                        )
                     }
-                    if (prefs.wallpaperConfigured) {
-                        if (cfg.wallpaper != "custom") {
+                    if (prefs.wallpaperAlbum.isNotEmpty() || prefs.wallpaperConfigured) {
+                        if (cfg.wallpaper != "custom" && prefs.wallpaperAlbum.isNotEmpty()) {
                             OutlinedButton(
-                                onClick = { onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaper = "custom"))) },
+                                onClick = {
+                                    val nextId = cfg.activeWallpaperId.ifBlank { prefs.wallpaperAlbum.first().id }
+                                    onUpdate(
+                                        prefs.copy(
+                                            portalConfig = cfg.copy(
+                                                wallpaper = "custom",
+                                                activeWallpaperId = nextId
+                                            )
+                                        )
+                                    )
+                                },
                                 shape = RoundedCornerShape(999.dp)
-                            ) { Text("使用相册壁纸", fontSize = 12.5.sp) }
+                            ) { Text("启用图集", fontSize = 12.5.sp) }
                         }
                         OutlinedButton(onClick = onClearWallpaper, shape = RoundedCornerShape(999.dp)) {
-                            Text("清除", color = JiyueColors.Danger, fontSize = 12.5.sp)
+                            Text("清空图集", color = JiyueColors.Danger, fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -2372,6 +2453,86 @@ private fun TutorialReaderDialog(
             ) { Text("我知道了") }
         }
     )
+}
+
+@Composable
+private fun WallpaperThumbTile(
+    item: WallpaperItem,
+    file: File?,
+    version: Long,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val palette = LocalLuminousPalette.current
+    val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = item.id, key2 = version) {
+        value = withContext(Dispatchers.IO) {
+            if (file == null || !file.exists() || !file.isFile) return@withContext null
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                var sample = 1
+                while (bounds.outWidth / sample > 280 && bounds.outHeight / sample > 200) {
+                    sample *= 2
+                }
+                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(width = 92.dp, height = 60.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.cardSubtle)
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) JiyueColors.PurpleLight else palette.border,
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(onClick = onSelect)
+    ) {
+        val img = thumb
+        if (img != null) {
+            Image(
+                bitmap = img,
+                contentDescription = "壁纸缩略图",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("壁纸", fontSize = 10.sp, color = palette.textSecondary)
+            }
+        }
+
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(JiyueColors.Purple.copy(alpha = 0.88f))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
+                Text("使用中", fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(3.dp)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.62f))
+                .clickable(onClick = onRemove),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("×", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+    }
 }
 
 private fun formatTimeNow(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())

@@ -2,11 +2,7 @@
 node_modules/
 car-web/dist/
 
-# macOS SwiftPM / Build
-apps/macos/.build/
-apps/macos/.swiftpm/
-apps/macos/dist/
-apps/macos/Sources/CarCastApp/Resources/AppIcon.icns
+# Brand export artifacts
 assets/brand/*.png
 
 # Android Gradle

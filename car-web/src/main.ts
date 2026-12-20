@@ -2,13 +2,13 @@ import './styles.css';
 import { CastView } from './cast';
 import { MediaView } from './media';
 import { PortalView } from './portal';
-import type { HostInfo, PortalConfig } from './types';
+import type { HostInfo, PortalConfig, WallpaperAlbumItem } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
 import { jyIcon } from './utils/icons';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
-import { applyWallpaperState, registerAutoRotateHandler } from './utils/wallpaper';
+import { applyWallpaperState, registerAutoRotateHandler, setWallpaperAlbum } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
 
 const appEl = document.getElementById('app') as HTMLElement;
@@ -61,7 +61,7 @@ function updateHostTheme(next: WebTheme): void {
 }
 
 function updateHostWallpaper(
-  partial: Partial<Pick<PortalConfig, 'wallpaper' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
+  partial: Partial<Pick<PortalConfig, 'wallpaper' | 'activeWallpaperId' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
 ): void {
   currentConfig = normalizeConfig({ ...currentConfig, ...partial });
   applyWallpaperState(currentConfig, currentRoute === '/cast');
@@ -136,7 +136,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
         <div class="cos-modal-head">
           <div>
             <div class="cos-modal-title jy-inline-label">${jyIcon('lock', 20)}<span>局域网安全验证</span></div>
-            <div class="cos-modal-sub">对方设备已开启 6 位访问安全码保护，请输入手机或 Mac 上显示的安全码</div>
+            <div class="cos-modal-sub">对方手机已开启 6 位访问安全码保护，请输入手机上显示的安全码</div>
           </div>
         </div>
         <div class="pin-dots" id="pinDots">
@@ -191,7 +191,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
           errEl.textContent = data.error || '安全码校验失败';
         }
       } catch {
-        errEl.textContent = '连接手机或 Mac 失败，请检查热点或 Wi-Fi';
+        errEl.textContent = '连接手机失败，请检查热点或 Wi-Fi';
       }
     };
 
@@ -270,10 +270,18 @@ async function bootstrap(): Promise<void> {
     // 离线降级
   }
 
-  // 2. 拉取宿主状态与桌面配置
+  // 2. 拉取宿主状态、桌面配置与相册壁纸图集
   try {
-    const [infoRes, cfgRes] = await Promise.all([authFetch('/api/info'), authFetch('/api/config')]);
+    const [infoRes, cfgRes, albumRes] = await Promise.all([
+      authFetch('/api/info'),
+      authFetch('/api/config'),
+      authFetch('/api/wallpapers').catch(() => null)
+    ]);
     if (infoRes.ok) currentInfo = (await infoRes.json()) as HostInfo;
+    if (albumRes && albumRes.ok) {
+      const items = (await albumRes.json()) as WallpaperAlbumItem[];
+      setWallpaperAlbum(items);
+    }
     if (cfgRes.ok) {
       currentConfig = normalizeConfig((await cfgRes.json()) as Partial<PortalConfig>);
       applyWebTheme(currentConfig.theme, true);
@@ -285,8 +293,8 @@ async function bootstrap(): Promise<void> {
     applyWallpaperState(currentConfig, currentRoute === '/cast');
   }
 
-  registerAutoRotateHandler((nextPreset) => {
-    updateHostWallpaper({ wallpaper: nextPreset });
+  registerAutoRotateHandler((patch) => {
+    updateHostWallpaper(patch);
   });
 
   ws.onJson((msg) => {

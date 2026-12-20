@@ -1,4 +1,4 @@
-import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidget } from '../types';
+import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidget, WallpaperAlbumItem } from '../types';
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
@@ -7,9 +7,12 @@ import { applyStaggerReveal, closeOverlayAnimated, resolveTabSwapDirection } fro
 import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
 import {
   buildWallpaperBackgroundCss,
+  buildWallpaperPhotoUrl,
   CLOCK_DRIFT_OFFSETS,
+  getWallpaperAlbum,
   getWallpaperAutoRotate,
   getWallpaperLabel,
+  setWallpaperAlbum,
   setWallpaperAutoRotate,
   WALLPAPER_PRESETS
 } from '../utils/wallpaper';
@@ -34,10 +37,22 @@ export interface PortalViewOptions {
   isWsConnected: () => boolean;
   onSelectTheme?: (theme: WebTheme) => void;
   onUpdateWallpaper?: (
-    partial: Partial<Pick<PortalConfig, 'wallpaper' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
+    partial: Partial<Pick<PortalConfig, 'wallpaper' | 'activeWallpaperId' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
   ) => void;
   navigate: (path: string) => void;
 }
+
+interface KeptAliveWebApp {
+  key: string;
+  title: string;
+  url: string;
+  overlay: HTMLElement;
+  offFs: () => void;
+  pillDimTimer: number | null;
+}
+
+// 后台保活音乐 / 站点应用池（切回座舱后不销毁 iframe，继续后台播歌，再次进入 0ms 秒开）
+const keepAliveWebApps = new Map<string, KeptAliveWebApp>();
 
 type StageTab = 'featured' | 'music' | 'phone' | 'web';
 const STAGE_TAB_ORDER: readonly StageTab[] = ['featured', 'music', 'phone', 'web'];
@@ -59,6 +74,7 @@ export class PortalView {
   private toastTimer: number | null = null;
   private wpClockTimer: number | null = null;
   private wpClockDimTimer: number | null = null;
+  private wpClockRotateTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
 
   private stageTab: StageTab = 'featured';
@@ -231,11 +247,12 @@ export class PortalView {
         ? `${info.deviceName} · ${info.casting ? (info.sourceName || '投屏运行中') : proReady ? '原生导航与直达就绪' : '座舱互联已就绪'}`
         : wsOk
           ? '设备已连接'
-          : '正在连接手机或 Mac...';
+          : '正在连接手机...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
       const themeIcon = activeTheme === 'light' ? jyIcon('sun', 16) : activeTheme === 'amoled' ? jyIcon('amoled', 16) : jyIcon('moon', 16);
       const themeText = activeTheme === 'light' ? '凝光浅色' : activeTheme === 'amoled' ? '纯黑 LTPO' : '光场深色';
       const wpText = config.wallpaper === 'none' ? '壁纸' : getWallpaperLabel(config.wallpaper);
+      const runningBgApp = Array.from(keepAliveWebApps.values()).pop() || null;
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
@@ -246,6 +263,12 @@ export class PortalView {
           <span class="fluid-cta" id="fluidCtaTxt">${info?.casting ? '切入投屏 →' : '实时投屏 →'}</span>
         </div>
         <div class="cos-top-right">
+          ${runningBgApp ? `
+            <div class="cos-chip cos-bg-app-chip" id="bgAppChip">
+              <button class="bg-app-resume" id="bgAppResumeBtn" title="回到后台运行中的应用">${jyIcon('music', 15)}<span>${escapeHtml(truncate(runningBgApp.title, 8))} · 后台运行</span></button>
+              <button class="bg-app-stop" id="bgAppStopBtn" title="停止后台播放" aria-label="停止后台播放">✕</button>
+            </div>
+          ` : ''}
           <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
           <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${jyIcon('wallpaper', 16)}<span>${escapeHtml(wpText)}</span></button>
           <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeIcon}<span>${themeText}</span></button>
@@ -291,6 +314,19 @@ export class PortalView {
     this.syncDockFullscreenBtn();
     dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => this.opts.navigate('/cast'));
+    main.querySelector('#bgAppResumeBtn')?.addEventListener('click', () => {
+      const latest = Array.from(keepAliveWebApps.values()).pop();
+      if (latest) this.openEmbeddedWebShell(latest.key, latest.title, latest.url);
+    });
+    main.querySelector('#bgAppStopBtn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const latest = Array.from(keepAliveWebApps.values()).pop();
+      if (latest) {
+        this.destroyKeepAliveWebApp(latest.key);
+        this.render();
+        this.showToast(`已停止后台应用：${latest.title}`);
+      }
+    });
     main.querySelector('#wallpaperBtn')?.addEventListener('click', () => this.openWallpaperModal(info));
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
       const next = cycleWebTheme(activeTheme);
@@ -320,7 +356,7 @@ export class PortalView {
     clockCard.className = 'cos-flux-card';
     const hostSub = info
       ? `${info.deviceName} · ${proReady ? '独立副屏与原生直达就绪' : androidAppsReady ? '免 Shizuku 车机应用直达就绪' : '60fps 纯局域网互联'}`
-      : '请保持车机与手机/Mac 处于同一局域网';
+      : '请保持车机与手机处于同一局域网';
     clockCard.innerHTML = `
       <div class="flux-row">
         <div class="flux-left">
@@ -429,7 +465,7 @@ export class PortalView {
         });
       });
     } else {
-      // 标准模式 / macOS：突出原生 60fps 本地影院与无损音乐台（无需投屏！）
+      // 标准模式：突出原生 60fps 本地影院与无损音乐台（无需投屏！）
       const cinemaCard = document.createElement('div');
       cinemaCard.className = 'cos-media-hero cos-media-pillar';
       cinemaCard.innerHTML = `
@@ -463,7 +499,7 @@ export class PortalView {
         <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
         <div class="cast-mini-text">
           <div class="cast-mini-title" id="portalCastMiniTitle">${isLive ? `LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}` : '实时投屏（增强功能）'}</div>
-          <div class="cast-mini-sub" id="portalCastMiniSub">${isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机 / Mac 屏幕并触摸反控'}</div>
+          <div class="cast-mini-sub" id="portalCastMiniSub">${isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机屏幕并触摸反控'}</div>
         </div>
       </div>
       <div class="cast-mini-actions">
@@ -814,18 +850,28 @@ export class PortalView {
     return card;
   }
 
+  private openExternalMusicTab(url: string): void {
+    // 独立复用标签页打开，保留座舱主页标签在后台不丢失，随时一键切回
+    const win = window.open(url, 'jycast_music_window');
+    if (!win) {
+      window.location.href = url;
+    }
+  }
+
   private buildMusicWebCard(m: MusicWebApp): HTMLElement {
+    const isRunningBg = keepAliveWebApps.has(m.id);
     return this.buildNativeWebCard({
       icon: m.icon,
       color: m.color,
-      tag: m.tag,
+      tag: isRunningBg ? '后台播歌中' : m.embeddable ? '沉浸嵌入' : m.tag,
+      tagLive: isRunningBg,
       title: m.title,
-      subtitle: m.subtitle,
+      subtitle: isRunningBg ? '点击秒回播放器（后台音频不中断）' : m.subtitle,
       onClick: () => {
         if (m.embeddable) {
-          this.openEmbeddedWebShell(`${m.title}（如扫码受限可点右上角独立打开）`, m.url);
+          this.openEmbeddedWebShell(m.id, m.title, m.url);
         } else {
-          window.location.href = m.url;
+          this.openExternalMusicTab(m.url);
         }
       }
     });
@@ -862,11 +908,11 @@ export class PortalView {
     overlay.querySelector('#sodaOkBtn')?.addEventListener('click', close);
     overlay.querySelector('#sodaGoNeteaseBtn')?.addEventListener('click', () => {
       close();
-      this.openEmbeddedWebShell('网易云音乐网页版', 'https://music.163.com/');
+      this.openEmbeddedWebShell('netease_web', '网易云音乐网页版', 'https://music.163.com/');
     });
     overlay.querySelector('#sodaGoOfficialBtn')?.addEventListener('click', () => {
       close();
-      window.location.href = 'https://music.douyin.com/qishui';
+      this.openExternalMusicTab('https://music.douyin.com/qishui');
     });
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
@@ -957,55 +1003,102 @@ export class PortalView {
       tag,
       tagLive: isCustom && Boolean(info?.customSiteConfigured),
       title: w.title,
-      subtitle: w.subtitle || w.url || '在手机/Mac App 中可自定义',
+      subtitle: w.subtitle || w.url || '在手机 JY Cast 中可自定义',
       onClick: () => {
         if (isCustom) {
           if (!info?.customSiteConfigured) {
-            this.showToast('请在手机或 Mac 的 JY Cast「页面」中导入本地 HTML / ZIP 站点');
+            this.showToast('请在手机 JY Cast「页面」中导入本地 HTML / ZIP 站点');
             return;
           }
           const entry = this.opts.getConfig().customSiteEntry || 'index.html';
-          this.openEmbeddedWebShell(w.title, appendPinQuery(`/custom/${encodeURI(entry)}`));
+          this.openEmbeddedWebShell(`custom_${w.id}`, w.title, appendPinQuery(`/custom/${encodeURI(entry)}`));
         } else if (w.url) {
-          window.location.href = w.url;
+          this.openExternalMusicTab(w.url);
         }
       }
     });
   }
 
-  private openEmbeddedWebShell(title: string, url: string): void {
-    document.getElementById('portalWebShell')?.remove();
+  private destroyKeepAliveWebApp(key: string): void {
+    const item = keepAliveWebApps.get(key);
+    if (!item) return;
+    if (item.pillDimTimer !== null) window.clearTimeout(item.pillDimTimer);
+    item.offFs();
+    item.overlay.remove();
+    keepAliveWebApps.delete(key);
+  }
+
+  private openEmbeddedWebShell(key: string, title: string, url: string): void {
+    // 隐藏其他已打开的壳，确保前台只呈现当前应用
+    for (const [k, existing] of keepAliveWebApps.entries()) {
+      if (k !== key) existing.overlay.style.display = 'none';
+    }
+
+    const cached = keepAliveWebApps.get(key);
+    if (cached && cached.url === url && document.body.contains(cached.overlay)) {
+      cached.overlay.style.display = 'block';
+      cached.overlay.classList.remove('cos-modal-closing');
+      const pill = cached.overlay.querySelector('.web-app-pill') as HTMLElement | null;
+      pill?.classList.remove('dim');
+      return;
+    }
+    if (cached) {
+      this.destroyKeepAliveWebApp(key);
+    }
+
     const overlay = document.createElement('div');
-    overlay.id = 'portalWebShell';
-    overlay.className = 'cos-web-shell-overlay';
+    overlay.className = 'cos-web-shell-overlay frameless';
+    overlay.dataset.shellKey = key;
     overlay.innerHTML = `
-      <div class="web-shell-bar">
-        <button class="web-shell-back" id="webShellBackBtn">← 返回座舱</button>
-        <span class="web-shell-title">${escapeHtml(title)}</span>
-        <div class="web-shell-actions">
-          <button class="web-shell-ext jy-btn-inline" id="webShellFsBtn">${jyIcon('fullscreen', 15)}<span>全屏</span></button>
-          <a class="web-shell-ext" href="${escapeHtml(url)}">独立打开 ↗</a>
-        </div>
+      <div class="web-shell-fallback-hint">
+        <strong>${escapeHtml(title)} · 沉浸播放中</strong>
+        <span>如页面空白或受站点策略限制，请点左上角 ↗ 独立全屏打开</span>
       </div>
-      <iframe class="web-shell-frame" src="${escapeHtml(url)}" allow="autoplay; fullscreen"></iframe>
+      <iframe class="web-shell-frame" src="${escapeHtml(url)}" allow="autoplay; fullscreen; encrypted-media"></iframe>
+      <div class="web-app-pill" id="webAppPill_${escapeHtml(key)}">
+        <button class="web-pill-btn primary" data-shell-act="minimize" title="返回座舱（保持后台播歌）">${jyIcon('portal', 15)}<span>座舱</span></button>
+        <button class="web-pill-btn" data-shell-act="fs" title="全屏显示">${jyIcon('fullscreen', 15)}</button>
+        <a class="web-pill-btn" href="${escapeHtml(url)}" target="jycast_music_window" title="独立标签页打开">${jyIcon('arrowUpRight', 15)}</a>
+        <button class="web-pill-btn danger" data-shell-act="close" title="关闭应用并停止播放">✕</button>
+      </div>
     `;
     document.body.appendChild(overlay);
-    const fsBtn = overlay.querySelector('#webShellFsBtn') as HTMLButtonElement | null;
+
+    const pillEl = overlay.querySelector('.web-app-pill') as HTMLElement;
+    const fsBtn = overlay.querySelector('[data-shell-act="fs"]') as HTMLButtonElement | null;
     const syncShellFs = () => {
       if (fsBtn) {
-        fsBtn.innerHTML = isFullscreenActive()
-          ? `${jyIcon('exitFullscreen', 15)}<span>退出全屏</span>`
-          : `${jyIcon('fullscreen', 15)}<span>全屏</span>`;
+        fsBtn.innerHTML = isFullscreenActive() ? jyIcon('exitFullscreen', 15) : jyIcon('fullscreen', 15);
       }
     };
     const offFs = onFullscreenChange(syncShellFs);
     syncShellFs();
+
+    const record: KeptAliveWebApp = { key, title, url, overlay, offFs, pillDimTimer: null };
+    const schedulePillDim = () => {
+      if (record.pillDimTimer !== null) window.clearTimeout(record.pillDimTimer);
+      pillEl.classList.remove('dim');
+      record.pillDimTimer = window.setTimeout(() => {
+        pillEl.classList.add('dim');
+      }, 3600);
+    };
+    pillEl.addEventListener('pointerdown', schedulePillDim);
+    pillEl.addEventListener('pointerenter', schedulePillDim);
+    schedulePillDim();
+
+    keepAliveWebApps.set(key, record);
+
     fsBtn?.addEventListener('click', () => {
-      void toggleBrowserFullscreen(overlay).then(syncShellFs);
+      void toggleBrowserFullscreen(document.documentElement).then(syncShellFs);
     });
-    overlay.querySelector('#webShellBackBtn')?.addEventListener('click', () => {
-      offFs();
-      closeOverlayAnimated(overlay);
+    overlay.querySelector('[data-shell-act="minimize"]')?.addEventListener('click', () => {
+      overlay.style.display = 'none';
+      this.render();
+      this.showToast(`${title} 已切入后台播放，点顶栏胶囊随时秒回`);
+    });
+    overlay.querySelector('[data-shell-act="close"]')?.addEventListener('click', () => {
+      this.destroyKeepAliveWebApp(key);
+      this.render();
     });
   }
 
@@ -1181,9 +1274,10 @@ export class PortalView {
     const renderModalInner = () => {
       const cfg = this.opts.getConfig();
       const latestInfo = this.opts.getInfo() || info;
-      const hasCustom = Boolean(latestInfo?.wallpaperConfigured || cfg.wallpaper === 'custom');
+      const album = getWallpaperAlbum();
+      const hasCustom = Boolean(album.length > 0 || latestInfo?.wallpaperConfigured || cfg.wallpaper === 'custom');
       const autoRotate = getWallpaperAutoRotate();
-      const customThumbUrl = appendPinQuery(`/api/wallpaper?v=${encodeURIComponent(String(cfg.wallpaperVersion || 0))}`);
+      const activeId = cfg.activeWallpaperId || album[0]?.id || '';
 
       const presetCardsHtml = WALLPAPER_PRESETS.map(
         (p) => `
@@ -1197,32 +1291,53 @@ export class PortalView {
         `
       ).join('');
 
-      const customCardHtml = `
-        <button class="wp-preset-card ${cfg.wallpaper === 'custom' ? 'active' : ''} ${hasCustom ? '' : 'wp-unconfigured'}" data-wp-id="custom">
-          <span class="wp-thumb ${hasCustom ? 'wp-thumb-photo' : 'wp-thumb-empty'}" ${
-            hasCustom ? `style="background-image:url('${escapeHtml(customThumbUrl)}');"` : ''
-          }>
-            ${hasCustom ? '<span class="wp-ltpo-tag">已同步</span>' : `<span class="wp-empty-ico">${jyIcon('camera', 30)}</span>`}
-          </span>
-          <span class="wp-preset-name">自定义相册壁纸</span>
-          <span class="wp-preset-desc">${hasCustom ? '来自手机 / Mac 相册' : '在手机 / Mac「页面」选图上传'}</span>
-        </button>
-      `;
+      const albumSectionHtml = album.length > 0
+        ? `
+          <div class="wp-album-sec">
+            <div class="wp-album-head">
+              <span class="wp-ctrl-label">${jyIcon('camera', 15)}<span>我的相册图集（${album.length} 张 · 支持点击切图与 5 分钟防烧屏轮播）</span></span>
+            </div>
+            <div class="wp-album-grid">
+              ${album
+                .map((item, idx) => {
+                  const isActive = cfg.wallpaper === 'custom' && (activeId === item.id || (!activeId && idx === 0));
+                  const thumbUrl = buildWallpaperPhotoUrl(item.id, cfg.wallpaperVersion || item.addedAt);
+                  return `
+                    <button class="wp-album-tile ${isActive ? 'active' : ''}" data-album-id="${escapeHtml(item.id)}">
+                      <span class="wp-album-img" style="background-image:url('${escapeHtml(thumbUrl)}');"></span>
+                      <span class="wp-album-idx">#${idx + 1}</span>
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        `
+        : `
+          <div class="wp-album-empty">
+            <span class="wp-empty-ico">${jyIcon('camera', 26)}</span>
+            <div class="wp-album-empty-copy">
+              <strong>支持手机相册多选导入图集（最多 20 张）</strong>
+              <span>在手机 JY Cast「页面」点击「从相册添加壁纸（支持多选）」，导入后将自动同步到这里并支持防烧屏定时轮播。</span>
+            </div>
+          </div>
+        `;
 
       overlay.innerHTML = `
         <div class="cos-modal-card wp-modal-card">
           <div class="cos-modal-head">
             <div>
-              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>座舱壁纸与 LTPO 防烧屏中心</span></div>
-              <div class="cos-modal-sub">支持预设氛围壁纸与手机/Mac 自定义相册 · 投屏播放页自动隐藏壁纸，保障 60fps 硬解流畅</div>
+              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>座舱壁纸与相册图集中心</span></div>
+              <div class="cos-modal-sub">内置 6 套低眩光预设 + 手机相册多图集轮播 · 投屏播放页自动隐藏壁纸，保障 60fps 硬解流畅</div>
             </div>
             <button class="cast-pop-close" id="wpCloseBtn" aria-label="关闭">✕</button>
           </div>
 
-          <div class="wp-preset-grid">
+          <div class="wp-preset-grid wp-preset-grid-6">
             ${presetCardsHtml}
-            ${customCardHtml}
           </div>
+
+          ${albumSectionHtml}
 
           <div class="wp-controls-bar">
             <div class="wp-ctrl-group">
@@ -1241,14 +1356,14 @@ export class PortalView {
                   ${jyIcon('shield', 16)}<span>微移与峰值降亮：${cfg.wallpaperBurnInGuard ? '已开启' : '已关闭'}</span>
                 </button>
                 <button class="wp-pill-btn ${autoRotate ? 'active' : ''}" id="wpAutoRotateBtn">
-                  ${jyIcon('refresh', 16)}<span>5 分钟轮播：${autoRotate ? '已开启' : '关闭'}</span>
+                  ${jyIcon('refresh', 16)}<span>5 分钟轮播${hasCustom && album.length >= 2 ? '（图集）' : ''}：${autoRotate ? '已开启' : '关闭'}</span>
                 </button>
               </div>
             </div>
           </div>
 
           <div class="cos-modal-actions wp-modal-foot">
-            <button class="btn wp-clock-launch-btn" id="wpClockLaunchBtn">${jyIcon('clock', 17)}<span>纯享壁纸时钟（停车防烧屏屏保）</span></button>
+            <button class="btn wp-clock-launch-btn" id="wpClockLaunchBtn">${jyIcon('clock', 17)}<span>纯享壁纸时钟（停车防烧屏相框）</span></button>
             <button class="cos-primary-btn" id="wpOkBtn" style="height:48px;padding:0 28px;font-size:15px;">完成</button>
           </div>
         </div>
@@ -1262,11 +1377,16 @@ export class PortalView {
         btn.addEventListener('click', () => {
           const id = btn.dataset.wpId as PortalConfig['wallpaper'] | undefined;
           if (!id) return;
-          if (id === 'custom' && !hasCustom) {
-            this.showToast('请在手机或 Mac 的 JY Cast「页面」中点击「从相册选择壁纸」上传图片');
-            return;
-          }
           this.opts.onUpdateWallpaper?.({ wallpaper: id });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-album-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const photoId = btn.dataset.albumId;
+          if (!photoId) return;
+          this.opts.onUpdateWallpaper?.({ wallpaper: 'custom', activeWallpaperId: photoId });
           renderModalInner();
         });
       });
@@ -1289,7 +1409,13 @@ export class PortalView {
       overlay.querySelector('#wpAutoRotateBtn')?.addEventListener('click', () => {
         const next = !getWallpaperAutoRotate();
         setWallpaperAutoRotate(next);
-        this.showToast(next ? '已开启每 5 分钟防烧屏壁纸自动轮播' : '已关闭壁纸自动轮播');
+        this.showToast(
+          next
+            ? album.length >= 2
+              ? '已开启每 5 分钟相册图集防烧屏轮播'
+              : '已开启每 5 分钟防烧屏壁纸自动轮播'
+            : '已关闭壁纸自动轮播'
+        );
         renderModalInner();
       });
 
@@ -1304,6 +1430,17 @@ export class PortalView {
       if (e.target === overlay) closeOverlayAnimated(overlay);
     });
     document.body.appendChild(overlay);
+
+    // 异步刷新手机最新相册图集列表
+    void authFetch('/api/wallpapers')
+      .then((res) => (res.ok ? (res.json() as Promise<WallpaperAlbumItem[]>) : null))
+      .then((items) => {
+        if (items && document.body.contains(overlay)) {
+          setWallpaperAlbum(items);
+          renderModalInner();
+        }
+      })
+      .catch(() => {});
   }
 
   private closeWallpaperClockScreen(animated = false): void {
@@ -1315,6 +1452,10 @@ export class PortalView {
       window.clearTimeout(this.wpClockDimTimer);
       this.wpClockDimTimer = null;
     }
+    if (this.wpClockRotateTimer !== null) {
+      window.clearInterval(this.wpClockRotateTimer);
+      this.wpClockRotateTimer = null;
+    }
     const el = document.getElementById('portalWallpaperClock');
     if (animated) closeOverlayAnimated(el);
     else el?.remove();
@@ -1323,6 +1464,7 @@ export class PortalView {
   private openWallpaperClockScreen(): void {
     this.closeWallpaperClockScreen();
     const cfg = this.opts.getConfig();
+    const album = getWallpaperAlbum();
     const resolved = buildWallpaperBackgroundCss(
       cfg.wallpaper === 'none'
         ? { ...cfg, wallpaper: getActiveWebTheme() === 'amoled' ? 'ltpo_stars' : 'nebula' }
@@ -1333,7 +1475,7 @@ export class PortalView {
     overlay.id = 'portalWallpaperClock';
     overlay.className = 'wp-clock-overlay';
     overlay.innerHTML = `
-      <div class="wp-clock-bg ${cfg.wallpaperBurnInGuard ? 'burn-in-guard' : ''} ${resolved.isCustomImage ? 'is-custom-photo' : ''}" style="background:${resolved.bgValue};"></div>
+      <div class="wp-clock-bg ${cfg.wallpaperBurnInGuard ? 'burn-in-guard' : ''} ${resolved.isCustomImage ? 'is-custom-photo' : ''}" id="wpClockBg" style="background:${resolved.bgValue};"></div>
       <div class="wp-clock-veil"></div>
       <div class="wp-clock-box" id="wpClockBox">
         <div class="wp-clock-time" id="wpClockTime">${formatNow()}</div>
@@ -1345,6 +1487,8 @@ export class PortalView {
 
     let lastMinute = formatNow();
     let driftIdx = 0;
+    let albumCursor = Math.max(0, album.findIndex((x) => x.id === cfg.activeWallpaperId));
+    const bgEl = overlay.querySelector('#wpClockBg') as HTMLElement;
     const box = overlay.querySelector('#wpClockBox') as HTMLElement;
     const timeEl = overlay.querySelector('#wpClockTime') as HTMLElement;
     const dateEl = overlay.querySelector('#wpClockDate') as HTMLElement;
@@ -1362,6 +1506,14 @@ export class PortalView {
 
     // Only updates DOM when minute changes (1Hz LTPO idle between minutes)
     this.wpClockTimer = window.setInterval(applyMinuteDrift, 5000);
+    // 图集数码相框轮播（每 5 分钟切下一张，兼顾防烧屏）
+    if (cfg.wallpaper === 'custom' && album.length >= 2 && getWallpaperAutoRotate()) {
+      this.wpClockRotateTimer = window.setInterval(() => {
+        albumCursor = (albumCursor + 1) % album.length;
+        const nextUrl = buildWallpaperPhotoUrl(album[albumCursor].id, cfg.wallpaperVersion || album[albumCursor].addedAt);
+        bgEl.style.background = `url("${nextUrl}") center / cover no-repeat`;
+      }, 300_000);
+    }
     // Auto-dims background to 78% veil after 3 minutes of inactivity
     this.wpClockDimTimer = window.setTimeout(() => {
       overlay.classList.add('deep-dim');
@@ -1375,7 +1527,7 @@ export class PortalView {
     const overlay = document.createElement('div');
     overlay.id = 'carcastAboutModal';
     overlay.className = 'cos-modal-backdrop';
-    const secStatus = info?.pinRequired ? '已开启 6 位局域网访问安全码' : '局域网直连（可在手机/Mac 端开启安全码）';
+    const secStatus = info?.pinRequired ? '已开启 6 位局域网访问安全码' : '局域网直连（可在手机端开启安全码）';
     overlay.innerHTML = `
       <div class="cos-modal-card">
         <div class="cos-modal-head">
@@ -1458,7 +1610,7 @@ export class PortalView {
         ? `${info.deviceName} · ${isLive ? (info.sourceName || '投屏运行中') : proReady ? '原生导航与直达就绪' : '座舱互联已就绪'}`
         : wsOk
           ? '设备已连接'
-          : '正在连接手机或 Mac...';
+          : '正在连接手机...';
     }
     if (fluidCta) fluidCta.textContent = isLive ? '切入投屏 →' : '实时投屏 →';
 
@@ -1468,7 +1620,7 @@ export class PortalView {
     const castBtn = document.getElementById('portalEnterCastBtn');
     if (castCard) castCard.classList.toggle('live', isLive);
     if (castTitle) castTitle.textContent = isLive ? `LIVE · ${info?.sourceName || '投屏运行中'}` : '实时投屏（增强功能）';
-    if (castSub) castSub.textContent = isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机 / Mac 屏幕并触摸反控';
+    if (castSub) castSub.textContent = isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机屏幕并触摸反控';
     if (castBtn) castBtn.textContent = isLive ? '观看 →' : '进入 →';
 
     if (proReady && typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
@@ -1498,7 +1650,7 @@ export class PortalView {
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.closeWallpaperClockScreen();
     this.unsubFs?.();
-    document.getElementById('portalWebShell')?.remove();
+    // 故意保留 keepAliveWebApps 后台运行，离开座舱也不中断背景音乐
     document.getElementById('portalLaunchingOverlay')?.remove();
     document.getElementById('portalNavModal')?.remove();
     document.getElementById('portalWallpaperModal')?.remove();

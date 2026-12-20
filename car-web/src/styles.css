@@ -769,7 +769,7 @@ body.light .cos-edge-vignette {
   background:
     radial-gradient(ellipse 55% 58% at 50% 42%, rgba(107, 33, 217, 0.28) 0%, rgba(8, 11, 18, 0.96) 72%),
     #080b12;
-  z-index: 4;
+  z-index: 12;
   text-align: center;
   padding: 24px;
 }
@@ -851,6 +851,22 @@ body.light .cos-edge-vignette {
   width: 404px;
   height: 72px;
   flex-direction: row;
+}
+
+.cast-dock-bar[data-mode="compact"] {
+  width: 72px;
+  height: 212px;
+}
+
+.cast-dock-bar[data-mode="compact"][data-edge="top"],
+.cast-dock-bar[data-mode="compact"][data-edge="bottom"] {
+  width: 212px;
+  height: 72px;
+}
+
+.cast-dock-bar[data-mode="compact"] .cast-nav-only,
+.cast-dock-bar[data-mode="compact"] .cast-dock-sep {
+  display: none;
 }
 
 .cast-dock-sep {
@@ -3194,25 +3210,26 @@ body.light.has-wallpaper .cos-chip-btn.active-chip {
 
 .wp-modal-card {
   width: min(1080px, 92vw);
-  max-height: 88vh;
+  max-height: 92vh;
   overflow-y: auto;
-  padding: 26px 28px;
+  padding: 20px 24px;
+  gap: 12px;
 }
 
 .wp-preset-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 18px;
+  gap: 11px;
+  margin-top: 8px;
 }
 
 .wp-preset-card {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  padding: 10px;
-  border-radius: 20px;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.05);
   border: 2px solid rgba(255, 255, 255, 0.12);
   color: var(--cos-text);
@@ -3237,8 +3254,8 @@ body.light.has-wallpaper .cos-chip-btn.active-chip {
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 92px;
-  border-radius: 14px;
+  height: 70px;
+  border-radius: 12px;
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
@@ -3290,10 +3307,10 @@ body.light.has-wallpaper .cos-chip-btn.active-chip {
 .wp-controls-bar {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
-  gap: 16px;
-  margin-top: 18px;
-  padding: 16px 18px;
-  border-radius: 20px;
+  gap: 14px;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border-radius: 18px;
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid var(--cos-border);
 }
@@ -3343,7 +3360,7 @@ body.light.has-wallpaper .cos-chip-btn.active-chip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 18px;
+  margin-top: 10px;
   gap: 12px;
 }
 
@@ -3550,6 +3567,270 @@ body.amoled .soda-icon.jy-tinted-box,
 body.amoled .cast-mini-ico.jy-tinted-box,
 body.amoled .nav-ico.jy-tinted-box {
   box-shadow: none;
+}
+
+/* ===== 无边框类原生 App 沉浸式网页容器（后台保活播歌 + 自动隐匿悬浮回城胶囊） ===== */
+.cos-web-shell-overlay.frameless {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  background: #0b0d14;
+  display: block;
+  animation: none;
+  isolation: isolate;
+}
+
+.web-shell-fallback-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: rgba(232, 236, 248, 0.78);
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.web-shell-fallback-hint span {
+  font-size: 13.5px;
+  color: rgba(232, 236, 248, 0.52);
+}
+
+.cos-web-shell-overlay.frameless .web-shell-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+
+.web-app-pill {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 40;
+  transform: translateZ(0);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(14, 17, 28, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.56);
+  transition: opacity 0.28s ease;
+}
+
+.web-app-pill.dim {
+  opacity: 0.42;
+}
+
+.web-app-pill:hover {
+  opacity: 1;
+}
+
+.web-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  min-width: 38px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f4f6fc;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.14s var(--cos-ease-spring), background 0.15s ease;
+}
+
+.web-pill-btn:active {
+  transform: scale(0.94);
+}
+
+.web-pill-btn.primary {
+  background: linear-gradient(145deg, var(--cos-accent-bright), var(--cos-accent));
+  border-color: transparent;
+  color: #ffffff;
+  padding: 0 15px;
+}
+
+.web-pill-btn.danger {
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.34);
+  background: rgba(239, 68, 68, 0.18);
+}
+
+.cos-bg-app-chip {
+  padding: 4px 6px 4px 12px !important;
+  gap: 6px !important;
+  border-color: rgba(139, 70, 247, 0.48) !important;
+  background: rgba(107, 33, 217, 0.22) !important;
+}
+
+body.light .cos-bg-app-chip {
+  background: rgba(107, 33, 217, 0.12) !important;
+  border-color: rgba(107, 33, 217, 0.36) !important;
+}
+
+.bg-app-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.bg-app-stop {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.light .bg-app-stop {
+  background: rgba(18, 21, 28, 0.10);
+}
+
+/* ===== 壁纸相册图集网格 ===== */
+.wp-preset-grid-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wp-album-sec {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--cos-border);
+}
+
+.wp-album-head {
+  margin-bottom: 8px;
+}
+
+.wp-album-head .wp-ctrl-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.wp-album-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 164px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.wp-album-tile {
+  position: relative;
+  padding: 0;
+  height: 76px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  background: #0d101b;
+  cursor: pointer;
+  transition: transform 0.14s var(--cos-ease-spring), border-color 0.15s ease;
+}
+
+.wp-album-tile:active {
+  transform: scale(0.95);
+}
+
+.wp-album-tile.active {
+  border-color: var(--cos-accent-bright);
+  box-shadow: 0 0 0 3px rgba(139, 70, 247, 0.30);
+}
+
+.wp-album-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.wp-album-idx {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(6, 9, 18, 0.68);
+}
+
+.wp-album-empty {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wp-album-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wp-album-empty-copy strong {
+  font-size: 14.5px;
+  color: var(--cos-text);
+}
+
+.wp-album-empty-copy span {
+  font-size: 12.5px;
+  color: var(--cos-text-sub);
+}
+
+body.light .wp-album-sec {
+  background: rgba(18, 21, 28, 0.035);
+  border-color: rgba(18, 21, 28, 0.09);
+}
+
+body.light .wp-album-tile {
+  border-color: rgba(18, 21, 28, 0.14);
+}
+
+body.light .wp-album-tile.active {
+  border-color: #6b21d9;
+  box-shadow: 0 0 0 3px rgba(107, 33, 217, 0.18);
+}
+
+body.light .wp-album-empty {
+  border-color: rgba(18, 21, 28, 0.22);
+  background: rgba(18, 21, 28, 0.03);
 }
 
 /* ===== 常规小屏 / 竖屏响应式降级 ===== */

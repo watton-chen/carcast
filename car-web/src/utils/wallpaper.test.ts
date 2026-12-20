@@ -5,6 +5,7 @@ import {
   CLOCK_DRIFT_OFFSETS,
   computeWallpaperScrimCss,
   nextAutoRotatePreset,
+  nextAutoRotateTarget,
   WALLPAPER_ORBIT_POINTS,
   WALLPAPER_PRESETS
 } from './wallpaper';
@@ -56,5 +57,19 @@ describe('wallpaper utils & LTPO burn-in guards', () => {
     expect(nextAutoRotatePreset('none')).toBe('nebula');
     expect(nextAutoRotatePreset('nebula')).toBe('aurora');
     expect(nextAutoRotatePreset('ltpo_stars')).toBe('nebula');
+
+    const album = [
+      { id: 'wp_a', addedAt: 1 },
+      { id: 'wp_b', addedAt: 2 },
+      { id: 'wp_c', addedAt: 3 }
+    ];
+    expect(nextAutoRotateTarget({ wallpaper: 'custom', activeWallpaperId: 'wp_a' }, album)).toEqual({
+      wallpaper: 'custom',
+      activeWallpaperId: 'wp_b'
+    });
+    expect(nextAutoRotateTarget({ wallpaper: 'custom', activeWallpaperId: 'wp_c' }, album)).toEqual({
+      wallpaper: 'custom',
+      activeWallpaperId: 'wp_a'
+    });
   });
 });

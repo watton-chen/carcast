@@ -53,4 +53,19 @@ describe('floatingSnap 4-edge magnetic snapping & auto-orientation', () => {
     expect(tallBottom.y).toBe(16);
     expect(tallBottom.y + tallBottom.maxHeight).toBe(878 - 14);
   });
+
+  it('snaps compact 3-key bar (72x212) cleanly in Virtual Display and Standby modes', () => {
+    const leftCompact = snapFabToNearestEdge(100, 480, 2032, 960, 72, 212);
+    expect(leftCompact.edge).toBe('left');
+    expect(leftCompact.width).toBe(72);
+    expect(leftCompact.height).toBe(212);
+
+    const bottomCompact = snapFabToNearestEdge(1016, 920, 2032, 960, 72, 212);
+    expect(bottomCompact.edge).toBe('bottom');
+    expect(bottomCompact.width).toBe(212);
+    expect(bottomCompact.height).toBe(72);
+
+    const pop = computePopoverPosition('bottom', bottomCompact.x, bottomCompact.y, 212, 72, 420, 480, 2032, 960);
+    expect(pop.y + Math.min(480, pop.maxHeight)).toBeLessThanOrEqual(bottomCompact.y - 14);
+  });
 });

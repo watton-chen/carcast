@@ -602,10 +602,21 @@ class CarCastServerService : Service() {
                     }
                 }
 
+                get("/api/wallpapers") {
+                    if (!ensureAuthorized(call)) return@get
+                    val album = configStore.existingWallpaperAlbum()
+                    call.respondText(json.encodeToString(album), ContentType.Application.Json)
+                }
+
                 get("/api/wallpaper") {
                     if (!ensureAuthorized(call)) return@get
-                    val wpFile = configStore.wallpaperFile
-                    if (!wpFile.exists() || !wpFile.isFile) {
+                    val reqId = call.request.queryParameters["id"]?.trim().orEmpty()
+                    val wpFile = if (reqId.isNotEmpty()) {
+                        configStore.wallpaperFileFor(reqId)
+                    } else {
+                        configStore.resolveActiveWallpaperFile()
+                    }
+                    if (wpFile == null || !wpFile.exists() || !wpFile.isFile) {
                         call.respondText("""{"error":"wallpaper not configured"}""", ContentType.Application.Json, HttpStatusCode.NotFound)
                         return@get
                     }
@@ -1450,6 +1461,7 @@ class CarCastServerService : Service() {
     private fun buildHostInfo(): HostInfo {
         val prefs = configStore.load()
         val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+        val albumCount = configStore.existingWallpaperAlbum(prefs).size
         return HostInfo(
             platform = "android",
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
@@ -1462,7 +1474,8 @@ class CarCastServerService : Service() {
             controlEnabled = controlEnabled && prefs.allowRemoteControl && (shizukuActive || CarCastAccessibilityService.isEnabled()),
             sourceName = if (rtcEngine.isVirtualMode) "独立虚拟副屏 (#${rtcEngine.activeDisplayId})" else "手机屏幕",
             customSiteConfigured = prefs.customSiteConfigured,
-            wallpaperConfigured = prefs.wallpaperConfigured && configStore.wallpaperFile.exists(),
+            wallpaperConfigured = albumCount > 0 || (prefs.wallpaperConfigured && configStore.wallpaperFile.exists()),
+            wallpaperCount = albumCount,
             connectedClients = wsClients.size,
             pinRequired = prefs.pinEnabled,
             appsAvailable = true,

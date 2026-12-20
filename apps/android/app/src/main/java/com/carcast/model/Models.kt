@@ -15,6 +15,12 @@ data class PortalWidget(
 )
 
 @Serializable
+data class WallpaperItem(
+    val id: String,
+    val addedAt: Long
+)
+
+@Serializable
 data class PortalConfig(
     val portalMode: String = "dashboard", // "dashboard" | "custom_site"
     val theme: String = "dark",           // "dark" | "light" | "amoled"
@@ -25,6 +31,7 @@ data class PortalConfig(
     val wallpaperDim: Int = 45,           // 20..75
     val wallpaperVersion: Long = 0L,
     val wallpaperBurnInGuard: Boolean = true,
+    val activeWallpaperId: String = "",
     val widgets: List<PortalWidget> = defaultWidgets()
 ) {
     companion object {
@@ -56,6 +63,7 @@ data class AppPreferences(
     val privacyPolicyVersion: String = "",
     val customSiteConfigured: Boolean = false,
     val wallpaperConfigured: Boolean = false,
+    val wallpaperAlbum: List<WallpaperItem> = emptyList(),
     val mediaRoots: List<MediaRootConfig> = emptyList(),
     val portalConfig: PortalConfig = PortalConfig()
 )
@@ -64,7 +72,7 @@ data class AppPreferences(
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "1.8.0",
+    val version: String = "1.8.5",
     val port: Int,
     val ips: List<String>,
     val casting: Boolean,
@@ -74,6 +82,7 @@ data class HostInfo(
     val sourceName: String,
     val customSiteConfigured: Boolean,
     val wallpaperConfigured: Boolean = false,
+    val wallpaperCount: Int = 0,
     val connectedClients: Int,
     val pinRequired: Boolean = false,
     val appsAvailable: Boolean = true,

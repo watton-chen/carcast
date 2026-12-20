@@ -218,11 +218,11 @@ export class MediaView {
         await this.loadList();
       } else {
         document.getElementById('mediaList')!.innerHTML =
-          '<div class="media-item">尚未在手机/Mac App 的「影音」页添加本地电影或音乐文件夹</div>';
+          '<div class="media-item">尚未在手机 JY Cast 的「影音」页添加本地电影或音乐文件夹</div>';
       }
     } catch {
       document.getElementById('mediaList')!.innerHTML =
-        '<div class="media-item">加载目录失败，请确认手机或 Mac 端服务已开启</div>';
+        '<div class="media-item">加载目录失败，请确认手机端 JY Cast 服务已开启</div>';
     }
   }
 

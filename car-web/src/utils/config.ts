@@ -17,6 +17,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   showStatusBar: true,
   customSiteEntry: 'index.html',
   wallpaper: 'none',
+  activeWallpaperId: '',
   wallpaperDim: 45,
   wallpaperVersion: 0,
   wallpaperBurnInGuard: true,
@@ -83,6 +84,7 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
 
   const rawWp = input.wallpaper as WallpaperPresetId | undefined;
   const wallpaper: WallpaperPresetId = rawWp && VALID_WALLPAPERS.has(rawWp) ? rawWp : 'none';
+  const activeWallpaperId = typeof input.activeWallpaperId === 'string' ? input.activeWallpaperId.trim() : '';
   const rawDim = typeof input.wallpaperDim === 'number' && Number.isFinite(input.wallpaperDim) ? input.wallpaperDim : 45;
   const wallpaperDim = Math.max(20, Math.min(75, Math.round(rawDim)));
   const wallpaperVersion = typeof input.wallpaperVersion === 'number' && Number.isFinite(input.wallpaperVersion) ? input.wallpaperVersion : 0;
@@ -96,6 +98,7 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
       ? input.customSiteEntry.trim()
       : 'index.html',
     wallpaper,
+    activeWallpaperId,
     wallpaperDim,
     wallpaperVersion,
     wallpaperBurnInGuard: input.wallpaperBurnInGuard !== false,

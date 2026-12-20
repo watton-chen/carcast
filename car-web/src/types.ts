@@ -15,6 +15,11 @@ export interface PortalWidget {
 
 export type WallpaperPresetId = 'none' | 'nebula' | 'aurora' | 'sunset' | 'ocean' | 'ltpo_stars' | 'custom';
 
+export interface WallpaperAlbumItem {
+  id: string;
+  addedAt: number;
+}
+
 export interface PortalConfig {
   portalMode: PortalMode;
   theme: 'dark' | 'light' | 'amoled';
@@ -22,6 +27,7 @@ export interface PortalConfig {
   showStatusBar: boolean;
   customSiteEntry: string;
   wallpaper: WallpaperPresetId;
+  activeWallpaperId: string;
   wallpaperDim: number;
   wallpaperVersion: number;
   wallpaperBurnInGuard: boolean;
@@ -29,7 +35,7 @@ export interface PortalConfig {
 }
 
 export interface HostInfo {
-  platform: 'macos' | 'android' | 'mock';
+  platform: 'android' | 'mock';
   deviceName: string;
   version: string;
   port: number;
@@ -41,6 +47,7 @@ export interface HostInfo {
   sourceName: string;
   customSiteConfigured: boolean;
   wallpaperConfigured?: boolean;
+  wallpaperCount?: number;
   connectedClients: number;
   pinRequired?: boolean;
   appsAvailable?: boolean;

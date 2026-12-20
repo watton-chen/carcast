@@ -4,7 +4,7 @@ JY Cast 在开发与构建过程中使用了以下优秀的开源项目，特此
 
 | 组件名称 | 适用平台 | 许可证 | 项目地址 |
 | :--- | :--- | :--- | :--- |
-| **WebRTC (stream-webrtc-android / stasel WebRTC)** | Android / macOS | BSD-3-Clause | https://webrtc.org |
+| **WebRTC (stream-webrtc-android)** | Android | BSD-3-Clause | https://webrtc.org |
 | **Ktor Server (CIO / WebSockets / PartialContent)** | Android | Apache-2.0 | https://ktor.io |
 | **Kotlin & kotlinx.coroutines / kotlinx.serialization** | Android | Apache-2.0 | https://kotlinlang.org |
 | **AndroidX / Jetpack Compose / Material3 / DocumentFile** | Android | Apache-2.0 | https://developer.android.com/jetpack |
