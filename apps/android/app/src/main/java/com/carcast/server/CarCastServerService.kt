@@ -112,6 +112,8 @@ class CarCastServerService : Service() {
         const val ACTION_UPDATE_QUALITY = "com.carcast.UPDATE_QUALITY"
         const val ACTION_STOP_CAST = "com.carcast.STOP_CAST"
         const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
+        const val ACTION_PHOTO_FRAME_CMD = "com.carcast.PHOTO_FRAME_CMD"
+        const val EXTRA_PHOTO_FRAME_ACTION = "photoFrameAction"
         const val EXTRA_AUTO_VIEWPORT = "autoViewport"
 
         const val EXTRA_RESULT_CODE = "resultCode"
@@ -445,6 +447,12 @@ class CarCastServerService : Service() {
             ACTION_RELOAD_CONFIG -> {
                 broadcastConfig()
                 broadcastStatus()
+            }
+            ACTION_PHOTO_FRAME_CMD -> {
+                val frameAction = intent.getStringExtra(EXTRA_PHOTO_FRAME_ACTION)?.trim().orEmpty()
+                if (frameAction in setOf("enter", "exit", "next", "prev")) {
+                    broadcastPhotoFrameCommand(frameAction)
+                }
             }
         }
         return START_STICKY
@@ -1661,7 +1669,16 @@ class CarCastServerService : Service() {
     }
 
     private fun broadcastConfig() {
-        val msg = """{"type":"config_updated","config":${json.encodeToString(configStore.load().portalConfig)}}"""
+        val prefs = configStore.load()
+        val album = configStore.existingWallpaperAlbum(prefs)
+        val msg = """{"type":"config_updated","config":${json.encodeToString(prefs.portalConfig)},"album":${json.encodeToString(album)}}"""
+        scope.launch {
+            wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
+        }
+    }
+
+    private fun broadcastPhotoFrameCommand(action: String) {
+        val msg = """{"type":"photo_frame_cmd","action":"$action"}"""
         scope.launch {
             wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
         }

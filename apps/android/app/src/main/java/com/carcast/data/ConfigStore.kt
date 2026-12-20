@@ -202,7 +202,7 @@ class ConfigStore(private val context: Context) {
      * 2. 若相册提供非 seekable 虚拟流，自动单次拷贝至本地缓存文件后二次解码（含 BitmapFactory 兜底）
      * 3. 统一绘制到 ARGB_8888 画布并压缩为最长边 ≤ 2032px 的 JPEG，彻底杜绝硬件位图/F16/透明通道编码失败
      */
-    fun importWallpaperUris(uris: List<Uri>, maxAlbumSize: Int = 20): Int {
+    fun importWallpaperUris(uris: List<Uri>, maxAlbumSize: Int = 30): Int {
         if (uris.isEmpty()) return 0
         val maxDim = 2032
         val addedItems = mutableListOf<WallpaperItem>()

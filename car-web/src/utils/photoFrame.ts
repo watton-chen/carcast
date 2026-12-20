@@ -1,0 +1,660 @@
+import type { PortalConfig, WallpaperAlbumItem } from '../types';
+import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from './fullscreen';
+import { jyIcon } from './icons';
+import { closeOverlayAnimated } from './motion';
+import { safeLocalStorage } from './storage';
+import { getActiveWebTheme } from './theme';
+import {
+  buildWallpaperBackgroundCss,
+  buildWallpaperPhotoUrl,
+  CLOCK_DRIFT_OFFSETS,
+  getWallpaperAlbum
+} from './wallpaper';
+
+export type PhotoFrameLayout = 'gallery' | 'full' | 'pure' | 'aod';
+export type PhotoFrameFit = 'smart' | 'cover';
+export type PhotoFrameBrightness = 'normal' | 'soft' | 'dim';
+export type PhotoFrameIntervalSec = 15 | 30 | 60 | 300;
+export type PhotoFrameIdleMin = 0 | 1 | 3 | 5;
+
+export interface PhotoFramePrefs {
+  layout: PhotoFrameLayout;
+  fit: PhotoFrameFit;
+  intervalSec: PhotoFrameIntervalSec;
+  brightness: PhotoFrameBrightness;
+  idleAutoEnterMin: PhotoFrameIdleMin;
+  autoDimAfter3Min: boolean;
+}
+
+const PREFS_KEY = 'jycast_photo_frame_prefs_v1';
+
+export const DEFAULT_PHOTO_FRAME_PREFS: PhotoFramePrefs = {
+  layout: 'gallery',
+  fit: 'smart',
+  intervalSec: 30,
+  brightness: 'soft',
+  idleAutoEnterMin: 0,
+  autoDimAfter3Min: true
+};
+
+export const PHOTO_FRAME_LAYOUTS: ReadonlyArray<{ id: PhotoFrameLayout; label: string; desc: string }> = [
+  { id: 'gallery', label: '画廊双屏', desc: '左时钟 + 右无裁切相框（超宽屏首选）' },
+  { id: 'full', label: '沉浸满屏', desc: '高清大图跨屏淡入淡出 + 底部微光时钟' },
+  { id: 'pure', label: '极简纯图', desc: '零遮挡纯赏照片 + 右下角精致小时钟' },
+  { id: 'aod', label: '极暗 OLED', desc: '纯黑 LTPO 省电息屏 + 防烧屏漂移画窗' }
+];
+
+export const PHOTO_FRAME_INTERVALS: ReadonlyArray<{ sec: PhotoFrameIntervalSec; label: string }> = [
+  { sec: 15, label: '15秒' },
+  { sec: 30, label: '30秒' },
+  { sec: 60, label: '1分钟' },
+  { sec: 300, label: '5分钟' }
+];
+
+export const PHOTO_FRAME_IDLE_OPTIONS: ReadonlyArray<{ min: PhotoFrameIdleMin; label: string }> = [
+  { min: 0, label: '关闭' },
+  { min: 1, label: '1 分钟' },
+  { min: 3, label: '3 分钟' },
+  { min: 5, label: '5 分钟' }
+];
+
+export function loadPhotoFramePrefs(): PhotoFramePrefs {
+  try {
+    const raw = safeLocalStorage.getItem(PREFS_KEY);
+    if (!raw) return { ...DEFAULT_PHOTO_FRAME_PREFS };
+    const parsed = JSON.parse(raw) as Partial<PhotoFramePrefs>;
+    const layout: PhotoFrameLayout =
+      parsed.layout === 'gallery' || parsed.layout === 'full' || parsed.layout === 'pure' || parsed.layout === 'aod'
+        ? parsed.layout
+        : DEFAULT_PHOTO_FRAME_PREFS.layout;
+    const fit: PhotoFrameFit = parsed.fit === 'cover' ? 'cover' : 'smart';
+    const intervalSec: PhotoFrameIntervalSec =
+      parsed.intervalSec === 15 || parsed.intervalSec === 30 || parsed.intervalSec === 60 || parsed.intervalSec === 300
+        ? parsed.intervalSec
+        : DEFAULT_PHOTO_FRAME_PREFS.intervalSec;
+    const brightness: PhotoFrameBrightness =
+      parsed.brightness === 'normal' || parsed.brightness === 'soft' || parsed.brightness === 'dim'
+        ? parsed.brightness
+        : DEFAULT_PHOTO_FRAME_PREFS.brightness;
+    const idleAutoEnterMin: PhotoFrameIdleMin =
+      parsed.idleAutoEnterMin === 0 || parsed.idleAutoEnterMin === 1 || parsed.idleAutoEnterMin === 3 || parsed.idleAutoEnterMin === 5
+        ? parsed.idleAutoEnterMin
+        : DEFAULT_PHOTO_FRAME_PREFS.idleAutoEnterMin;
+    return {
+      layout,
+      fit,
+      intervalSec,
+      brightness,
+      idleAutoEnterMin,
+      autoDimAfter3Min: typeof parsed.autoDimAfter3Min === 'boolean' ? parsed.autoDimAfter3Min : true
+    };
+  } catch {
+    return { ...DEFAULT_PHOTO_FRAME_PREFS };
+  }
+}
+
+export function savePhotoFramePrefs(next: PhotoFramePrefs): void {
+  safeLocalStorage.setItem(PREFS_KEY, JSON.stringify(next));
+}
+
+export function getLayoutLabel(layout: PhotoFrameLayout): string {
+  return PHOTO_FRAME_LAYOUTS.find((x) => x.id === layout)?.label || '画廊双屏';
+}
+
+export function getIntervalLabel(sec: PhotoFrameIntervalSec): string {
+  return PHOTO_FRAME_INTERVALS.find((x) => x.sec === sec)?.label || '30秒';
+}
+
+export function nextPhotoIndex(current: number, total: number, step: number): number {
+  if (total <= 0) return 0;
+  return ((current + step) % total + total) % total;
+}
+
+export interface PhotoFrameLaunchOptions {
+  getConfig: () => PortalConfig;
+  getNowPlayingText?: () => string;
+  onSyncActivePhoto?: (photoId: string) => void;
+  onClosed?: () => void;
+}
+
+/**
+ * 车机专用「息屏相框」全屏组件：
+ * - 支持 4 种版式（画廊双屏 / 沉浸满屏 / 极简纯图 / 极暗 OLED）
+ * - 支持竖图智能无裁切 + 柔光模糊氛围衬底
+ * - 双图层 GPU Crossfade 淡入淡出切图，零闪烁
+ * - 左右滑动切图 / 单击呼出控制胶囊 / 双击或按退出返回座舱
+ * - LTPO OLED 每分钟离散防烧屏漂移 + 3 分钟自动深暗省电
+ */
+export class PhotoFrameController {
+  private readonly opts: PhotoFrameLaunchOptions;
+  private overlay: HTMLElement | null = null;
+  private prefs: PhotoFramePrefs = loadPhotoFramePrefs();
+  private album: WallpaperAlbumItem[] = [];
+  private cursor = 0;
+  private activeSlot: 'a' | 'b' = 'a';
+  private paused = false;
+  private controlsVisible = false;
+  private lastMinute = '';
+  private driftIdx = 0;
+
+  private clockTimer: number | null = null;
+  private slideTimer: number | null = null;
+  private dimTimer: number | null = null;
+  private controlsTimer: number | null = null;
+  private offFs: (() => void) | null = null;
+  private lastTapTs = 0;
+
+  private readonly onKeyDownBound = (ev: KeyboardEvent) => {
+    if (!this.overlay) return;
+    if (ev.key === 'Escape') {
+      this.close(true);
+    } else if (ev.key === 'ArrowRight') {
+      this.stepPhoto(1);
+    } else if (ev.key === 'ArrowLeft') {
+      this.stepPhoto(-1);
+    } else if (ev.key === ' ') {
+      ev.preventDefault();
+      this.togglePause();
+    }
+  };
+
+  constructor(opts: PhotoFrameLaunchOptions) {
+    this.opts = opts;
+  }
+
+  isOpen(): boolean {
+    return Boolean(this.overlay && document.body.contains(this.overlay));
+  }
+
+  getPrefs(): PhotoFramePrefs {
+    return { ...this.prefs };
+  }
+
+  updatePrefs(patch: Partial<PhotoFramePrefs>): PhotoFramePrefs {
+    this.prefs = { ...this.prefs, ...patch };
+    savePhotoFramePrefs(this.prefs);
+    if (this.overlay) {
+      this.applyVisualState();
+      this.restartSlideTimer();
+      this.restartDimTimer();
+      this.syncControlLabels();
+    }
+    return this.getPrefs();
+  }
+
+  open(): void {
+    this.close(false);
+    this.prefs = loadPhotoFramePrefs();
+    this.album = [...getWallpaperAlbum()];
+    const cfg = this.opts.getConfig();
+    const initialIdx = this.album.findIndex((i) => i.id === cfg.activeWallpaperId);
+    this.cursor = initialIdx >= 0 ? initialIdx : 0;
+    this.paused = false;
+    this.activeSlot = 'a';
+    this.controlsVisible = false;
+    this.driftIdx = 0;
+    this.lastMinute = formatClockNow();
+
+    const overlay = document.createElement('div');
+    overlay.id = 'portalPhotoFrame';
+    overlay.className = 'pf-overlay';
+    overlay.innerHTML = `
+      <!-- 双图层全屏模糊氛围底（竖图无裁切/画廊模式使用） -->
+      <div class="pf-ambient-layer">
+        <div class="pf-ambient-slot active" id="pfAmbA"></div>
+        <div class="pf-ambient-slot" id="pfAmbB"></div>
+      </div>
+
+      <!-- 满屏/纯图模式双图层高清照片 -->
+      <div class="pf-stage-full" id="pfStageFull">
+        <div class="pf-photo-slot active" id="pfFullA"><img class="pf-img" alt="" decoding="async" /></div>
+        <div class="pf-photo-slot" id="pfFullB"><img class="pf-img" alt="" decoding="async" /></div>
+        <div class="pf-preset-fallback" id="pfPresetBg"></div>
+      </div>
+
+      <div class="pf-veil" id="pfVeil"></div>
+
+      <!-- 主内容排版层（4 套版式通过 data-layout 切换） -->
+      <div class="pf-layout-body" id="pfLayoutBody">
+        <div class="pf-clock-panel" id="pfClockPanel">
+          <div class="pf-time" id="pfTime">${this.lastMinute}</div>
+          <div class="pf-date" id="pfDate">${formatDateLongCN()}</div>
+          <div class="pf-meta-row">
+            <span class="pf-meta-badge" id="pfCountBadge"></span>
+            <span class="pf-meta-badge pf-ltpo-badge">${jyIcon('shield', 14)}<span>LTPO 防烧屏</span></span>
+          </div>
+          <div class="pf-np-line" id="pfNpLine" style="display:none;"></div>
+        </div>
+
+        <!-- 画廊双屏 / 极暗 OLED 专用圆角相框舞台 -->
+        <div class="pf-frame-card" id="pfFrameCard">
+          <div class="pf-card-slot active" id="pfCardA"><img class="pf-card-img" alt="" decoding="async" /></div>
+          <div class="pf-card-slot" id="pfCardB"><img class="pf-card-img" alt="" decoding="async" /></div>
+          <div class="pf-card-preset" id="pfCardPreset"></div>
+          <div class="pf-card-empty" id="pfCardEmpty" style="display:none;">
+            <span>${jyIcon('camera', 34)}</span>
+            <strong>在手机 JY Cast 批量导入照片</strong>
+            <small>支持最多 30 张高清相册轮播 · 竖图智能不裁切</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部轻触呼出悬浮控制胶囊 -->
+      <div class="pf-controls-bar" id="pfControlsBar">
+        <div class="pf-ctrl-group" id="pfNavGroup">
+          <button class="pf-ctrl-btn icon" id="pfPrevBtn" title="上一张">${jyIcon('prev', 18)}</button>
+          <button class="pf-ctrl-btn icon" id="pfPauseBtn" title="暂停/继续轮播">${jyIcon('pause', 18)}</button>
+          <button class="pf-ctrl-btn icon" id="pfNextBtn" title="下一张">${jyIcon('next', 18)}</button>
+        </div>
+        <div class="pf-ctrl-sep" id="pfNavSep"></div>
+        <button class="pf-ctrl-btn" id="pfLayoutBtn"></button>
+        <button class="pf-ctrl-btn" id="pfIntervalBtn"></button>
+        <button class="pf-ctrl-btn" id="pfFitBtn"></button>
+        <button class="pf-ctrl-btn" id="pfBrightBtn"></button>
+        <button class="pf-ctrl-btn icon" id="pfFsBtn" title="全屏">${jyIcon('fullscreen', 18)}</button>
+        <button class="pf-ctrl-btn exit" id="pfExitBtn">退出相框</button>
+      </div>
+
+      <div class="pf-quick-hint" id="pfQuickHint">轻触唤出控制 · 左右滑动切图 · 双击返回座舱</div>
+    `;
+
+    document.body.appendChild(overlay);
+    this.overlay = overlay;
+
+    this.bindOverlayEvents(overlay);
+    this.applyVisualState();
+    this.renderCurrentPhoto(true);
+    this.syncControlLabels();
+    this.showControlsTemporarily(4200);
+
+    // 每 5 秒检查一次分钟变更，静态分钟间 0 DOM 写入（保持 LTPO 1Hz 省电）
+    this.clockTimer = window.setInterval(() => this.tickClockAndDrift(), 5_000);
+    this.restartSlideTimer();
+    this.restartDimTimer();
+    window.addEventListener('keydown', this.onKeyDownBound);
+    this.offFs = onFullscreenChange(() => this.syncFullscreenBtn());
+    this.syncFullscreenBtn();
+  }
+
+  refreshAlbumFromStore(): void {
+    const latest = [...getWallpaperAlbum()];
+    const prevId = this.album[this.cursor]?.id || '';
+    this.album = latest;
+    if (!this.overlay) return;
+    if (latest.length === 0) {
+      this.cursor = 0;
+    } else {
+      const idx = latest.findIndex((x) => x.id === prevId);
+      this.cursor = idx >= 0 ? idx : Math.min(this.cursor, latest.length - 1);
+    }
+    this.renderCurrentPhoto(false);
+    this.syncControlLabels();
+    this.restartSlideTimer();
+  }
+
+  stepPhoto(delta: number): void {
+    if (!this.overlay) return;
+    if (this.album.length <= 1) return;
+    this.cursor = nextPhotoIndex(this.cursor, this.album.length, delta);
+    this.renderCurrentPhoto(false);
+    this.syncControlLabels();
+    this.restartSlideTimer();
+    this.wakeFromDeepDim();
+    const item = this.album[this.cursor];
+    if (item) this.opts.onSyncActivePhoto?.(item.id);
+  }
+
+  togglePause(): void {
+    this.paused = !this.paused;
+    this.syncControlLabels();
+    this.restartSlideTimer();
+    this.showControlsTemporarily(4500);
+  }
+
+  close(animated = true): void {
+    if (this.clockTimer !== null) {
+      window.clearInterval(this.clockTimer);
+      this.clockTimer = null;
+    }
+    if (this.slideTimer !== null) {
+      window.clearInterval(this.slideTimer);
+      this.slideTimer = null;
+    }
+    if (this.dimTimer !== null) {
+      window.clearTimeout(this.dimTimer);
+      this.dimTimer = null;
+    }
+    if (this.controlsTimer !== null) {
+      window.clearTimeout(this.controlsTimer);
+      this.controlsTimer = null;
+    }
+    window.removeEventListener('keydown', this.onKeyDownBound);
+    this.offFs?.();
+    this.offFs = null;
+
+    const el = this.overlay;
+    this.overlay = null;
+    if (!el) return;
+    if (animated) {
+      closeOverlayAnimated(el, () => this.opts.onClosed?.());
+    } else {
+      el.remove();
+      this.opts.onClosed?.();
+    }
+  }
+
+  private bindOverlayEvents(overlay: HTMLElement): void {
+    const bar = overlay.querySelector('#pfControlsBar') as HTMLElement;
+    bar.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      this.wakeFromDeepDim();
+      this.showControlsTemporarily(5500);
+    });
+    bar.addEventListener('click', (ev) => ev.stopPropagation());
+
+    overlay.querySelector('#pfPrevBtn')?.addEventListener('click', () => {
+      this.stepPhoto(-1);
+      this.showControlsTemporarily(5500);
+    });
+    overlay.querySelector('#pfNextBtn')?.addEventListener('click', () => {
+      this.stepPhoto(1);
+      this.showControlsTemporarily(5500);
+    });
+    overlay.querySelector('#pfPauseBtn')?.addEventListener('click', () => this.togglePause());
+
+    overlay.querySelector('#pfLayoutBtn')?.addEventListener('click', () => {
+      const idx = PHOTO_FRAME_LAYOUTS.findIndex((x) => x.id === this.prefs.layout);
+      const next = PHOTO_FRAME_LAYOUTS[(idx + 1) % PHOTO_FRAME_LAYOUTS.length].id;
+      this.updatePrefs({ layout: next });
+      this.showControlsTemporarily(5500);
+    });
+
+    overlay.querySelector('#pfIntervalBtn')?.addEventListener('click', () => {
+      const idx = PHOTO_FRAME_INTERVALS.findIndex((x) => x.sec === this.prefs.intervalSec);
+      const next = PHOTO_FRAME_INTERVALS[(idx + 1) % PHOTO_FRAME_INTERVALS.length].sec;
+      this.updatePrefs({ intervalSec: next });
+      this.showControlsTemporarily(5500);
+    });
+
+    overlay.querySelector('#pfFitBtn')?.addEventListener('click', () => {
+      this.updatePrefs({ fit: this.prefs.fit === 'smart' ? 'cover' : 'smart' });
+      this.showControlsTemporarily(5500);
+    });
+
+    overlay.querySelector('#pfBrightBtn')?.addEventListener('click', () => {
+      const order: PhotoFrameBrightness[] = ['normal', 'soft', 'dim'];
+      const next = order[(order.indexOf(this.prefs.brightness) + 1) % order.length];
+      this.updatePrefs({ brightness: next });
+      this.showControlsTemporarily(5500);
+    });
+
+    overlay.querySelector('#pfFsBtn')?.addEventListener('click', () => {
+      void toggleBrowserFullscreen(document.documentElement).then(() => this.syncFullscreenBtn());
+      this.showControlsTemporarily(5500);
+    });
+
+    overlay.querySelector('#pfExitBtn')?.addEventListener('click', () => this.close(true));
+
+    // 手势支持：左右滑动切图 / 单击唤出或隐藏控制条 / 双击退出息屏相框
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    overlay.addEventListener('pointerdown', (ev) => {
+      if ((ev.target as HTMLElement).closest('#pfControlsBar')) return;
+      tracking = true;
+      startX = ev.clientX;
+      startY = ev.clientY;
+    });
+
+    overlay.addEventListener('pointerup', (ev) => {
+      if (!tracking) return;
+      tracking = false;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      this.wakeFromDeepDim();
+
+      if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        this.stepPhoto(dx < 0 ? 1 : -1);
+        return;
+      }
+
+      if (Math.hypot(dx, dy) < 18) {
+        const now = performance.now();
+        if (now - this.lastTapTs < 340) {
+          this.lastTapTs = 0;
+          this.close(true);
+        } else {
+          this.lastTapTs = now;
+          if (this.controlsVisible) {
+            this.hideControls();
+          } else {
+            this.showControlsTemporarily(5500);
+          }
+        }
+      }
+    });
+  }
+
+  private applyVisualState(): void {
+    if (!this.overlay) return;
+    this.overlay.dataset.layout = this.prefs.layout;
+    this.overlay.dataset.fit = this.prefs.fit;
+    this.overlay.dataset.brightness = this.prefs.brightness;
+  }
+
+  private renderCurrentPhoto(immediate: boolean): void {
+    if (!this.overlay) return;
+    const cfg = this.opts.getConfig();
+    const hasPhotos = this.album.length > 0;
+    const presetBg = this.overlay.querySelector('#pfPresetBg') as HTMLElement;
+    const cardPreset = this.overlay.querySelector('#pfCardPreset') as HTMLElement;
+    const cardEmpty = this.overlay.querySelector('#pfCardEmpty') as HTMLElement;
+    const fullA = this.overlay.querySelector('#pfFullA') as HTMLElement;
+    const fullB = this.overlay.querySelector('#pfFullB') as HTMLElement;
+    const cardA = this.overlay.querySelector('#pfCardA') as HTMLElement;
+    const cardB = this.overlay.querySelector('#pfCardB') as HTMLElement;
+    const ambA = this.overlay.querySelector('#pfAmbA') as HTMLElement;
+    const ambB = this.overlay.querySelector('#pfAmbB') as HTMLElement;
+
+    if (!hasPhotos) {
+      const resolved = buildWallpaperBackgroundCss(
+        cfg.wallpaper === 'none' || cfg.wallpaper === 'custom'
+          ? { ...cfg, wallpaper: getActiveWebTheme() === 'amoled' ? 'ltpo_stars' : 'nebula' }
+          : cfg,
+        false
+      );
+      presetBg.style.display = 'block';
+      presetBg.style.background = resolved.bgValue;
+      cardPreset.style.display = 'block';
+      cardPreset.style.background = resolved.bgValue;
+      cardEmpty.style.display = 'flex';
+      fullA.classList.remove('active');
+      fullB.classList.remove('active');
+      cardA.classList.remove('active');
+      cardB.classList.remove('active');
+      ambA.style.backgroundImage = 'none';
+      ambB.style.backgroundImage = 'none';
+      return;
+    }
+
+    presetBg.style.display = 'none';
+    cardPreset.style.display = 'none';
+    cardEmpty.style.display = 'none';
+
+    const item = this.album[this.cursor] || this.album[0];
+    const url = buildWallpaperPhotoUrl(item.id, cfg.wallpaperVersion || item.addedAt);
+    const nextSlot: 'a' | 'b' = immediate ? 'a' : this.activeSlot === 'a' ? 'b' : 'a';
+
+    const applyToSlot = () => {
+      if (!this.overlay) return;
+      const targetFull = nextSlot === 'a' ? fullA : fullB;
+      const prevFull = nextSlot === 'a' ? fullB : fullA;
+      const targetCard = nextSlot === 'a' ? cardA : cardB;
+      const prevCard = nextSlot === 'a' ? cardB : cardA;
+      const targetAmb = nextSlot === 'a' ? ambA : ambB;
+      const prevAmb = nextSlot === 'a' ? ambB : ambA;
+
+      const fImg = targetFull.querySelector('img') as HTMLImageElement;
+      const cImg = targetCard.querySelector('img') as HTMLImageElement;
+      fImg.src = url;
+      cImg.src = url;
+      targetAmb.style.backgroundImage = `url("${url}")`;
+
+      targetFull.classList.add('active');
+      prevFull.classList.remove('active');
+      targetCard.classList.add('active');
+      prevCard.classList.remove('active');
+      targetAmb.classList.add('active');
+      prevAmb.classList.remove('active');
+      this.activeSlot = nextSlot;
+    };
+
+    if (immediate) {
+      applyToSlot();
+    } else {
+      const pre = new Image();
+      pre.onload = () => applyToSlot();
+      pre.onerror = () => applyToSlot();
+      pre.src = url;
+    }
+  }
+
+  private tickClockAndDrift(): void {
+    if (!this.overlay) return;
+    const nowStr = formatClockNow();
+    const npEl = this.overlay.querySelector('#pfNpLine') as HTMLElement | null;
+    const npText = this.opts.getNowPlayingText?.() || '';
+    if (npEl) {
+      if (npText) {
+        npEl.textContent = `♪ ${npText}`;
+        npEl.style.display = 'block';
+      } else {
+        npEl.style.display = 'none';
+      }
+    }
+
+    if (nowStr === this.lastMinute) return;
+    this.lastMinute = nowStr;
+    const timeEl = this.overlay.querySelector('#pfTime');
+    const dateEl = this.overlay.querySelector('#pfDate');
+    const clockPanel = this.overlay.querySelector('#pfClockPanel') as HTMLElement | null;
+    if (timeEl) timeEl.textContent = nowStr;
+    if (dateEl) dateEl.textContent = formatDateLongCN();
+
+    if (clockPanel && this.opts.getConfig().wallpaperBurnInGuard) {
+      this.driftIdx = (this.driftIdx + 1) % CLOCK_DRIFT_OFFSETS.length;
+      const [dx, dy] = CLOCK_DRIFT_OFFSETS[this.driftIdx];
+      clockPanel.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    }
+  }
+
+  private restartSlideTimer(): void {
+    if (this.slideTimer !== null) {
+      window.clearInterval(this.slideTimer);
+      this.slideTimer = null;
+    }
+    if (!this.overlay || this.paused || this.album.length < 2) return;
+    this.slideTimer = window.setInterval(() => {
+      this.stepPhoto(1);
+    }, this.prefs.intervalSec * 1000);
+  }
+
+  private restartDimTimer(): void {
+    if (this.dimTimer !== null) {
+      window.clearTimeout(this.dimTimer);
+      this.dimTimer = null;
+    }
+    if (!this.overlay) return;
+    this.overlay.classList.remove('deep-dim');
+    if (this.prefs.autoDimAfter3Min) {
+      this.dimTimer = window.setTimeout(() => {
+        this.overlay?.classList.add('deep-dim');
+      }, 180_000);
+    }
+  }
+
+  private wakeFromDeepDim(): void {
+    if (!this.overlay) return;
+    if (this.overlay.classList.contains('deep-dim')) {
+      this.overlay.classList.remove('deep-dim');
+    }
+    this.restartDimTimer();
+  }
+
+  private showControlsTemporarily(ms: number): void {
+    if (!this.overlay) return;
+    this.controlsVisible = true;
+    this.overlay.classList.add('show-controls');
+    if (this.controlsTimer !== null) window.clearTimeout(this.controlsTimer);
+    this.controlsTimer = window.setTimeout(() => {
+      this.hideControls();
+    }, ms);
+  }
+
+  private hideControls(): void {
+    this.controlsVisible = false;
+    this.overlay?.classList.remove('show-controls');
+    if (this.controlsTimer !== null) {
+      window.clearTimeout(this.controlsTimer);
+      this.controlsTimer = null;
+    }
+  }
+
+  private syncFullscreenBtn(): void {
+    const btn = this.overlay?.querySelector('#pfFsBtn');
+    if (!btn) return;
+    btn.innerHTML = jyIcon(isFullscreenActive() ? 'exitFullscreen' : 'fullscreen', 18);
+  }
+
+  private syncControlLabels(): void {
+    if (!this.overlay) return;
+    const hasMulti = this.album.length >= 2;
+    const navGroup = this.overlay.querySelector('#pfNavGroup') as HTMLElement | null;
+    const navSep = this.overlay.querySelector('#pfNavSep') as HTMLElement | null;
+    if (navGroup) navGroup.style.display = hasMulti ? 'flex' : 'none';
+    if (navSep) navSep.style.display = hasMulti ? 'block' : 'none';
+
+    const pauseBtn = this.overlay.querySelector('#pfPauseBtn');
+    if (pauseBtn) pauseBtn.innerHTML = jyIcon(this.paused ? 'play' : 'pause', 18);
+
+    const layoutBtn = this.overlay.querySelector('#pfLayoutBtn');
+    if (layoutBtn) layoutBtn.textContent = `版式 · ${getLayoutLabel(this.prefs.layout)}`;
+
+    const intBtn = this.overlay.querySelector('#pfIntervalBtn') as HTMLElement | null;
+    if (intBtn) {
+      intBtn.style.display = hasMulti ? 'inline-flex' : 'none';
+      intBtn.textContent = `轮播 · ${getIntervalLabel(this.prefs.intervalSec)}`;
+    }
+
+    const fitBtn = this.overlay.querySelector('#pfFitBtn');
+    if (fitBtn) fitBtn.textContent = this.prefs.fit === 'smart' ? '画面 · 不裁切' : '画面 · 铺满';
+
+    const brBtn = this.overlay.querySelector('#pfBrightBtn');
+    if (brBtn) {
+      const bTxt = this.prefs.brightness === 'normal' ? '标准' : this.prefs.brightness === 'soft' ? '柔光' : '极暗';
+      brBtn.textContent = `亮度 · ${bTxt}`;
+    }
+
+    const countBadge = this.overlay.querySelector('#pfCountBadge') as HTMLElement | null;
+    if (countBadge) {
+      if (this.album.length > 0) {
+        const cur = String(this.cursor + 1).padStart(2, '0');
+        const tot = String(this.album.length).padStart(2, '0');
+        countBadge.textContent = `相册 ${cur} / ${tot}${this.paused && hasMulti ? ' · 已暂停' : ''}`;
+      } else {
+        countBadge.textContent = '默认光场壁纸';
+      }
+    }
+  }
+}
+
+function formatClockNow(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatDateLongCN(): string {
+  const d = new Date();
+  const weeks = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  return `${d.getMonth() + 1}月${d.getDate()}日 · ${weeks[d.getDay()]}`;
+}

@@ -433,7 +433,7 @@ private fun CarCastMainScreen(
     }
 
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(20)
+        ActivityResultContracts.PickMultipleVisualMedia(30)
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) importWallpapersAsync(uris)
     }
@@ -725,6 +725,22 @@ private fun CarCastMainScreen(
                             store.clearWallpaper()
                             saveAndNotify(store.load())
                             Toast.makeText(ctx, "已清空自定义壁纸图集", Toast.LENGTH_SHORT).show()
+                        },
+                        onPhotoFrameCommand = { frameAct ->
+                            if (!serverRunning) {
+                                Toast.makeText(ctx, "请先在「智联」页启动车机服务", Toast.LENGTH_SHORT).show()
+                            } else {
+                                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                                    action = CarCastServerService.ACTION_PHOTO_FRAME_CMD
+                                    putExtra(CarCastServerService.EXTRA_PHOTO_FRAME_ACTION, frameAct)
+                                })
+                                val tip = when (frameAct) {
+                                    "enter" -> "已指令车机进入息屏相框"
+                                    "next" -> "已切换车机相框下一张"
+                                    else -> "已指令车机退出息屏相框"
+                                }
+                                Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     )
 
@@ -1321,7 +1337,8 @@ private fun PortalEditorTab(
     onClearCustomSite: () -> Unit,
     onPickWallpaper: () -> Unit,
     onRemoveWallpaper: (String) -> Unit,
-    onClearWallpaper: () -> Unit
+    onClearWallpaper: () -> Unit,
+    onPhotoFrameCommand: (String) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
     var newTitle by remember { mutableStateOf("") }
@@ -1455,8 +1472,8 @@ private fun PortalEditorTab(
     val wallpaperCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("车机座舱壁纸与相册图集（含 LTPO 防烧屏）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Text("支持内置暗色护屏预设或手机相册批量多选（最多 20 张），车机大屏可直接点选切换并按 5 分钟自动巡展", fontSize = 11.5.sp, color = palette.textSecondary)
+                Text("车机自定义壁纸与息屏相框（含 LTPO 防烧屏）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("支持手机相册批量多选（最多 30 张高清大图），车机端支持 4 种息屏相框版式、无裁切竖图适配与防烧屏轮播", fontSize = 11.5.sp, color = palette.textSecondary)
 
                 val wpPresetsRow1 = listOf(
                     "none" to "默认光场",
@@ -1506,7 +1523,7 @@ private fun PortalEditorTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "我的相册图集（${prefs.wallpaperAlbum.size} / 20）",
+                                "我的相册图集（${prefs.wallpaperAlbum.size} / 30）",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.textPrimary
@@ -1554,7 +1571,7 @@ private fun PortalEditorTab(
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
-                            if (prefs.wallpaperAlbum.isNotEmpty()) "批量添加壁纸（${prefs.wallpaperAlbum.size}/20）" else "批量添加相册壁纸（多选）",
+                            if (prefs.wallpaperAlbum.isNotEmpty()) "批量添加壁纸（${prefs.wallpaperAlbum.size}/30）" else "批量添加相册壁纸（多选）",
                             fontSize = 13.sp
                         )
                     }
@@ -1631,6 +1648,35 @@ private fun PortalEditorTab(
                             onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperBurnInGuard = it)))
                         }
                     )
+                }
+
+                HorizontalDivider(color = palette.divider)
+                Text("车机「息屏相框」一键遥控", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("驻车休息时一键将车机大屏切入电子相框，支持画廊双屏、满屏轮播与 LTPO 极暗省电", fontSize = 11.sp, color = palette.textSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = { onPhotoFrameCommand("enter") },
+                        colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text("开启息屏相框", fontSize = 12.5.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onPhotoFrameCommand("next") },
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text("下一张", fontSize = 12.5.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onPhotoFrameCommand("exit") },
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text("退出相框", fontSize = 12.5.sp)
+                    }
                 }
             }
         }

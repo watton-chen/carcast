@@ -20,7 +20,13 @@ const SAFETY_ACK_KEY = 'carcast_driving_safety_ack_v1';
 
 let currentConfig: PortalConfig = structuredClone(DEFAULT_PORTAL_CONFIG);
 let currentInfo: HostInfo | null = null;
-let activeView: { destroy: () => void; render?: () => void; patchStatus?: () => void } | null = null;
+let activeView: {
+  destroy: () => void;
+  render?: () => void;
+  patchStatus?: () => void;
+  handlePhotoFrameCommand?: (action: string) => void;
+  onAlbumUpdated?: () => void;
+} | null = null;
 let currentRoute = normalizeRoute(window.location.pathname);
 let currentMediaFilter: 'all' | 'video' | 'audio' = parseMediaFilter(window.location.search);
 
@@ -307,10 +313,32 @@ async function bootstrap(): Promise<void> {
         else activeView?.render?.();
       }
     } else if (msg.type === 'config_updated' && msg.config) {
+      if (Array.isArray(msg.album)) {
+        setWallpaperAlbum(msg.album as WallpaperAlbumItem[]);
+      } else {
+        void authFetch('/api/wallpapers')
+          .then((r) => (r.ok ? (r.json() as Promise<WallpaperAlbumItem[]>) : null))
+          .then((items) => {
+            if (items) {
+              setWallpaperAlbum(items);
+              activeView?.onAlbumUpdated?.();
+            }
+          })
+          .catch(() => {});
+      }
       currentConfig = normalizeConfig(msg.config as Partial<PortalConfig>);
       applyWebTheme(currentConfig.theme, true);
       applyWallpaperState(currentConfig, currentRoute === '/cast');
+      activeView?.onAlbumUpdated?.();
       if (currentRoute === '/portal') activeView?.render?.();
+    } else if (msg.type === 'photo_frame_cmd' && typeof msg.action === 'string') {
+      const act = msg.action;
+      if (act === 'enter' && currentRoute !== '/portal') {
+        navigate('/portal');
+      }
+      if (currentRoute === '/portal') {
+        activeView?.handlePhotoFrameCommand?.(act);
+      }
     }
   });
 

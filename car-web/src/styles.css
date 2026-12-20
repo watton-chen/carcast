@@ -3939,6 +3939,557 @@ body.light .wp-album-empty {
   }
 }
 
+/* ============================================================================
+ * JY Cast v1.9.1 旗舰「自定义壁纸 + 息屏相框」样式（LTPO 1Hz 护屏 + 双层 Crossfade）
+ * ============================================================================ */
+.cos-pf-launch-chip {
+  background: rgba(107, 33, 217, 0.22) !important;
+  border-color: rgba(139, 70, 247, 0.45) !important;
+  color: #ede6ff !important;
+}
+
+body.light .cos-pf-launch-chip {
+  background: rgba(246, 242, 255, 0.94) !important;
+  border-color: rgba(107, 33, 217, 0.36) !important;
+  color: #5b21b6 !important;
+}
+
+.wp-modal-card {
+  padding: 20px 24px !important;
+  gap: 12px !important;
+  max-height: calc(100vh - 36px) !important;
+  overflow-y: auto;
+}
+
+.wp-modal-card .wp-preset-grid-6 {
+  gap: 10px !important;
+}
+
+.wp-modal-card .wp-preset-card {
+  padding: 8px 10px !important;
+  gap: 5px !important;
+}
+
+.wp-modal-card .wp-thumb {
+  height: 54px !important;
+}
+
+.wp-modal-card .wp-album-sec {
+  padding: 10px 14px !important;
+  gap: 8px !important;
+}
+
+.wp-modal-card .wp-album-tile {
+  height: 62px !important;
+}
+
+.wp-modal-card .wp-controls-bar {
+  padding: 10px 14px !important;
+  gap: 10px 20px !important;
+}
+
+.wp-pf-settings-bar {
+  margin-top: 0;
+  display: grid !important;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 10px 16px !important;
+}
+
+.wp-modal-card .wp-pill-btn {
+  height: 36px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+}
+
+.wp-modal-card .wp-modal-foot {
+  margin-top: 2px !important;
+}
+
+.wp-clock-launch-primary {
+  height: 48px;
+  padding: 0 26px;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 全屏息屏相框宿主（严格限定暗画布变量，浅色主题绝不串色） */
+.pf-overlay {
+  --cos-text: #eef2ff;
+  --cos-text-sub: rgba(232, 238, 255, 0.72);
+  color-scheme: dark only;
+  position: fixed;
+  inset: 0;
+  z-index: 960;
+  background: #000000;
+  color: #eef2ff;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+/* 模糊氛围背景层（双槽 Crossfade） */
+.pf-ambient-layer,
+.pf-stage-full,
+.pf-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pf-ambient-slot {
+  position: absolute;
+  inset: -44px;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(42px) saturate(1.18) brightness(0.46);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: opacity;
+}
+
+.pf-ambient-slot.active {
+  opacity: 1;
+}
+
+.pf-overlay[data-layout="aod"] .pf-ambient-layer {
+  opacity: 0;
+}
+
+/* 满屏/纯图双槽高清照片 */
+.pf-photo-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: opacity;
+}
+
+.pf-photo-slot.active {
+  opacity: 1;
+}
+
+.pf-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.pf-overlay[data-fit="cover"] .pf-img {
+  object-fit: cover;
+}
+
+.pf-preset-fallback {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+/* 画廊与极暗 OLED 模式隐藏全屏直出图，改用右侧/居中圆角相框舞台 */
+.pf-overlay[data-layout="gallery"] .pf-stage-full,
+.pf-overlay[data-layout="aod"] .pf-stage-full {
+  display: none;
+}
+
+/* 亮度与自动深暗蒙层 */
+.pf-veil {
+  background: rgba(4, 6, 14, 0.24);
+  transition: background-color 1.1s ease;
+}
+
+.pf-overlay[data-brightness="normal"] .pf-veil {
+  background: rgba(4, 6, 14, 0.12);
+}
+
+.pf-overlay[data-brightness="soft"] .pf-veil {
+  background: rgba(4, 6, 14, 0.30);
+}
+
+.pf-overlay[data-brightness="dim"] .pf-veil {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+.pf-overlay[data-layout="pure"][data-brightness="normal"] .pf-veil {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.pf-overlay[data-layout="aod"] .pf-veil {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.pf-overlay.deep-dim .pf-veil {
+  background: rgba(0, 0, 0, 0.78);
+}
+
+/* 主排版层 */
+.pf-layout-body {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 44px 56px 96px;
+  gap: 54px;
+  transition: opacity 1.1s ease;
+}
+
+.pf-overlay.deep-dim .pf-layout-body {
+  opacity: 0.68;
+}
+
+/* 版式 1：画廊双屏（左侧时钟 + 右侧完整圆角画框，专为 2032×960 超宽屏与手机竖图设计） */
+.pf-clock-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: transform 0.8s var(--cos-ease-spring);
+  will-change: transform;
+}
+
+.pf-overlay[data-layout="gallery"] .pf-clock-panel {
+  width: 36%;
+  min-width: 340px;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.pf-time {
+  font-size: clamp(92px, 8.2vw, 156px);
+  font-weight: 260;
+  line-height: 0.94;
+  letter-spacing: -0.045em;
+  color: #f3f6ff;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 10px 36px rgba(0, 0, 0, 0.52);
+}
+
+.pf-date {
+  font-size: clamp(20px, 1.5vw, 28px);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgba(236, 240, 255, 0.86);
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+.pf-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.pf-meta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(12, 16, 28, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(236, 240, 255, 0.88);
+}
+
+.pf-np-line {
+  margin-top: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(216, 198, 255, 0.90);
+  max-width: 420px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 圆角艺术相框容器 */
+.pf-frame-card {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  max-height: 760px;
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(8, 10, 18, 0.24);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.48);
+}
+
+.pf-card-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+  will-change: opacity;
+}
+
+.pf-card-slot.active {
+  opacity: 1;
+}
+
+.pf-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.pf-overlay[data-fit="cover"] .pf-card-img {
+  object-fit: cover;
+}
+
+.pf-card-preset {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.pf-card-empty {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 24px;
+  color: rgba(238, 242, 255, 0.92);
+  background: rgba(6, 9, 18, 0.42);
+}
+
+.pf-card-empty strong {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.pf-card-empty small {
+  font-size: 14px;
+  color: rgba(232, 238, 255, 0.70);
+}
+
+/* 版式 2：沉浸满屏（隐藏右侧相框卡，左下角柔光大时钟） */
+.pf-overlay[data-layout="full"] .pf-frame-card,
+.pf-overlay[data-layout="pure"] .pf-frame-card {
+  display: none;
+}
+
+.pf-overlay[data-layout="full"] .pf-layout-body {
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 40px 56px 104px;
+}
+
+.pf-overlay[data-layout="full"] .pf-clock-panel {
+  align-items: flex-start;
+  text-align: left;
+  padding: 20px 26px;
+  border-radius: 24px;
+  background: linear-gradient(155deg, rgba(10, 14, 26, 0.56) 0%, rgba(10, 14, 26, 0.28) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.pf-overlay[data-layout="full"] .pf-time {
+  font-size: clamp(78px, 6.2vw, 118px);
+}
+
+/* 版式 3：极简纯图（仅右下角精致半透小时钟，最大程度纯享照片） */
+.pf-overlay[data-layout="pure"] .pf-layout-body {
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 36px 46px 104px;
+}
+
+.pf-overlay[data-layout="pure"] .pf-clock-panel {
+  align-items: flex-end;
+  text-align: right;
+  padding: 12px 20px;
+  border-radius: 18px;
+  background: rgba(6, 9, 18, 0.44);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  gap: 4px;
+}
+
+.pf-overlay[data-layout="pure"] .pf-time {
+  font-size: 54px;
+  font-weight: 400;
+}
+
+.pf-overlay[data-layout="pure"] .pf-date {
+  font-size: 15px;
+}
+
+.pf-overlay[data-layout="pure"] .pf-meta-row,
+.pf-overlay[data-layout="pure"] .pf-np-line {
+  display: none !important;
+}
+
+/* 版式 4：极暗 OLED（纯黑 LTPO 90%+ 像素全灭 + 居中柔光画窗） */
+.pf-overlay[data-layout="aod"] {
+  background: #000000;
+}
+
+.pf-overlay[data-layout="aod"] .pf-layout-body {
+  justify-content: center;
+  gap: 64px;
+  padding: 48px 88px 104px;
+}
+
+.pf-overlay[data-layout="aod"] .pf-clock-panel {
+  align-items: flex-start;
+  text-align: left;
+  opacity: 0.86;
+}
+
+.pf-overlay[data-layout="aod"] .pf-time {
+  font-size: clamp(92px, 7.6vw, 144px);
+  color: #cdd5e8;
+  text-shadow: none;
+}
+
+.pf-overlay[data-layout="aod"] .pf-date {
+  color: rgba(205, 213, 232, 0.68);
+  text-shadow: none;
+}
+
+.pf-overlay[data-layout="aod"] .pf-frame-card {
+  flex: 0 0 min(560px, 44vw);
+  height: min(420px, 56vh);
+  border-radius: 24px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: #050508;
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+/* 底部轻触唤出毛玻璃控制胶囊（5.5 秒无操作自动淡出） */
+.pf-controls-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate3d(-50%, 16px, 0);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 999px;
+  background: rgba(14, 18, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease, transform 0.24s var(--cos-ease-spring);
+  max-width: calc(100vw - 32px);
+  overflow-x: auto;
+}
+
+.pf-overlay.show-controls .pf-controls-bar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.pf-ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pf-ctrl-sep {
+  width: 1px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.16);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.pf-ctrl-btn {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef2ff;
+  font-size: 13.5px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.14s var(--cos-ease-spring), background-color 0.14s ease;
+}
+
+.pf-ctrl-btn.icon {
+  width: 44px;
+  padding: 0;
+}
+
+.pf-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pf-ctrl-btn:active {
+  transform: scale(0.93);
+}
+
+.pf-ctrl-btn.exit {
+  background: linear-gradient(135deg, #8b46f7, #6b21d9);
+  border-color: rgba(196, 181, 253, 0.40);
+  color: #ffffff;
+  padding: 0 18px;
+}
+
+.pf-quick-hint {
+  position: fixed;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  z-index: 5;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.54);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(232, 238, 255, 0.78);
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.pf-overlay.show-controls .pf-quick-hint {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

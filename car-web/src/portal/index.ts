@@ -6,9 +6,17 @@ import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/ico
 import { applyStaggerReveal, closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
 import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
 import {
-  buildWallpaperBackgroundCss,
+  loadPhotoFramePrefs,
+  PHOTO_FRAME_IDLE_OPTIONS,
+  PHOTO_FRAME_INTERVALS,
+  PHOTO_FRAME_LAYOUTS,
+  PhotoFrameController,
+  type PhotoFrameIdleMin,
+  type PhotoFrameIntervalSec,
+  type PhotoFrameLayout
+} from '../utils/photoFrame';
+import {
   buildWallpaperPhotoUrl,
-  CLOCK_DRIFT_OFFSETS,
   getWallpaperAlbum,
   getWallpaperAutoRotate,
   getWallpaperLabel,
@@ -72,10 +80,10 @@ export class PortalView {
   private lastClockStr = '';
   private nowPlayingTimer: number | null = null;
   private toastTimer: number | null = null;
-  private wpClockTimer: number | null = null;
-  private wpClockDimTimer: number | null = null;
-  private wpClockRotateTimer: number | null = null;
+  private idleFrameTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
+  private readonly photoFrame: PhotoFrameController;
+  private readonly onUserActivityBound = () => this.resetIdlePhotoFrameTimer();
 
   private stageTab: StageTab = 'featured';
   private phoneFilter: PhoneAppFilter = 'car';
@@ -92,11 +100,62 @@ export class PortalView {
 
   constructor(opts: PortalViewOptions) {
     this.opts = opts;
+    this.photoFrame = new PhotoFrameController({
+      getConfig: () => this.opts.getConfig(),
+      getNowPlayingText: () => {
+        if (this.nowPlaying?.active && this.nowPlaying.title) {
+          return this.nowPlaying.artist ? `${this.nowPlaying.title} · ${this.nowPlaying.artist}` : this.nowPlaying.title;
+        }
+        return '';
+      },
+      onSyncActivePhoto: (photoId) => {
+        if (this.opts.getConfig().wallpaper === 'custom') {
+          this.opts.onUpdateWallpaper?.({ wallpaper: 'custom', activeWallpaperId: photoId });
+        }
+      },
+      onClosed: () => this.resetIdlePhotoFrameTimer()
+    });
     this.render();
     this.clockTimer = window.setInterval(() => this.updateClock(), 1000);
     this.ensureProDataIfReady();
     this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4500);
     this.unsubFs = onFullscreenChange(() => this.syncDockFullscreenBtn());
+    window.addEventListener('pointerdown', this.onUserActivityBound, { passive: true });
+    window.addEventListener('keydown', this.onUserActivityBound, { passive: true });
+    this.resetIdlePhotoFrameTimer();
+  }
+
+  handlePhotoFrameCommand(action: string): void {
+    if (action === 'enter') {
+      this.photoFrame.open();
+    } else if (action === 'exit') {
+      this.photoFrame.close(true);
+    } else if (action === 'next') {
+      if (!this.photoFrame.isOpen()) this.photoFrame.open();
+      this.photoFrame.stepPhoto(1);
+    } else if (action === 'prev') {
+      if (!this.photoFrame.isOpen()) this.photoFrame.open();
+      this.photoFrame.stepPhoto(-1);
+    }
+  }
+
+  onAlbumUpdated(): void {
+    this.photoFrame.refreshAlbumFromStore();
+  }
+
+  private resetIdlePhotoFrameTimer(): void {
+    if (this.idleFrameTimer !== null) {
+      window.clearTimeout(this.idleFrameTimer);
+      this.idleFrameTimer = null;
+    }
+    const idleMin = loadPhotoFramePrefs().idleAutoEnterMin;
+    if (idleMin <= 0 || this.photoFrame.isOpen()) return;
+    this.idleFrameTimer = window.setTimeout(() => {
+      if (this.photoFrame.isOpen()) return;
+      if (this.opts.getInfo()?.casting) return;
+      if (document.querySelector('.cos-modal-backdrop') || document.querySelector('.cos-web-shell-overlay')) return;
+      this.photoFrame.open();
+    }, idleMin * 60_000);
   }
 
   private syncDockFullscreenBtn(): void {
@@ -271,6 +330,7 @@ export class PortalView {
           ` : ''}
           <div class="cos-chip"><span>${escapeHtml(lanHost)}</span></div>
           <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${jyIcon('wallpaper', 16)}<span>${escapeHtml(wpText)}</span></button>
+          <button class="cos-chip cos-chip-btn cos-pf-launch-chip" id="photoFrameBtn" title="一键进入息屏电子相框">${jyIcon('clock', 16)}<span>息屏相框</span></button>
           <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeIcon}<span>${themeText}</span></button>
           <div class="cos-chip" id="topDateChip">${formatDateShortCN()}</div>
         </div>
@@ -328,6 +388,7 @@ export class PortalView {
       }
     });
     main.querySelector('#wallpaperBtn')?.addEventListener('click', () => this.openWallpaperModal(info));
+    main.querySelector('#photoFrameBtn')?.addEventListener('click', () => this.openWallpaperClockScreen());
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
       const next = cycleWebTheme(activeTheme);
       if (this.opts.onSelectTheme) {
@@ -1318,18 +1379,29 @@ export class PortalView {
           <div class="wp-album-empty">
             <span class="wp-empty-ico">${jyIcon('camera', 26)}</span>
             <div class="wp-album-empty-copy">
-              <strong>支持手机相册多选导入图集（最多 20 张）</strong>
-              <span>在手机 JY Cast「页面」点击「从相册添加壁纸（支持多选）」，导入后将自动同步到这里并支持防烧屏定时轮播。</span>
+              <strong>支持手机相册多选导入图集（最多 30 张）</strong>
+              <span>在手机 JY Cast「页面」点击「批量添加相册壁纸（多选）」，导入后实时同步到这里，支持息屏相框无裁切轮播。</span>
             </div>
           </div>
         `;
+
+      const pfPrefs = this.photoFrame.getPrefs();
+      const layoutPillsHtml = PHOTO_FRAME_LAYOUTS.map(
+        (l) => `<button class="wp-pill-btn ${pfPrefs.layout === l.id ? 'active' : ''}" data-pf-layout="${l.id}">${escapeHtml(l.label)}</button>`
+      ).join('');
+      const intervalPillsHtml = PHOTO_FRAME_INTERVALS.map(
+        (iv) => `<button class="wp-pill-btn ${pfPrefs.intervalSec === iv.sec ? 'active' : ''}" data-pf-int="${iv.sec}">${escapeHtml(iv.label)}</button>`
+      ).join('');
+      const idlePillsHtml = PHOTO_FRAME_IDLE_OPTIONS.map(
+        (opt) => `<button class="wp-pill-btn ${pfPrefs.idleAutoEnterMin === opt.min ? 'active' : ''}" data-pf-idle="${opt.min}">${escapeHtml(opt.label)}</button>`
+      ).join('');
 
       overlay.innerHTML = `
         <div class="cos-modal-card wp-modal-card">
           <div class="cos-modal-head">
             <div>
-              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>座舱壁纸与相册图集中心</span></div>
-              <div class="cos-modal-sub">内置 6 套低眩光预设 + 手机相册多图集轮播 · 投屏播放页自动隐藏壁纸，保障 60fps 硬解流畅</div>
+              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>自定义壁纸与息屏相框中心</span></div>
+              <div class="cos-modal-sub">支持手机相册最多 30 张高清图集 · 4 套息屏相框版式与竖图无裁切适配 · LTPO 1Hz 防烧屏</div>
             </div>
             <button class="cast-pop-close" id="wpCloseBtn" aria-label="关闭">✕</button>
           </div>
@@ -1342,7 +1414,7 @@ export class PortalView {
 
           <div class="wp-controls-bar">
             <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">背景压暗蒙层（护眼防烧屏）</span>
+              <span class="wp-ctrl-label">桌面背景压暗蒙层</span>
               <div class="wp-dim-pills">
                 <button class="wp-pill-btn ${cfg.wallpaperDim <= 35 ? 'active' : ''}" data-wp-dim="30">清透 30%</button>
                 <button class="wp-pill-btn ${cfg.wallpaperDim > 35 && cfg.wallpaperDim < 58 ? 'active' : ''}" data-wp-dim="45">适中 45%</button>
@@ -1351,21 +1423,36 @@ export class PortalView {
             </div>
 
             <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">LTPO OLED 防烧屏护盾（保持 1Hz 省电）</span>
+              <span class="wp-ctrl-label">LTPO OLED 防烧屏护盾</span>
               <div class="wp-dim-pills">
                 <button class="wp-pill-btn ${cfg.wallpaperBurnInGuard ? 'active' : ''}" id="wpGuardToggleBtn">
-                  ${jyIcon('shield', 16)}<span>微移与峰值降亮：${cfg.wallpaperBurnInGuard ? '已开启' : '已关闭'}</span>
+                  ${jyIcon('shield', 16)}<span>微移与降亮：${cfg.wallpaperBurnInGuard ? '开' : '关'}</span>
                 </button>
                 <button class="wp-pill-btn ${autoRotate ? 'active' : ''}" id="wpAutoRotateBtn">
-                  ${jyIcon('refresh', 16)}<span>5 分钟轮播${hasCustom && album.length >= 2 ? '（图集）' : ''}：${autoRotate ? '已开启' : '关闭'}</span>
+                  ${jyIcon('refresh', 16)}<span>桌面 5 分钟轮播：${autoRotate ? '开' : '关'}</span>
                 </button>
               </div>
             </div>
           </div>
 
+          <div class="wp-controls-bar wp-pf-settings-bar">
+            <div class="wp-ctrl-group">
+              <span class="wp-ctrl-label">息屏相框默认版式</span>
+              <div class="wp-dim-pills">${layoutPillsHtml}</div>
+            </div>
+            <div class="wp-ctrl-group">
+              <span class="wp-ctrl-label">相框切图间隔</span>
+              <div class="wp-dim-pills">${intervalPillsHtml}</div>
+            </div>
+            <div class="wp-ctrl-group">
+              <span class="wp-ctrl-label">待机无操作自动进入息屏相框</span>
+              <div class="wp-dim-pills">${idlePillsHtml}</div>
+            </div>
+          </div>
+
           <div class="cos-modal-actions wp-modal-foot">
-            <button class="btn wp-clock-launch-btn" id="wpClockLaunchBtn">${jyIcon('clock', 17)}<span>纯享壁纸时钟（停车防烧屏相框）</span></button>
-            <button class="cos-primary-btn" id="wpOkBtn" style="height:48px;padding:0 28px;font-size:15px;">完成</button>
+            <button class="cos-primary-btn wp-clock-launch-primary" id="wpClockLaunchBtn">${jyIcon('clock', 18)}<span>立即进入息屏相框</span></button>
+            <button class="btn" id="wpOkBtn" style="height:48px;padding:0 24px;font-size:15px;">完成</button>
           </div>
         </div>
       `;
@@ -1420,6 +1507,33 @@ export class PortalView {
         renderModalInner();
       });
 
+      overlay.querySelectorAll<HTMLButtonElement>('[data-pf-layout]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const layout = btn.dataset.pfLayout as PhotoFrameLayout | undefined;
+          if (!layout) return;
+          this.photoFrame.updatePrefs({ layout });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-pf-int]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const sec = Number(btn.dataset.pfInt || 30) as PhotoFrameIntervalSec;
+          this.photoFrame.updatePrefs({ intervalSec: sec });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-pf-idle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const min = Number(btn.dataset.pfIdle || 0) as PhotoFrameIdleMin;
+          this.photoFrame.updatePrefs({ idleAutoEnterMin: min });
+          this.resetIdlePhotoFrameTimer();
+          this.showToast(min > 0 ? `已开启：桌面无操作 ${min} 分钟后自动进入息屏相框` : '已关闭自动进入息屏相框');
+          renderModalInner();
+        });
+      });
+
       overlay.querySelector('#wpClockLaunchBtn')?.addEventListener('click', () => {
         close();
         this.openWallpaperClockScreen();
@@ -1445,82 +1559,11 @@ export class PortalView {
   }
 
   private closeWallpaperClockScreen(animated = false): void {
-    if (this.wpClockTimer !== null) {
-      window.clearInterval(this.wpClockTimer);
-      this.wpClockTimer = null;
-    }
-    if (this.wpClockDimTimer !== null) {
-      window.clearTimeout(this.wpClockDimTimer);
-      this.wpClockDimTimer = null;
-    }
-    if (this.wpClockRotateTimer !== null) {
-      window.clearInterval(this.wpClockRotateTimer);
-      this.wpClockRotateTimer = null;
-    }
-    const el = document.getElementById('portalWallpaperClock');
-    if (animated) closeOverlayAnimated(el);
-    else el?.remove();
+    this.photoFrame.close(animated);
   }
 
   private openWallpaperClockScreen(): void {
-    this.closeWallpaperClockScreen();
-    const cfg = this.opts.getConfig();
-    const album = getWallpaperAlbum();
-    const resolved = buildWallpaperBackgroundCss(
-      cfg.wallpaper === 'none'
-        ? { ...cfg, wallpaper: getActiveWebTheme() === 'amoled' ? 'ltpo_stars' : 'nebula' }
-        : cfg
-    );
-
-    const overlay = document.createElement('div');
-    overlay.id = 'portalWallpaperClock';
-    overlay.className = 'wp-clock-overlay';
-    overlay.innerHTML = `
-      <div class="wp-clock-bg ${cfg.wallpaperBurnInGuard ? 'burn-in-guard' : ''} ${resolved.isCustomImage ? 'is-custom-photo' : ''}" id="wpClockBg" style="background:${resolved.bgValue};"></div>
-      <div class="wp-clock-veil"></div>
-      <div class="wp-clock-box" id="wpClockBox">
-        <div class="wp-clock-time" id="wpClockTime">${formatNow()}</div>
-        <div class="wp-clock-date" id="wpClockDate">${formatDateLongCN()}</div>
-        <div class="wp-clock-hint">${jyIcon('shield', 15)}<span>LTPO 防烧屏漂移保护中 · 3 分钟自动深暗省电 · 轻触任意处返回座舱</span></div>
-      </div>
-    `;
-    document.body.appendChild(overlay);
-
-    let lastMinute = formatNow();
-    let driftIdx = 0;
-    let albumCursor = Math.max(0, album.findIndex((x) => x.id === cfg.activeWallpaperId));
-    const bgEl = overlay.querySelector('#wpClockBg') as HTMLElement;
-    const box = overlay.querySelector('#wpClockBox') as HTMLElement;
-    const timeEl = overlay.querySelector('#wpClockTime') as HTMLElement;
-    const dateEl = overlay.querySelector('#wpClockDate') as HTMLElement;
-
-    const applyMinuteDrift = () => {
-      const nowStr = formatNow();
-      if (nowStr === lastMinute) return;
-      lastMinute = nowStr;
-      timeEl.textContent = nowStr;
-      dateEl.textContent = formatDateLongCN();
-      driftIdx = (driftIdx + 1) % CLOCK_DRIFT_OFFSETS.length;
-      const [dx, dy] = CLOCK_DRIFT_OFFSETS[driftIdx];
-      box.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-    };
-
-    // Only updates DOM when minute changes (1Hz LTPO idle between minutes)
-    this.wpClockTimer = window.setInterval(applyMinuteDrift, 5000);
-    // 图集数码相框轮播（每 5 分钟切下一张，兼顾防烧屏）
-    if (cfg.wallpaper === 'custom' && album.length >= 2 && getWallpaperAutoRotate()) {
-      this.wpClockRotateTimer = window.setInterval(() => {
-        albumCursor = (albumCursor + 1) % album.length;
-        const nextUrl = buildWallpaperPhotoUrl(album[albumCursor].id, cfg.wallpaperVersion || album[albumCursor].addedAt);
-        bgEl.style.background = `url("${nextUrl}") center / cover no-repeat`;
-      }, 300_000);
-    }
-    // Auto-dims background to 78% veil after 3 minutes of inactivity
-    this.wpClockDimTimer = window.setTimeout(() => {
-      overlay.classList.add('deep-dim');
-    }, 180_000);
-
-    overlay.addEventListener('click', () => this.closeWallpaperClockScreen(true));
+    this.photoFrame.open();
   }
 
   private openAboutModal(info: HostInfo | null): void {
@@ -1649,7 +1692,10 @@ export class PortalView {
     if (this.clockTimer !== null) window.clearInterval(this.clockTimer);
     if (this.nowPlayingTimer !== null) window.clearInterval(this.nowPlayingTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
-    this.closeWallpaperClockScreen();
+    if (this.idleFrameTimer !== null) window.clearTimeout(this.idleFrameTimer);
+    window.removeEventListener('pointerdown', this.onUserActivityBound);
+    window.removeEventListener('keydown', this.onUserActivityBound);
+    this.closeWallpaperClockScreen(false);
     this.unsubFs?.();
     // 故意保留 keepAliveWebApps 后台运行，离开座舱也不中断背景音乐
     document.getElementById('portalLaunchingOverlay')?.remove();
