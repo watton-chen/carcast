@@ -4,7 +4,7 @@ import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
 import { applyStaggerReveal, closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
-import { applyWebTheme, cycleWebTheme, getActiveWebTheme, type WebTheme } from '../utils/theme';
+import { applyWebTheme, cycleWebTheme, getActiveWebTheme, getWebThemeLabel, WEB_THEMES, type WebTheme } from '../utils/theme';
 import {
   loadPhotoFramePrefs,
   PHOTO_FRAME_IDLE_OPTIONS,
@@ -13,7 +13,8 @@ import {
   PhotoFrameController,
   type PhotoFrameIdleMin,
   type PhotoFrameIntervalSec,
-  type PhotoFrameLayout
+  type PhotoFrameLayout,
+  type PhotoFrameMediaKey
 } from '../utils/photoFrame';
 import {
   buildWallpaperPhotoUrl,
@@ -108,12 +109,8 @@ export class PortalView {
     this.opts = opts;
     this.photoFrame = new PhotoFrameController({
       getConfig: () => this.opts.getConfig(),
-      getNowPlayingText: () => {
-        if (this.nowPlaying?.active && this.nowPlaying.title) {
-          return this.nowPlaying.artist ? `${this.nowPlaying.title} · ${this.nowPlaying.artist}` : this.nowPlaying.title;
-        }
-        return '';
-      },
+      getNowPlaying: () => this.nowPlaying,
+      onMediaCommand: (code) => this.dispatchMediaKey(code),
       onSyncActivePhoto: (photoId) => {
         if (this.opts.getConfig().wallpaper === 'custom') {
           this.opts.onUpdateWallpaper?.({ wallpaper: 'custom', activeWallpaperId: photoId });
@@ -312,6 +309,36 @@ export class PortalView {
       }
     }
     this.updateVinylRingDom();
+    this.photoFrame.syncNowPlaying();
+  }
+
+  private dispatchMediaKey(code: PhotoFrameMediaKey): void {
+    this.opts.ws.sendJson({ type: 'control', payload: { t: 'key', code } });
+    // 若 WS 短暂重连，走 HTTP 兜底确保息屏相框切歌同样 100% 响应
+    if (!this.opts.isWsConnected()) {
+      void authFetch('/api/media-control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      }).catch(() => {});
+    }
+    if (code === 'MEDIA_PLAY_PAUSE') {
+      if (this.nowPlaying?.active) {
+        this.nowPlaying = { ...this.nowPlaying, playing: !this.nowPlaying.playing };
+        this.updateNowPlayingDom();
+      } else {
+        this.nowPlaying = {
+          active: true,
+          playing: true,
+          title: '手机音乐播放中',
+          artist: '已连接手机音频',
+          packageName: ''
+        };
+        this.vinylProgress = 0.24;
+        this.updateNowPlayingDom();
+      }
+    }
+    window.setTimeout(() => void this.pollNowPlaying(), 650);
   }
 
   render(): void {
@@ -389,8 +416,15 @@ export class PortalView {
           ? '设备已连接'
           : '正在连接手机...';
       const lanHost = info?.ips?.[0] ? `${info.ips[0]}:${info.port}` : window.location.host;
-      const themeIcon = activeTheme === 'light' ? jyIcon('sun', 16) : activeTheme === 'amoled' ? jyIcon('amoled', 16) : jyIcon('moon', 16);
-      const themeText = activeTheme === 'light' ? '凝光浅色' : activeTheme === 'amoled' ? '纯黑 LTPO' : '光场深色';
+      const themeIcon =
+        activeTheme === 'frost'
+          ? jyIcon('sparkle', 16)
+          : activeTheme === 'light'
+            ? jyIcon('sun', 16)
+            : activeTheme === 'amoled'
+              ? jyIcon('amoled', 16)
+              : jyIcon('moon', 16);
+      const themeText = getWebThemeLabel(activeTheme);
       const wpText = config.wallpaper === 'none' ? '壁纸' : getWallpaperLabel(config.wallpaper);
       const runningBgApp = Array.from(keepAliveWebApps.values()).pop() || null;
       topBar.innerHTML = `
@@ -670,27 +704,9 @@ export class PortalView {
 
       npCard.querySelectorAll<HTMLButtonElement>('[data-np-key]').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const code = btn.dataset.npKey;
+          const code = btn.dataset.npKey as PhotoFrameMediaKey | undefined;
           if (!code) return;
-          this.opts.ws.sendJson({ type: 'control', payload: { t: 'key', code } });
-          // 乐观切换唱臂视觉状态，600ms 后再从手机实况校准
-          if (code === 'MEDIA_PLAY_PAUSE') {
-            if (this.nowPlaying?.active) {
-              this.nowPlaying = { ...this.nowPlaying, playing: !this.nowPlaying.playing };
-              this.updateNowPlayingDom();
-            } else {
-              this.nowPlaying = {
-                active: true,
-                playing: true,
-                title: '手机音乐播放中',
-                artist: '已连接手机音频',
-                packageName: ''
-              };
-              this.vinylProgress = 0.24;
-              this.updateNowPlayingDom();
-            }
-          }
-          window.setTimeout(() => void this.pollNowPlaying(), 650);
+          this.dispatchMediaKey(code);
         });
       });
     } else {
@@ -1559,6 +1575,10 @@ export class PortalView {
         `;
 
       const pfPrefs = this.photoFrame.getPrefs();
+      const activeThemeNow = getActiveWebTheme();
+      const themePillsHtml = WEB_THEMES.map(
+        (t) => `<button class="wp-pill-btn ${activeThemeNow === t.id ? 'active' : ''}" data-wp-theme="${t.id}" title="${escapeHtml(t.shortDesc)}">${escapeHtml(t.label)}</button>`
+      ).join('');
       const layoutPillsHtml = PHOTO_FRAME_LAYOUTS.map(
         (l) => `<button class="wp-pill-btn ${pfPrefs.layout === l.id ? 'active' : ''}" data-pf-layout="${l.id}">${escapeHtml(l.label)}</button>`
       ).join('');
@@ -1573,10 +1593,15 @@ export class PortalView {
         <div class="cos-modal-card wp-modal-card">
           <div class="cos-modal-head">
             <div>
-              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>自定义壁纸与息屏相框中心</span></div>
-              <div class="cos-modal-sub">支持手机相册最多 30 张高清图集 · 4 套息屏相框版式与竖图无裁切适配 · LTPO 1Hz 防烧屏</div>
+              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>座舱主题 · 自定义壁纸与息屏相框中心</span></div>
+              <div class="cos-modal-sub">支持「雾影琉璃 / 冰透凝霜 / 曜夜光场 / 纯黑 LTPO」四套主题 · 息屏相框保持独立经典毛玻璃风格不变</div>
             </div>
             <button class="cast-pop-close" id="wpCloseBtn" aria-label="关闭">✕</button>
+          </div>
+
+          <div class="wp-theme-bar">
+            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>座舱外观主题</span></span>
+            <div class="wp-dim-pills">${themePillsHtml}</div>
           </div>
 
           <div class="wp-preset-grid wp-preset-grid-6">
@@ -1636,6 +1661,19 @@ export class PortalView {
       const close = () => closeOverlayAnimated(overlay);
       overlay.querySelector('#wpCloseBtn')?.addEventListener('click', close);
       overlay.querySelector('#wpOkBtn')?.addEventListener('click', close);
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-theme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextTheme = btn.dataset.wpTheme as WebTheme | undefined;
+          if (!nextTheme) return;
+          if (this.opts.onSelectTheme) {
+            this.opts.onSelectTheme(nextTheme);
+          } else {
+            applyWebTheme(nextTheme, true);
+          }
+          renderModalInner();
+        });
+      });
 
       overlay.querySelectorAll<HTMLButtonElement>('[data-wp-id]').forEach((btn) => {
         btn.addEventListener('click', () => {

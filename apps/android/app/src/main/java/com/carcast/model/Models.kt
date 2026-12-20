@@ -26,7 +26,7 @@ data class WallpaperItem(
 @Serializable
 data class PortalConfig(
     val portalMode: String = "dashboard", // "dashboard" | "custom_site"
-    val theme: String = "dark",           // "dark" | "light" | "amoled"
+    val theme: String = "dark",           // "frost" | "light" | "dark" | "amoled"
     val showClock: Boolean = true,
     val showStatusBar: Boolean = true,
     val customSiteEntry: String = "index.html",
@@ -57,7 +57,7 @@ data class MediaRootConfig(
 @Serializable
 data class AppPreferences(
     val port: Int = 8889,
-    val appTheme: String = "dark", // "dark" | "light" | "system"
+    val appTheme: String = "dark", // "frost" | "light" | "dark" | "amoled" | "system"
     val advancedModeEnabled: Boolean = false,
     val pinEnabled: Boolean = false,
     val accessPin: String = "",

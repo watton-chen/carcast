@@ -286,18 +286,21 @@ private fun CarCastMainScreen(
     val systemDarkInScreen = isSystemInDarkTheme()
     fun cycleAppTheme() {
         val next = when (prefs.appTheme) {
+            "frost" -> "light"
+            "light" -> "dark"
             "dark" -> "amoled"
-            "amoled" -> "light"
-            "light" -> "system"
-            else -> "dark"
+            "amoled" -> "system"
+            else -> "frost"
         }
         val tip = when (next) {
-            "dark" -> "已切换：光场深色（已同步车机）"
-            "amoled" -> "已切换：纯黑 OLED / LTPO 护屏（已同步车机）"
-            "light" -> "已切换：凝光浅色（已同步车机）"
+            "frost" -> "已切换：雾影琉璃·高透毛玻璃（已同步车机）"
+            "light" -> "已切换：冰透凝霜（已同步车机）"
+            "dark" -> "已切换：曜夜光场（已同步车机）"
+            "amoled" -> "已切换：纯黑 LTPO 护屏（已同步车机）"
             else -> "已切换：跟随系统深浅色"
         }
         val nextPortalTheme = when (next) {
+            "frost" -> "frost"
             "light" -> "light"
             "amoled" -> "amoled"
             "dark" -> "dark"
@@ -1021,10 +1024,11 @@ private fun LuminousHomeDashboard(
         else -> "服务未开启 · 点右侧电源启动互联"
     }
     val themeTag = when (appTheme) {
-        "light" -> "凝光浅色"
-        "amoled" -> "纯黑 OLED"
+        "frost" -> "雾影琉璃"
+        "light" -> "冰透凝霜"
+        "amoled" -> "纯黑 LTPO"
         "system" -> "跟随系统"
-        else -> "光场深色"
+        else -> "曜夜光场"
     }
 
     val headerBlock: @Composable () -> Unit = {
@@ -1356,47 +1360,56 @@ private fun PortalEditorTab(
     val themeAndModeCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("外观主题（App 与车机座舱联动）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("座舱外观主题（App 与车机实时同步）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 val systemDarkNow = isSystemInDarkTheme()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.cardSubtle)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    val themeOptions = listOf(
-                        Triple("dark", "光场深色", "dark"),
-                        Triple("amoled", "纯黑 OLED", "amoled"),
-                        Triple("light", "凝光浅色", "light"),
+                val themeRows = listOf(
+                    listOf(
+                        Triple("frost", "雾影琉璃 · 毛玻璃", "frost"),
+                        Triple("light", "冰透凝霜", "light")
+                    ),
+                    listOf(
+                        Triple("dark", "曜夜光场", "dark"),
+                        Triple("amoled", "纯黑 LTPO", "amoled"),
                         Triple("system", "跟随系统", if (systemDarkNow) "dark" else "light")
                     )
-                    themeOptions.forEach { (key, label, portalTheme) ->
-                        val selected = prefs.appTheme == key
-                        Box(
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    themeRows.forEach { rowItems ->
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) JiyueColors.Purple else Color.Transparent)
-                                .clickable {
-                                    onUpdate(
-                                        prefs.copy(
-                                            appTheme = key,
-                                            portalConfig = cfg.copy(theme = portalTheme)
-                                        )
+                                .background(palette.cardSubtle)
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            rowItems.forEach { (key, label, portalTheme) ->
+                                val selected = prefs.appTheme == key
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (selected) JiyueColors.Purple else Color.Transparent)
+                                        .clickable {
+                                            onUpdate(
+                                                prefs.copy(
+                                                    appTheme = key,
+                                                    portalConfig = cfg.copy(theme = portalTheme)
+                                                )
+                                            )
+                                        }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.White else palette.textSecondary,
+                                        maxLines = 1
                                     )
                                 }
-                                .padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                label,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) Color.White else palette.textSecondary,
-                                maxLines = 1
-                            )
+                            }
                         }
                     }
                 }

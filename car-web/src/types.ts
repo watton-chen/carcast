@@ -25,7 +25,7 @@ export interface WallpaperAlbumItem {
 
 export interface PortalConfig {
   portalMode: PortalMode;
-  theme: 'dark' | 'light' | 'amoled';
+  theme: 'frost' | 'light' | 'dark' | 'amoled';
   showClock: boolean;
   showStatusBar: boolean;
   customSiteEntry: string;

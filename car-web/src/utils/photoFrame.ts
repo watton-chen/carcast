@@ -1,4 +1,4 @@
-import type { PortalConfig, WallpaperAlbumItem } from '../types';
+import type { NowPlayingInfo, PortalConfig, WallpaperAlbumItem } from '../types';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from './fullscreen';
 import { jyIcon } from './icons';
 import { closeOverlayAnimated } from './motion';
@@ -113,9 +113,12 @@ export function nextPhotoIndex(current: number, total: number, step: number): nu
   return ((current + step) % total + total) % total;
 }
 
+export type PhotoFrameMediaKey = 'MEDIA_PREV' | 'MEDIA_PLAY_PAUSE' | 'MEDIA_NEXT' | 'VOL_DOWN' | 'VOL_UP';
+
 export interface PhotoFrameLaunchOptions {
   getConfig: () => PortalConfig;
-  getNowPlayingText?: () => string;
+  getNowPlaying?: () => NowPlayingInfo | null;
+  onMediaCommand?: (code: PhotoFrameMediaKey) => void;
   onSyncActivePhoto?: (photoId: string) => void;
   onClosed?: () => void;
 }
@@ -217,16 +220,40 @@ export class PhotoFrameController {
 
       <div class="pf-veil" id="pfVeil"></div>
 
-      <!-- 主内容排版层（4 套版式通过 data-layout 切换） -->
+      <!-- 主内容排版层（4 套版式通过 data-layout 切换；息屏相框保持独立暗色毛玻璃主题，不随座舱主题变化） -->
       <div class="pf-layout-body" id="pfLayoutBody">
-        <div class="pf-clock-panel" id="pfClockPanel">
-          <div class="pf-time" id="pfTime">${this.lastMinute}</div>
-          <div class="pf-date" id="pfDate">${formatDateLongCN()}</div>
-          <div class="pf-meta-row">
-            <span class="pf-meta-badge" id="pfCountBadge"></span>
-            <span class="pf-meta-badge pf-ltpo-badge">${jyIcon('shield', 14)}<span>LTPO 防烧屏</span></span>
+        <div class="pf-left-stack" id="pfLeftStack">
+          <div class="pf-clock-panel" id="pfClockPanel">
+            <div class="pf-time" id="pfTime">${this.lastMinute}</div>
+            <div class="pf-date" id="pfDate">${formatDateLongCN()}</div>
+            <div class="pf-meta-row">
+              <span class="pf-meta-badge" id="pfCountBadge"></span>
+              <span class="pf-meta-badge pf-ltpo-badge">${jyIcon('shield', 14)}<span>LTPO 防烧屏</span></span>
+            </div>
           </div>
-          <div class="pf-np-line" id="pfNpLine" style="display:none;"></div>
+
+          <!-- 播放多媒体时智能浮现的同款烟熏毛玻璃黑胶播控组件（无媒体播放时自动隐藏） -->
+          <div class="pf-media-card" id="pfMediaCard" data-playing="0" data-has-cover="0" style="display:none;">
+            <div class="pf-media-disc-box" aria-hidden="true">
+              <div class="pf-media-disc" id="pfMediaDisc">
+                <div class="pf-media-grooves"></div>
+                <div class="pf-media-label"><span class="pf-media-spindle"></span></div>
+                <img class="pf-media-cover" id="pfMediaCover" alt="" style="display:none;" />
+              </div>
+              <span class="pf-media-arm" id="pfMediaArm"></span>
+            </div>
+            <div class="pf-media-info">
+              <div class="pf-media-title" id="pfMediaTitle"></div>
+              <div class="pf-media-artist" id="pfMediaArtist"></div>
+            </div>
+            <div class="pf-media-controls">
+              <button class="pf-media-btn pf-media-vol" data-pf-media="VOL_DOWN" title="音量减">${jyIcon('volDown', 16)}</button>
+              <button class="pf-media-btn" data-pf-media="MEDIA_PREV" title="上一首">${jyIcon('solidPrev', 18)}</button>
+              <button class="pf-media-btn primary" id="pfMediaPlayBtn" data-pf-media="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('solidPlay', 18)}</button>
+              <button class="pf-media-btn" data-pf-media="MEDIA_NEXT" title="下一首">${jyIcon('solidNext', 18)}</button>
+              <button class="pf-media-btn pf-media-vol" data-pf-media="VOL_UP" title="音量加">${jyIcon('volUp', 16)}</button>
+            </div>
+          </div>
         </div>
 
         <!-- 画廊双屏 / 极暗 OLED 专用圆角相框舞台 -->
@@ -269,6 +296,7 @@ export class PhotoFrameController {
     this.applyVisualState();
     this.renderCurrentPhoto(true);
     this.syncControlLabels();
+    this.syncNowPlaying();
     this.showControlsTemporarily(4200);
 
     // 每 5 秒检查一次分钟变更，静态分钟间 0 DOM 写入（保持 LTPO 1Hz 省电）
@@ -362,6 +390,27 @@ export class PhotoFrameController {
     });
     bar.addEventListener('click', (ev) => ev.stopPropagation());
 
+    // 息屏相框内毛玻璃多媒体播控卡：拦截事件冒泡，绝不误触退相框或闪烁控制栏
+    const mediaCard = overlay.querySelector('#pfMediaCard') as HTMLElement | null;
+    if (mediaCard) {
+      mediaCard.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        this.wakeFromDeepDim();
+      });
+      mediaCard.addEventListener('pointerup', (ev) => ev.stopPropagation());
+      mediaCard.addEventListener('click', (ev) => ev.stopPropagation());
+      mediaCard.querySelectorAll<HTMLButtonElement>('[data-pf-media]').forEach((btn) => {
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const code = btn.dataset.pfMedia as PhotoFrameMediaKey | undefined;
+          if (!code) return;
+          this.wakeFromDeepDim();
+          this.opts.onMediaCommand?.(code);
+          this.syncNowPlaying();
+        });
+      });
+    }
+
     overlay.querySelector('#pfPrevBtn')?.addEventListener('click', () => {
       this.stepPhoto(-1);
       this.showControlsTemporarily(5500);
@@ -410,7 +459,8 @@ export class PhotoFrameController {
     let startY = 0;
     let tracking = false;
     overlay.addEventListener('pointerdown', (ev) => {
-      if ((ev.target as HTMLElement).closest('#pfControlsBar')) return;
+      const target = ev.target as HTMLElement;
+      if (target.closest('#pfControlsBar') || target.closest('#pfMediaCard')) return;
       tracking = true;
       startX = ev.clientX;
       startY = ev.clientY;
@@ -588,25 +638,53 @@ export class PhotoFrameController {
     }
   }
 
-  private tickClockAndDrift(): void {
+  syncNowPlaying(): void {
     if (!this.overlay) return;
-    const nowStr = formatClockNow();
-    const npEl = this.overlay.querySelector('#pfNpLine') as HTMLElement | null;
-    const npText = this.opts.getNowPlayingText?.() || '';
-    if (npEl) {
-      if (npText) {
-        npEl.textContent = `♪ ${npText}`;
-        npEl.style.display = 'block';
+    const card = this.overlay.querySelector('#pfMediaCard') as HTMLElement | null;
+    if (!card) return;
+    const np = this.opts.getNowPlaying?.() || null;
+    const active = Boolean(np?.active && np.title);
+    if (!active || !np) {
+      card.style.display = 'none';
+      card.dataset.playing = '0';
+      return;
+    }
+    card.style.display = 'flex';
+    card.dataset.playing = np.playing ? '1' : '0';
+    const hasCover = Boolean(np.artworkUrl);
+    card.dataset.hasCover = hasCover ? '1' : '0';
+
+    const titleEl = card.querySelector('#pfMediaTitle');
+    const artistEl = card.querySelector('#pfMediaArtist');
+    const playBtn = card.querySelector('#pfMediaPlayBtn');
+    const coverImg = card.querySelector('#pfMediaCover') as HTMLImageElement | null;
+    if (titleEl) titleEl.textContent = np.title;
+    if (artistEl) artistEl.textContent = np.artist || (np.playing ? '正在播放' : '已暂停');
+    if (playBtn) playBtn.innerHTML = jyIcon(np.playing ? 'solidPause' : 'solidPlay', 18);
+    if (coverImg) {
+      if (hasCover && np.artworkUrl) {
+        if (coverImg.dataset.src !== np.artworkUrl) {
+          coverImg.dataset.src = np.artworkUrl;
+          coverImg.src = np.artworkUrl;
+        }
+        coverImg.style.display = 'block';
       } else {
-        npEl.style.display = 'none';
+        coverImg.style.display = 'none';
       }
     }
+  }
 
+  private tickClockAndDrift(): void {
+    if (!this.overlay) return;
+    this.syncNowPlaying();
+
+    const nowStr = formatClockNow();
     if (nowStr === this.lastMinute) return;
     this.lastMinute = nowStr;
     const timeEl = this.overlay.querySelector('#pfTime');
     const dateEl = this.overlay.querySelector('#pfDate');
     const clockPanel = this.overlay.querySelector('#pfClockPanel') as HTMLElement | null;
+    const mediaCard = this.overlay.querySelector('#pfMediaCard') as HTMLElement | null;
     if (timeEl) timeEl.textContent = nowStr;
     if (dateEl) dateEl.textContent = formatDateLongCN();
 
@@ -614,6 +692,9 @@ export class PhotoFrameController {
       this.driftIdx = (this.driftIdx + 1) % CLOCK_DRIFT_OFFSETS.length;
       const [dx, dy] = CLOCK_DRIFT_OFFSETS[this.driftIdx];
       clockPanel.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      if (mediaCard && mediaCard.style.display !== 'none') {
+        mediaCard.style.transform = `translate3d(${Math.round(dx * 0.7)}px, ${Math.round(dy * 0.7)}px, 0)`;
+      }
     }
   }
 

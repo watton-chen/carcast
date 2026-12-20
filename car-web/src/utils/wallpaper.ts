@@ -1,7 +1,7 @@
 import type { PortalConfig, WallpaperAlbumItem, WallpaperPresetId } from '../types';
 import { appendPinQuery } from './auth';
 import { safeLocalStorage } from './storage';
-import { getActiveWebTheme } from './theme';
+import { getActiveWebTheme, type WebTheme } from './theme';
 
 export interface WallpaperPresetMeta {
   id: Exclude<WallpaperPresetId, 'custom'>;
@@ -261,12 +261,20 @@ export function setWallpaperVideoPausedForOverlay(paused: boolean): void {
   }
 }
 
-export function computeWallpaperScrimCss(dim: number, isLight: boolean): string {
+export function computeWallpaperScrimCss(dim: number, isLightOrTheme: boolean | WebTheme): string {
   const clamped = Math.max(0, Math.min(85, Math.round(dim)));
-  if (isLight) {
-    // Keep Light Mode dark text super crisp over any wallpaper via luminous frost scrim
-    const alpha = Math.min(0.84, Math.max(0.46, 0.36 + (clamped / 100) * 0.65));
-    return `rgba(244, 246, 251, ${alpha.toFixed(2)})`;
+  const theme: WebTheme =
+    typeof isLightOrTheme === 'boolean' ? (isLightOrTheme ? 'light' : 'dark') : isLightOrTheme;
+
+  if (theme === 'light') {
+    // 冰透凝霜：适度冰白轻雾蒙层，既透出柔和壁纸色温，又确保深藏青字清晰锐利
+    const alpha = Math.min(0.76, Math.max(0.32, 0.24 + (clamped / 100) * 0.56));
+    return `rgba(235, 243, 253, ${alpha.toFixed(2)})`;
+  }
+  if (theme === 'frost') {
+    // 雾影琉璃：高透毛玻璃组件自带烟熏底衬，壁纸蒙层极致轻薄，让超跑/视频壁纸直接呼吸透出
+    const alpha = Math.min(0.30, Math.max(0.06, (clamped / 100) * 0.42));
+    return `rgba(4, 6, 12, ${alpha.toFixed(2)})`;
   }
   const alpha = clamped / 100;
   return `rgba(4, 6, 12, ${alpha.toFixed(2)})`;
@@ -417,7 +425,8 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   lastAppliedConfig = config;
   lastIsCastRoute = isCastRoute;
 
-  const isLight = getActiveWebTheme() === 'light';
+  const activeTheme = getActiveWebTheme();
+  const isLight = activeTheme === 'light';
   const { layer, bg, video, scrim } = ensureWallpaperLayerDom();
   const resolved = buildWallpaperBackgroundCss(config, isLight);
   const show = !isCastRoute && resolved.active;
@@ -468,7 +477,7 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
     }
   }
 
-  scrim.style.background = computeWallpaperScrimCss(config.wallpaperDim, isLight);
+  scrim.style.background = computeWallpaperScrimCss(config.wallpaperDim, activeTheme);
 
   ensureOrbitTimer(config.wallpaperBurnInGuard);
   syncAutoRotateTimer();

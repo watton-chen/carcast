@@ -55,9 +55,10 @@ describe('wallpaper utils & LTPO burn-in guards', () => {
     }
   });
 
-  it('computes high-contrast scrims for both dark and light modes and cycles auto-rotate presets', () => {
+  it('computes high-contrast scrims for dark, light, and translucent frost modes and cycles auto-rotate presets', () => {
     expect(computeWallpaperScrimCss(45, false)).toBe('rgba(4, 6, 12, 0.45)');
-    expect(computeWallpaperScrimCss(45, true)).toContain('rgba(244, 246, 251,');
+    expect(computeWallpaperScrimCss(45, true)).toContain('rgba(235, 243, 253,');
+    expect(computeWallpaperScrimCss(45, 'frost')).toBe('rgba(4, 6, 12, 0.19)');
     expect(nextAutoRotatePreset('none')).toBe('nebula');
     expect(nextAutoRotatePreset('nebula')).toBe('aurora');
     expect(nextAutoRotatePreset('ltpo_stars')).toBe('nebula');

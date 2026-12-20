@@ -62,7 +62,7 @@ jobs:
 
       - name: Report APK sizes
         run: |
-          echo "### JY Cast Android Build Summary (v1.9.2 / Build 192)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### JY Cast Android Build Summary (v1.9.3 / Build 193)" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "${CARCAST_KEYSTORE_PATH:-}" ]; then
             echo "- Release Signing: **Official Release Keystore**" >> "$GITHUB_STEP_SUMMARY"
           else
