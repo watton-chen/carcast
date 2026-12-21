@@ -158,6 +158,7 @@ export class PhotoFrameController {
   private slideTimer: number | null = null;
   private dimTimer: number | null = null;
   private controlsTimer: number | null = null;
+  private hintTimer: number | null = null;
   private offFs: (() => void) | null = null;
   private lastTapTs = 0;
 
@@ -314,8 +315,10 @@ export class PhotoFrameController {
           ? `
         <div class="pf-ia-dock" id="pfIaDock">
           <div class="pf-ia-actions" id="pfIaActions"></div>
+          <button class="pf-ctrl-btn icon" id="pfIaFsBtn" title="全屏">${jyIcon('fullscreen', 18)}</button>
           <button class="pf-ctrl-btn exit" id="pfIaExitBtn">退出相框</button>
         </div>
+        <button class="pf-ia-wake-btn" id="pfIaWakeBtn" title="显示控制栏" aria-label="显示控制栏">${jyIcon('tune', 18)}</button>
       `
           : ''
       }
@@ -335,9 +338,10 @@ export class PhotoFrameController {
     this.syncControlLabels();
     this.syncInteractiveDock();
     this.syncNowPlaying();
-    if (!hasInteractiveOverlay) {
-      this.showControlsTemporarily(4200);
-    }
+    // 顶部操作提示仅在刚进入相框时轻柔展示 3.6 秒后自动淡出，不再常驻
+    this.showQuickHintTemporarily(3600);
+    // 无论是纯图相框还是交互特效相框，控制栏均在短暂展示后自动平滑隐藏
+    this.showControlsTemporarily(hasInteractiveOverlay ? 4500 : 4200);
 
     // 每 5 秒检查一次分钟变更，静态分钟间 0 DOM 写入（保持 LTPO 1Hz 省电）
     this.clockTimer = window.setInterval(() => this.tickClockAndDrift(), 5_000);
@@ -399,6 +403,10 @@ export class PhotoFrameController {
     if (this.controlsTimer !== null) {
       window.clearTimeout(this.controlsTimer);
       this.controlsTimer = null;
+    }
+    if (this.hintTimer !== null) {
+      window.clearTimeout(this.hintTimer);
+      this.hintTimer = null;
     }
     window.removeEventListener('keydown', this.onKeyDownBound);
     this.offFs?.();
@@ -492,6 +500,10 @@ export class PhotoFrameController {
       void toggleBrowserFullscreen(document.documentElement).then(() => this.syncFullscreenBtn());
       this.showControlsTemporarily(5500);
     });
+    overlay.querySelector('#pfIaFsBtn')?.addEventListener('click', () => {
+      void toggleBrowserFullscreen(document.documentElement).then(() => this.syncFullscreenBtn());
+      this.showControlsTemporarily(5000);
+    });
 
     overlay.querySelector('#pfExitBtn')?.addEventListener('click', () => this.close(true));
     overlay.querySelector('#pfIaExitBtn')?.addEventListener('click', () => this.close(true));
@@ -501,11 +513,43 @@ export class PhotoFrameController {
       iaDock.addEventListener('pointerdown', (ev) => {
         ev.stopPropagation();
         this.wakeFromDeepDim();
+        this.showControlsTemporarily(5000);
       });
       iaDock.addEventListener('click', (ev) => ev.stopPropagation());
     }
 
+    const iaWakeBtn = overlay.querySelector('#pfIaWakeBtn') as HTMLButtonElement | null;
+    if (iaWakeBtn) {
+      iaWakeBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      iaWakeBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.wakeFromDeepDim();
+        this.showControlsTemporarily(5500);
+      });
+    }
+
     if (overlay.classList.contains('is-interactive') || overlay.classList.contains('has-ia-overlay')) {
+      // 交互特效模式下点击时钟面板也可随手唤出/收起控制栏，双击时钟直接退出相框
+      const clockPanel = overlay.querySelector('#pfClockPanel') as HTMLElement | null;
+      if (clockPanel) {
+        clockPanel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        clockPanel.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.wakeFromDeepDim();
+          const now = performance.now();
+          if (now - this.lastTapTs < 340) {
+            this.lastTapTs = 0;
+            this.close(true);
+            return;
+          }
+          this.lastTapTs = now;
+          if (this.controlsVisible) {
+            this.hideControls();
+          } else {
+            this.showControlsTemporarily(5500);
+          }
+        });
+      }
       return;
     }
 
@@ -786,6 +830,16 @@ export class PhotoFrameController {
     this.restartDimTimer();
   }
 
+  private showQuickHintTemporarily(ms: number): void {
+    if (!this.overlay) return;
+    this.overlay.classList.add('show-hint');
+    if (this.hintTimer !== null) window.clearTimeout(this.hintTimer);
+    this.hintTimer = window.setTimeout(() => {
+      this.overlay?.classList.remove('show-hint');
+      this.hintTimer = null;
+    }, ms);
+  }
+
   private showControlsTemporarily(ms: number): void {
     if (!this.overlay) return;
     this.controlsVisible = true;
@@ -806,9 +860,11 @@ export class PhotoFrameController {
   }
 
   private syncFullscreenBtn(): void {
+    const iconHtml = jyIcon(isFullscreenActive() ? 'exitFullscreen' : 'fullscreen', 18);
     const btn = this.overlay?.querySelector('#pfFsBtn');
-    if (!btn) return;
-    btn.innerHTML = jyIcon(isFullscreenActive() ? 'exitFullscreen' : 'fullscreen', 18);
+    if (btn) btn.innerHTML = iconHtml;
+    const iaBtn = this.overlay?.querySelector('#pfIaFsBtn');
+    if (iaBtn) iaBtn.innerHTML = iconHtml;
   }
 
   private syncControlLabels(): void {
@@ -947,10 +1003,18 @@ export class PhotoFrameController {
         interactiveWallpaperManager.resetCarView();
       });
     } else if (ov === 'fluid') {
-      actionsEl.innerHTML = `<span class="pf-ia-tip">划屏生成液态丝绸与焦散波纹</span>${this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : ''}`;
-      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => this.stepPhoto(1));
+      actionsEl.innerHTML = this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : '';
+      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => {
+        this.stepPhoto(1);
+        this.showControlsTemporarily(5000);
+      });
     } else if (ov === 'html') {
-      actionsEl.innerHTML = `<span class="pf-ia-tip">HTML 叠加沙盒直触模式</span>`;
+      // HTML 交互壁纸自带独立 HUD 时，宿主相框控制条保持最精简（仅留换底图/全屏/退出）
+      actionsEl.innerHTML = this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : '';
+      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => {
+        this.stepPhoto(1);
+        this.showControlsTemporarily(5000);
+      });
     }
   }
 }

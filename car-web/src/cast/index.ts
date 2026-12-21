@@ -219,13 +219,15 @@ export class CastView {
 
         <!-- 自由拖动 + 四边自动磁吸悬浮控制条：仅主屏镜像时展示手机 3 导航键（6 键），专属副屏与待机自动收敛为 3 键 -->
         <div class="cast-dock-bar" id="castDockBar" data-edge="left" data-mode="compact">
-          <button class="cast-dock-btn cast-nav-only" data-nav="BACK" title="返回" aria-label="返回">${ICON_BACK}</button>
-          <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}</button>
-          <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}</button>
-          <span class="cast-dock-sep" aria-hidden="true"></span>
-          <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}</button>
-          <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}</button>
-          <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多控制">${ICON_MORE}</button>
+          <div class="cast-dock-inner">
+            <button class="cast-dock-btn cast-nav-only" data-nav="BACK" title="返回" aria-label="返回">${ICON_BACK}</button>
+            <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}</button>
+            <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}</button>
+            <span class="cast-dock-sep" aria-hidden="true"></span>
+            <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}</button>
+            <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}</button>
+            <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多控制">${ICON_MORE}</button>
+          </div>
         </div>
 
         <!-- 点击三点「更多」展开的宽屏大触控控制气泡 -->
@@ -831,7 +833,7 @@ export class CastView {
       if (!this.hudOpen && !this.barEl.classList.contains('dragging')) {
         this.barEl.classList.add('idle-dim');
       }
-    }, 6_000);
+    }, 4_500);
   }
 
   /**
@@ -1305,6 +1307,13 @@ export class CastView {
       this.positionPopover();
     } else {
       this.hudEl.classList.add('dim');
+      // 收起时重置「进阶调节」为折叠态，确保下次点开依然简洁紧凑
+      const advBodyEl = document.getElementById('hudAdvancedBody');
+      const advArrowEl = document.getElementById('hudAdvancedArrow');
+      const advToggleBtn = document.getElementById('hudAdvancedToggleBtn');
+      if (advBodyEl) advBodyEl.style.display = 'none';
+      if (advArrowEl) advArrowEl.textContent = '▾';
+      advToggleBtn?.classList.remove('open');
     }
     if (this.hudTimer !== null) {
       window.clearTimeout(this.hudTimer);
@@ -1314,8 +1323,8 @@ export class CastView {
       this.barEl.classList.remove('idle-dim');
       if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);
       this.hudTimer = window.setTimeout(() => {
-        if (this.pc) this.setHudOpen(false);
-      }, 6500);
+        this.setHudOpen(false);
+      }, 6000);
     } else {
       this.scheduleDockIdleDim();
     }
@@ -1329,8 +1338,8 @@ export class CastView {
       this.hudTimer = null;
     }
     this.hudTimer = window.setTimeout(() => {
-      if (this.pc) this.setHudOpen(false);
-    }, 6500);
+      this.setHudOpen(false);
+    }, 6000);
   }
 
   private async updateStats(): Promise<void> {
@@ -1459,7 +1468,8 @@ export class CastView {
     try {
       const res = await authFetch('/api/apps');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      this.cachedApps = (await res.json()) as LaunchableApp[];
+      const raw = await res.json();
+      this.cachedApps = Array.isArray(raw) ? raw : Array.isArray(raw?.apps) ? raw.apps : [];
       this.renderAppsGrid('');
     } catch {
       this.appsGridEl.innerHTML = `<div class="cast-apps-empty">读取应用列表失败，请确认手机端 JY Cast 服务在线</div>`;

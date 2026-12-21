@@ -32,7 +32,6 @@ import {
   buildWallpaperPhotoUrl,
   getWallpaperAlbum,
   getWallpaperAutoRotate,
-  getWallpaperLabel,
   getWallpaperLiveMotion,
   isAnimatedWebpWallpaperItem,
   isGifWallpaperItem,
@@ -120,6 +119,7 @@ export class PortalView {
   private vinylProgressTickTimer: number | null = null;
   private renderedAndroidReady: boolean | null = null;
   private renderedProReady: boolean | null = null;
+  private renderedCasting: boolean | null = null;
   private fluidLottie: LottieMicroHandle | null = null;
   private vinylWaveLottie: LottieMicroHandle | null = null;
   private readonly onResizeSliderBound = () => this.updateStageTabSlider(false);
@@ -382,6 +382,7 @@ export class PortalView {
     const proReady = this.isProReady();
     this.renderedAndroidReady = androidAppsReady;
     this.renderedProReady = proReady;
+    this.renderedCasting = Boolean(info?.casting);
     this.ensureProDataIfReady();
 
     const activeTheme = getActiveWebTheme();
@@ -449,10 +450,9 @@ export class PortalView {
               ? jyIcon('amoled', 16)
               : jyIcon('moon', 16);
       const themeText = getWebThemeLabel(activeTheme);
-      const wpText =
-        config.wallpaper === 'none' && config.interactiveOverlay === 'none'
-          ? '壁纸'
-          : getWallpaperLabel(config.wallpaper, config.interactiveOverlay);
+      const wpText = isInteractiveOverlayActive(config.interactiveOverlay)
+        ? `壁纸 · ${INTERACTIVE_OVERLAY_PRESETS.find((p) => p.id === config.interactiveOverlay)?.shortName || '特效'}`
+        : '壁纸';
       const runningBgApp = Array.from(keepAliveWebApps.values()).pop() || null;
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill" title="${info?.casting ? '点击切入实时投屏' : '点击查看设备连接信息'}">
@@ -840,7 +840,7 @@ export class PortalView {
           <button class="stage-tab ${this.stageTab === 'apps_music' ? 'active' : ''}" data-stage-tab="apps_music">${jyIcon('music', 16)}<span>原生与音乐</span></button>
           <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">${jyIcon('globe', 16)}<span>影院与站点</span></button>
         </div>
-        <div class="stage-head-right" id="portalStageControls">
+        <div class="stage-head-right" id="portalStageControls" style="display:${proReady && this.stageTab === 'apps_music' ? 'flex' : 'none'};">
           ${proReady ? `
             <div class="stage-dpi-pills" title="虚拟副屏布局密度">
               <button class="stage-dpi-btn ${dpiVal === 180 ? 'active' : ''}" data-portal-dpi="180">平板</button>
@@ -926,6 +926,8 @@ export class PortalView {
     );
     const bar = document.getElementById('portalPhoneBar');
     if (bar) bar.style.display = this.stageTab === 'apps_music' ? 'flex' : 'none';
+    const stageCtrl = document.getElementById('portalStageControls');
+    if (stageCtrl) stageCtrl.style.display = this.isProReady() && this.stageTab === 'apps_music' ? 'flex' : 'none';
     this.updateStageTabSlider(true);
   }
 
@@ -1337,7 +1339,7 @@ export class PortalView {
       onClick: () => {
         if (isCustom) {
           if (!info?.customSiteConfigured) {
-            this.showToast('请在手机 JY Cast「页面」中导入本地 HTML / ZIP 站点');
+            this.showToast('请在手机 JY Cast「座舱 → 自定义网站与静态站点」中导入本地 HTML / ZIP 站点');
             return;
           }
           const entry = this.opts.getConfig().customSiteEntry || 'index.html';
@@ -1369,7 +1371,13 @@ export class PortalView {
       cached.overlay.style.display = 'block';
       cached.overlay.classList.remove('cos-modal-closing');
       const pill = cached.overlay.querySelector('.web-app-pill') as HTMLElement | null;
-      pill?.classList.remove('dim');
+      if (pill) {
+        if (cached.pillDimTimer !== null) window.clearTimeout(cached.pillDimTimer);
+        pill.classList.remove('dim');
+        cached.pillDimTimer = window.setTimeout(() => {
+          pill.classList.add('dim');
+        }, 3200);
+      }
       return;
     }
     if (cached) {
@@ -1410,7 +1418,7 @@ export class PortalView {
       pillEl.classList.remove('dim');
       record.pillDimTimer = window.setTimeout(() => {
         pillEl.classList.add('dim');
-      }, 3600);
+      }, 3200);
     };
     pillEl.addEventListener('pointerdown', schedulePillDim);
     pillEl.addEventListener('pointerenter', schedulePillDim);
@@ -1722,7 +1730,7 @@ export class PortalView {
       } else if (activeOv === 'html') {
         const htmlStatus = latestInfo?.interactiveHtmlConfigured
           ? `已加载手机自定义包：${latestInfo.interactiveHtmlName || 'index.html'}`
-          : '当前运行内置 HTML 透明叠加示范 · 可在手机 JY Cast「页面」导入本地 .html / .zip 壁纸包';
+          : '当前运行内置 HTML 透明叠加示范 · 可在手机 JY Cast「座舱 → 壁纸与特效」导入本地 .html / .zip 壁纸包';
         interactiveControlsHtml = `
           <div class="wp-ia-subbar">
             <span class="wp-ctrl-label">${jyIcon('code', 15)}<span>${escapeHtml(htmlStatus)}</span></span>
@@ -1770,7 +1778,7 @@ export class PortalView {
             <span class="wp-empty-ico">${jyIcon('camera', 26)}</span>
             <div class="wp-album-empty-copy">
               <strong>支持手机相册多选导入照片、MP4 视频与 GIF 动态壁纸（最多 30 个）</strong>
-              <span>在手机 JY Cast「页面」点击「添加照片 / 视频壁纸（多选）」，导入后实时同步到车机桌面与息屏相框。</span>
+              <span>在手机 JY Cast「座舱 → 壁纸与特效」点击「添加照片 / 视频壁纸」，导入后实时同步到车机桌面与息屏相框。</span>
             </div>
           </div>
         `;
@@ -1984,7 +1992,7 @@ export class PortalView {
           const m = btn.dataset.iaCarModel as 'jiyue_07' | 'jiyue_01' | 'custom_glb' | undefined;
           if (!m) return;
           if (m === 'custom_glb' && !this.opts.getInfo()?.customCarModelConfigured) {
-            this.showToast('请在手机 JY Cast「页面」导入自定义极越 .glb 车模文件');
+            this.showToast('请在手机 JY Cast「座舱 → 壁纸与特效」导入自定义极越 .glb 车模文件');
           }
           interactiveWallpaperManager.updateOptions({ carModel: m });
           renderModalInner();
@@ -2211,9 +2219,11 @@ export class PortalView {
   patchStatus(): void {
     const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
+    const isLiveNow = Boolean(this.opts.getInfo()?.casting);
     if (
       this.renderedAndroidReady !== androidAppsReady ||
       this.renderedProReady !== proReady ||
+      this.renderedCasting !== isLiveNow ||
       !document.getElementById('dockStatusDot')
     ) {
       this.render();

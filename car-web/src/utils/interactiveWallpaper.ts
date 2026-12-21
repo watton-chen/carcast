@@ -286,19 +286,26 @@ const DEFAULT_HTML_OVERLAY_SRCDOC = `<!doctype html>
 <style>
   html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif;touch-action:none;user-select:none;}
   canvas{display:block;width:100%;height:100%;}
-  .hud{position:fixed;right:24px;top:22px;padding:7px 14px;border-radius:999px;background:rgba(10,14,26,0.44);border:1px solid rgba(255,255,255,0.16);color:rgba(241,245,255,0.88);font-size:12px;backdrop-filter:blur(12px);pointer-events:none;}
+  .hud{position:fixed;right:24px;top:22px;padding:7px 14px;border-radius:999px;background:rgba(10,14,26,0.44);border:1px solid rgba(255,255,255,0.16);color:rgba(241,245,255,0.88);font-size:12px;backdrop-filter:blur(12px);pointer-events:none;transition:opacity 0.4s ease;}
+  .hud.is-idle{opacity:0;}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="hud" id="hud">HTML 透明叠加示例 · 手机可导入自定义 HTML / ZIP 交互壁纸</div>
+<div class="hud is-idle" id="hud">HTML 透明叠加示例 · 可在手机「座舱」导入自定义 HTML / ZIP 壁纸包</div>
 <script>
 (() => {
   const c = document.getElementById('c');
   const ctx = c.getContext('2d');
   const hud = document.getElementById('hud');
-  let w = 0, h = 0, paused = false, playing = false;
+  let w = 0, h = 0, paused = false, playing = false, fsStage = false, hudTimer = null;
   let px = 0.5, py = 0.5, pulse = 0;
+  const flashHud = () => {
+    if (!fsStage) { hud.classList.add('is-idle'); return; }
+    hud.classList.remove('is-idle');
+    if (hudTimer) clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => hud.classList.add('is-idle'), 3000);
+  };
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     w = window.innerWidth; h = window.innerHeight;
@@ -314,6 +321,11 @@ const DEFAULT_HTML_OVERLAY_SRCDOC = `<!doctype html>
     if (d.type === 'jycast:state') {
       paused = Boolean(d.paused);
       playing = Boolean(d.playing);
+      const nextFs = Boolean(d.fullscreenStage);
+      if (nextFs !== fsStage) {
+        fsStage = nextFs;
+        if (fsStage) flashHud(); else hud.classList.add('is-idle');
+      }
       if (d.title) hud.textContent = (playing ? '♪ ' : '') + d.title + ' · HTML 透明叠加沙盒';
     }
   });
@@ -465,7 +477,12 @@ export class InteractiveWallpaperManager {
       this.htmlHost.style.display = 'none';
       this.htmlHost.classList.remove('interactive-direct');
       this.teardownHtmlIframe();
+      this.updateCarModelBadge('idle');
       return;
+    }
+
+    if (ctxState.overlay !== 'car') {
+      this.updateCarModelBadge('idle');
     }
 
     this.lastInteractionTs = Date.now();
@@ -474,6 +491,7 @@ export class InteractiveWallpaperManager {
     if (ctxState.overlay === 'html') {
       this.stopLoop();
       this.ensureHtmlIframe(ctxState);
+      this.syncHtmlPortalChrome();
       this.postHtmlState();
       return;
     }
@@ -508,6 +526,8 @@ export class InteractiveWallpaperManager {
     this.state = { ...this.state, fullscreenStage: active };
     if (this.htmlHost && this.state.overlay === 'html') {
       this.htmlHost.classList.toggle('interactive-direct', active);
+      this.syncHtmlPortalChrome();
+      this.postHtmlState();
     }
     this.lastInteractionTs = Date.now();
   }
@@ -639,10 +659,20 @@ export class InteractiveWallpaperManager {
 
   private isBlockedUiTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
-    if (target.closest('.cos-modal-backdrop, .cos-web-shell-overlay, .pf-controls-bar, .pf-media-card, .pf-ia-dock')) {
+    if (
+      target.closest(
+        '.cos-modal-backdrop, .cos-web-shell-overlay, .pf-controls-bar, .pf-media-card, .pf-ia-dock, .pf-ia-wake-btn, .pf-clock-panel'
+      )
+    ) {
       return true;
     }
-    if (!this.state?.fullscreenStage && target.closest('button, a, input, select, textarea, .bento-card, .cos-dock')) {
+    // 座舱主页（非全屏息屏相框）下，禁止交互壁纸窃取任何主页卡片、顶栏或侧栏手势
+    if (
+      !this.state?.fullscreenStage &&
+      target.closest(
+        'button, a, input, select, textarea, .cos-dock, .cos-topbar, .cos-left-pillar, .cos-app-stage, .cos-shell, .media-body'
+      )
+    ) {
       return true;
     }
     return false;
@@ -752,10 +782,51 @@ export class InteractiveWallpaperManager {
     } else {
       iframe.srcdoc = DEFAULT_HTML_OVERLAY_SRCDOC;
     }
-    iframe.addEventListener('load', () => this.postHtmlState());
+    iframe.addEventListener('load', () => {
+      this.syncHtmlPortalChrome();
+      this.postHtmlState();
+    });
     this.htmlHost.appendChild(iframe);
     this.htmlIframe = iframe;
     this.loadedHtmlKey = key;
+  }
+
+  /**
+   * 宿主级壁纸洁净隔离：在座舱主页（非全屏息屏相框）背景态下，
+   * 自动隐藏同源 HTML 交互壁纸内部自带的控制栏与悬浮提示条，进入全屏息屏相框后无缝恢复。
+   */
+  private syncHtmlPortalChrome(): void {
+    const iframe = this.htmlIframe;
+    if (!iframe || !this.state) return;
+    try {
+      const doc = iframe.contentDocument;
+      if (!doc || !doc.documentElement) return;
+      const styleId = 'jycastHostBridgeStyle';
+      if (!doc.getElementById(styleId)) {
+        const style = doc.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          html.jycast-portal-bg #hud,
+          html.jycast-portal-bg .hud,
+          html.jycast-portal-bg .hud-wrap,
+          html.jycast-portal-bg #hintPill,
+          html.jycast-portal-bg .hint-pill,
+          html.jycast-portal-bg .wp-hud,
+          html.jycast-portal-bg .wallpaper-hud,
+          html.jycast-portal-bg .controls-bar,
+          html.jycast-portal-bg [data-jycast-hud] {
+            opacity: 0 !important;
+            visibility: hidden !important;
+            pointer-events: none !important;
+            transition: opacity 0.2s ease !important;
+          }
+        `;
+        (doc.head || doc.documentElement).appendChild(style);
+      }
+      doc.documentElement.classList.toggle('jycast-portal-bg', !this.state.fullscreenStage);
+    } catch {
+      // Cross-origin iframe fallback: relies on jycast:state postMessage
+    }
   }
 
   private teardownHtmlIframe(): void {
@@ -775,6 +846,8 @@ export class InteractiveWallpaperManager {
           theme: this.state.theme,
           paused: this.paused,
           burnInGuard: this.state.burnInGuard,
+          fullscreenStage: Boolean(this.state.fullscreenStage),
+          mode: this.state.fullscreenStage ? 'photo_frame' : 'portal',
           playing: Boolean(this.nowPlaying?.active && this.nowPlaying.playing),
           title: this.nowPlaying?.title || '',
           artist: this.nowPlaying?.artist || ''

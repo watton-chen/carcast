@@ -59,7 +59,7 @@ export class MediaView {
               <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
               <span class="dock-icon-label">上级</span>
             </button>
-            <button class="dock-icon-btn active" id="mediaFsBtn" title="全屏播放">
+            <button class="dock-icon-btn" id="mediaFsBtn" title="全屏播放">
               <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
               <span class="dock-icon-label">全屏</span>
             </button>
@@ -218,7 +218,7 @@ export class MediaView {
         await this.loadList();
       } else {
         document.getElementById('mediaList')!.innerHTML =
-          '<div class="media-item">尚未在手机 JY Cast 的「影音」页添加本地电影或音乐文件夹</div>';
+          '<div class="media-item">尚未在手机 JY Cast 的「座舱 → 本地影音库」添加电影或音乐文件夹</div>';
       }
     } catch {
       document.getElementById('mediaList')!.innerHTML =
