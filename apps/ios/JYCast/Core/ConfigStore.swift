@@ -18,6 +18,7 @@ public final class ConfigStore: @unchecked Sendable {
     public let baseDir: URL
     public let wallpapersDir: URL
     public let customSiteDir: URL
+    public let interactiveWallpaperDir: URL
     private let prefsURL: URL
     private let supportedExts = ["jpg", "mp4", "webm", "mov", "gif", "webp"]
 
@@ -27,11 +28,13 @@ public final class ConfigStore: @unchecked Sendable {
         self.baseDir = root
         self.wallpapersDir = root.appendingPathComponent("wallpapers", isDirectory: true)
         self.customSiteDir = root.appendingPathComponent("custom_site", isDirectory: true)
+        self.interactiveWallpaperDir = root.appendingPathComponent("interactive_wallpaper", isDirectory: true)
         self.prefsURL = root.appendingPathComponent("preferences.json")
 
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         try? fm.createDirectory(at: wallpapersDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: customSiteDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: interactiveWallpaperDir, withIntermediateDirectories: true)
     }
 
     public func load() -> AppPreferences {
@@ -324,6 +327,40 @@ public final class ConfigStore: @unchecked Sendable {
         var current = load()
         current.customSiteConfigured = false
         current.portalConfig.portalMode = "dashboard"
+        save(current)
+        return current
+    }
+
+    // MARK: - Interactive HTML Wallpaper
+
+    public func importInteractiveHtmlFile(from url: URL) throws -> AppPreferences {
+        if let files = try? fm.contentsOfDirectory(at: interactiveWallpaperDir, includingPropertiesForKeys: nil) {
+            for f in files { try? fm.removeItem(at: f) }
+        }
+        let data = try Data(contentsOf: url)
+        if data.count > 15 * 1024 * 1024 {
+            throw NSError(domain: "JYCast", code: -7, userInfo: [NSLocalizedDescriptionKey: "单个 HTML 交互壁纸不能超过 15MB"])
+        }
+        try data.write(to: interactiveWallpaperDir.appendingPathComponent("index.html"), options: .atomic)
+        let ver = Int64(Date().timeIntervalSince1970 * 1000)
+        var current = load()
+        current.interactiveHtmlConfigured = true
+        current.interactiveHtmlName = url.lastPathComponent.isEmpty ? "index.html" : url.lastPathComponent
+        current.interactiveHtmlVersion = ver
+        current.portalConfig.wallpaper = "ia_html"
+        current.portalConfig.wallpaperVersion = ver
+        save(current)
+        return current
+    }
+
+    public func clearInteractiveWallpaper() -> AppPreferences {
+        if let files = try? fm.contentsOfDirectory(at: interactiveWallpaperDir, includingPropertiesForKeys: nil) {
+            for f in files { try? fm.removeItem(at: f) }
+        }
+        var current = load()
+        current.interactiveHtmlConfigured = false
+        current.interactiveHtmlName = ""
+        current.interactiveHtmlVersion = Int64(Date().timeIntervalSince1970 * 1000)
         save(current)
         return current
     }

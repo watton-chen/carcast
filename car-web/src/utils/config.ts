@@ -7,7 +7,12 @@ const VALID_WALLPAPERS = new Set<WallpaperPresetId>([
   'sunset',
   'ocean',
   'ltpo_stars',
-  'custom'
+  'custom',
+  'ia_fluid',
+  'ia_weather',
+  'ia_music',
+  'ia_car',
+  'ia_html'
 ]);
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfig = {

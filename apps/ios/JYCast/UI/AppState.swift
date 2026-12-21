@@ -177,6 +177,24 @@ public final class AppState: ObservableObject {
         showToast("已清除自定义站点")
     }
 
+    public func importInteractiveHtml(from url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            prefs = try store.importInteractiveHtmlFile(from: url)
+            if isRunning { server.broadcastConfigReload() }
+            showToast("已导入可交互 HTML 壁纸：\(url.lastPathComponent)")
+        } catch {
+            showToast("导入交互壁纸失败：\(error.localizedDescription)")
+        }
+    }
+
+    public func clearInteractiveHtml() {
+        prefs = store.clearInteractiveWallpaper()
+        if isRunning { server.broadcastConfigReload() }
+        showToast("已清除自定义 HTML 交互壁纸（恢复内置示范）")
+    }
+
     public func addMediaRoot(url: URL) {
         do {
             prefs = try store.addMediaRoot(folderURL: url)

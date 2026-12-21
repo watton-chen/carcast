@@ -13,7 +13,27 @@ export interface PortalWidget {
   order: number;
 }
 
-export type WallpaperPresetId = 'none' | 'nebula' | 'aurora' | 'sunset' | 'ocean' | 'ltpo_stars' | 'custom';
+export type InteractiveWallpaperId = 'ia_fluid' | 'ia_weather' | 'ia_music' | 'ia_car' | 'ia_html';
+
+export type WallpaperPresetId =
+  | 'none'
+  | 'nebula'
+  | 'aurora'
+  | 'sunset'
+  | 'ocean'
+  | 'ltpo_stars'
+  | 'custom'
+  | InteractiveWallpaperId;
+
+export type InteractiveWeatherMode = 'auto' | 'clear' | 'rain' | 'aurora' | 'snow';
+export type InteractiveCarColor = 'purple' | 'ice' | 'silver' | 'cyan' | 'obsidian';
+
+export interface InteractiveWallpaperOptions {
+  weatherMode: InteractiveWeatherMode;
+  carColor: InteractiveCarColor;
+  carLights: boolean;
+  carWindTunnel: boolean;
+}
 
 export interface WallpaperAlbumItem {
   id: string;
@@ -52,6 +72,9 @@ export interface HostInfo {
   customSiteConfigured: boolean;
   wallpaperConfigured?: boolean;
   wallpaperCount?: number;
+  interactiveHtmlConfigured?: boolean;
+  interactiveHtmlName?: string;
+  interactiveHtmlVersion?: number;
   connectedClients: number;
   pinRequired?: boolean;
   appsAvailable?: boolean;

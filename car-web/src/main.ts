@@ -8,7 +8,7 @@ import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
 import { jyIcon } from './utils/icons';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
-import { applyWallpaperState, registerAutoRotateHandler, setWallpaperAlbum } from './utils/wallpaper';
+import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHtmlMeta, setWallpaperAlbum } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
 
 (window as unknown as { __JYCAST_BOOT_OK__?: boolean }).__JYCAST_BOOT_OK__ = true;
@@ -285,7 +285,10 @@ async function bootstrap(): Promise<void> {
       authFetch('/api/config'),
       authFetch('/api/wallpapers').catch(() => null)
     ]);
-    if (infoRes.ok) currentInfo = (await infoRes.json()) as HostInfo;
+    if (infoRes.ok) {
+      currentInfo = (await infoRes.json()) as HostInfo;
+      setInteractiveHtmlMeta(Boolean(currentInfo.interactiveHtmlConfigured), currentInfo.interactiveHtmlVersion || 0);
+    }
     if (albumRes && albumRes.ok) {
       const items = (await albumRes.json()) as WallpaperAlbumItem[];
       setWallpaperAlbum(items);
@@ -308,6 +311,7 @@ async function bootstrap(): Promise<void> {
   ws.onJson((msg) => {
     if (msg.type === 'status' && msg.info) {
       currentInfo = msg.info as HostInfo;
+      setInteractiveHtmlMeta(Boolean(currentInfo.interactiveHtmlConfigured), currentInfo.interactiveHtmlVersion || 0);
       if (currentRoute === '/portal') {
         if (activeView?.patchStatus) activeView.patchStatus();
         else activeView?.render?.();

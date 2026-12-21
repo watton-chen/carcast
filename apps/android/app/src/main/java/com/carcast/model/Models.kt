@@ -68,6 +68,9 @@ data class AppPreferences(
     val customSiteConfigured: Boolean = false,
     val wallpaperConfigured: Boolean = false,
     val wallpaperAlbum: List<WallpaperItem> = emptyList(),
+    val interactiveHtmlConfigured: Boolean = false,
+    val interactiveHtmlName: String = "",
+    val interactiveHtmlVersion: Long = 0L,
     val mediaRoots: List<MediaRootConfig> = emptyList(),
     val portalConfig: PortalConfig = PortalConfig()
 )
@@ -87,6 +90,9 @@ data class HostInfo(
     val customSiteConfigured: Boolean,
     val wallpaperConfigured: Boolean = false,
     val wallpaperCount: Int = 0,
+    val interactiveHtmlConfigured: Boolean = false,
+    val interactiveHtmlName: String = "",
+    val interactiveHtmlVersion: Long = 0L,
     val connectedClients: Int,
     val pinRequired: Boolean = false,
     val appsAvailable: Boolean = true,

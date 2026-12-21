@@ -8,6 +8,7 @@ public struct PortalThemeTab: View {
 
     @State private var showWallpaperPicker = false
     @State private var showHtmlPicker = false
+    @State private var showInteractiveHtmlPicker = false
 
     public init(palette: JYPalette) {
         self.palette = palette
@@ -99,6 +100,45 @@ public struct PortalThemeTab: View {
                             .font(.system(size: 11.5))
                             .foregroundColor(palette.textSecondary)
 
+                        Text("可交互活壁纸（5 套 · 60fps 触控 & LTPO 护屏）")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(palette.textPrimary)
+                        presetRow([("ia_fluid", "流体极光"), ("ia_weather", "天气擦雾"), ("ia_music", "音乐律动")])
+                        presetRow([("ia_car", "360° 车模"), ("ia_html", "HTML 活壁纸")])
+
+                        HStack(spacing: 10) {
+                            Button {
+                                showInteractiveHtmlPicker = true
+                            } label: {
+                                Text(appState.prefs.interactiveHtmlConfigured ? "替换 HTML 活壁纸" : "导入 HTML 活壁纸")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(palette.cardSubtle))
+                                    .foregroundColor(palette.textPrimary)
+                            }
+                            if appState.prefs.interactiveHtmlConfigured {
+                                Button {
+                                    appState.clearInteractiveHtml()
+                                } label: {
+                                    Text("恢复内置示范")
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 8)
+                                        .background(Capsule().fill(palette.danger.opacity(0.15)))
+                                        .foregroundColor(palette.danger)
+                                }
+                            }
+                        }
+                        if appState.prefs.interactiveHtmlConfigured && !appState.prefs.interactiveHtmlName.isEmpty {
+                            Text("已托管交互壁纸：\(appState.prefs.interactiveHtmlName)")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(palette.textSecondary)
+                        }
+
+                        Text("经典光场壁纸")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(palette.textPrimary)
                         presetRow([("none", "默认光场"), ("nebula", "极越星云"), ("aurora", "极地极光")])
                         presetRow([("sunset", "落日熔金"), ("ocean", "深海静谧"), ("ltpo_stars", "纯黑星点")])
 
@@ -259,6 +299,11 @@ public struct PortalThemeTab: View {
         .sheet(isPresented: $showHtmlPicker) {
             DocumentPickerSheet(contentTypes: [.html]) { url in
                 appState.importCustomHtml(from: url)
+            }
+        }
+        .sheet(isPresented: $showInteractiveHtmlPicker) {
+            DocumentPickerSheet(contentTypes: [.html]) { url in
+                appState.importInteractiveHtml(from: url)
             }
         }
     }

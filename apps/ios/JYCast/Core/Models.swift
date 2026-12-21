@@ -129,6 +129,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var customSiteConfigured: Bool
     public var wallpaperConfigured: Bool
     public var wallpaperAlbum: [WallpaperItem]
+    public var interactiveHtmlConfigured: Bool
+    public var interactiveHtmlName: String
+    public var interactiveHtmlVersion: Int64
     public var mediaRoots: [MediaRootConfig]
     public var portalConfig: PortalConfig
 
@@ -147,6 +150,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         customSiteConfigured: Bool = false,
         wallpaperConfigured: Bool = false,
         wallpaperAlbum: [WallpaperItem] = [],
+        interactiveHtmlConfigured: Bool = false,
+        interactiveHtmlName: String = "",
+        interactiveHtmlVersion: Int64 = 0,
         mediaRoots: [MediaRootConfig] = [],
         portalConfig: PortalConfig = PortalConfig()
     ) {
@@ -164,8 +170,34 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         self.customSiteConfigured = customSiteConfigured
         self.wallpaperConfigured = wallpaperConfigured
         self.wallpaperAlbum = wallpaperAlbum
+        self.interactiveHtmlConfigured = interactiveHtmlConfigured
+        self.interactiveHtmlName = interactiveHtmlName
+        self.interactiveHtmlVersion = interactiveHtmlVersion
         self.mediaRoots = mediaRoots
         self.portalConfig = portalConfig
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        port = try c.decodeIfPresent(Int.self, forKey: .port) ?? 8889
+        appTheme = try c.decodeIfPresent(String.self, forKey: .appTheme) ?? "frost"
+        pinEnabled = try c.decodeIfPresent(Bool.self, forKey: .pinEnabled) ?? false
+        accessPin = try c.decodeIfPresent(String.self, forKey: .accessPin) ?? ""
+        keepBackgroundAlive = try c.decodeIfPresent(Bool.self, forKey: .keepBackgroundAlive) ?? true
+        keepScreenOn = try c.decodeIfPresent(Bool.self, forKey: .keepScreenOn) ?? true
+        audioEnabled = try c.decodeIfPresent(Bool.self, forKey: .audioEnabled) ?? true
+        targetFps = try c.decodeIfPresent(Int.self, forKey: .targetFps) ?? 60
+        targetHeight = try c.decodeIfPresent(Int.self, forKey: .targetHeight) ?? 800
+        privacyAccepted = try c.decodeIfPresent(Bool.self, forKey: .privacyAccepted) ?? false
+        privacyPolicyVersion = try c.decodeIfPresent(String.self, forKey: .privacyPolicyVersion) ?? ""
+        customSiteConfigured = try c.decodeIfPresent(Bool.self, forKey: .customSiteConfigured) ?? false
+        wallpaperConfigured = try c.decodeIfPresent(Bool.self, forKey: .wallpaperConfigured) ?? false
+        wallpaperAlbum = try c.decodeIfPresent([WallpaperItem].self, forKey: .wallpaperAlbum) ?? []
+        interactiveHtmlConfigured = try c.decodeIfPresent(Bool.self, forKey: .interactiveHtmlConfigured) ?? false
+        interactiveHtmlName = try c.decodeIfPresent(String.self, forKey: .interactiveHtmlName) ?? ""
+        interactiveHtmlVersion = try c.decodeIfPresent(Int64.self, forKey: .interactiveHtmlVersion) ?? 0
+        mediaRoots = try c.decodeIfPresent([MediaRootConfig].self, forKey: .mediaRoots) ?? []
+        portalConfig = try c.decodeIfPresent(PortalConfig.self, forKey: .portalConfig) ?? PortalConfig()
     }
 }
 
@@ -184,6 +216,9 @@ public struct HostInfo: Codable, Sendable {
     public var customSiteConfigured: Bool
     public var wallpaperConfigured: Bool
     public var wallpaperCount: Int
+    public var interactiveHtmlConfigured: Bool
+    public var interactiveHtmlName: String
+    public var interactiveHtmlVersion: Int64
     public var connectedClients: Int
     public var pinRequired: Bool
     public var appsAvailable: Bool
@@ -244,8 +279,8 @@ public struct MediaListDTO: Codable, Sendable {
 
 public enum AppMeta {
     public static let appName = "JY Cast"
-    public static let versionName = "1.9.3"
-    public static let versionCode = 193
+    public static let versionName = "1.10.0"
+    public static let versionCode = 1100
     public static let policyVersion = "2026.12"
     public static var broadcastBundleId: String {
         (Bundle.main.bundleIdentifier ?? "com.carcast.ios") + ".broadcast"

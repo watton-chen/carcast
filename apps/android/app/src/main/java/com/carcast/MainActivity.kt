@@ -435,6 +435,30 @@ private fun CarCastMainScreen(
         }
     }
 
+    val interactiveHtmlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val fileName = queryDisplayName(ctx, uri) ?: "index.html"
+            ioScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching { store.importInteractiveWallpaperUri(uri, fileName) }
+                }
+                res.onSuccess {
+                    onPrefsChanged(store.load())
+                    if (running) {
+                        ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                            action = CarCastServerService.ACTION_RELOAD_CONFIG
+                        })
+                    }
+                    Toast.makeText(ctx, "已导入可交互 HTML 壁纸：$fileName", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(ctx, "导入交互壁纸失败：${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(30)
     ) { uris: List<Uri> ->
@@ -728,6 +752,14 @@ private fun CarCastMainScreen(
                             store.clearWallpaper()
                             saveAndNotify(store.load())
                             Toast.makeText(ctx, "已清空自定义壁纸图集", Toast.LENGTH_SHORT).show()
+                        },
+                        onImportInteractiveHtml = {
+                            interactiveHtmlLauncher.launch(arrayOf("text/html", "application/zip", "*/*"))
+                        },
+                        onClearInteractiveHtml = {
+                            store.clearInteractiveWallpaper()
+                            saveAndNotify(store.load())
+                            Toast.makeText(ctx, "已清除自定义 HTML 交互壁纸（恢复内置示范）", Toast.LENGTH_SHORT).show()
                         },
                         onPhotoFrameCommand = { frameAct ->
                             if (!running) {
@@ -1342,6 +1374,8 @@ private fun PortalEditorTab(
     onPickWallpaper: () -> Unit,
     onRemoveWallpaper: (String) -> Unit,
     onClearWallpaper: () -> Unit,
+    onImportInteractiveHtml: () -> Unit,
+    onClearInteractiveHtml: () -> Unit,
     onPhotoFrameCommand: (String) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
@@ -1488,6 +1522,67 @@ private fun PortalEditorTab(
                 Text("车机自定义壁纸与息屏相框（支持视频 / 动态壁纸）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 Text("支持手机相册批量多选照片、MP4 视频壁纸与 GIF 动态壁纸（最多 30 个），车机支持 4 套息屏相框版式与防烧屏护盾", fontSize = 11.5.sp, color = palette.textSecondary)
 
+                Text("可交互活壁纸（5 套 · 60fps 触控 & LTPO 护屏）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                val iaPresetsRow1 = listOf(
+                    "ia_fluid" to "流体极光",
+                    "ia_weather" to "天气擦雾",
+                    "ia_music" to "音乐律动"
+                )
+                val iaPresetsRow2 = listOf(
+                    "ia_car" to "360° 车模",
+                    "ia_html" to "HTML 活壁纸"
+                )
+                listOf(iaPresetsRow1, iaPresetsRow2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rowItems.forEach { (id, label) ->
+                            val selected = cfg.wallpaper == id
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (selected) JiyueColors.Purple else palette.cardSubtle)
+                                    .clickable {
+                                        onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaper = id)))
+                                    }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) Color.White else palette.textPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = onImportInteractiveHtml, shape = RoundedCornerShape(999.dp)) {
+                        Text(
+                            if (prefs.interactiveHtmlConfigured) "替换 HTML/ZIP 活壁纸" else "导入 HTML / ZIP 活壁纸",
+                            fontSize = 12.5.sp
+                        )
+                    }
+                    if (prefs.interactiveHtmlConfigured) {
+                        OutlinedButton(onClick = onClearInteractiveHtml, shape = RoundedCornerShape(999.dp)) {
+                            Text("恢复内置示范", color = JiyueColors.Danger, fontSize = 12.5.sp)
+                        }
+                    }
+                }
+                if (prefs.interactiveHtmlConfigured && prefs.interactiveHtmlName.isNotBlank()) {
+                    Text(
+                        "已托管交互壁纸包：${prefs.interactiveHtmlName}",
+                        fontSize = 11.5.sp,
+                        color = palette.textSecondary
+                    )
+                }
+
+                Text("经典光场壁纸", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 val wpPresetsRow1 = listOf(
                     "none" to "默认光场",
                     "nebula" to "极越星云",

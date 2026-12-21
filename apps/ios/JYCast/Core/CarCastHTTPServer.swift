@@ -425,6 +425,9 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             customSiteConfigured: prefs.customSiteConfigured,
             wallpaperConfigured: !album.isEmpty,
             wallpaperCount: album.count,
+            interactiveHtmlConfigured: prefs.interactiveHtmlConfigured && FileManager.default.fileExists(atPath: configStore.interactiveWallpaperDir.appendingPathComponent("index.html").path),
+            interactiveHtmlName: prefs.interactiveHtmlName,
+            interactiveHtmlVersion: prefs.interactiveHtmlVersion,
             connectedClients: wsPeers.count,
             pinRequired: prefs.pinEnabled,
             appsAvailable: false,
@@ -518,6 +521,23 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             let rel = String(path.dropFirst("/custom/".count))
             let target = configStore.customSiteDir.appendingPathComponent(rel.isEmpty ? "index.html" : rel).standardizedFileURL
             if target.path.hasPrefix(configStore.customSiteDir.standardizedFileURL.path),
+               FileManager.default.fileExists(atPath: target.path) {
+                sendFile(conn: conn, fileURL: target, rangeHeader: headers["range"], cacheControl: "no-cache")
+            } else {
+                sendText(conn: conn, status: "404 Not Found", body: "Not Found")
+            }
+            return
+        }
+
+        // Custom Interactive HTML Wallpaper Sandbox
+        if path.hasPrefix("/wp-html/") {
+            guard isAuthorized(rawTarget: rawTarget, headers: headers) else {
+                sendJSON(conn: conn, status: "401 Unauthorized", json: #"{"error":"PIN required"}"#)
+                return
+            }
+            let rel = String(path.dropFirst("/wp-html/".count))
+            let target = configStore.interactiveWallpaperDir.appendingPathComponent(rel.isEmpty ? "index.html" : rel).standardizedFileURL
+            if target.path.hasPrefix(configStore.interactiveWallpaperDir.standardizedFileURL.path),
                FileManager.default.fileExists(atPath: target.path) {
                 sendFile(conn: conn, fileURL: target, rangeHeader: headers["range"], cacheControl: "no-cache")
             } else {
