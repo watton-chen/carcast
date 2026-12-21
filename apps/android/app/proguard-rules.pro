@@ -49,9 +49,12 @@
 -dontwarn java.lang.instrument.**
 -dontwarn sun.misc.**
 
-# Lottie Compose（避免 Release R8 裁剪动画模型反射类）
+# Lottie Compose & transitive Okio 1.x（避免 Release R8 因 animal_sniffer / javax.annotation 缺失类报错）
 -keep class com.airbnb.lottie.** { *; }
 -dontwarn com.airbnb.lottie.**
+-dontwarn okio.**
+-dontwarn org.codehaus.mojo.animal_sniffer.**
+-dontwarn javax.annotation.**
 
 # Release 包剥离冗余调试日志调用，进一步收敛体积与运行时开销
 -assumenosideeffects class android.util.Log {
