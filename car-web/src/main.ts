@@ -8,7 +8,7 @@ import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
 import { jyIcon } from './utils/icons';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
-import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHtmlMeta, setWallpaperAlbum } from './utils/wallpaper';
+import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHostMeta, setWallpaperAlbum } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
 
 (window as unknown as { __JYCAST_BOOT_OK__?: boolean }).__JYCAST_BOOT_OK__ = true;
@@ -69,7 +69,7 @@ function updateHostTheme(next: WebTheme): void {
 }
 
 function updateHostWallpaper(
-  partial: Partial<Pick<PortalConfig, 'wallpaper' | 'activeWallpaperId' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
+  partial: Partial<Pick<PortalConfig, 'wallpaper' | 'interactiveOverlay' | 'activeWallpaperId' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
 ): void {
   currentConfig = normalizeConfig({ ...currentConfig, ...partial });
   applyWallpaperState(currentConfig, currentRoute === '/cast');
@@ -287,7 +287,12 @@ async function bootstrap(): Promise<void> {
     ]);
     if (infoRes.ok) {
       currentInfo = (await infoRes.json()) as HostInfo;
-      setInteractiveHtmlMeta(Boolean(currentInfo.interactiveHtmlConfigured), currentInfo.interactiveHtmlVersion || 0);
+      setInteractiveHostMeta({
+        htmlConfigured: Boolean(currentInfo.interactiveHtmlConfigured),
+        htmlVersion: currentInfo.interactiveHtmlVersion || 0,
+        customCarModelConfigured: Boolean(currentInfo.customCarModelConfigured),
+        customCarModelVersion: currentInfo.customCarModelVersion || 0
+      });
     }
     if (albumRes && albumRes.ok) {
       const items = (await albumRes.json()) as WallpaperAlbumItem[];
@@ -311,7 +316,12 @@ async function bootstrap(): Promise<void> {
   ws.onJson((msg) => {
     if (msg.type === 'status' && msg.info) {
       currentInfo = msg.info as HostInfo;
-      setInteractiveHtmlMeta(Boolean(currentInfo.interactiveHtmlConfigured), currentInfo.interactiveHtmlVersion || 0);
+      setInteractiveHostMeta({
+        htmlConfigured: Boolean(currentInfo.interactiveHtmlConfigured),
+        htmlVersion: currentInfo.interactiveHtmlVersion || 0,
+        customCarModelConfigured: Boolean(currentInfo.customCarModelConfigured),
+        customCarModelVersion: currentInfo.customCarModelVersion || 0
+      });
       if (currentRoute === '/portal') {
         if (activeView?.patchStatus) activeView.patchStatus();
         else activeView?.render?.();

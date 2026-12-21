@@ -1,4 +1,4 @@
-import type { PortalConfig, PortalWidget, WallpaperPresetId } from '../types';
+import type { InteractiveOverlayId, PortalConfig, PortalWidget, WallpaperPresetId } from '../types';
 
 const VALID_WALLPAPERS = new Set<WallpaperPresetId>([
   'none',
@@ -7,13 +7,25 @@ const VALID_WALLPAPERS = new Set<WallpaperPresetId>([
   'sunset',
   'ocean',
   'ltpo_stars',
-  'custom',
-  'ia_fluid',
-  'ia_weather',
-  'ia_music',
-  'ia_car',
-  'ia_html'
+  'custom'
 ]);
+
+const VALID_OVERLAYS = new Set<InteractiveOverlayId>([
+  'none',
+  'fluid',
+  'weather',
+  'music',
+  'car',
+  'html'
+]);
+
+const LEGACY_IA_TO_OVERLAY: Record<string, InteractiveOverlayId> = {
+  ia_fluid: 'fluid',
+  ia_weather: 'weather',
+  ia_music: 'music',
+  ia_car: 'car',
+  ia_html: 'html'
+};
 
 export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   portalMode: 'dashboard',
@@ -22,6 +34,7 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
   showStatusBar: true,
   customSiteEntry: 'index.html',
   wallpaper: 'none',
+  interactiveOverlay: 'none',
   activeWallpaperId: '',
   wallpaperDim: 45,
   wallpaperVersion: 0,
@@ -87,8 +100,16 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
         .sort((a, b) => a.order - b.order)
     : structuredClone(DEFAULT_PORTAL_CONFIG.widgets);
 
-  const rawWp = input.wallpaper as WallpaperPresetId | undefined;
-  const wallpaper: WallpaperPresetId = rawWp && VALID_WALLPAPERS.has(rawWp) ? rawWp : 'none';
+  const rawWpStr = typeof input.wallpaper === 'string' ? input.wallpaper : '';
+  const legacyOverlay = LEGACY_IA_TO_OVERLAY[rawWpStr];
+  const wallpaper: WallpaperPresetId = VALID_WALLPAPERS.has(rawWpStr as WallpaperPresetId)
+    ? (rawWpStr as WallpaperPresetId)
+    : 'none';
+  const rawOverlay = typeof input.interactiveOverlay === 'string' ? (input.interactiveOverlay as InteractiveOverlayId) : undefined;
+  const interactiveOverlay: InteractiveOverlayId =
+    rawOverlay && VALID_OVERLAYS.has(rawOverlay)
+      ? rawOverlay
+      : legacyOverlay ?? 'none';
   const activeWallpaperId = typeof input.activeWallpaperId === 'string' ? input.activeWallpaperId.trim() : '';
   const rawDim = typeof input.wallpaperDim === 'number' && Number.isFinite(input.wallpaperDim) ? input.wallpaperDim : 45;
   const wallpaperDim = Math.max(20, Math.min(75, Math.round(rawDim)));
@@ -110,6 +131,7 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
       ? input.customSiteEntry.trim()
       : 'index.html',
     wallpaper,
+    interactiveOverlay,
     activeWallpaperId,
     wallpaperDim,
     wallpaperVersion,

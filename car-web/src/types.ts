@@ -13,6 +13,9 @@ export interface PortalWidget {
   order: number;
 }
 
+export type InteractiveOverlayId = 'none' | 'fluid' | 'weather' | 'music' | 'car' | 'html';
+
+/** @deprecated Legacy v1.10.0 combined IDs — auto-migrated into interactiveOverlay by normalizeConfig */
 export type InteractiveWallpaperId = 'ia_fluid' | 'ia_weather' | 'ia_music' | 'ia_car' | 'ia_html';
 
 export type WallpaperPresetId =
@@ -22,17 +25,27 @@ export type WallpaperPresetId =
   | 'sunset'
   | 'ocean'
   | 'ltpo_stars'
-  | 'custom'
-  | InteractiveWallpaperId;
+  | 'custom';
 
 export type InteractiveWeatherMode = 'auto' | 'clear' | 'rain' | 'aurora' | 'snow';
-export type InteractiveCarColor = 'purple' | 'ice' | 'silver' | 'cyan' | 'obsidian';
+export type InteractiveCarColor = 'purple' | 'white' | 'orange' | 'obsidian' | 'ice';
+export type MusicVisualizerStyle = 'rgb_border' | 'rgb_led_bar' | 'side_pillars' | 'vinyl_halo' | 'silk_wave';
+export type MusicVisualizerPalette = 'rainbow_rgb' | 'cover_sync' | 'ice_cyan' | 'jiyue_purple' | 'sunset_gold';
+export type JiyueCarModelId = 'jiyue_07' | 'jiyue_01' | 'custom_glb';
 
 export interface InteractiveWallpaperOptions {
   weatherMode: InteractiveWeatherMode;
+  fluidIntensity: number;
+  musicStyle: MusicVisualizerStyle;
+  musicPalette: MusicVisualizerPalette;
+  musicIntensity: number;
+  carModel: JiyueCarModelId;
   carColor: InteractiveCarColor;
   carLights: boolean;
+  carAiPulse: boolean;
+  carSpoilerUp: boolean;
   carWindTunnel: boolean;
+  carBackdrop: 'transparent' | 'studio';
 }
 
 export interface WallpaperAlbumItem {
@@ -50,6 +63,7 @@ export interface PortalConfig {
   showStatusBar: boolean;
   customSiteEntry: string;
   wallpaper: WallpaperPresetId;
+  interactiveOverlay: InteractiveOverlayId;
   activeWallpaperId: string;
   wallpaperDim: number;
   wallpaperVersion: number;
@@ -74,6 +88,9 @@ export interface HostInfo {
   interactiveHtmlConfigured?: boolean;
   interactiveHtmlName?: string;
   interactiveHtmlVersion?: number;
+  customCarModelConfigured?: boolean;
+  customCarModelName?: string;
+  customCarModelVersion?: number;
   connectedClients: number;
   pinRequired?: boolean;
   appsAvailable?: boolean;

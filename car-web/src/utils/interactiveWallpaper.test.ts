@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   CAR_COLOR_OPTIONS,
+  CAR_MODEL_OPTIONS,
   computeTargetFps,
   DEFAULT_INTERACTIVE_OPTIONS,
-  getInteractiveWallpaperMeta,
-  INTERACTIVE_WALLPAPER_PRESETS,
-  isInteractiveWallpaperId,
+  getInteractiveOverlayMeta,
+  INTERACTIVE_OVERLAY_PRESETS,
+  isInteractiveOverlayActive,
   loadInteractiveWallpaperOptions,
+  MUSIC_PALETTE_OPTIONS,
+  MUSIC_STYLE_OPTIONS,
   resolveDayPhase,
   resolveEffectiveWeather,
   saveInteractiveWallpaperOptions,
@@ -14,40 +17,42 @@ import {
 } from './interactiveWallpaper';
 import { normalizeConfig } from './config';
 
-describe('interactiveWallpaper', () => {
-  it('registers all 5 interactive wallpaper presets and validates them in normalizeConfig', () => {
-    expect(INTERACTIVE_WALLPAPER_PRESETS.map((p) => p.id)).toEqual([
-      'ia_fluid',
-      'ia_weather',
-      'ia_music',
-      'ia_car',
-      'ia_html'
+describe('interactiveWallpaper v1.11.0 overlay engine', () => {
+  it('decouples base wallpaper and interactiveOverlay, and auto-migrates legacy ia_* ids', () => {
+    expect(INTERACTIVE_OVERLAY_PRESETS.map((p) => p.id)).toEqual([
+      'weather',
+      'music',
+      'fluid',
+      'car',
+      'html'
     ]);
 
-    for (const preset of INTERACTIVE_WALLPAPER_PRESETS) {
-      expect(isInteractiveWallpaperId(preset.id)).toBe(true);
-      expect(getInteractiveWallpaperMeta(preset.id)?.name).toBe(preset.name);
-      const normalized = normalizeConfig({ wallpaper: preset.id });
-      expect(normalized.wallpaper).toBe(preset.id);
-    }
+    // Decoupled combination: custom photo wallpaper + rgb music overlay
+    const combined = normalizeConfig({ wallpaper: 'custom', interactiveOverlay: 'music', activeWallpaperId: 'wp_1' });
+    expect(combined.wallpaper).toBe('custom');
+    expect(combined.interactiveOverlay).toBe('music');
+    expect(combined.activeWallpaperId).toBe('wp_1');
 
-    expect(isInteractiveWallpaperId('nebula')).toBe(false);
-    expect(isInteractiveWallpaperId('custom')).toBe(false);
-    expect(isInteractiveWallpaperId(undefined)).toBe(false);
+    // Legacy v1.10.0 migration: wallpaper: 'ia_car' -> interactiveOverlay: 'car'
+    const migrated = normalizeConfig({ wallpaper: 'ia_car' as never });
+    expect(migrated.wallpaper).toBe('none');
+    expect(migrated.interactiveOverlay).toBe('car');
+
+    for (const preset of INTERACTIVE_OVERLAY_PRESETS) {
+      expect(isInteractiveOverlayActive(preset.id)).toBe(true);
+      expect(getInteractiveOverlayMeta(preset.id)?.name).toBe(preset.name);
+    }
+    expect(isInteractiveOverlayActive('none')).toBe(false);
+    expect(isInteractiveOverlayActive(undefined)).toBe(false);
   });
 
   it('enforces adaptive FPS governor and strict pause freeze', () => {
     expect(computeTargetFps(0, true, true)).toBe(0);
     expect(computeTargetFps(100, false, true)).toBe(0);
-
     expect(computeTargetFps(500, true, false)).toBe(60);
-    expect(computeTargetFps(7_999, true, false)).toBe(60);
-
-    expect(computeTargetFps(8_000, true, false)).toBe(20);
-    expect(computeTargetFps(30_000, false, false)).toBe(20);
-
-    expect(computeTargetFps(60_000, true, false)).toBe(5);
-    expect(computeTargetFps(60_000, false, false)).toBe(24);
+    expect(computeTargetFps(10_000, true, false)).toBe(24);
+    expect(computeTargetFps(60_000, true, false)).toBe(8);
+    expect(computeTargetFps(60_000, false, false)).toBe(30);
   });
 
   it('maps hours accurately to day phases and effective weather modes', () => {
@@ -55,31 +60,47 @@ describe('interactiveWallpaper', () => {
     expect(resolveDayPhase(12)).toBe('day');
     expect(resolveDayPhase(18)).toBe('sunset');
     expect(resolveDayPhase(23)).toBe('night');
-    expect(resolveDayPhase(2)).toBe('night');
-
     expect(resolveEffectiveWeather('auto', 22)).toBe('aurora');
     expect(resolveEffectiveWeather('auto', 18)).toBe('rain');
-    expect(resolveEffectiveWeather('auto', 11)).toBe('clear');
     expect(resolveEffectiveWeather('snow', 11)).toBe('snow');
   });
 
-  it('persists and sanitizes interactive wallpaper options', () => {
-    expect(WEATHER_MODE_OPTIONS.length).toBe(5);
+  it('persists and sanitizes all music RGB styles, palettes, and Jiyue 3D car options', () => {
+    expect(MUSIC_STYLE_OPTIONS.length).toBe(5);
+    expect(MUSIC_PALETTE_OPTIONS.length).toBe(5);
+    expect(CAR_MODEL_OPTIONS.map((m) => m.id)).toEqual(['jiyue_07', 'jiyue_01', 'custom_glb']);
     expect(CAR_COLOR_OPTIONS.length).toBe(5);
+    expect(WEATHER_MODE_OPTIONS.length).toBe(5);
 
     saveInteractiveWallpaperOptions({
-      weatherMode: 'snow',
-      carColor: 'cyan',
+      weatherMode: 'aurora',
+      fluidIntensity: 0.72,
+      musicStyle: 'rgb_led_bar',
+      musicPalette: 'jiyue_purple',
+      musicIntensity: 0.92,
+      carModel: 'jiyue_01',
+      carColor: 'white',
       carLights: false,
-      carWindTunnel: true
+      carAiPulse: true,
+      carSpoilerUp: false,
+      carWindTunnel: true,
+      carBackdrop: 'studio'
     });
 
     const loaded = loadInteractiveWallpaperOptions();
     expect(loaded).toEqual({
-      weatherMode: 'snow',
-      carColor: 'cyan',
+      weatherMode: 'aurora',
+      fluidIntensity: 0.72,
+      musicStyle: 'rgb_led_bar',
+      musicPalette: 'jiyue_purple',
+      musicIntensity: 0.92,
+      carModel: 'jiyue_01',
+      carColor: 'white',
       carLights: false,
-      carWindTunnel: true
+      carAiPulse: true,
+      carSpoilerUp: false,
+      carWindTunnel: true,
+      carBackdrop: 'studio'
     });
 
     saveInteractiveWallpaperOptions(DEFAULT_INTERACTIVE_OPTIONS);

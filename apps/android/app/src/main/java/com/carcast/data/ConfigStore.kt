@@ -38,6 +38,9 @@ class ConfigStore(private val context: Context) {
     val interactiveWallpaperDir: File
         get() = File(context.filesDir, "interactive_wallpaper").apply { mkdirs() }
 
+    val customCarModelFile: File
+        get() = File(context.filesDir, "car_model.glb")
+
     val wallpaperFile: File
         get() = File(context.filesDir, "wallpaper.jpg")
 
@@ -298,7 +301,7 @@ class ConfigStore(private val context: Context) {
                 interactiveHtmlName = fileName,
                 interactiveHtmlVersion = ver,
                 portalConfig = current.portalConfig.copy(
-                    wallpaper = "ia_html",
+                    interactiveOverlay = "html",
                     wallpaperVersion = ver
                 )
             )
@@ -315,6 +318,59 @@ class ConfigStore(private val context: Context) {
                 interactiveHtmlConfigured = false,
                 interactiveHtmlName = "",
                 interactiveHtmlVersion = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /**
+     * 导入自定义 3D 极越车模 (.glb)，限制 40MB 安全上限并自动激活 3D 车模叠加层。
+     */
+    fun importCustomCarModelUri(uri: Uri, fileName: String): Boolean {
+        val outFile = customCarModelFile
+        val tmpFile = File(context.filesDir, "car_model.glb.tmp")
+        val maxBytes = 40L * 1024L * 1024L
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            tmpFile.outputStream().use { out ->
+                val buf = ByteArray(16_384)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > maxBytes) {
+                        tmpFile.delete()
+                        throw SecurityException("3D 车模文件超过 40MB 安全上限")
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+        } ?: throw IllegalStateException("无法读取所选 GLB 模型文件")
+        if (outFile.exists()) outFile.delete()
+        tmpFile.renameTo(outFile)
+        val current = load()
+        val ver = System.currentTimeMillis()
+        save(
+            current.copy(
+                customCarModelConfigured = true,
+                customCarModelName = fileName,
+                customCarModelVersion = ver,
+                portalConfig = current.portalConfig.copy(
+                    interactiveOverlay = "car",
+                    wallpaperVersion = ver
+                )
+            )
+        )
+        return true
+    }
+
+    fun clearCustomCarModel() {
+        if (customCarModelFile.exists()) customCarModelFile.delete()
+        val current = load()
+        save(
+            current.copy(
+                customCarModelConfigured = false,
+                customCarModelName = "",
+                customCarModelVersion = System.currentTimeMillis()
             )
         )
     }

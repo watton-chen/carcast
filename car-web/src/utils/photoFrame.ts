@@ -6,9 +6,12 @@ import { safeLocalStorage } from './storage';
 import { getActiveWebTheme } from './theme';
 import {
   CAR_COLOR_OPTIONS,
-  getInteractiveWallpaperMeta,
+  CAR_MODEL_OPTIONS,
+  getInteractiveOverlayMeta,
   interactiveWallpaperManager,
-  isInteractiveWallpaperId,
+  isInteractiveOverlayActive,
+  MUSIC_PALETTE_OPTIONS,
+  MUSIC_STYLE_OPTIONS,
   WEATHER_MODE_OPTIONS
 } from './interactiveWallpaper';
 import {
@@ -209,10 +212,16 @@ export class PhotoFrameController {
     this.driftIdx = 0;
     this.lastMinute = formatClockNow();
 
-    const isInteractive = isInteractiveWallpaperId(cfg.wallpaper);
+    const overlayId = cfg.interactiveOverlay;
+    const hasInteractiveOverlay = isInteractiveOverlayActive(overlayId);
+    const isDirectStage = overlayId === 'car' || overlayId === 'html';
     const overlay = document.createElement('div');
     overlay.id = 'portalPhotoFrame';
-    overlay.className = isInteractive ? 'pf-overlay is-interactive' : 'pf-overlay';
+    overlay.className = isDirectStage
+      ? 'pf-overlay is-interactive'
+      : hasInteractiveOverlay
+        ? 'pf-overlay has-ia-overlay'
+        : 'pf-overlay';
     overlay.innerHTML = `
       <!-- 双图层全屏模糊氛围底（竖图无裁切/画廊模式使用） -->
       <div class="pf-ambient-layer">
@@ -295,17 +304,17 @@ export class PhotoFrameController {
       </div>
 
       <div class="pf-quick-hint" id="pfQuickHint">${
-        isInteractive
-          ? `${getInteractiveWallpaperMeta(cfg.wallpaper)?.name || '可交互壁纸'} · ${getInteractiveWallpaperMeta(cfg.wallpaper)?.hint || '自由触控交互'}`
+        hasInteractiveOverlay
+          ? `${getInteractiveOverlayMeta(overlayId)?.name || '交互特效'} · ${getInteractiveOverlayMeta(overlayId)?.hint || '自由触控交互'}`
           : '轻触唤出控制 · 左右滑动切图 · 双击返回座舱'
       }</div>
 
       ${
-        isInteractive
+        hasInteractiveOverlay
           ? `
         <div class="pf-ia-dock" id="pfIaDock">
           <div class="pf-ia-actions" id="pfIaActions"></div>
-          <button class="pf-ctrl-btn exit" id="pfIaExitBtn">退出互动</button>
+          <button class="pf-ctrl-btn exit" id="pfIaExitBtn">退出相框</button>
         </div>
       `
           : ''
@@ -314,7 +323,7 @@ export class PhotoFrameController {
 
     document.body.appendChild(overlay);
     this.overlay = overlay;
-    if (isInteractive) {
+    if (hasInteractiveOverlay) {
       setInteractiveFullscreenStage(true);
     } else {
       setWallpaperVideoPausedForOverlay(true);
@@ -322,13 +331,11 @@ export class PhotoFrameController {
 
     this.bindOverlayEvents(overlay);
     this.applyVisualState();
-    if (!isInteractive) {
-      this.renderCurrentPhoto(true);
-    }
+    this.renderCurrentPhoto(true);
     this.syncControlLabels();
     this.syncInteractiveDock();
     this.syncNowPlaying();
-    if (!isInteractive) {
+    if (!hasInteractiveOverlay) {
       this.showControlsTemporarily(4200);
     }
 
@@ -498,7 +505,7 @@ export class PhotoFrameController {
       iaDock.addEventListener('click', (ev) => ev.stopPropagation());
     }
 
-    if (overlay.classList.contains('is-interactive')) {
+    if (overlay.classList.contains('is-interactive') || overlay.classList.contains('has-ia-overlay')) {
       return;
     }
 
@@ -836,17 +843,17 @@ export class PhotoFrameController {
     const countBadge = this.overlay.querySelector('#pfCountBadge') as HTMLElement | null;
     if (countBadge) {
       const cfgNow = this.opts.getConfig();
-      if (isInteractiveWallpaperId(cfgNow.wallpaper)) {
-        const meta = getInteractiveWallpaperMeta(cfgNow.wallpaper);
-        countBadge.textContent = `${meta?.name || '交互壁纸'} · ${meta?.badge || '实时互动'}`;
-      } else if (this.album.length > 0) {
+      const ovTag = isInteractiveOverlayActive(cfgNow.interactiveOverlay)
+        ? ` · ${getInteractiveOverlayMeta(cfgNow.interactiveOverlay)?.shortName || '叠加特效'}`
+        : '';
+      if (this.album.length > 0) {
         const cur = String(this.cursor + 1).padStart(2, '0');
         const tot = String(this.album.length).padStart(2, '0');
         const curItem = this.album[this.cursor];
-        const kindTag = isVideoWallpaperItem(curItem) ? ' · 视频壁纸' : isGifWallpaperItem(curItem) ? ' · 动态 GIF' : '';
-        countBadge.textContent = `相册 ${cur} / ${tot}${kindTag}${this.paused && hasMulti ? ' · 已暂停' : ''}`;
+        const kindTag = isVideoWallpaperItem(curItem) ? ' · 视频' : isGifWallpaperItem(curItem) ? ' · GIF' : '';
+        countBadge.textContent = `相册 ${cur} / ${tot}${kindTag}${ovTag}${this.paused && hasMulti ? ' · 已暂停' : ''}`;
       } else {
-        countBadge.textContent = '默认光场壁纸';
+        countBadge.textContent = ovTag ? `座舱光场${ovTag}` : '默认光场壁纸';
       }
     }
   }
@@ -855,13 +862,15 @@ export class PhotoFrameController {
     if (!this.overlay) return;
     const actionsEl = this.overlay.querySelector('#pfIaActions') as HTMLElement | null;
     if (!actionsEl) return;
-    const mode = this.opts.getConfig().wallpaper;
+    const ov = this.opts.getConfig().interactiveOverlay;
     const opts = interactiveWallpaperManager.getOptions();
 
-    if (mode === 'ia_weather') {
-      actionsEl.innerHTML = WEATHER_MODE_OPTIONS.map(
-        (w) => `<button class="pf-ctrl-btn ${opts.weatherMode === w.id ? 'ia-active' : ''}" data-pf-weather="${w.id}">${w.label}</button>`
-      ).join('');
+    if (ov === 'weather') {
+      actionsEl.innerHTML =
+        WEATHER_MODE_OPTIONS.map(
+          (w) => `<button class="pf-ctrl-btn ${opts.weatherMode === w.id ? 'ia-active' : ''}" data-pf-weather="${w.id}">${w.label}</button>`
+        ).join('') +
+        (opts.weatherMode === 'rain' ? `<button class="pf-ctrl-btn" id="pfFogResetBtn">重新起雾</button>` : '');
       actionsEl.querySelectorAll<HTMLButtonElement>('[data-pf-weather]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const next = btn.dataset.pfWeather as typeof opts.weatherMode | undefined;
@@ -870,16 +879,46 @@ export class PhotoFrameController {
           this.syncInteractiveDock();
         });
       });
-    } else if (mode === 'ia_car') {
+      actionsEl.querySelector('#pfFogResetBtn')?.addEventListener('click', () => {
+        interactiveWallpaperManager.resetWeatherFog();
+      });
+    } else if (ov === 'music') {
+      const curStyle = MUSIC_STYLE_OPTIONS.find((s) => s.id === opts.musicStyle) || MUSIC_STYLE_OPTIONS[0];
+      const curPal = MUSIC_PALETTE_OPTIONS.find((p) => p.id === opts.musicPalette) || MUSIC_PALETTE_OPTIONS[0];
+      actionsEl.innerHTML = `
+        <button class="pf-ctrl-btn ia-active" id="pfMusicStyleBtn">样式 · ${curStyle.label}</button>
+        <button class="pf-ctrl-btn" id="pfMusicPalBtn">配色 · ${curPal.label}</button>
+        ${this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : ''}
+      `;
+      actionsEl.querySelector('#pfMusicStyleBtn')?.addEventListener('click', () => {
+        const idx = MUSIC_STYLE_OPTIONS.findIndex((s) => s.id === opts.musicStyle);
+        const next = MUSIC_STYLE_OPTIONS[(idx + 1) % MUSIC_STYLE_OPTIONS.length].id;
+        interactiveWallpaperManager.updateOptions({ musicStyle: next });
+        this.syncInteractiveDock();
+      });
+      actionsEl.querySelector('#pfMusicPalBtn')?.addEventListener('click', () => {
+        const idx = MUSIC_PALETTE_OPTIONS.findIndex((p) => p.id === opts.musicPalette);
+        const next = MUSIC_PALETTE_OPTIONS[(idx + 1) % MUSIC_PALETTE_OPTIONS.length].id;
+        interactiveWallpaperManager.updateOptions({ musicPalette: next });
+        this.syncInteractiveDock();
+      });
+      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => this.stepPhoto(1));
+    } else if (ov === 'car') {
+      const curModel = CAR_MODEL_OPTIONS.find((m) => m.id === opts.carModel) || CAR_MODEL_OPTIONS[0];
       const curColor = CAR_COLOR_OPTIONS.find((c) => c.id === opts.carColor) || CAR_COLOR_OPTIONS[0];
       actionsEl.innerHTML = `
-        <button class="pf-ctrl-btn ${opts.carLights ? 'ia-active' : ''}" id="pfCarLightBtn">车灯：${opts.carLights ? '开' : '关'}</button>
-        <button class="pf-ctrl-btn" id="pfCarPaintBtn">车漆 · ${curColor.label}</button>
-        <button class="pf-ctrl-btn ${opts.carWindTunnel ? 'ia-active' : ''}" id="pfCarWindBtn">风洞：${opts.carWindTunnel ? '开' : '关'}</button>
-        <button class="pf-ctrl-btn" id="pfCarResetBtn">重置视角</button>
+        <button class="pf-ctrl-btn ia-active" id="pfCarModelBtn">${curModel.label}</button>
+        <button class="pf-ctrl-btn" id="pfCarPaintBtn">${curColor.label}</button>
+        <button class="pf-ctrl-btn ${opts.carLights ? 'ia-active' : ''}" id="pfCarLightBtn">车灯</button>
+        <button class="pf-ctrl-btn ${opts.carAiPulse ? 'ia-active' : ''}" id="pfCarAiBtn">AI灯语</button>
+        <button class="pf-ctrl-btn ${opts.carSpoilerUp ? 'ia-active' : ''}" id="pfCarSpoilerBtn">尾翼</button>
+        <button class="pf-ctrl-btn ${opts.carBackdrop === 'studio' ? 'ia-active' : ''}" id="pfCarBgBtn">${opts.carBackdrop === 'studio' ? '影棚底' : '叠壁纸'}</button>
+        <button class="pf-ctrl-btn" id="pfCarResetBtn">复位</button>
       `;
-      actionsEl.querySelector('#pfCarLightBtn')?.addEventListener('click', () => {
-        interactiveWallpaperManager.updateOptions({ carLights: !opts.carLights });
+      actionsEl.querySelector('#pfCarModelBtn')?.addEventListener('click', () => {
+        const idx = CAR_MODEL_OPTIONS.findIndex((m) => m.id === opts.carModel);
+        const next = CAR_MODEL_OPTIONS[(idx + 1) % CAR_MODEL_OPTIONS.length].id;
+        interactiveWallpaperManager.updateOptions({ carModel: next });
         this.syncInteractiveDock();
       });
       actionsEl.querySelector('#pfCarPaintBtn')?.addEventListener('click', () => {
@@ -888,19 +927,30 @@ export class PhotoFrameController {
         interactiveWallpaperManager.updateOptions({ carColor: next });
         this.syncInteractiveDock();
       });
-      actionsEl.querySelector('#pfCarWindBtn')?.addEventListener('click', () => {
-        interactiveWallpaperManager.updateOptions({ carWindTunnel: !opts.carWindTunnel });
+      actionsEl.querySelector('#pfCarLightBtn')?.addEventListener('click', () => {
+        interactiveWallpaperManager.updateOptions({ carLights: !opts.carLights });
+        this.syncInteractiveDock();
+      });
+      actionsEl.querySelector('#pfCarAiBtn')?.addEventListener('click', () => {
+        interactiveWallpaperManager.updateOptions({ carAiPulse: !opts.carAiPulse });
+        this.syncInteractiveDock();
+      });
+      actionsEl.querySelector('#pfCarSpoilerBtn')?.addEventListener('click', () => {
+        interactiveWallpaperManager.updateOptions({ carSpoilerUp: !opts.carSpoilerUp });
+        this.syncInteractiveDock();
+      });
+      actionsEl.querySelector('#pfCarBgBtn')?.addEventListener('click', () => {
+        interactiveWallpaperManager.updateOptions({ carBackdrop: opts.carBackdrop === 'studio' ? 'transparent' : 'studio' });
         this.syncInteractiveDock();
       });
       actionsEl.querySelector('#pfCarResetBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.resetCarView();
       });
-    } else if (mode === 'ia_fluid') {
-      actionsEl.innerHTML = `<span class="pf-ia-tip">划屏生流光 · 双击星雨</span>`;
-    } else if (mode === 'ia_music') {
-      actionsEl.innerHTML = `<span class="pf-ia-tip">随手机音乐律动 · 轻点声波涟漪</span>`;
-    } else if (mode === 'ia_html') {
-      actionsEl.innerHTML = `<span class="pf-ia-tip">HTML 沙盒全屏直触模式</span>`;
+    } else if (ov === 'fluid') {
+      actionsEl.innerHTML = `<span class="pf-ia-tip">划屏生成液态丝绸与焦散波纹</span>${this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : ''}`;
+      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => this.stepPhoto(1));
+    } else if (ov === 'html') {
+      actionsEl.innerHTML = `<span class="pf-ia-tip">HTML 叠加沙盒直触模式</span>`;
     }
   }
 }
