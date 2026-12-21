@@ -1,11 +1,14 @@
 package com.carcast.shizuku
 
 import android.annotation.SuppressLint
+import android.content.AttributionSource
 import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
@@ -47,6 +50,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
 
     @Volatile
     private var activeAudioRecord: AudioRecord? = null
+
+    @Volatile
+    private var activeAudioPolicy: Any? = null
 
     @Volatile
     private var activeAudioWritePfd: ParcelFileDescriptor? = null
@@ -641,9 +647,11 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
 
         val errors = mutableListOf<String>()
         val record = buildShellSubmixAudioRecord(format, minBuf * 4, errors)
+            ?: buildAudioPolicyRecord(format, errors)
         if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
             runCatching { record?.release() }
-            lastErrorMsg = "UID 2000 REMOTE_SUBMIX 初始化失败: ${errors.joinToString(" | ")}"
+            unregisterActiveAudioPolicy()
+            lastErrorMsg = "UID 2000 音频采集初始化失败: ${errors.joinToString(" | ")}"
             return null
         }
 
@@ -694,6 +702,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                     activeAudioRecord = null
                     activeAudioWritePfd = null
                     audioStreamRunning = false
+                    unregisterActiveAudioPolicy()
                 }
             }
         }, "JYCastUid2000Audio")
@@ -712,6 +721,96 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         runCatching { rec?.stop() }
         runCatching { rec?.release() }
         runCatching { pfd?.close() }
+        unregisterActiveAudioPolicy()
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun unregisterActiveAudioPolicy() {
+        val policy = activeAudioPolicy ?: return
+        activeAudioPolicy = null
+        runCatching {
+            val policyCls = Class.forName("android.media.audiopolicy.AudioPolicy")
+            val m = AudioManager::class.java.getDeclaredMethod("unregisterAudioPolicyAsyncStatic", policyCls)
+            m.isAccessible = true
+            m.invoke(null, policy)
+        }
+    }
+
+    /**
+     * scrcpy 同款 Android 13~17 音频回环兜底（AudioPolicy + AudioMixingRule + ROUTE_FLAG_LOOP_BACK）：
+     * 当 OEM ROM 禁止直接打开 REMOTE_SUBMIX 时，通过 UID 2000 权限注册动态 AudioPolicy 接管全部系统媒体/导航音频。
+     */
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun buildAudioPolicyRecord(
+        format: AudioFormat,
+        errors: MutableList<String>
+    ): AudioRecord? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val baseCtx = appContext ?: resolveSystemContext(errors) ?: return null
+        val fakeCtx = ShellFakeContext(baseCtx)
+        return try {
+            val ruleCls = Class.forName("android.media.audiopolicy.AudioMixingRule")
+            val ruleBuilderCls = Class.forName("android.media.audiopolicy.AudioMixingRule\$Builder")
+            val ruleBuilder = ruleBuilderCls.getConstructor().newInstance()
+
+            val mixRolePlayers = ruleCls.getField("MIX_ROLE_PLAYERS").getInt(null)
+            ruleBuilderCls.getMethod("setTargetMixRole", Int::class.javaPrimitiveType)
+                .invoke(ruleBuilder, mixRolePlayers)
+
+            val usages = intArrayOf(
+                AudioAttributes.USAGE_MEDIA,
+                AudioAttributes.USAGE_GAME,
+                AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+                AudioAttributes.USAGE_ASSISTANT,
+                AudioAttributes.USAGE_ASSISTANCE_SONIFICATION,
+                AudioAttributes.USAGE_UNKNOWN
+            )
+            val ruleMatchUsage = ruleCls.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null)
+            val addMixRule = ruleBuilderCls.getMethod("addMixRule", Int::class.javaPrimitiveType, Any::class.java)
+            for (u in usages) {
+                val attr = AudioAttributes.Builder().setUsage(u).build()
+                addMixRule.invoke(ruleBuilder, ruleMatchUsage, attr)
+            }
+            val mixingRule = ruleBuilderCls.getMethod("build").invoke(ruleBuilder)
+
+            val mixCls = Class.forName("android.media.audiopolicy.AudioMix")
+            val mixBuilderCls = Class.forName("android.media.audiopolicy.AudioMix\$Builder")
+            val mixBuilder = mixBuilderCls.getConstructor(ruleCls).newInstance(mixingRule)
+            mixBuilderCls.getMethod("setFormat", AudioFormat::class.java).invoke(mixBuilder, format)
+            val routeLoopback = mixCls.getField("ROUTE_FLAG_LOOP_BACK").getInt(null)
+            mixBuilderCls.getMethod("setRouteFlags", Int::class.javaPrimitiveType).invoke(mixBuilder, routeLoopback)
+            val audioMix = mixBuilderCls.getMethod("build").invoke(mixBuilder)
+
+            val policyCls = Class.forName("android.media.audiopolicy.AudioPolicy")
+            val policyBuilderCls = Class.forName("android.media.audiopolicy.AudioPolicy\$Builder")
+            val policyBuilder = policyBuilderCls.getConstructor(Context::class.java).newInstance(fakeCtx)
+            policyBuilderCls.getMethod("addMix", mixCls).invoke(policyBuilder, audioMix)
+            val policy = policyBuilderCls.getMethod("build").invoke(policyBuilder)
+
+            val regStatic = AudioManager::class.java.getDeclaredMethod("registerAudioPolicyStatic", policyCls)
+            regStatic.isAccessible = true
+            val res = regStatic.invoke(null, policy) as Int
+            if (res != 0) {
+                errors += "audioPolicy:reg=$res"
+                return null
+            }
+            activeAudioPolicy = policy
+
+            val createSink = policyCls.getMethod("createAudioRecordSink", mixCls)
+            val rec = createSink.invoke(policy, audioMix) as? AudioRecord
+            if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) {
+                runCatching { rec?.release() }
+                unregisterActiveAudioPolicy()
+                errors += "audioPolicy:sink_uninitialized"
+                return null
+            }
+            rec
+        } catch (t: Throwable) {
+            val cause = t.cause ?: t
+            unregisterActiveAudioPolicy()
+            errors += "audioPolicy:${cause.javaClass.simpleName}:${cause.message}"
+            null
+        }
     }
 
     @SuppressLint("MissingPermission", "NewApi")
@@ -775,5 +874,15 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         override fun getOpPackageName(): String = "com.android.shell"
         override fun getApplicationContext(): Context = this
         override fun getAttributionTag(): String? = null
+
+        @SuppressLint("NewApi")
+        override fun getAttributionSource(): AttributionSource {
+            return AttributionSource.Builder(2000)
+                .setPackageName("com.android.shell")
+                .build()
+        }
+
+        @SuppressLint("NewApi")
+        override fun getDeviceId(): Int = 0
     }
 }
