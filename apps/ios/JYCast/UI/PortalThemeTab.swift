@@ -9,6 +9,7 @@ public struct PortalThemeTab: View {
     @State private var showWallpaperPicker = false
     @State private var showHtmlPicker = false
     @State private var showInteractiveHtmlPicker = false
+    @State private var showCarGlbPicker = false
 
     public init(palette: JYPalette) {
         self.palette = palette
@@ -100,38 +101,64 @@ public struct PortalThemeTab: View {
                             .font(.system(size: 11.5))
                             .foregroundColor(palette.textSecondary)
 
-                        Text("可交互活壁纸（5 套 · 60fps 触控 & LTPO 护屏）")
+                        Text("可叠加交互特效层（独立叠在照片 / 视频 / 光场壁纸之上）")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(palette.textPrimary)
-                        presetRow([("ia_fluid", "流体极光"), ("ia_weather", "天气擦雾"), ("ia_music", "音乐律动")])
-                        presetRow([("ia_car", "360° 车模"), ("ia_html", "HTML 活壁纸")])
+                        overlayRow([("none", "关闭叠加"), ("weather", "雨雾擦玻璃"), ("music", "RGB 音乐灯")])
+                        overlayRow([("fluid", "流体丝绸"), ("car", "极越 3D 车模"), ("html", "HTML 活壁纸")])
 
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             Button {
                                 showInteractiveHtmlPicker = true
                             } label: {
-                                Text(appState.prefs.interactiveHtmlConfigured ? "替换 HTML 活壁纸" : "导入 HTML 活壁纸")
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .padding(.horizontal, 14)
+                                Text(appState.prefs.interactiveHtmlConfigured ? "替换 HTML" : "导入 HTML 活壁纸")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
                                     .background(Capsule().fill(palette.cardSubtle))
                                     .foregroundColor(palette.textPrimary)
                             }
-                            if appState.prefs.interactiveHtmlConfigured {
-                                Button {
-                                    appState.clearInteractiveHtml()
-                                } label: {
-                                    Text("恢复内置示范")
-                                        .font(.system(size: 12.5, weight: .semibold))
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(Capsule().fill(palette.danger.opacity(0.15)))
-                                        .foregroundColor(palette.danger)
+                            Button {
+                                showCarGlbPicker = true
+                            } label: {
+                                Text(appState.prefs.customCarModelConfigured ? "替换极越 GLB" : "导入 3D 车模 (.glb)")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(Capsule().fill(palette.cardSubtle))
+                                    .foregroundColor(palette.textPrimary)
+                            }
+                        }
+                        if appState.prefs.interactiveHtmlConfigured || appState.prefs.customCarModelConfigured {
+                            HStack(spacing: 8) {
+                                if appState.prefs.interactiveHtmlConfigured {
+                                    Button {
+                                        appState.clearInteractiveHtml()
+                                    } label: {
+                                        Text("清除 HTML")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 7)
+                                            .background(Capsule().fill(palette.danger.opacity(0.15)))
+                                            .foregroundColor(palette.danger)
+                                    }
+                                }
+                                if appState.prefs.customCarModelConfigured {
+                                    Button {
+                                        appState.clearCustomCarModel()
+                                    } label: {
+                                        Text("清除 GLB 车模")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .padding(.horizontal, 12)
+                                            .padding(.vertical, 7)
+                                            .background(Capsule().fill(palette.danger.opacity(0.15)))
+                                            .foregroundColor(palette.danger)
+                                    }
                                 }
                             }
                         }
-                        if appState.prefs.interactiveHtmlConfigured && !appState.prefs.interactiveHtmlName.isEmpty {
-                            Text("已托管交互壁纸：\(appState.prefs.interactiveHtmlName)")
+                        if appState.prefs.customCarModelConfigured && !appState.prefs.customCarModelName.isEmpty {
+                            Text("已托管自定义 3D 车模：\(appState.prefs.customCarModelName)")
                                 .font(.system(size: 11.5))
                                 .foregroundColor(palette.textSecondary)
                         }
@@ -306,6 +333,11 @@ public struct PortalThemeTab: View {
                 appState.importInteractiveHtml(from: url)
             }
         }
+        .sheet(isPresented: $showCarGlbPicker) {
+            DocumentPickerSheet(contentTypes: [.item]) { url in
+                appState.importCustomCarModel(from: url)
+            }
+        }
     }
 
     private var activePillTextColor: Color {
@@ -329,6 +361,27 @@ public struct PortalThemeTab: View {
                         .padding(.vertical, 9)
                         .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
                         .foregroundColor(sel ? activePillTextColor : palette.textSecondary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func overlayRow(_ items: [(String, String)]) -> some View {
+        HStack(spacing: 6) {
+            ForEach(items, id: \.0) { id, label in
+                let sel = appState.prefs.portalConfig.interactiveOverlay == id
+                Button {
+                    var next = appState.prefs
+                    next.portalConfig.interactiveOverlay = id
+                    appState.updatePrefs(next)
+                } label: {
+                    Text(label)
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
+                        .foregroundColor(sel ? activePillTextColor : palette.textPrimary)
                 }
                 .buttonStyle(.plain)
             }

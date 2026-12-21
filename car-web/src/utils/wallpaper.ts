@@ -1,15 +1,15 @@
-import type { InteractiveWallpaperId, NowPlayingInfo, PortalConfig, WallpaperAlbumItem, WallpaperPresetId } from '../types';
+import type { InteractiveOverlayId, NowPlayingInfo, PortalConfig, WallpaperAlbumItem, WallpaperPresetId } from '../types';
 import { appendPinQuery } from './auth';
 import {
-  getInteractiveWallpaperMeta,
+  getInteractiveOverlayMeta,
   interactiveWallpaperManager,
-  isInteractiveWallpaperId
+  isInteractiveOverlayActive
 } from './interactiveWallpaper';
 import { safeLocalStorage } from './storage';
 import { getActiveWebTheme, type WebTheme } from './theme';
 
 export interface WallpaperPresetMeta {
-  id: Exclude<WallpaperPresetId, 'custom' | InteractiveWallpaperId>;
+  id: Exclude<WallpaperPresetId, 'custom'>;
   name: string;
   desc: string;
   ltpoBadge: string;
@@ -142,7 +142,7 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
   }
 ];
 
-export const AUTO_ROTATE_PRESETS: ReadonlyArray<Exclude<WallpaperPresetId, 'none' | 'custom' | InteractiveWallpaperId>> = [
+export const AUTO_ROTATE_PRESETS: ReadonlyArray<Exclude<WallpaperPresetId, 'none' | 'custom'>> = [
   'nebula',
   'aurora',
   'sunset',
@@ -194,12 +194,25 @@ let overlayInteractiveStage = false;
 let currentVideoSrc = '';
 let cachedHtmlConfigured = false;
 let cachedHtmlVersion = 0;
+let cachedCarGlbConfigured = false;
+let cachedCarGlbVersion = 0;
 
-export function setInteractiveHtmlMeta(configured: boolean, version = 0): void {
-  const changed = cachedHtmlConfigured !== configured || cachedHtmlVersion !== version;
-  cachedHtmlConfigured = configured;
-  cachedHtmlVersion = version;
-  if (changed && lastAppliedConfig && lastAppliedConfig.wallpaper === 'ia_html') {
+export function setInteractiveHostMeta(meta: {
+  htmlConfigured: boolean;
+  htmlVersion: number;
+  customCarModelConfigured: boolean;
+  customCarModelVersion: number;
+}): void {
+  const changed =
+    cachedHtmlConfigured !== meta.htmlConfigured ||
+    cachedHtmlVersion !== meta.htmlVersion ||
+    cachedCarGlbConfigured !== meta.customCarModelConfigured ||
+    cachedCarGlbVersion !== meta.customCarModelVersion;
+  cachedHtmlConfigured = meta.htmlConfigured;
+  cachedHtmlVersion = meta.htmlVersion;
+  cachedCarGlbConfigured = meta.customCarModelConfigured;
+  cachedCarGlbVersion = meta.customCarModelVersion;
+  if (changed && lastAppliedConfig && isInteractiveOverlayActive(lastAppliedConfig.interactiveOverlay)) {
     applyWallpaperState(lastAppliedConfig, lastIsCastRoute);
   }
 }
@@ -255,10 +268,13 @@ export function getWallpaperPreset(id: WallpaperPresetId): WallpaperPresetMeta |
   return WALLPAPER_PRESETS.find((p) => p.id === id);
 }
 
-export function getWallpaperLabel(id: WallpaperPresetId): string {
-  if (id === 'custom') return '动态相册';
-  if (isInteractiveWallpaperId(id)) return getInteractiveWallpaperMeta(id)?.shortName || '交互壁纸';
-  return getWallpaperPreset(id)?.name || '默认光场';
+export function getWallpaperLabel(id: WallpaperPresetId, overlay?: InteractiveOverlayId): string {
+  const base = id === 'custom' ? '动态相册' : getWallpaperPreset(id)?.name || '默认光场';
+  if (isInteractiveOverlayActive(overlay)) {
+    const ov = getInteractiveOverlayMeta(overlay)?.shortName || '特效';
+    return id === 'none' ? ov : `${base} · ${ov}`;
+  }
+  return base;
 }
 
 export function getWallpaperAutoRotate(): boolean {
@@ -315,23 +331,11 @@ export function buildWallpaperBackgroundCss(config: PortalConfig, isLight = fals
   active: boolean;
   isCustomImage: boolean;
   isVideo: boolean;
-  isInteractive: boolean;
   videoUrl: string;
   bgValue: string;
 } {
   if (config.wallpaper === 'none') {
-    return { active: false, isCustomImage: false, isVideo: false, isInteractive: false, videoUrl: '', bgValue: '' };
-  }
-  if (isInteractiveWallpaperId(config.wallpaper)) {
-    const meta = getInteractiveWallpaperMeta(config.wallpaper);
-    return {
-      active: true,
-      isCustomImage: false,
-      isVideo: false,
-      isInteractive: true,
-      videoUrl: '',
-      bgValue: isLight ? meta?.lightPreviewCss || '' : meta?.previewCss || ''
-    };
+    return { active: false, isCustomImage: false, isVideo: false, videoUrl: '', bgValue: '' };
   }
   if (config.wallpaper === 'custom') {
     const activeItem = resolveActiveAlbumItem(config);
@@ -344,7 +348,6 @@ export function buildWallpaperBackgroundCss(config: PortalConfig, isLight = fals
         active: true,
         isCustomImage: true,
         isVideo: true,
-        isInteractive: false,
         videoUrl,
         bgValue: `url("${posterUrl}") center / cover no-repeat`
       };
@@ -354,7 +357,6 @@ export function buildWallpaperBackgroundCss(config: PortalConfig, isLight = fals
       active: true,
       isCustomImage: true,
       isVideo: false,
-      isInteractive: false,
       videoUrl: '',
       bgValue: `url("${url}") center / cover no-repeat`
     };
@@ -362,13 +364,12 @@ export function buildWallpaperBackgroundCss(config: PortalConfig, isLight = fals
   const preset = getWallpaperPreset(config.wallpaper);
   const bg = isLight ? preset?.lightBackgroundCss : preset?.backgroundCss;
   if (!preset || !bg) {
-    return { active: false, isCustomImage: false, isVideo: false, isInteractive: false, videoUrl: '', bgValue: '' };
+    return { active: false, isCustomImage: false, isVideo: false, videoUrl: '', bgValue: '' };
   }
   return {
     active: true,
     isCustomImage: false,
     isVideo: false,
-    isInteractive: false,
     videoUrl: '',
     bgValue: bg
   };
@@ -378,21 +379,31 @@ function ensureWallpaperLayerDom(): {
   layer: HTMLElement;
   bg: HTMLElement;
   video: HTMLVideoElement;
-  canvas: HTMLCanvasElement;
-  htmlHost: HTMLElement;
   scrim: HTMLElement;
+  overlayLayer: HTMLElement;
 } {
   let layer = document.getElementById('cosWallpaperLayer');
+  let overlayLayer = document.getElementById('cosWallpaperOverlayLayer');
   if (!layer) {
     layer = document.createElement('div');
     layer.id = 'cosWallpaperLayer';
     layer.className = 'cos-wallpaper-layer';
     layer.setAttribute('aria-hidden', 'true');
-    layer.innerHTML = `<div class="cos-wallpaper-bg" id="cosWallpaperBg"></div><video class="cos-wallpaper-video" id="cosWallpaperVideo" autoplay loop muted playsinline preload="auto"></video><canvas class="cos-wallpaper-canvas" id="cosWallpaperCanvas"></canvas><div class="cos-wallpaper-html-host" id="cosWallpaperHtmlHost"></div><div class="cos-wallpaper-scrim" id="cosWallpaperScrim"></div>`;
+    layer.innerHTML = `<div class="cos-wallpaper-bg" id="cosWallpaperBg"></div><video class="cos-wallpaper-video" id="cosWallpaperVideo" autoplay loop muted playsinline preload="auto"></video><div class="cos-wallpaper-scrim" id="cosWallpaperScrim"></div>`;
     document.body.insertBefore(layer, document.body.firstChild);
-    const initCanvas = layer.querySelector('#cosWallpaperCanvas') as HTMLCanvasElement;
-    const initHtmlHost = layer.querySelector('#cosWallpaperHtmlHost') as HTMLElement;
-    interactiveWallpaperManager.mount(initCanvas, initHtmlHost);
+  }
+  if (!overlayLayer) {
+    overlayLayer = document.createElement('div');
+    overlayLayer.id = 'cosWallpaperOverlayLayer';
+    overlayLayer.className = 'cos-wallpaper-overlay-layer';
+    overlayLayer.setAttribute('aria-hidden', 'true');
+    overlayLayer.innerHTML = `<canvas class="cos-wallpaper-gl-canvas" id="cosWallpaperGlCanvas"></canvas><canvas class="cos-wallpaper-canvas" id="cosWallpaperCanvas"></canvas><div class="cos-wallpaper-3d-host" id="cosWallpaper3dHost"></div><div class="cos-wallpaper-html-host" id="cosWallpaperHtmlHost"></div>`;
+    layer.insertAdjacentElement('afterend', overlayLayer);
+    const glCanvas = overlayLayer.querySelector('#cosWallpaperGlCanvas') as HTMLCanvasElement;
+    const canvas2d = overlayLayer.querySelector('#cosWallpaperCanvas') as HTMLCanvasElement;
+    const car3dHost = overlayLayer.querySelector('#cosWallpaper3dHost') as HTMLElement;
+    const htmlHost = overlayLayer.querySelector('#cosWallpaperHtmlHost') as HTMLElement;
+    interactiveWallpaperManager.mount(glCanvas, canvas2d, car3dHost, htmlHost);
     document.addEventListener('visibilitychange', () => {
       interactiveWallpaperManager.setPaused(document.hidden || lastIsCastRoute);
       const v = document.getElementById('cosWallpaperVideo') as HTMLVideoElement | null;
@@ -403,10 +414,8 @@ function ensureWallpaperLayerDom(): {
   }
   const bg = layer.querySelector('#cosWallpaperBg') as HTMLElement;
   const video = layer.querySelector('#cosWallpaperVideo') as HTMLVideoElement;
-  const canvas = layer.querySelector('#cosWallpaperCanvas') as HTMLCanvasElement;
-  const htmlHost = layer.querySelector('#cosWallpaperHtmlHost') as HTMLElement;
   const scrim = layer.querySelector('#cosWallpaperScrim') as HTMLElement;
-  return { layer, bg, video, canvas, htmlHost, scrim };
+  return { layer, bg, video, scrim, overlayLayer };
 }
 
 function stepOrbitOnce(): void {
@@ -441,10 +450,8 @@ export function registerAutoRotateHandler(
 
 export function nextAutoRotatePreset(
   current: WallpaperPresetId
-): Exclude<WallpaperPresetId, 'none' | 'custom' | InteractiveWallpaperId> {
-  const idx = AUTO_ROTATE_PRESETS.indexOf(
-    current as Exclude<WallpaperPresetId, 'none' | 'custom' | InteractiveWallpaperId>
-  );
+): Exclude<WallpaperPresetId, 'none' | 'custom'> {
+  const idx = AUTO_ROTATE_PRESETS.indexOf(current as Exclude<WallpaperPresetId, 'none' | 'custom'>);
   if (idx < 0) return AUTO_ROTATE_PRESETS[0];
   return AUTO_ROTATE_PRESETS[(idx + 1) % AUTO_ROTATE_PRESETS.length];
 }
@@ -490,15 +497,20 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
 
   const activeTheme = getActiveWebTheme();
   const isLight = activeTheme === 'light';
-  const { layer, bg, video, scrim } = ensureWallpaperLayerDom();
+  const { layer, bg, video, scrim, overlayLayer } = ensureWallpaperLayerDom();
   const resolved = buildWallpaperBackgroundCss(config, isLight);
-  const show = !isCastRoute && resolved.active;
+  const hasBase = !isCastRoute && resolved.active;
+  const hasOverlay = !isCastRoute && isInteractiveOverlayActive(config.interactiveOverlay);
 
-  document.body.classList.toggle('has-wallpaper', show);
-  document.body.classList.toggle('has-interactive-wallpaper', show && resolved.isInteractive);
-  layer.style.display = show ? 'block' : 'none';
+  document.body.classList.toggle('has-wallpaper', hasBase || hasOverlay);
+  document.body.classList.toggle('has-interactive-wallpaper', hasOverlay);
+  layer.style.display = hasBase ? 'block' : 'none';
+  overlayLayer.style.display = hasOverlay ? 'block' : 'none';
+  overlayLayer.dataset.overlay = hasOverlay ? config.interactiveOverlay : 'none';
+  overlayLayer.dataset.musicStyle = hasOverlay && config.interactiveOverlay === 'music' ? interactiveWallpaperManager.getOptions().musicStyle : '';
 
-  if (!show) {
+  // 1. 底层壁纸（相册照片 / MP4 视频 / GIF / 经典光场）独立渲染，不再被叠加特效覆盖销毁
+  if (!hasBase) {
     video.pause();
     video.style.display = 'none';
     if (currentVideoSrc) {
@@ -506,73 +518,61 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
       video.load();
       currentVideoSrc = '';
     }
-    interactiveWallpaperManager.apply(null);
     bg.classList.remove('live-motion');
     ensureOrbitTimer(false);
-    return;
+  } else {
+    bg.style.display = 'block';
+    bg.style.background = resolved.bgValue;
+    bg.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
+    bg.classList.toggle('is-custom-photo', resolved.isCustomImage);
+    bg.classList.toggle('live-motion', !resolved.isCustomImage && getWallpaperLiveMotion());
+
+    if (resolved.isVideo && resolved.videoUrl) {
+      video.style.display = 'block';
+      video.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
+      if (currentVideoSrc !== resolved.videoUrl) {
+        currentVideoSrc = resolved.videoUrl;
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.src = resolved.videoUrl;
+      }
+      if (!overlayPausedVideo && !document.hidden) {
+        void video.play().catch(() => {});
+      } else {
+        video.pause();
+      }
+    } else {
+      video.pause();
+      video.style.display = 'none';
+      if (currentVideoSrc) {
+        video.removeAttribute('src');
+        video.load();
+        currentVideoSrc = '';
+      }
+    }
+
+    scrim.style.background = overlayInteractiveStage
+      ? 'transparent'
+      : computeWallpaperScrimCss(config.wallpaperDim, activeTheme);
+    ensureOrbitTimer(config.wallpaperBurnInGuard);
+    syncAutoRotateTimer();
   }
 
-  if (resolved.isInteractive && isInteractiveWallpaperId(config.wallpaper)) {
-    video.pause();
-    video.style.display = 'none';
-    if (currentVideoSrc) {
-      video.removeAttribute('src');
-      video.load();
-      currentVideoSrc = '';
-    }
-    bg.style.display = 'none';
-    bg.classList.remove('live-motion');
+  // 2. 独立可叠加交互特效层（严格在 /cast 路由彻底冻结停帧）
+  if (hasOverlay && isInteractiveOverlayActive(config.interactiveOverlay)) {
     interactiveWallpaperManager.setPaused(document.hidden || isCastRoute);
     interactiveWallpaperManager.apply({
-      mode: config.wallpaper,
+      overlay: config.interactiveOverlay,
       theme: activeTheme,
       burnInGuard: config.wallpaperBurnInGuard,
       fullscreenStage: overlayInteractiveStage,
       htmlConfigured: cachedHtmlConfigured,
-      htmlVersion: cachedHtmlVersion
+      htmlVersion: cachedHtmlVersion,
+      customCarModelConfigured: cachedCarGlbConfigured,
+      customCarModelVersion: cachedCarGlbVersion
     });
-    scrim.style.background = overlayInteractiveStage
-      ? 'transparent'
-      : computeWallpaperScrimCss(Math.min(config.wallpaperDim, activeTheme === 'frost' ? 28 : 42), activeTheme);
-    ensureOrbitTimer(false);
-    syncAutoRotateTimer();
-    return;
-  }
-
-  interactiveWallpaperManager.apply(null);
-  bg.style.display = 'block';
-  bg.style.background = resolved.bgValue;
-  bg.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
-  bg.classList.toggle('is-custom-photo', resolved.isCustomImage);
-  bg.classList.toggle('live-motion', !resolved.isCustomImage && getWallpaperLiveMotion());
-
-  if (resolved.isVideo && resolved.videoUrl) {
-    video.style.display = 'block';
-    video.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
-    if (currentVideoSrc !== resolved.videoUrl) {
-      currentVideoSrc = resolved.videoUrl;
-      video.muted = true;
-      video.loop = true;
-      video.playsInline = true;
-      video.src = resolved.videoUrl;
-    }
-    if (!overlayPausedVideo && !document.hidden) {
-      void video.play().catch(() => {});
-    } else {
-      video.pause();
-    }
   } else {
-    video.pause();
-    video.style.display = 'none';
-    if (currentVideoSrc) {
-      video.removeAttribute('src');
-      video.load();
-      currentVideoSrc = '';
-    }
+    interactiveWallpaperManager.apply(null);
   }
-
-  scrim.style.background = computeWallpaperScrimCss(config.wallpaperDim, activeTheme);
-
-  ensureOrbitTimer(config.wallpaperBurnInGuard);
-  syncAutoRotateTimer();
 }

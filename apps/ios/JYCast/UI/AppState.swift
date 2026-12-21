@@ -195,6 +195,24 @@ public final class AppState: ObservableObject {
         showToast("已清除自定义 HTML 交互壁纸（恢复内置示范）")
     }
 
+    public func importCustomCarModel(from url: URL) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            prefs = try store.importCustomCarModel(from: url)
+            if isRunning { server.broadcastConfigReload() }
+            showToast("已导入自定义 3D 车模：\(url.lastPathComponent)")
+        } catch {
+            showToast("导入 3D 车模失败：\(error.localizedDescription)")
+        }
+    }
+
+    public func clearCustomCarModel() {
+        prefs = store.clearCustomCarModel()
+        if isRunning { server.broadcastConfigReload() }
+        showToast("已清除自定义 3D 车模（恢复内置极越 07 / 01）")
+    }
+
     public func addMediaRoot(url: URL) {
         do {
             prefs = try store.addMediaRoot(folderURL: url)

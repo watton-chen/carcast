@@ -19,6 +19,7 @@ public final class ConfigStore: @unchecked Sendable {
     public let wallpapersDir: URL
     public let customSiteDir: URL
     public let interactiveWallpaperDir: URL
+    public let customCarModelURL: URL
     private let prefsURL: URL
     private let supportedExts = ["jpg", "mp4", "webm", "mov", "gif", "webp"]
 
@@ -29,6 +30,7 @@ public final class ConfigStore: @unchecked Sendable {
         self.wallpapersDir = root.appendingPathComponent("wallpapers", isDirectory: true)
         self.customSiteDir = root.appendingPathComponent("custom_site", isDirectory: true)
         self.interactiveWallpaperDir = root.appendingPathComponent("interactive_wallpaper", isDirectory: true)
+        self.customCarModelURL = root.appendingPathComponent("car_model.glb")
         self.prefsURL = root.appendingPathComponent("preferences.json")
 
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -347,7 +349,7 @@ public final class ConfigStore: @unchecked Sendable {
         current.interactiveHtmlConfigured = true
         current.interactiveHtmlName = url.lastPathComponent.isEmpty ? "index.html" : url.lastPathComponent
         current.interactiveHtmlVersion = ver
-        current.portalConfig.wallpaper = "ia_html"
+        current.portalConfig.interactiveOverlay = "html"
         current.portalConfig.wallpaperVersion = ver
         save(current)
         return current
@@ -361,6 +363,37 @@ public final class ConfigStore: @unchecked Sendable {
         current.interactiveHtmlConfigured = false
         current.interactiveHtmlName = ""
         current.interactiveHtmlVersion = Int64(Date().timeIntervalSince1970 * 1000)
+        save(current)
+        return current
+    }
+
+    // MARK: - Custom 3D Car Model (.glb)
+
+    public func importCustomCarModel(from url: URL) throws -> AppPreferences {
+        let data = try Data(contentsOf: url)
+        if data.count > 40 * 1024 * 1024 {
+            throw NSError(domain: "JYCast", code: -8, userInfo: [NSLocalizedDescriptionKey: "3D 车模文件不能超过 40MB"])
+        }
+        try data.write(to: customCarModelURL, options: .atomic)
+        let ver = Int64(Date().timeIntervalSince1970 * 1000)
+        var current = load()
+        current.customCarModelConfigured = true
+        current.customCarModelName = url.lastPathComponent.isEmpty ? "jiyue.glb" : url.lastPathComponent
+        current.customCarModelVersion = ver
+        current.portalConfig.interactiveOverlay = "car"
+        current.portalConfig.wallpaperVersion = ver
+        save(current)
+        return current
+    }
+
+    public func clearCustomCarModel() -> AppPreferences {
+        if fm.fileExists(atPath: customCarModelURL.path) {
+            try? fm.removeItem(at: customCarModelURL)
+        }
+        var current = load()
+        current.customCarModelConfigured = false
+        current.customCarModelName = ""
+        current.customCarModelVersion = Int64(Date().timeIntervalSince1970 * 1000)
         save(current)
         return current
     }

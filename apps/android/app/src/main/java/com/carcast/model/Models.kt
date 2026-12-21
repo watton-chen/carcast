@@ -31,6 +31,7 @@ data class PortalConfig(
     val showStatusBar: Boolean = true,
     val customSiteEntry: String = "index.html",
     val wallpaper: String = "none",       // "none" | "nebula" | "aurora" | "sunset" | "ocean" | "ltpo_stars" | "custom"
+    val interactiveOverlay: String = "none", // "none" | "weather" | "music" | "fluid" | "car" | "html"
     val wallpaperDim: Int = 45,           // 20..75
     val wallpaperVersion: Long = 0L,
     val wallpaperBurnInGuard: Boolean = true,
@@ -71,6 +72,9 @@ data class AppPreferences(
     val interactiveHtmlConfigured: Boolean = false,
     val interactiveHtmlName: String = "",
     val interactiveHtmlVersion: Long = 0L,
+    val customCarModelConfigured: Boolean = false,
+    val customCarModelName: String = "",
+    val customCarModelVersion: Long = 0L,
     val mediaRoots: List<MediaRootConfig> = emptyList(),
     val portalConfig: PortalConfig = PortalConfig()
 )
@@ -93,6 +97,9 @@ data class HostInfo(
     val interactiveHtmlConfigured: Boolean = false,
     val interactiveHtmlName: String = "",
     val interactiveHtmlVersion: Long = 0L,
+    val customCarModelConfigured: Boolean = false,
+    val customCarModelName: String = "",
+    val customCarModelVersion: Long = 0L,
     val connectedClients: Int,
     val pinRequired: Boolean = false,
     val appsAvailable: Boolean = true,

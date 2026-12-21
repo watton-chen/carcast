@@ -428,6 +428,9 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             interactiveHtmlConfigured: prefs.interactiveHtmlConfigured && FileManager.default.fileExists(atPath: configStore.interactiveWallpaperDir.appendingPathComponent("index.html").path),
             interactiveHtmlName: prefs.interactiveHtmlName,
             interactiveHtmlVersion: prefs.interactiveHtmlVersion,
+            customCarModelConfigured: prefs.customCarModelConfigured && FileManager.default.fileExists(atPath: configStore.customCarModelURL.path),
+            customCarModelName: prefs.customCarModelName,
+            customCarModelVersion: prefs.customCarModelVersion,
             connectedClients: wsPeers.count,
             pinRequired: prefs.pinEnabled,
             appsAvailable: false,
@@ -578,6 +581,20 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             if let data = try? jsonEncoder.encode(updated) {
                 sendBytes(conn: conn, status: "200 OK", contentType: "application/json; charset=utf-8", data: data)
             }
+        case ("GET", "/api/car-model.glb"):
+            let glbURL = configStore.customCarModelURL
+            guard FileManager.default.fileExists(atPath: glbURL.path),
+                  let data = try? Data(contentsOf: glbURL) else {
+                sendJSON(conn: conn, status: "404 Not Found", json: #"{"error":"car model not configured"}"#)
+                return
+            }
+            sendBytes(
+                conn: conn,
+                status: "200 OK",
+                contentType: "model/gltf-binary",
+                data: data,
+                extraHeaders: ["Cache-Control": "public, max-age=86400"]
+            )
         case ("GET", "/api/wallpapers"):
             let album = configStore.existingWallpaperAlbum()
             if let data = try? jsonEncoder.encode(album) {

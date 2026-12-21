@@ -5718,8 +5718,23 @@ body.light .wp-theme-bar {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
-/* ===== 五合一可交互壁纸画布、HTML 沙盒与息屏全屏互动舞台 ===== */
+/* ===== 五合一可交互叠加特效层（独立于底层照片/视频壁纸，桌面与息屏相框双层共生） ===== */
+.cos-wallpaper-overlay-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+}
+
+.cos-wallpaper-overlay-layer[data-overlay="music"][data-music-style="rgb_border"] {
+  z-index: 4;
+}
+
+.cos-wallpaper-gl-canvas,
 .cos-wallpaper-canvas,
+.cos-wallpaper-3d-host,
 .cos-wallpaper-html-host {
   position: absolute;
   inset: 0;
@@ -5727,6 +5742,12 @@ body.light .wp-theme-bar {
   height: 100%;
   display: none;
   pointer-events: none;
+}
+
+.cos-wallpaper-3d-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
 }
 
 .cos-wallpaper-html-host.interactive-direct {
@@ -5754,7 +5775,7 @@ body.light .wp-theme-bar {
 }
 
 .wp-ia-badge {
-  background: rgba(124, 58, 237, 0.72) !important;
+  background: rgba(124, 58, 237, 0.78) !important;
   color: #ffffff !important;
   border-color: rgba(255, 255, 255, 0.28) !important;
 }
@@ -5771,54 +5792,83 @@ body.light .wp-theme-bar {
   border: 1px solid rgba(139, 92, 246, 0.28);
 }
 
+.wp-ia-subbar-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.wp-ia-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
 body.light .wp-ia-subbar {
   background: rgba(56, 189, 248, 0.12);
   border-color: rgba(14, 165, 233, 0.28);
 }
 
-/* 息屏相框全屏交互模式：隐藏桌面壳层并使相框背景完全透明，让触摸直达可交互壁纸 */
+/* 息屏相框双层叠加模式：隐藏桌面壳层，特效层跃升至相框照片之上、时钟与控制胶囊之下 */
 body.pf-interactive-active #app {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.25s ease;
 }
 
 body.pf-interactive-active .cos-wallpaper-layer {
-  z-index: 80;
-  pointer-events: auto;
+  z-index: 88;
 }
 
-.pf-overlay.is-interactive {
+body.pf-interactive-active .cos-wallpaper-overlay-layer {
+  z-index: 93;
+}
+
+body.pf-interactive-active .pf-overlay.is-interactive,
+body.pf-interactive-active .pf-overlay.has-ia-overlay {
   background: transparent !important;
   pointer-events: none;
+  z-index: 95 !important;
 }
 
 .pf-overlay.is-interactive .pf-ambient-layer,
 .pf-overlay.is-interactive .pf-stage-full,
 .pf-overlay.is-interactive .pf-frame-card,
 .pf-overlay.is-interactive .pf-veil,
-.pf-overlay.is-interactive .pf-controls-bar {
+.pf-overlay.is-interactive .pf-controls-bar,
+.pf-overlay.has-ia-overlay .pf-ambient-layer,
+.pf-overlay.has-ia-overlay .pf-stage-full,
+.pf-overlay.has-ia-overlay .pf-frame-card,
+.pf-overlay.has-ia-overlay .pf-veil,
+.pf-overlay.has-ia-overlay .pf-controls-bar {
   display: none !important;
 }
 
-.pf-overlay.is-interactive .pf-layout-body {
+.pf-overlay.is-interactive .pf-layout-body,
+.pf-overlay.has-ia-overlay .pf-layout-body {
   pointer-events: none;
   align-items: flex-end;
   justify-content: flex-start;
   padding: 36px 44px;
 }
 
-.pf-overlay.is-interactive .pf-left-stack {
+.pf-overlay.is-interactive .pf-left-stack,
+.pf-overlay.has-ia-overlay .pf-left-stack {
   pointer-events: none;
 }
 
 .pf-overlay.is-interactive .pf-clock-panel,
 .pf-overlay.is-interactive .pf-media-card,
-.pf-overlay.is-interactive .pf-ia-dock {
+.pf-overlay.is-interactive .pf-ia-dock,
+.pf-overlay.has-ia-overlay .pf-clock-panel,
+.pf-overlay.has-ia-overlay .pf-media-card,
+.pf-overlay.has-ia-overlay .pf-ia-dock {
   pointer-events: auto;
 }
 
-.pf-overlay.is-interactive .pf-quick-hint {
+.pf-overlay.is-interactive .pf-quick-hint,
+.pf-overlay.has-ia-overlay .pf-quick-hint {
   opacity: 0.88;
   transform: translate3d(-50%, 0, 0);
   pointer-events: none;
@@ -5834,7 +5884,7 @@ body.pf-interactive-active .cos-wallpaper-layer {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 999px;
-  background: rgba(10, 14, 24, 0.56);
+  background: rgba(10, 14, 24, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(22px) saturate(160%);
   -webkit-backdrop-filter: blur(22px) saturate(160%);
@@ -5845,6 +5895,7 @@ body.pf-interactive-active .cos-wallpaper-layer {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 
 .pf-ia-tip {
@@ -5855,7 +5906,7 @@ body.pf-interactive-active .cos-wallpaper-layer {
 }
 
 .pf-ctrl-btn.ia-active {
-  background: rgba(139, 92, 246, 0.42);
+  background: rgba(139, 92, 246, 0.44);
   border-color: rgba(196, 181, 253, 0.55);
   color: #ffffff;
 }

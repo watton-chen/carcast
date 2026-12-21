@@ -1218,6 +1218,17 @@ class CarCastServerService : Service() {
                     }
                 }
 
+                get("/api/car-model.glb") {
+                    if (!ensureAuthorized(call)) return@get
+                    val glb = configStore.customCarModelFile
+                    if (glb.exists() && glb.isFile) {
+                        call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
+                        call.respondBytes(glb.readBytes(), ContentType.parse("model/gltf-binary"))
+                    } else {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                    }
+                }
+
                 get("/{path...}") {
                     val rel = call.parameters.getAll("path")?.joinToString("/") ?: "index.html"
                     serveAssetFile("car-web/$rel", call)
@@ -1697,6 +1708,9 @@ class CarCastServerService : Service() {
             interactiveHtmlConfigured = prefs.interactiveHtmlConfigured && File(configStore.interactiveWallpaperDir, "index.html").exists(),
             interactiveHtmlName = prefs.interactiveHtmlName,
             interactiveHtmlVersion = prefs.interactiveHtmlVersion,
+            customCarModelConfigured = prefs.customCarModelConfigured && configStore.customCarModelFile.exists(),
+            customCarModelName = prefs.customCarModelName,
+            customCarModelVersion = prefs.customCarModelVersion,
             connectedClients = wsClients.size,
             pinRequired = prefs.pinEnabled,
             appsAvailable = true,

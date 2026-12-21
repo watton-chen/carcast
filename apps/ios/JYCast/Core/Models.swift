@@ -60,6 +60,7 @@ public struct PortalConfig: Codable, Equatable, Sendable {
     public var showStatusBar: Bool
     public var customSiteEntry: String
     public var wallpaper: String  // "none" | "nebula" | "aurora" | "sunset" | "ocean" | "ltpo_stars" | "custom"
+    public var interactiveOverlay: String // "none" | "weather" | "music" | "fluid" | "car" | "html"
     public var wallpaperDim: Int
     public var wallpaperVersion: Int64
     public var wallpaperBurnInGuard: Bool
@@ -73,6 +74,7 @@ public struct PortalConfig: Codable, Equatable, Sendable {
         showStatusBar: Bool = true,
         customSiteEntry: String = "index.html",
         wallpaper: String = "none",
+        interactiveOverlay: String = "none",
         wallpaperDim: Int = 45,
         wallpaperVersion: Int64 = 0,
         wallpaperBurnInGuard: Bool = true,
@@ -85,11 +87,28 @@ public struct PortalConfig: Codable, Equatable, Sendable {
         self.showStatusBar = showStatusBar
         self.customSiteEntry = customSiteEntry
         self.wallpaper = wallpaper
+        self.interactiveOverlay = interactiveOverlay
         self.wallpaperDim = wallpaperDim
         self.wallpaperVersion = wallpaperVersion
         self.wallpaperBurnInGuard = wallpaperBurnInGuard
         self.activeWallpaperId = activeWallpaperId
         self.widgets = widgets
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        portalMode = try c.decodeIfPresent(String.self, forKey: .portalMode) ?? "dashboard"
+        theme = try c.decodeIfPresent(String.self, forKey: .theme) ?? "frost"
+        showClock = try c.decodeIfPresent(Bool.self, forKey: .showClock) ?? true
+        showStatusBar = try c.decodeIfPresent(Bool.self, forKey: .showStatusBar) ?? true
+        customSiteEntry = try c.decodeIfPresent(String.self, forKey: .customSiteEntry) ?? "index.html"
+        wallpaper = try c.decodeIfPresent(String.self, forKey: .wallpaper) ?? "none"
+        interactiveOverlay = try c.decodeIfPresent(String.self, forKey: .interactiveOverlay) ?? "none"
+        wallpaperDim = try c.decodeIfPresent(Int.self, forKey: .wallpaperDim) ?? 45
+        wallpaperVersion = try c.decodeIfPresent(Int64.self, forKey: .wallpaperVersion) ?? 0
+        wallpaperBurnInGuard = try c.decodeIfPresent(Bool.self, forKey: .wallpaperBurnInGuard) ?? true
+        activeWallpaperId = try c.decodeIfPresent(String.self, forKey: .activeWallpaperId) ?? ""
+        widgets = try c.decodeIfPresent([PortalWidget].self, forKey: .widgets) ?? PortalConfig.defaultWidgets()
     }
 
     public static func defaultWidgets() -> [PortalWidget] {
@@ -132,6 +151,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
     public var interactiveHtmlConfigured: Bool
     public var interactiveHtmlName: String
     public var interactiveHtmlVersion: Int64
+    public var customCarModelConfigured: Bool
+    public var customCarModelName: String
+    public var customCarModelVersion: Int64
     public var mediaRoots: [MediaRootConfig]
     public var portalConfig: PortalConfig
 
@@ -153,6 +175,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         interactiveHtmlConfigured: Bool = false,
         interactiveHtmlName: String = "",
         interactiveHtmlVersion: Int64 = 0,
+        customCarModelConfigured: Bool = false,
+        customCarModelName: String = "",
+        customCarModelVersion: Int64 = 0,
         mediaRoots: [MediaRootConfig] = [],
         portalConfig: PortalConfig = PortalConfig()
     ) {
@@ -173,6 +198,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         self.interactiveHtmlConfigured = interactiveHtmlConfigured
         self.interactiveHtmlName = interactiveHtmlName
         self.interactiveHtmlVersion = interactiveHtmlVersion
+        self.customCarModelConfigured = customCarModelConfigured
+        self.customCarModelName = customCarModelName
+        self.customCarModelVersion = customCarModelVersion
         self.mediaRoots = mediaRoots
         self.portalConfig = portalConfig
     }
@@ -196,6 +224,9 @@ public struct AppPreferences: Codable, Equatable, Sendable {
         interactiveHtmlConfigured = try c.decodeIfPresent(Bool.self, forKey: .interactiveHtmlConfigured) ?? false
         interactiveHtmlName = try c.decodeIfPresent(String.self, forKey: .interactiveHtmlName) ?? ""
         interactiveHtmlVersion = try c.decodeIfPresent(Int64.self, forKey: .interactiveHtmlVersion) ?? 0
+        customCarModelConfigured = try c.decodeIfPresent(Bool.self, forKey: .customCarModelConfigured) ?? false
+        customCarModelName = try c.decodeIfPresent(String.self, forKey: .customCarModelName) ?? ""
+        customCarModelVersion = try c.decodeIfPresent(Int64.self, forKey: .customCarModelVersion) ?? 0
         mediaRoots = try c.decodeIfPresent([MediaRootConfig].self, forKey: .mediaRoots) ?? []
         portalConfig = try c.decodeIfPresent(PortalConfig.self, forKey: .portalConfig) ?? PortalConfig()
     }
@@ -219,6 +250,9 @@ public struct HostInfo: Codable, Sendable {
     public var interactiveHtmlConfigured: Bool
     public var interactiveHtmlName: String
     public var interactiveHtmlVersion: Int64
+    public var customCarModelConfigured: Bool
+    public var customCarModelName: String
+    public var customCarModelVersion: Int64
     public var connectedClients: Int
     public var pinRequired: Bool
     public var appsAvailable: Bool
@@ -279,8 +313,8 @@ public struct MediaListDTO: Codable, Sendable {
 
 public enum AppMeta {
     public static let appName = "JY Cast"
-    public static let versionName = "1.10.0"
-    public static let versionCode = 1100
+    public static let versionName = "1.11.0"
+    public static let versionCode = 1110
     public static let policyVersion = "2026.12"
     public static var broadcastBundleId: String {
         (Bundle.main.bundleIdentifier ?? "com.carcast.ios") + ".broadcast"
