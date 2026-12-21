@@ -248,57 +248,68 @@ export class CastView {
               <span class="tile-ico">${jyIcon('touch', 20)}</span>
               <span class="tile-txt">触控手机: 开</span>
             </button>
+            <button class="cast-tile-btn" id="hudFitBtn">
+              <span class="tile-ico">${jyIcon('cast', 20)}</span>
+              <span class="tile-txt quick-val">完整显示</span>
+            </button>
+            <button class="cast-tile-btn" id="hudFsBtn">
+              <span class="tile-ico">${jyIcon('fullscreen', 20)}</span>
+              <span class="tile-txt quick-val">进入全屏</span>
+            </button>
           </div>
           <button class="cast-audio-return-btn" id="hudPhoneAudioBtn" style="display:none;">切回手机 / 车载蓝牙输出（释放车机声音）</button>
 
-          <div class="cast-quick-grid">
-            <button class="cast-quick-btn" id="hudFitBtn">
-              <span class="quick-lbl">画面比例</span>
-              <strong class="quick-val">完整显示</strong>
-            </button>
-            <button class="cast-quick-btn" id="hudFsBtn">
-              <span class="quick-lbl">浏览器全屏</span>
-              <strong class="quick-val">进入全屏</strong>
-            </button>
-            <button class="cast-quick-btn" id="hudStatsBtn">
-              <span class="quick-lbl">帧率与码率</span>
-              <strong class="quick-val">关闭</strong>
-            </button>
-            <button class="cast-quick-btn" id="hudCompatModeBtn">
-              <span class="quick-lbl">老旧车机兜底</span>
-              <strong class="quick-val">兼容模式</strong>
-            </button>
-          </div>
+          <button class="cast-adv-toggle" id="hudAdvancedToggleBtn" type="button">
+            <span>进阶调节（熄屏 · 媒体 · 帧率 · DPI）</span>
+            <span class="cast-adv-arrow" id="hudAdvancedArrow">▾</span>
+          </button>
 
-          <!-- Shizuku 高级增强区（仅在手机端连点版本号 5 次解锁且 Shizuku 就绪时显示） -->
-          <div class="cast-pro-section" id="castProSection" style="display:none;">
-            <div class="cast-tier-label">媒体切歌与快捷控制</div>
-            <div class="cast-media-bar">
-              <button class="cast-media-btn" data-media="VOL_DOWN" title="音量减">${jyIcon('volDown', 18)}</button>
-              <button class="cast-media-btn" data-media="VOL_UP" title="音量加">${jyIcon('volUp', 18)}</button>
-              <button class="cast-media-btn" data-media="MUTE" title="静音">${jyIcon('volMute', 18)}</button>
-              <button class="cast-media-btn" data-media="MEDIA_PREV" title="上一曲">${jyIcon('prev', 18)}</button>
-              <button class="cast-media-btn" data-media="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('playPause', 18)}</button>
-              <button class="cast-media-btn" data-media="MEDIA_NEXT" title="下一曲">${jyIcon('next', 18)}</button>
+          <div class="cast-adv-body" id="hudAdvancedBody" style="display:none;">
+            <!-- UID 2000 增强区（内置引擎就绪时显示） -->
+            <div class="cast-pro-section" id="castProSection" style="display:none;">
+              <div class="cast-tier-label">媒体切歌与快捷控制</div>
+              <div class="cast-media-bar">
+                <button class="cast-media-btn" data-media="VOL_DOWN" title="音量减">${jyIcon('volDown', 18)}</button>
+                <button class="cast-media-btn" data-media="VOL_UP" title="音量加">${jyIcon('volUp', 18)}</button>
+                <button class="cast-media-btn" data-media="MUTE" title="静音">${jyIcon('volMute', 18)}</button>
+                <button class="cast-media-btn" data-media="MEDIA_PREV" title="上一曲">${jyIcon('prev', 18)}</button>
+                <button class="cast-media-btn" data-media="MEDIA_PLAY_PAUSE" title="播放/暂停">${jyIcon('playPause', 18)}</button>
+                <button class="cast-media-btn" data-media="MEDIA_NEXT" title="下一曲">${jyIcon('next', 18)}</button>
+              </div>
+              <div class="cast-pro-grid">
+                <button class="cast-pro-btn" id="hudAppsBtn">${jyIcon('portal', 15)}<span>应用抽屉</span></button>
+                <button class="cast-pro-btn" id="hudTextBtn">${jyIcon('keyboard', 15)}<span>发文字</span></button>
+                <button class="cast-pro-btn" id="hudScreenBtn">${jyIcon('moon', 15)}<span>物理熄屏</span></button>
+              </div>
+              <div class="cast-more-body" id="castVirtualRows" style="display:none;">
+                <div class="cast-sub-row">
+                  <span class="sub-label">副屏应用操作</span>
+                  <button class="cast-pill-btn" id="hudVirtualBackBtn">返回上一级</button>
+                </div>
+                <div class="cast-sub-row">
+                  <span class="sub-label">画面文字大小</span>
+                  <button class="cast-pill-btn" id="hudDpiBtn">推荐 200</button>
+                </div>
+                <div class="cast-sub-row">
+                  <span class="sub-label">锁定横屏显示</span>
+                  <button class="cast-pill-btn active" id="hudLandscapeBtn">已锁定</button>
+                </div>
+              </div>
             </div>
-            <div class="cast-pro-grid">
-              <button class="cast-pro-btn" id="hudAppsBtn">${jyIcon('portal', 15)}<span>应用抽屉</span></button>
-              <button class="cast-pro-btn" id="hudTextBtn">${jyIcon('keyboard', 15)}<span>发文字</span></button>
-              <button class="cast-pro-btn" id="hudScreenBtn">${jyIcon('moon', 15)}<span>物理熄屏</span></button>
-            </div>
-            <div class="cast-more-body" id="castVirtualRows" style="display:none;">
-              <div class="cast-sub-row">
-                <span class="sub-label">副屏应用操作</span>
-                <button class="cast-pill-btn" id="hudVirtualBackBtn">返回上一级</button>
-              </div>
-              <div class="cast-sub-row">
-                <span class="sub-label">画面文字大小</span>
-                <button class="cast-pill-btn" id="hudDpiBtn">推荐 200</button>
-              </div>
-              <div class="cast-sub-row">
-                <span class="sub-label">锁定横屏显示</span>
-                <button class="cast-pill-btn active" id="hudLandscapeBtn">已锁定</button>
-              </div>
+
+            <div class="cast-quick-grid">
+              <button class="cast-quick-btn" id="hudStatsBtn">
+                <span class="quick-lbl">帧率与码率</span>
+                <strong class="quick-val">关闭</strong>
+              </button>
+              <button class="cast-quick-btn" id="hudResetDockBtn">
+                <span class="quick-lbl">悬浮条复位</span>
+                <strong class="quick-val">回到左侧</strong>
+              </button>
+              <button class="cast-quick-btn" id="hudCompatModeBtn">
+                <span class="quick-lbl">老旧车机兜底</span>
+                <strong class="quick-val">兼容模式</strong>
+              </button>
             </div>
           </div>
 
@@ -553,6 +564,27 @@ export class CastView {
     });
 
     document.getElementById('hudCompatModeBtn')?.blur();
+
+    const advToggleBtn = document.getElementById('hudAdvancedToggleBtn');
+    const advBodyEl = document.getElementById('hudAdvancedBody');
+    const advArrowEl = document.getElementById('hudAdvancedArrow');
+    advToggleBtn?.addEventListener('click', () => {
+      if (!advBodyEl) return;
+      const nextOpen = advBodyEl.style.display === 'none';
+      advBodyEl.style.display = nextOpen ? 'flex' : 'none';
+      if (advArrowEl) advArrowEl.textContent = nextOpen ? '▴' : '▾';
+      advToggleBtn.classList.toggle('open', nextOpen);
+      this.applyDockedPosition(false);
+      this.bumpHud();
+    });
+
+    document.getElementById('hudResetDockBtn')?.addEventListener('click', () => {
+      this.dockState = { edge: 'left', ratio: 0.5 };
+      saveDockState(this.dockState);
+      this.applyDockedPosition(true);
+      this.showToast('悬浮控制条已回到左侧默认位置');
+      this.bumpHud();
+    });
 
     this.proSectionEl.querySelectorAll<HTMLButtonElement>('[data-media]').forEach((btn) => {
       btn.addEventListener('click', () => {

@@ -13,8 +13,8 @@ android {
         applicationId = "com.carcast.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1133
-        versionName = "1.13.3"
+        versionCode = 1140
+        versionName = "1.14.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("zh", "en")
         ndk {

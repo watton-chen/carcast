@@ -59,7 +59,7 @@ data class MediaRootConfig(
 data class AppPreferences(
     val port: Int = 8889,
     val appTheme: String = "dark", // "frost" | "light" | "dark" | "amoled" | "system"
-    val advancedModeEnabled: Boolean = false,
+    val advancedModeEnabled: Boolean = true,
     val pinEnabled: Boolean = false,
     val accessPin: String = "",
     val allowRemoteControl: Boolean = true,

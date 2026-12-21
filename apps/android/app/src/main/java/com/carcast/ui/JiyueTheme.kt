@@ -1156,10 +1156,9 @@ fun LuminousFloatingNavBar(
     val palette = LocalLuminousPalette.current
     val haptic = LocalHapticFeedback.current
     val items = listOf(
-        Triple(0, "首页", JiyueGlyph.MIRROR_CAST),
-        Triple(1, "桌面", JiyueGlyph.PORTAL),
-        Triple(2, "影音", JiyueGlyph.MEDIA),
-        Triple(3, "我的", JiyueGlyph.SHIELD)
+        Triple(0, "连接", JiyueGlyph.MIRROR_CAST),
+        Triple(1, "座舱", JiyueGlyph.PORTAL),
+        Triple(2, "设置", JiyueGlyph.SHIELD)
     )
     Box(
         modifier = Modifier
@@ -1259,10 +1258,9 @@ fun LuminousFoldableNavRail(
 ) {
     val palette = LocalLuminousPalette.current
     val items = listOf(
-        Triple(0, "首页", JiyueGlyph.MIRROR_CAST),
-        Triple(1, "桌面", JiyueGlyph.PORTAL),
-        Triple(2, "影音", JiyueGlyph.MEDIA),
-        Triple(3, "我的", JiyueGlyph.SHIELD)
+        Triple(0, "连接", JiyueGlyph.MIRROR_CAST),
+        Triple(1, "座舱", JiyueGlyph.PORTAL),
+        Triple(2, "设置", JiyueGlyph.SHIELD)
     )
     Box(
         modifier = Modifier

@@ -123,7 +123,6 @@ import com.carcast.ui.LuminousControlTile
 import com.carcast.ui.LuminousFloatingNavBar
 import com.carcast.ui.LuminousFluidBanner
 import com.carcast.ui.LuminousFoldableNavRail
-import com.carcast.ui.LuminousHeroStageCard
 import com.carcast.ui.LuminousLightFieldCanvas
 import com.carcast.ui.LuminousListRow
 import com.carcast.ui.JiyueColors
@@ -155,9 +154,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (ConfigStore(this).load().advancedModeEnabled) {
-            ShizukuManager.init(this)
-        }
+        ShizukuManager.init(this)
         setContent {
             CarCastAppRoot()
         }
@@ -166,9 +163,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeTick.value += 1
-        if (ConfigStore(this).load().advancedModeEnabled) {
-            ShizukuManager.refreshStatus()
-        }
+        ShizukuManager.refreshStatus()
     }
 }
 
@@ -246,7 +241,7 @@ private fun CarCastMainScreen(
     val shizukuStatus by ShizukuManager.status.collectAsState()
     val physicalScreenOff by ShizukuManager.physicalScreenOff.collectAsState()
     val resumeTick by MainActivity.resumeTick.collectAsState()
-    val effectiveShizukuReady = prefs.advancedModeEnabled && shizukuStatus == ShizukuStatus.READY
+    val effectiveShizukuReady = shizukuStatus == ShizukuStatus.READY
     var permRefreshKey by remember { mutableIntStateOf(0) }
     val audioPermGranted = remember(resumeTick, permRefreshKey) {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -505,9 +500,25 @@ private fun CarCastMainScreen(
     }
 
     fun handleShizukuAction() {
-        if (!prefs.advancedModeEnabled) return
         ShizukuManager.init(ctx)
         showWirelessEngineDialog = true
+    }
+
+    fun sendPhotoFrameCommand(frameAct: String) {
+        if (!running) {
+            Toast.makeText(ctx, "请先在「连接」页启动车机服务", Toast.LENGTH_SHORT).show()
+        } else {
+            ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                action = CarCastServerService.ACTION_PHOTO_FRAME_CMD
+                putExtra(CarCastServerService.EXTRA_PHOTO_FRAME_ACTION, frameAct)
+            })
+            val tip = when (frameAct) {
+                "enter" -> "已指令车机进入息屏相框"
+                "next" -> "已切换车机相框下一张"
+                else -> "已指令车机退出息屏相框"
+            }
+            Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun togglePhysicalScreenPower() {
@@ -676,14 +687,11 @@ private fun CarCastMainScreen(
                         horizontalPadding = hPad,
                         isDark = isDark,
                         appTheme = prefs.appTheme,
-                        advancedMode = prefs.advancedModeEnabled,
+                        pinEnabled = prefs.pinEnabled,
                         physicalScreenOff = physicalScreenOff,
-                        timeText = nowTime,
-                        dateText = nowDate,
                         running = running,
                         casting = casting,
                         virtualMode = virtualMode,
-                        virtualDisplayId = virtualDisplayId,
                         shizukuStatus = shizukuStatus,
                         virtualPreset = virtualPreset,
                         targetFps = targetFps,
@@ -697,12 +705,8 @@ private fun CarCastMainScreen(
                         onToggleTheme = { cycleAppTheme() },
                         onRefresh = {
                             ips = NetworkUtils.localIPv4Addresses()
-                            if (prefs.advancedModeEnabled) {
-                                ShizukuManager.refreshStatus()
-                                Toast.makeText(ctx, "已刷新网络与内置引擎状态", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(ctx, "已刷新局域网地址", Toast.LENGTH_SHORT).show()
-                            }
+                            ShizukuManager.refreshStatus()
+                            Toast.makeText(ctx, "已刷新局域网与内置引擎状态", Toast.LENGTH_SHORT).show()
                         },
                         onToggleServer = { toggleServer() },
                         onToggleVirtualCast = { toggleVirtualCast() },
@@ -713,14 +717,15 @@ private fun CarCastMainScreen(
                         },
                         onShizukuAction = { handleShizukuAction() },
                         onTogglePhysicalScreen = { togglePhysicalScreenPower() },
+                        onTriggerPhotoFrame = { sendPhotoFrameCommand("enter") },
                         onCycleQuality = {
                             virtualPreset = (virtualPreset + 1) % 5
                             val (vw, vh, fps, label) = when (virtualPreset) {
-                                0 -> Quadruple(1600, 800, 60, "自适应车机零黑边 60fps")
-                                1 -> Quadruple(1600, 800, 60, "流畅宽屏 60fps（1600×800）")
-                                2 -> Quadruple(1920, 960, 60, "高清宽屏 60fps（1920×960）")
-                                3 -> Quadruple(1280, 720, 60, "标准 720P 60fps（1280×720）")
-                                else -> Quadruple(1920, 1080, 30, "超清 1080P 30fps（1920×1080）")
+                                0 -> Quadruple(1600, 800, 60, "自适应零黑边 60fps")
+                                1 -> Quadruple(1600, 800, 60, "流畅宽屏 60fps")
+                                2 -> Quadruple(1920, 960, 60, "高清宽屏 60fps")
+                                3 -> Quadruple(1280, 720, 60, "标准 720P 60fps")
+                                else -> Quadruple(1920, 1080, 30, "超清 1080P 30fps")
                             }
                             targetHeight = vh
                             targetFps = fps
@@ -744,18 +749,20 @@ private fun CarCastMainScreen(
                             }
                             Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
                         },
-                        onOpenAccessibility = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                        onOpenOverlayPerm = { openOverlayPermissionSettings() },
-                        onOpenTutorial = { showTutorial = true },
-                        onJumpTab = { tab = it }
+                        onJumpSettings = { tab = 2 }
                     )
 
                     1 -> PortalEditorTab(
                         modifier = mod.padding(horizontal = hPad),
                         isExpanded = isExpanded,
                         prefs = prefs,
+                        roots = prefs.mediaRoots,
                         wallpaperFileResolver = { id -> store.wallpaperThumbFileFor(id) },
                         onUpdate = { saveAndNotify(it) },
+                        onAddRoot = { mediaDirLauncher.launch(null) },
+                        onRemoveRoot = { id ->
+                            saveAndNotify(prefs.copy(mediaRoots = prefs.mediaRoots.filterNot { it.id == id }))
+                        },
                         onImportCustomSite = { customSiteLauncher.launch(arrayOf("text/html", "application/zip", "*/*")) },
                         onClearCustomSite = {
                             store.clearCustomSite()
@@ -796,32 +803,7 @@ private fun CarCastMainScreen(
                             saveAndNotify(store.load())
                             Toast.makeText(ctx, "已清除自定义 3D 车模（恢复内置极越 07 / 01）", Toast.LENGTH_SHORT).show()
                         },
-                        onPhotoFrameCommand = { frameAct ->
-                            if (!running) {
-                                Toast.makeText(ctx, "请先在「智联」页启动车机服务", Toast.LENGTH_SHORT).show()
-                            } else {
-                                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
-                                    action = CarCastServerService.ACTION_PHOTO_FRAME_CMD
-                                    putExtra(CarCastServerService.EXTRA_PHOTO_FRAME_ACTION, frameAct)
-                                })
-                                val tip = when (frameAct) {
-                                    "enter" -> "已指令车机进入息屏相框"
-                                    "next" -> "已切换车机相框下一张"
-                                    else -> "已指令车机退出息屏相框"
-                                }
-                                Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
-
-                    2 -> MediaRootsTab(
-                        modifier = mod.padding(horizontal = hPad),
-                        isExpanded = isExpanded,
-                        roots = prefs.mediaRoots,
-                        onAddRoot = { mediaDirLauncher.launch(null) },
-                        onRemoveRoot = { id ->
-                            saveAndNotify(prefs.copy(mediaRoots = prefs.mediaRoots.filterNot { it.id == id }))
-                        }
+                        onPhotoFrameCommand = { frameAct -> sendPhotoFrameCommand(frameAct) }
                     )
 
                     else -> SecurityAndAboutTab(
@@ -883,23 +865,6 @@ private fun CarCastMainScreen(
                         },
                         onOpenOverlayPerm = { openOverlayPermissionSettings() },
                         onUpdatePrefs = { saveAndNotify(it) },
-                        onEnableAdvancedMode = {
-                            ShizukuManager.init(ctx)
-                            saveAndNotify(prefs.copy(advancedModeEnabled = true))
-                            Toast.makeText(ctx, "已开启高级实验模式（内置 UID 2000 无线调试引擎）", Toast.LENGTH_LONG).show()
-                        },
-                        onDisableAdvancedMode = {
-                            if (ShizukuManager.physicalScreenOff.value) {
-                                ShizukuManager.setPhysicalScreenPower(true)
-                            }
-                            if (casting && virtualMode) {
-                                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
-                                    action = CarCastServerService.ACTION_STOP_CAST
-                                })
-                            }
-                            saveAndNotify(prefs.copy(advancedModeEnabled = false))
-                            Toast.makeText(ctx, "已关闭高级实验模式并隐藏增强引擎选项", Toast.LENGTH_SHORT).show()
-                        },
                         onShizukuAction = { handleShizukuAction() },
                         onTogglePhysicalScreen = { togglePhysicalScreenPower() },
                         onGrantProjectMedia = {
@@ -988,7 +953,7 @@ private fun CarCastMainScreen(
     // 嵌入式分章详细使用教程弹窗
     if (showTutorial) {
         TutorialReaderDialog(
-            includeAdvanced = prefs.advancedModeEnabled,
+            includeAdvanced = true,
             isExpanded = isExpanded,
             onDismiss = { showTutorial = false }
         )
@@ -1046,14 +1011,11 @@ private fun LuminousHomeDashboard(
     horizontalPadding: Dp,
     isDark: Boolean,
     appTheme: String,
-    advancedMode: Boolean,
+    pinEnabled: Boolean,
     physicalScreenOff: Boolean,
-    timeText: String,
-    dateText: String,
     running: Boolean,
     casting: Boolean,
     virtualMode: Boolean,
-    virtualDisplayId: Int,
     shizukuStatus: ShizukuStatus,
     virtualPreset: Int,
     targetFps: Int,
@@ -1072,37 +1034,23 @@ private fun LuminousHomeDashboard(
     onCopyUrl: (String) -> Unit,
     onShizukuAction: () -> Unit,
     onTogglePhysicalScreen: () -> Unit,
+    onTriggerPhotoFrame: () -> Unit,
     onCycleQuality: () -> Unit,
     onToggleAudioAndControl: () -> Unit,
-    onOpenAccessibility: () -> Unit,
-    onOpenOverlayPerm: () -> Unit,
-    onOpenTutorial: () -> Unit,
-    onJumpTab: (Int) -> Unit
+    onJumpSettings: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
-    val shizukuReady = advancedMode && shizukuStatus == ShizukuStatus.READY
+    val shizukuReady = shizukuStatus == ShizukuStatus.READY
     val primaryUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
-    val shizukuSub = when (shizukuStatus) {
-        ShizukuStatus.READY -> "内置 UID 2000 硬件级副屏与反控已就绪（免第三方管理器）"
-        ShizukuStatus.CONNECTING -> "正在握手激活内置 UID 2000 守护引擎..."
-        ShizukuStatus.NOT_RUNNING -> "已配对 · 点此一键无线激活或离线重连"
-        ShizukuStatus.NOT_PAIRED -> "内置免装 Shizuku · 点此无线调试配对并激活"
-    }
-    val shizukuPill = when (shizukuStatus) {
-        ShizukuStatus.READY -> "已就绪"
-        ShizukuStatus.CONNECTING -> "激活中"
-        ShizukuStatus.NOT_RUNNING -> "去激活"
-        ShizukuStatus.NOT_PAIRED -> "去配对"
-    }
-    val presetText = when (virtualPreset) {
-        0 -> "自适应零黑边 · ${targetFps}fps"
-        1 -> "流畅宽屏 · ${targetFps}fps"
-        2 -> "高清宽屏 · ${targetFps}fps"
-        3 -> "720P · ${targetFps}fps"
-        else -> "1080P · ${targetFps}fps"
+    val presetShort = when (virtualPreset) {
+        0 -> "自适应"
+        1 -> "流畅"
+        2 -> "高清"
+        3 -> "720P"
+        else -> "1080P"
     }
     val fluidStatus = when {
-        casting && virtualMode -> "车机副屏运行中 · 已连 $clientCount 台（点此复制网址）"
+        casting && virtualMode -> "专属副屏运行中 · 已连 $clientCount 台（点此复制网址）"
         casting -> "主屏镜像中 · 已连 $clientCount 台（点此复制网址）"
         running -> "服务在线 · 已连 $clientCount 台（点此复制网址）"
         else -> "服务未开启 · 点右侧电源启动互联"
@@ -1113,6 +1061,12 @@ private fun LuminousHomeDashboard(
         "amoled" -> "纯黑 LTPO"
         "system" -> "跟随系统"
         else -> "曜夜光场"
+    }
+    val enginePillText = when (shizukuStatus) {
+        ShizukuStatus.READY -> "UID 2000 已就绪"
+        ShizukuStatus.CONNECTING -> "引擎激活中..."
+        ShizukuStatus.NOT_RUNNING -> "点击一键激活引擎"
+        ShizukuStatus.NOT_PAIRED -> "激活 UID 2000 引擎"
     }
 
     val headerBlock: @Composable () -> Unit = {
@@ -1133,7 +1087,7 @@ private fun LuminousHomeDashboard(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = "${Build.MANUFACTURER} · $themeTag · H.264 60fps",
+                    text = "${Build.MANUFACTURER} · $themeTag · ${targetFps}fps",
                     fontSize = 12.sp,
                     color = palette.textSecondary,
                     maxLines = 1,
@@ -1155,210 +1109,188 @@ private fun LuminousHomeDashboard(
         }
     }
 
-    val bannerBlock: @Composable () -> Unit = {
-        LuminousFluidBanner(
-            running = running,
-            casting = casting,
-            url = primaryUrl,
-            statusLabel = fluidStatus,
-            onCopyUrl = { onCopyUrl(primaryUrl) },
-            onToggleServer = onToggleServer
-        )
-    }
-
-    val heroBlock: @Composable () -> Unit = {
-        LuminousHeroStageCard(
-            timeText = timeText,
-            dateText = dateText,
-            running = running,
-            casting = casting,
-            sourceLabel = if (virtualMode) "车机专属副屏" else "手机主屏镜像",
-            clientCount = clientCount,
-            onClick = { onCopyUrl(primaryUrl) }
-        )
-    }
-
-    val tilesBlock: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LuminousControlTile(
-                    glyph = JiyueGlyph.MIRROR_CAST,
-                    title = "主屏镜像",
-                    subtitle = if (casting && !virtualMode) "正在推流 · 点此停止" else "同步手机屏幕与声音",
-                    active = casting && !virtualMode,
-                    badge = if (casting && !virtualMode) "LIVE" else "60fps",
-                    activeGradient = listOf(JiyueColors.PurpleLight, JiyueColors.Purple),
-                    tall = true,
-                    modifier = Modifier.weight(1f),
-                    onClick = onToggleMirrorCast
-                )
-                if (advancedMode) {
-                    LuminousControlTile(
-                        glyph = JiyueGlyph.VIRTUAL_SCREEN,
-                        title = "车机专属副屏",
-                        subtitle = if (casting && virtualMode) "正在输出大屏 · 点此停止" else "手机照常用 · 车机跑横屏",
-                        active = casting && virtualMode,
-                        badge = if (casting && virtualMode) "LIVE" else "UID 2000",
-                        activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
-                        tall = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = onToggleVirtualCast
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LuminousControlTile(
-                    glyph = JiyueGlyph.QUALITY,
-                    title = "画质与帧率",
-                    subtitle = "$presetText · 点此切换",
-                    active = false,
-                    tall = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = onCycleQuality
-                )
-                LuminousControlTile(
-                    glyph = JiyueGlyph.SPEAKER,
-                    title = "投屏声音",
-                    subtitle = if (audioEnabled) "网页出声 · 系统内录" else "已静音 · 推荐走蓝牙",
-                    active = audioEnabled,
-                    tall = false,
-                    modifier = Modifier.weight(1f),
-                    onClick = onToggleAudioAndControl
-                )
-            }
-        }
-    }
-
-    val errorBlock: @Composable () -> Unit = {
-        if (!lastError.isNullOrBlank()) {
-            JiyueSurfaceCard(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 20.dp,
-                borderColor = JiyueColors.Danger.copy(alpha = 0.45f)
-            ) {
-                Text("⚠️ $lastError", color = JiyueColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(14.dp))
-            }
-        }
-    }
-
-    val permissionsBlock: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "权限与反控引擎",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.textSecondary,
-                modifier = Modifier.padding(start = 6.dp)
+    val connectHubBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LuminousFluidBanner(
+                running = running,
+                casting = casting,
+                url = primaryUrl,
+                statusLabel = fluidStatus,
+                onCopyUrl = { onCopyUrl(primaryUrl) },
+                onToggleServer = onToggleServer
             )
-            JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                if (advancedMode) {
-                    val showAcc = !shizukuReady && !accessibilityReady
-                    val showScreenOff = shizukuReady
-                    LuminousListRow(
-                        glyph = JiyueGlyph.KEY,
-                        title = "内置无线调试引擎（免装 Shizuku）",
-                        subtitle = shizukuSub,
-                        iconBg = if (shizukuReady) palette.emeraldSoft else palette.accentSoft,
-                        iconTint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
-                        statusPill = shizukuPill,
-                        statusActive = shizukuReady,
-                        showDivider = showAcc || showScreenOff,
-                        onClick = onShizukuAction
-                    )
-                    if (showScreenOff) {
-                        LuminousListRow(
-                            glyph = JiyueGlyph.MOON,
-                            title = if (physicalScreenOff) "唤醒手机物理屏幕" else "物理熄屏省电防烧屏",
-                            subtitle = if (physicalScreenOff) "当前物理屏已关闭，投屏与反控正常运行" else "仅关闭 OLED 屏幕供电，车机画面持续输出",
-                            iconBg = palette.accentSoft,
-                            iconTint = JiyueColors.PurpleLight,
-                            statusPill = if (physicalScreenOff) "已熄屏" else "点此熄屏",
-                            statusActive = physicalScreenOff,
-                            showDivider = showAcc,
-                            onClick = onTogglePhysicalScreen
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (shizukuReady) palette.emeraldSoft else palette.accentSoft)
+                        .clickable { onShizukuAction() }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        JiyueLineIcon(
+                            glyph = JiyueGlyph.KEY,
+                            tint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                            size = 15.dp
+                        )
+                        Text(
+                            text = enginePillText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (shizukuReady) JiyueColors.Emerald else if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (showAcc) {
-                        LuminousListRow(
-                            glyph = JiyueGlyph.TUNE,
-                            title = "无障碍触摸反控",
-                            subtitle = "未激活 Shizuku 时的主屏备选触摸反控",
-                            iconBg = palette.cyanSoft,
-                            iconTint = JiyueColors.Cyan,
-                            statusPill = "去设置",
-                            onClick = onOpenAccessibility
-                        )
-                    }
-                } else {
-                    LuminousListRow(
-                        glyph = JiyueGlyph.TUNE,
-                        title = "无障碍触摸反控",
-                        subtitle = if (accessibilityReady) "已在系统无障碍中开启，支持车机触摸控制手机" else "开启后可在车机大屏直接触控操作手机",
-                        iconBg = if (accessibilityReady) palette.emeraldSoft else palette.cyanSoft,
-                        iconTint = if (accessibilityReady) JiyueColors.Emerald else JiyueColors.Cyan,
-                        statusPill = if (accessibilityReady) "已就绪" else "去设置",
-                        statusActive = accessibilityReady,
-                        showDivider = true,
-                        onClick = onOpenAccessibility
-                    )
-                    LuminousListRow(
-                        glyph = JiyueGlyph.PORTAL,
-                        title = "后台拉起车机应用（悬浮窗）",
-                        subtitle = if (overlayPermGranted) "已授权 · 车机主屏可直接拉起汽水车载/高德车机版" else "免 Shizuku 从车机主屏一键打开手机里的车机版 App",
-                        iconBg = if (overlayPermGranted) palette.emeraldSoft else palette.accentSoft,
-                        iconTint = if (overlayPermGranted) JiyueColors.Emerald else JiyueColors.PurpleLight,
-                        statusPill = if (overlayPermGranted) "已授权" else "去开启",
-                        statusActive = overlayPermGranted,
-                        onClick = onOpenOverlayPerm
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(0.85f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.cardSubtle)
+                        .clickable { onJumpSettings() }
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (pinEnabled) "安全码已开" else "直连模式",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textSecondary,
+                        maxLines = 1
                     )
                 }
             }
         }
     }
 
-    val extensionsBlock: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "座舱服务扩展",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = palette.textSecondary,
-                modifier = Modifier.padding(start = 6.dp)
+    val heroCastBlock: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            LuminousControlTile(
+                glyph = JiyueGlyph.MIRROR_CAST,
+                title = "主屏镜像",
+                subtitle = if (casting && !virtualMode) "推流中 · 点此停止" else "同步手机屏幕",
+                active = casting && !virtualMode,
+                badge = if (casting && !virtualMode) "LIVE" else "60fps",
+                activeGradient = listOf(JiyueColors.PurpleLight, JiyueColors.Purple),
+                tall = true,
+                modifier = Modifier.weight(1f),
+                onClick = onToggleMirrorCast
             )
-            JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                LuminousListRow(
-                    glyph = JiyueGlyph.PORTAL,
-                    title = "自定义车机页面",
-                    subtitle = "管理 2032×960 座舱卡片或导入本地 HTML 站点",
-                    iconBg = palette.accentSoft,
-                    iconTint = JiyueColors.PurpleLight,
-                    showDivider = true,
-                    onClick = { onJumpTab(1) }
+            LuminousControlTile(
+                glyph = JiyueGlyph.VIRTUAL_SCREEN,
+                title = "车机专属副屏",
+                subtitle = when {
+                    casting && virtualMode -> "输出中 · 点此停止"
+                    shizukuReady -> "手机照常用 · 车机横屏"
+                    else -> "点此激活高阶副屏"
+                },
+                active = casting && virtualMode,
+                badge = if (casting && virtualMode) "LIVE" else "UID 2000",
+                activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
+                tall = true,
+                modifier = Modifier.weight(1f),
+                onClick = onToggleVirtualCast
+            )
+        }
+    }
+
+    val quickActionStrip: @Composable () -> Unit = {
+        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                val quickItems = listOf(
+                    Quadruple(JiyueGlyph.QUALITY, "画质", presetShort, false),
+                    Quadruple(JiyueGlyph.SPEAKER, "声音", if (audioEnabled) "网页声" else "走蓝牙", audioEnabled),
+                    Quadruple(JiyueGlyph.MOON, "熄屏", if (physicalScreenOff) "已熄屏" else "防烧屏", physicalScreenOff),
+                    Quadruple(JiyueGlyph.PORTAL, "相框", "一键切", false)
                 )
-                LuminousListRow(
-                    glyph = JiyueGlyph.MEDIA,
-                    title = "本地影音媒体库",
-                    subtitle = "授权手机电影与音乐文件夹，车机 60fps 硬解直播",
-                    iconBg = palette.emeraldSoft,
-                    iconTint = JiyueColors.Emerald,
-                    showDivider = true,
-                    onClick = { onJumpTab(2) }
+                val quickClicks = listOf(
+                    onCycleQuality,
+                    onToggleAudioAndControl,
+                    onTogglePhysicalScreen,
+                    onTriggerPhotoFrame
                 )
-                LuminousListRow(
-                    glyph = JiyueGlyph.SHIELD,
-                    title = "详细使用教程与上手指南",
-                    subtitle = "3 步连车机 · 音乐网页版 · 投屏操控 · 常见问题排查",
-                    iconBg = palette.cyanSoft,
-                    iconTint = JiyueColors.Cyan,
-                    statusPill = "图文教程",
-                    onClick = onOpenTutorial
-                )
+                quickItems.forEachIndexed { idx, (glyph, title, value, isActive) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isActive) palette.accentSoft else Color.Transparent)
+                            .clickable { quickClicks[idx]() }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        JiyueLineIcon(
+                            glyph = glyph,
+                            tint = if (isActive) JiyueColors.PurpleLight else palette.iconPrimary,
+                            size = 20.dp
+                        )
+                        Text(
+                            text = title,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = value,
+                            fontSize = 10.5.sp,
+                            color = if (isActive) JiyueColors.PurpleLight else palette.textSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val contextTipBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!lastError.isNullOrBlank()) {
+                JiyueSurfaceCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    borderColor = JiyueColors.Danger.copy(alpha = 0.45f)
+                ) {
+                    Text("⚠️ $lastError", color = JiyueColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(14.dp))
+                }
+            }
+            if (!shizukuReady && (!accessibilityReady || !overlayPermGranted)) {
+                JiyueSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onJumpSettings() },
+                    cornerRadius = 18.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("提示：开启触摸反控或激活 UID 2000 体验更佳", fontSize = 12.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                            Text("前往「设置」管理无障碍 / 悬浮窗或一键激活内置引擎", fontSize = 11.sp, color = palette.textSecondary)
+                        }
+                        Text("去设置 →", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = JiyueColors.PurpleLight)
+                    }
+                }
             }
         }
     }
@@ -1376,9 +1308,8 @@ private fun LuminousHomeDashboard(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 headerBlock()
-                bannerBlock()
-                heroBlock()
-                errorBlock()
+                connectHubBlock()
+                contextTipBlock()
                 Spacer(Modifier.height(14.dp))
             }
             Column(
@@ -1389,9 +1320,8 @@ private fun LuminousHomeDashboard(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Spacer(Modifier.height(12.dp))
-                tilesBlock()
-                permissionsBlock()
-                extensionsBlock()
+                heroCastBlock()
+                quickActionStrip()
                 Spacer(Modifier.height(14.dp))
             }
         }
@@ -1401,14 +1331,10 @@ private fun LuminousHomeDashboard(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { headerBlock() }
-            item { bannerBlock() }
-            item { heroBlock() }
-            item { tilesBlock() }
-            if (!lastError.isNullOrBlank()) {
-                item { errorBlock() }
-            }
-            item { permissionsBlock() }
-            item { extensionsBlock() }
+            item { connectHubBlock() }
+            item { heroCastBlock() }
+            item { quickActionStrip() }
+            item { contextTipBlock() }
             item { Spacer(Modifier.height(10.dp)) }
         }
     }
@@ -1419,8 +1345,11 @@ private fun PortalEditorTab(
     modifier: Modifier,
     isExpanded: Boolean,
     prefs: AppPreferences,
+    roots: List<MediaRootConfig>,
     wallpaperFileResolver: (String) -> File?,
     onUpdate: (AppPreferences) -> Unit,
+    onAddRoot: () -> Unit,
+    onRemoveRoot: (String) -> Unit,
     onImportCustomSite: () -> Unit,
     onClearCustomSite: () -> Unit,
     onPickWallpaper: () -> Unit,
@@ -1433,22 +1362,42 @@ private fun PortalEditorTab(
     onPhotoFrameCommand: (String) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
-    var newTitle by remember { mutableStateOf("") }
-    var newUrl by remember { mutableStateOf("https://") }
     val cfg = prefs.portalConfig
+    var showWallpaperSheet by remember { mutableStateOf(false) }
+    var showMediaSheet by remember { mutableStateOf(false) }
+    var showSitesSheet by remember { mutableStateOf(false) }
+
+    val overlayName = when (cfg.interactiveOverlay) {
+        "weather" -> "雨雾天气"
+        "music" -> "RGB 音乐灯"
+        "fluid" -> "流体丝绸"
+        "car" -> "极越 3D 车模"
+        "html" -> "HTML 活壁纸"
+        else -> "纯净底图"
+    }
+    val baseWpName = when (cfg.wallpaper) {
+        "custom" -> "相册图集 (${prefs.wallpaperAlbum.size})"
+        "nebula" -> "极越星云"
+        "aurora" -> "极地极光"
+        "sunset" -> "落日熔金"
+        "ocean" -> "深海静谧"
+        "ltpo_stars" -> "纯黑星点"
+        else -> "默认光场"
+    }
+    val enabledWidgetCount = cfg.widgets.count { it.enabled }
 
     val headerBlock: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-            Text("车机桌面与主题", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+            Text("座舱与媒体", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
             Spacer(Modifier.height(2.dp))
-            Text("修改后车机大屏将实时同步生效", fontSize = 12.sp, color = palette.textSecondary)
+            Text("主题、壁纸特效、息屏相框、本地影音与自建站点", fontSize = 12.sp, color = palette.textSecondary)
         }
     }
 
-    val themeAndModeCard: @Composable () -> Unit = {
+    val themeCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("座舱外观主题（App 与车机实时同步）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("外观主题（双端实时同步）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 val systemDarkNow = isSystemInDarkTheme()
                 val themeRows = listOf(
                     listOf(
@@ -1502,54 +1451,18 @@ private fun PortalEditorTab(
                     }
                 }
 
-                Text("车机首页展示模式", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.cardSubtle)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val isDash = cfg.portalMode == "dashboard"
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (isDash) JiyueColors.Purple else Color.Transparent)
-                            .clickable { onUpdate(prefs.copy(portalConfig = cfg.copy(portalMode = "dashboard"))) }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "JY Cast 座舱",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isDash) Color.White else palette.textSecondary
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(if (!isDash) JiyueColors.Purple else Color.Transparent)
-                            .clickable { onUpdate(prefs.copy(portalConfig = cfg.copy(portalMode = "custom_site"))) }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "自定义 HTML 站点",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (!isDash) Color.White else palette.textSecondary
-                        )
-                    }
-                }
-
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("主屏显示大号时钟", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        Text("在车机左控制栏展示超大细体时钟", fontSize = 11.sp, color = palette.textSecondary)
+                        Text("车机首页展示大号时钟", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                        Text("展示模式：${if (cfg.portalMode == "dashboard") "JY Cast 座舱" else "自定义 HTML 站点"}", fontSize = 11.sp, color = palette.textSecondary)
+                    }
+                    TextButton(
+                        onClick = {
+                            val nextMode = if (cfg.portalMode == "dashboard") "custom_site" else "dashboard"
+                            onUpdate(prefs.copy(portalConfig = cfg.copy(portalMode = nextMode)))
+                        }
+                    ) {
+                        Text(if (cfg.portalMode == "dashboard") "切 HTML" else "切座舱", fontSize = 12.sp)
                     }
                     Switch(
                         checked = cfg.showClock,
@@ -1557,520 +1470,79 @@ private fun PortalEditorTab(
                         onCheckedChange = { onUpdate(prefs.copy(portalConfig = cfg.copy(showClock = it))) }
                     )
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onImportCustomSite, shape = RoundedCornerShape(999.dp)) { Text("导入 HTML / ZIP 站点") }
-                    if (prefs.customSiteConfigured) {
-                        OutlinedButton(onClick = onClearCustomSite, shape = RoundedCornerShape(999.dp)) {
-                            Text("清除站点", color = JiyueColors.Danger)
-                        }
-                    }
-                }
             }
         }
     }
 
-    val wallpaperCard: @Composable () -> Unit = {
+    val wallpaperOverviewCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("车机自定义壁纸与息屏相框（支持视频 / 动态壁纸）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Text("支持手机相册批量多选照片、MP4 视频壁纸与 GIF 动态壁纸（最多 30 个），车机支持 4 套息屏相框版式与防烧屏护盾", fontSize = 11.5.sp, color = palette.textSecondary)
-
-                Text("可叠加交互特效层（独立叠在照片 / 视频 / 光场壁纸之上）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                val iaPresetsRow1 = listOf(
-                    "none" to "关闭叠加",
-                    "weather" to "雨雾擦玻璃",
-                    "music" to "RGB 音乐灯"
-                )
-                val iaPresetsRow2 = listOf(
-                    "fluid" to "流体丝绸",
-                    "car" to "极越 3D 车模",
-                    "html" to "HTML 活壁纸"
-                )
-                listOf(iaPresetsRow1, iaPresetsRow2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        rowItems.forEach { (id, label) ->
-                            val selected = cfg.interactiveOverlay == id
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) JiyueColors.Purple else palette.cardSubtle)
-                                    .clickable {
-                                        onUpdate(prefs.copy(portalConfig = cfg.copy(interactiveOverlay = id)))
-                                    }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) Color.White else palette.textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = onImportInteractiveHtml, shape = RoundedCornerShape(999.dp)) {
-                        Text(
-                            if (prefs.interactiveHtmlConfigured) "替换 HTML/ZIP" else "导入 HTML/ZIP",
-                            fontSize = 12.sp
-                        )
-                    }
-                    OutlinedButton(onClick = onImportCustomCarModel, shape = RoundedCornerShape(999.dp)) {
-                        Text(
-                            if (prefs.customCarModelConfigured) "替换极越 GLB" else "导入 3D 车模 (.glb)",
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-                if (prefs.interactiveHtmlConfigured || prefs.customCarModelConfigured) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (prefs.interactiveHtmlConfigured) {
-                            OutlinedButton(onClick = onClearInteractiveHtml, shape = RoundedCornerShape(999.dp)) {
-                                Text("清除 HTML 包", color = JiyueColors.Danger, fontSize = 11.5.sp)
-                            }
-                        }
-                        if (prefs.customCarModelConfigured) {
-                            OutlinedButton(onClick = onClearCustomCarModel, shape = RoundedCornerShape(999.dp)) {
-                                Text("清除 GLB 车模", color = JiyueColors.Danger, fontSize = 11.5.sp)
-                            }
-                        }
-                    }
-                }
-                if (prefs.customCarModelConfigured && prefs.customCarModelName.isNotBlank()) {
-                    Text(
-                        "已托管自定义 3D 车模：${prefs.customCarModelName}（已开启离线 Draco / Meshopt 秒解码）",
-                        fontSize = 11.5.sp,
-                        color = palette.textSecondary
-                    )
-                } else {
-                    Text(
-                        "3D 车展支持离线 Draco / Meshopt 压缩 .glb（20MB 模型压至 2-3MB 秒开）",
-                        fontSize = 11.sp,
-                        color = palette.textSecondary
-                    )
-                }
-
-                Text("经典光场壁纸", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                val wpPresetsRow1 = listOf(
-                    "none" to "默认光场",
-                    "nebula" to "极越星云",
-                    "aurora" to "极地极光"
-                )
-                val wpPresetsRow2 = listOf(
-                    "sunset" to "落日熔金",
-                    "ocean" to "深海静谧",
-                    "ltpo_stars" to "纯黑星点"
-                )
-                listOf(wpPresetsRow1, wpPresetsRow2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        rowItems.forEach { (id, label) ->
-                            val selected = cfg.wallpaper == id
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (selected) JiyueColors.Purple else palette.cardSubtle)
-                                    .clickable {
-                                        onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaper = id)))
-                                    }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) Color.White else palette.textPrimary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (prefs.wallpaperAlbum.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "我的相册图集（${prefs.wallpaperAlbum.size} / 30）",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                "点击切换 · 右上角删除",
-                                fontSize = 11.sp,
-                                color = palette.textSecondary
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            prefs.wallpaperAlbum.forEach { item ->
-                                val isSelected = cfg.wallpaper == "custom" && cfg.activeWallpaperId == item.id
-                                WallpaperThumbTile(
-                                    item = item,
-                                    file = wallpaperFileResolver(item.id),
-                                    version = cfg.wallpaperVersion,
-                                    selected = isSelected,
-                                    onSelect = {
-                                        onUpdate(
-                                            prefs.copy(
-                                                portalConfig = cfg.copy(
-                                                    wallpaper = "custom",
-                                                    activeWallpaperId = item.id
-                                                )
-                                            )
-                                        )
-                                    },
-                                    onRemove = { onRemoveWallpaper(item.id) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = onPickWallpaper,
-                        colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text(
-                            if (prefs.wallpaperAlbum.isNotEmpty()) "添加照片/视频（${prefs.wallpaperAlbum.size}/30）" else "添加照片 / 视频壁纸（多选）",
-                            fontSize = 13.sp
-                        )
-                    }
-                    if (prefs.wallpaperAlbum.isNotEmpty() || prefs.wallpaperConfigured) {
-                        if (cfg.wallpaper != "custom" && prefs.wallpaperAlbum.isNotEmpty()) {
-                            OutlinedButton(
-                                onClick = {
-                                    val nextId = cfg.activeWallpaperId.ifBlank { prefs.wallpaperAlbum.first().id }
-                                    onUpdate(
-                                        prefs.copy(
-                                            portalConfig = cfg.copy(
-                                                wallpaper = "custom",
-                                                activeWallpaperId = nextId
-                                            )
-                                        )
-                                    )
-                                },
-                                shape = RoundedCornerShape(999.dp)
-                            ) { Text("启用图集", fontSize = 12.5.sp) }
-                        }
-                        OutlinedButton(onClick = onClearWallpaper, shape = RoundedCornerShape(999.dp)) {
-                            Text("清空图集", color = JiyueColors.Danger, fontSize = 12.5.sp)
-                        }
-                    }
-                }
-
-                Text("背景压暗蒙层（护眼与防烧屏）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.cardSubtle)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    val dimOptions = listOf(30 to "清透 30%", 45 to "适中 45%", 65 to "深邃 65%")
-                    dimOptions.forEach { (dimVal, dimLabel) ->
-                        val selected = when (dimVal) {
-                            30 -> cfg.wallpaperDim <= 35
-                            45 -> cfg.wallpaperDim in 36..57
-                            else -> cfg.wallpaperDim >= 58
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) JiyueColors.Purple else Color.Transparent)
-                                .clickable {
-                                    onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperDim = dimVal)))
-                                }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                dimLabel,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) Color.White else palette.textSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("LTPO OLED 防烧屏保护", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        Text("每分钟离散 ±6px 微移 + 峰值亮度柔和压制（保持 1Hz 省电）", fontSize = 11.sp, color = palette.textSecondary)
-                    }
-                    Switch(
-                        checked = cfg.wallpaperBurnInGuard,
-                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
-                        onCheckedChange = {
-                            onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperBurnInGuard = it)))
-                        }
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(palette.divider)
-                )
-                Text("车机「息屏相框」一键遥控", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Text("驻车休息时一键将车机大屏切入电子相框，支持画廊双屏、满屏轮播与 LTPO 极暗省电", fontSize = 11.sp, color = palette.textSecondary)
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("壁纸、交互特效与息屏相框", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                        Text("底图：$baseWpName · 特效：$overlayName", fontSize = 12.sp, color = palette.textSecondary)
+                    }
+                    OutlinedButton(
+                        onClick = { showWallpaperSheet = true },
+                        shape = RoundedCornerShape(999.dp)
+                    ) { Text("管理", fontSize = 12.5.sp) }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
                         onClick = { onPhotoFrameCommand("enter") },
                         colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text("开启息屏相框", fontSize = 12.5.sp)
-                    }
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.weight(1.2f)
+                    ) { Text("开启息屏相框", fontSize = 12.sp) }
                     OutlinedButton(
                         onClick = { onPhotoFrameCommand("next") },
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text("下一张", fontSize = 12.5.sp)
-                    }
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.weight(0.9f)
+                    ) { Text("下一张", fontSize = 12.sp) }
                     OutlinedButton(
                         onClick = { onPhotoFrameCommand("exit") },
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text("退出相框", fontSize = 12.5.sp)
-                    }
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.weight(0.9f)
+                    ) { Text("退出", fontSize = 12.sp) }
                 }
             }
         }
     }
 
-    val widgetRowCard: @Composable (PortalWidget) -> Unit = { widget ->
-        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Switch(
-                    checked = widget.enabled,
-                    colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
-                    onCheckedChange = { checked ->
-                        val next = cfg.widgets.map { if (it.id == widget.id) it.copy(enabled = checked) else it }
-                        onUpdate(prefs.copy(portalConfig = cfg.copy(widgets = next)))
-                    }
-                )
-                Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(widget.title, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                    Text(widget.url ?: widget.subtitle, fontSize = 12.sp, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (widget.type == "link") {
-                    OutlinedButton(
-                        onClick = {
-                            val next = cfg.widgets.filterNot { it.id == widget.id }
-                            onUpdate(prefs.copy(portalConfig = cfg.copy(widgets = next)))
-                        },
-                        shape = RoundedCornerShape(999.dp)
-                    ) { Text("移除", color = JiyueColors.Danger, fontSize = 12.sp) }
-                }
-            }
-        }
-    }
-
-    val addWidgetCard: @Composable () -> Unit = {
+    val mediaLibraryCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("添加座舱快捷卡片", fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Text("快捷预设（点击填充后可微调网址）：", fontSize = 11.5.sp, color = palette.textSecondary)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val presets = listOf(
-                        "Apple Music" to "https://music.apple.com/cn/new",
-                        "B站" to "https://m.bilibili.com",
-                        "喜马拉雅" to "https://m.ximalaya.com",
-                        "网易云" to "https://music.163.com",
-                        "Jellyfin" to "http://192.168.1.2:8096"
-                    )
-                    presets.forEach { (presetName, presetUrl) ->
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(palette.cardSubtle)
-                                .clickable {
-                                    newTitle = presetName
-                                    newUrl = presetUrl
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(presetName, fontSize = 11.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary, maxLines = 1)
-                        }
-                    }
-                }
-                OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, label = { Text("卡片名称") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = newUrl, onValueChange = { newUrl = it }, label = { Text("网址（支持自建 Emby / Jellyfin / AList / 移动版站点）") }, modifier = Modifier.fillMaxWidth())
-                Button(
-                    onClick = {
-                        if (newTitle.isNotBlank()) {
-                            val nextOrder = (cfg.widgets.maxOfOrNull { it.order } ?: -1) + 1
-                            val item = PortalWidget(
-                                id = "link_${UUID.randomUUID().toString().take(6)}",
-                                type = "link",
-                                title = newTitle.trim(),
-                                subtitle = newUrl.removePrefix("https://").removePrefix("http://"),
-                                url = newUrl.trim(),
-                                color = "#6B21D9",
-                                enabled = true,
-                                order = nextOrder
-                            )
-                            onUpdate(prefs.copy(portalConfig = cfg.copy(widgets = cfg.widgets + item)))
-                            newTitle = ""
-                            newUrl = "https://"
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
-                    shape = RoundedCornerShape(999.dp)
-                ) { Text("添加到车机主页") }
-            }
-        }
-    }
-
-    if (isExpanded) {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(0.46f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                headerBlock()
-                themeAndModeCard()
-                wallpaperCard()
-                Spacer(Modifier.height(14.dp))
-            }
-            LazyColumn(
-                modifier = Modifier
-                    .weight(0.54f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item { Spacer(Modifier.height(12.dp)) }
-                items(cfg.widgets.sortedBy { it.order }, key = { it.id }) { widget ->
-                    widgetRowCard(widget)
-                }
-                item { addWidgetCard() }
-                item { Spacer(Modifier.height(14.dp)) }
-            }
-        }
-    } else {
-        LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item { headerBlock() }
-            item { themeAndModeCard() }
-            item { wallpaperCard() }
-            items(cfg.widgets.sortedBy { it.order }, key = { it.id }) { widget ->
-                widgetRowCard(widget)
-            }
-            item { addWidgetCard() }
-            item { Spacer(Modifier.height(10.dp)) }
-        }
-    }
-}
-
-@Composable
-private fun MediaRootsTab(
-    modifier: Modifier,
-    isExpanded: Boolean,
-    roots: List<MediaRootConfig>,
-    onAddRoot: () -> Unit,
-    onRemoveRoot: (String) -> Unit
-) {
-    val palette = LocalLuminousPalette.current
-
-    val headerBlock: @Composable () -> Unit = {
-        Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-            Text("本地影音库", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-            Spacer(Modifier.height(2.dp))
-            Text("局域网原画直放，车机 60fps 流畅播放电影与无损音乐", fontSize = 12.sp, color = palette.textSecondary)
-        }
-    }
-
-    val addTileBlock: @Composable () -> Unit = {
-        LuminousControlTile(
-            glyph = JiyueGlyph.FOLDER,
-            title = "添加本地电影 / 无损音乐目录",
-            subtitle = "点击通过系统文件授权添加文件夹",
-            active = true,
-            tall = false,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onAddRoot
-        )
-    }
-
-    val emptyCardBlock: @Composable () -> Unit = {
-        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "尚未添加目录，点击上方按钮即可授权手机本地视频或音乐文件夹。",
-                color = palette.textSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(18.dp)
+            LuminousListRow(
+                glyph = JiyueGlyph.MEDIA,
+                title = "本地影音库（电影 / 无损音乐）",
+                subtitle = if (roots.isEmpty()) "点击授权手机文件夹，车机 60fps 硬解原画直放" else "已授权 ${roots.size} 个本地目录 · 点击添加或管理",
+                iconBg = palette.emeraldSoft,
+                iconTint = JiyueColors.Emerald,
+                statusPill = if (roots.isEmpty()) "添加目录" else "${roots.size} 个目录",
+                statusActive = roots.isNotEmpty(),
+                onClick = { showMediaSheet = true }
             )
         }
     }
 
-    val rootRowCard: @Composable (MediaRootConfig) -> Unit = { root ->
-        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-            Row(
-                modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.accentSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    JiyueLineIcon(JiyueGlyph.FOLDER, tint = JiyueColors.PurpleLight, size = 20.dp)
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(root.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                OutlinedButton(onClick = { onRemoveRoot(root.id) }, shape = RoundedCornerShape(999.dp)) {
-                    Text("移除", color = JiyueColors.Danger, fontSize = 12.sp)
-                }
-            }
+    val customSitesCard: @Composable () -> Unit = {
+        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+            LuminousListRow(
+                glyph = JiyueGlyph.PORTAL,
+                title = "自定义网站卡片与静态 HTML 站点",
+                subtitle = "已启用 $enabledWidgetCount 张车机卡片" + if (prefs.customSiteConfigured) " · 已托管自定义 HTML" else " · 支持 Emby / Jellyfin / AList",
+                iconBg = palette.accentSoft,
+                iconTint = JiyueColors.PurpleLight,
+                statusPill = "管理站点",
+                onClick = { showSitesSheet = true }
+            )
         }
     }
 
@@ -2081,52 +1553,76 @@ private fun MediaRootsTab(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(0.44f)
+                    .weight(0.5f)
                     .fillMaxHeight()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 headerBlock()
-                addTileBlock()
-                JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("局域网原画硬解直放", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                        Text(
-                            "支持 MP4 / MKV / MOV 高码率电影与 FLAC / WAV / MP3 无损音频，支持 HTTP 206 分段快进，完全不消耗流量。",
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp,
-                            color = palette.textSecondary
-                        )
-                    }
-                }
+                themeCard()
                 Spacer(Modifier.height(14.dp))
             }
-            LazyColumn(
+            Column(
                 modifier = Modifier
-                    .weight(0.56f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .weight(0.5f)
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                item { Spacer(Modifier.height(12.dp)) }
-                if (roots.isEmpty()) {
-                    item { emptyCardBlock() }
-                } else {
-                    items(roots, key = { it.id }) { root -> rootRowCard(root) }
-                }
-                item { Spacer(Modifier.height(14.dp)) }
+                Spacer(Modifier.height(12.dp))
+                wallpaperOverviewCard()
+                mediaLibraryCard()
+                customSitesCard()
+                Spacer(Modifier.height(14.dp))
             }
         }
     } else {
         LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { headerBlock() }
-            item { addTileBlock() }
-            if (roots.isEmpty()) {
-                item { emptyCardBlock() }
-            } else {
-                items(roots, key = { it.id }) { root -> rootRowCard(root) }
-            }
+            item { themeCard() }
+            item { wallpaperOverviewCard() }
+            item { mediaLibraryCard() }
+            item { customSitesCard() }
             item { Spacer(Modifier.height(10.dp)) }
         }
+    }
+
+    if (showWallpaperSheet) {
+        WallpaperAndEffectsSheetDialog(
+            isExpanded = isExpanded,
+            prefs = prefs,
+            wallpaperFileResolver = wallpaperFileResolver,
+            onUpdate = onUpdate,
+            onPickWallpaper = onPickWallpaper,
+            onRemoveWallpaper = onRemoveWallpaper,
+            onClearWallpaper = onClearWallpaper,
+            onImportInteractiveHtml = onImportInteractiveHtml,
+            onClearInteractiveHtml = onClearInteractiveHtml,
+            onImportCustomCarModel = onImportCustomCarModel,
+            onClearCustomCarModel = onClearCustomCarModel,
+            onDismiss = { showWallpaperSheet = false }
+        )
+    }
+
+    if (showMediaSheet) {
+        MediaLibrarySheetDialog(
+            isExpanded = isExpanded,
+            roots = roots,
+            onAddRoot = onAddRoot,
+            onRemoveRoot = onRemoveRoot,
+            onDismiss = { showMediaSheet = false }
+        )
+    }
+
+    if (showSitesSheet) {
+        CustomSitesSheetDialog(
+            isExpanded = isExpanded,
+            prefs = prefs,
+            onUpdate = onUpdate,
+            onImportCustomSite = onImportCustomSite,
+            onClearCustomSite = onClearCustomSite,
+            onDismiss = { showSitesSheet = false }
+        )
     }
 }
 
@@ -2152,8 +1648,6 @@ private fun SecurityAndAboutTab(
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPerm: () -> Unit,
     onUpdatePrefs: (AppPreferences) -> Unit,
-    onEnableAdvancedMode: () -> Unit,
-    onDisableAdvancedMode: () -> Unit,
     onShizukuAction: () -> Unit,
     onTogglePhysicalScreen: () -> Unit,
     onGrantProjectMedia: () -> Unit,
@@ -2162,20 +1656,16 @@ private fun SecurityAndAboutTab(
     onOpenTutorial: () -> Unit,
     onOpenDoc: (String, String) -> Unit
 ) {
-    val ctx = LocalContext.current
     val palette = LocalLuminousPalette.current
     val baseUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:${prefs.port}"
     val pinUrl = "$baseUrl/?pin=${prefs.accessPin}"
-    val shizukuReady = prefs.advancedModeEnabled && shizukuStatus == ShizukuStatus.READY
-
-    var versionTapCount by remember { mutableIntStateOf(0) }
-    var lastVersionTapMs by remember { mutableStateOf(0L) }
+    val shizukuReady = shizukuStatus == ShizukuStatus.READY
 
     val shizukuSub = when (shizukuStatus) {
-        ShizukuStatus.READY -> "内置 UID 2000 守护已就绪（关闭无线调试与断网仍可用）"
+        ShizukuStatus.READY -> "UID 2000 守护已就绪（关闭无线调试与断网仍可用）"
         ShizukuStatus.CONNECTING -> "正在握手激活内置 UID 2000 守护引擎..."
         ShizukuStatus.NOT_RUNNING -> "已配对 · 点此一键无线激活或离线重连"
-        ShizukuStatus.NOT_PAIRED -> "免装 Shizuku · 点此通过系统无线调试配对"
+        ShizukuStatus.NOT_PAIRED -> "原生内置免装 Shizuku · 点此通过系统无线调试配对"
     }
     val shizukuPill = when (shizukuStatus) {
         ShizukuStatus.READY -> "已就绪"
@@ -2186,9 +1676,9 @@ private fun SecurityAndAboutTab(
 
     val headerBlock: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
-            Text("我的与安全", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+            Text("设置与引擎", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
             Spacer(Modifier.height(2.dp))
-            Text("连接保护 · 权限管理 · 指南协议与版本信息", fontSize = 12.sp, color = palette.textSecondary)
+            Text("高阶投屏引擎 · 权限安全 · 连接诊断与指南", fontSize = 12.sp, color = palette.textSecondary)
         }
     }
 
@@ -2316,7 +1806,7 @@ private fun SecurityAndAboutTab(
     val advancedCard: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "高级实验模式（内置 UID 2000 无线调试引擎）",
+                "高阶投屏引擎（内置 UID 2000 · 免装 Shizuku）",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple,
@@ -2400,17 +1890,10 @@ private fun SecurityAndAboutTab(
                             }
                         }
                         Text(
-                            "车机主屏已解锁：一键原生导航、免投屏控手机音乐、车机/HD 应用直达与物理熄屏。",
+                            "激活后支持独立虚拟副屏、48kHz 零回音内录、Display 级触控注入与真·物理熄屏。",
                             fontSize = 11.5.sp,
                             color = palette.textSecondary
                         )
-                        OutlinedButton(
-                            onClick = onDisableAdvancedMode,
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("关闭高级实验模式并隐藏增强引擎", color = JiyueColors.Danger, fontSize = 12.5.sp)
-                        }
                     }
                 }
             }
@@ -2464,7 +1947,7 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.PORTAL,
                     title = "详细使用教程与常见问题",
-                    subtitle = if (prefs.advancedModeEnabled) "7 大章节：连车机、音乐网页、投屏、FAQ 与高级玩法" else "6 大章节：3 步连车机、音乐网页、投屏操控与 FAQ",
+                    subtitle = "7 大章节：连车机、音乐网页、投屏、FAQ 与高阶玩法",
                     iconBg = palette.cyanSoft,
                     iconTint = JiyueColors.Cyan,
                     statusPill = "查看教程",
@@ -2492,7 +1975,7 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.FOLDER,
                     title = "第三方开源软件许可",
-                    subtitle = if (prefs.advancedModeEnabled) "WebRTC · Ktor · LibADB · Conscrypt · Jetpack Compose" else "WebRTC · Ktor · Jetpack Compose · Vite",
+                    subtitle = "WebRTC · Ktor · LibADB · Conscrypt · Jetpack Compose",
                     iconBg = palette.cardSubtle,
                     iconTint = palette.iconPrimary,
                     onClick = { onOpenDoc("第三方开源软件许可", LegalDocs.OPEN_SOURCE_NOTICES) }
@@ -2502,27 +1985,7 @@ private fun SecurityAndAboutTab(
     }
 
     val versionCard: @Composable () -> Unit = {
-        JiyueSurfaceCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    if (prefs.advancedModeEnabled) {
-                        Toast.makeText(ctx, "高级实验模式已开启，可在上方卡片管理或关闭", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val now = System.currentTimeMillis()
-                        if (now - lastVersionTapMs > 3_000L) versionTapCount = 0
-                        lastVersionTapMs = now
-                        versionTapCount += 1
-                        val remaining = 5 - versionTapCount
-                        if (remaining <= 0) {
-                            versionTapCount = 0
-                            onEnableAdvancedMode()
-                        } else if (versionTapCount >= 2) {
-                            Toast.makeText(ctx, "再连点 $remaining 次开启高级实验模式", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-        ) {
+        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2535,8 +1998,7 @@ private fun SecurityAndAboutTab(
                     Text(AppMeta.APP_NAME, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "版本 v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})" +
-                            if (prefs.advancedModeEnabled) " · 高级模式" else "",
+                        "版本 v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})",
                         fontSize = 12.5.sp,
                         color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple
                     )
@@ -2560,11 +2022,8 @@ private fun SecurityAndAboutTab(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 headerBlock()
+                advancedCard()
                 securityCard()
-                diagCard()
-                if (prefs.advancedModeEnabled) {
-                    advancedCard()
-                }
                 Spacer(Modifier.height(14.dp))
             }
             Column(
@@ -2576,6 +2035,7 @@ private fun SecurityAndAboutTab(
             ) {
                 Spacer(Modifier.height(12.dp))
                 permissionsCard()
+                diagCard()
                 helpAndLegalCard()
                 versionCard()
                 Spacer(Modifier.height(14.dp))
@@ -2584,12 +2044,10 @@ private fun SecurityAndAboutTab(
     } else {
         LazyColumn(modifier = modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item { headerBlock() }
+            item { advancedCard() }
             item { securityCard() }
-            item { diagCard() }
-            if (prefs.advancedModeEnabled) {
-                item { advancedCard() }
-            }
             item { permissionsCard() }
+            item { diagCard() }
             item { helpAndLegalCard() }
             item { versionCard() }
             item { Spacer(Modifier.height(10.dp)) }
@@ -2801,7 +2259,7 @@ private fun TutorialReaderDialog(
 }
 
 @Composable
-private fun WallpaperThumbTile(
+internal fun WallpaperThumbTile(
     item: WallpaperItem,
     file: File?,
     version: Long,

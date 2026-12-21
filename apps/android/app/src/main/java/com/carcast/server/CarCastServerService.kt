@@ -367,9 +367,6 @@ class CarCastServerService : Service() {
             ACTION_START_VIRTUAL_CAST -> {
                 _lastError.value = null
                 runCatching {
-                    if (!configStore.load().advancedModeEnabled) {
-                        throw IllegalStateException("请先在「安全与关于」页连点版本号 5 次开启高级实验模式")
-                    }
                     promoteForeground(includeMediaProjection = false)
                     if (ktorServer == null) startHttpServer()
                     ShizukuManager.init(applicationContext)
@@ -502,7 +499,7 @@ class CarCastServerService : Service() {
         )
         if (!isMediaKey && (!controlEnabled || !prefs.allowRemoteControl)) return
 
-        val shizukuAllowed = prefs.advancedModeEnabled && ShizukuManager.isReady()
+        val shizukuAllowed = ShizukuManager.isReady()
         if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0 && shizukuAllowed) {
             scope.launch {
                 ShizukuManager.handleControl(
@@ -853,7 +850,7 @@ class CarCastServerService : Service() {
                         return@post
                     }
                     val prefs = configStore.load()
-                    val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+                    val shizukuActive = ShizukuManager.isReady()
                     if (shizukuActive) {
                         val (displayId, autoStarted) = ensureVirtualDisplayReady()
                         if (displayId > 0) {
@@ -906,7 +903,7 @@ class CarCastServerService : Service() {
                         return@post
                     }
                     val prefs = configStore.load()
-                    val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+                    val shizukuActive = ShizukuManager.isReady()
                     if (shizukuActive) {
                         val (displayId, autoStarted) = ensureVirtualDisplayReady()
                         if (displayId > 0) {
@@ -945,7 +942,7 @@ class CarCastServerService : Service() {
                 get("/api/now-playing") {
                     if (!ensureAuthorized(call)) return@get
                     val prefs = configStore.load()
-                    val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+                    val shizukuActive = ShizukuManager.isReady()
                     val dto = if (shizukuActive) {
                         parseNowPlayingRaw(ShizukuManager.getNowPlayingSummary())
                     } else {
@@ -1542,8 +1539,7 @@ class CarCastServerService : Service() {
     }
 
     private suspend fun ensureShizukuAdvanced(call: ApplicationCall): Boolean {
-        val prefs = configStore.load()
-        if (!prefs.advancedModeEnabled || !ShizukuManager.isReady()) {
+        if (!ShizukuManager.isReady()) {
             call.respondText(
                 """{"ok":false,"error":"shizuku_advanced_not_ready"}""",
                 ContentType.Application.Json,
@@ -1706,7 +1702,7 @@ class CarCastServerService : Service() {
 
     private fun buildHostInfo(): HostInfo {
         val prefs = configStore.load()
-        val shizukuActive = prefs.advancedModeEnabled && ShizukuManager.isReady()
+        val shizukuActive = ShizukuManager.isReady()
         val albumCount = configStore.existingWallpaperAlbum(prefs).size
         return HostInfo(
             platform = "android",
@@ -1736,7 +1732,7 @@ class CarCastServerService : Service() {
             pinRequired = prefs.pinEnabled,
             appsAvailable = true,
             overlayPermGranted = Settings.canDrawOverlays(applicationContext),
-            advancedEnabled = prefs.advancedModeEnabled,
+            advancedEnabled = true,
             shizukuReady = shizukuActive,
             virtualMode = rtcEngine.isVirtualMode,
             virtualDisplayId = rtcEngine.activeDisplayId,

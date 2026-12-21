@@ -5930,6 +5930,99 @@ body.pf-interactive-active .pf-overlay.has-ia-overlay {
   color: #ffffff;
 }
 
+/* ===== v1.14.0 3-Tab 壁纸与相框弹窗 + 双层投屏「⋯ 更多」面板 ===== */
+.wp-modal-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 5px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.theme-light .wp-modal-tabs {
+  background: rgba(21, 34, 56, 0.06);
+  border-color: rgba(21, 34, 56, 0.12);
+}
+
+.wp-modal-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cos-text-2);
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.wp-modal-tab.active {
+  background: linear-gradient(135deg, #6a35ff 0%, #8a4fff 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.wp-modal-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 220px;
+  max-height: calc(82vh - 210px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.cast-adv-body .cast-quick-grid #hudCompatModeBtn {
+  grid-column: 1 / -1;
+}
+
+.theme-light .cos-chip-btn.active-chip,
+.theme-light .cos-pf-launch-chip {
+  background: rgba(106, 53, 255, 0.12) !important;
+  border-color: rgba(106, 53, 255, 0.28) !important;
+  color: #4c1d95 !important;
+}
+
+.cast-adv-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(236, 240, 255, 0.88);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.cast-adv-toggle.open {
+  background: rgba(138, 79, 255, 0.20);
+  border-color: rgba(167, 139, 250, 0.44);
+  color: #ffffff;
+}
+
+.cast-adv-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cast-tile-btn.active {
+  background: rgba(138, 79, 255, 0.28);
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #ffffff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
