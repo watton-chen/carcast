@@ -18,12 +18,16 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.carcast.model.ControlPayload
+import com.carcast.shell.LocalShellDaemon
+import com.carcast.shell.ShellTokenStore
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
@@ -86,10 +90,15 @@ class AndroidScreenRtcEngine(
 
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
+    @Volatile
+    private var shellAudioSocket: LocalSocket? = null
     private var syntheticThread: Thread? = null
 
     @Volatile
     private var audioRunning = false
+
+    @Volatile
+    private var clientWantsAudio = false
 
     @Volatile
     private var syntheticRunning = false
@@ -242,8 +251,11 @@ class AndroidScreenRtcEngine(
 
         // 可选：复用同一个 MediaProjection 采集系统音频（48kHz 立体声 4:1 IMA-ADPCM → /ws 推送）
         activeAudioCapturing = false
-        if (captureAudio) {
+        if (captureAudio || clientWantsAudio) {
             startSystemAudioCapture(projection)
+            if (!activeAudioCapturing && clientWantsAudio && ShizukuManager.isReady()) {
+                startShellAudioCapture()
+            }
         }
 
         isCasting = true
@@ -339,7 +351,10 @@ class AndroidScreenRtcEngine(
         currentWidth = width
         currentHeight = height
         currentFps = safeFps
-        LogBook.i("RTC", "Virtual display started id=$displayId ${width}x${height}@${safeFps}fps dpi=$dpi")
+        if (clientWantsAudio) {
+            startShellAudioCapture()
+        }
+        LogBook.i("RTC", "Virtual display started id=$displayId ${width}x${height}@${safeFps}fps dpi=$dpi audio=$activeAudioCapturing")
         return displayId
     }
 
@@ -599,11 +614,129 @@ class AndroidScreenRtcEngine(
         }
     }
 
+    /**
+     * 按车机端「车机出声: 开/关」动态启停系统音频采集：
+     * - 车机关闭出声时立即释放 UID 2000 REMOTE_SUBMIX，避免劫持手机外放与车载蓝牙；
+     * - 车机开启出声时：独立副屏模式自动通过 UID 2000 REMOTE_SUBMIX 采集 48kHz 立体声（支持所有音乐/导航 App 且手机自动静音无回音）；
+     *   主屏镜像模式优先使用 MediaProjection AudioPlaybackCapture，未就绪或无录音权限时若 UID 2000 就绪则无缝兜底！
+     */
+    @Synchronized
+    fun setClientWantsAudio(want: Boolean) {
+        clientWantsAudio = want
+        if (!isCasting || isSyntheticMode) return
+        if (want) {
+            if (activeAudioCapturing) return
+            if (isVirtualMode) {
+                startShellAudioCapture()
+            } else {
+                val proj = mediaProjection
+                if (proj != null) {
+                    startSystemAudioCapture(proj)
+                }
+                if (!activeAudioCapturing && ShizukuManager.isReady()) {
+                    startShellAudioCapture()
+                }
+            }
+        } else {
+            // 仅当正在走 REMOTE_SUBMIX（会接管手机扬声器）时立即释放，让声音秒回手机/蓝牙
+            if (shellAudioSocket != null || isVirtualMode) {
+                stopAudioCaptureOnly()
+                LogBook.i("AUDIO", "Released UID 2000 REMOTE_SUBMIX audio capture (returned to phone/BT)")
+            }
+        }
+    }
+
+    @Synchronized
+    private fun stopAudioCaptureOnly() {
+        audioRunning = false
+        activeAudioCapturing = false
+        runCatching { shellAudioSocket?.close() }
+        shellAudioSocket = null
+        runCatching { audioRecord?.stop() }
+        runCatching { audioRecord?.release() }
+        audioRecord = null
+        audioThread = null
+    }
+
+    private fun startShellAudioCapture() {
+        if (!ShizukuManager.isReady()) {
+            LogBook.w("AUDIO", "UID 2000 daemon not ready, cannot start REMOTE_SUBMIX audio")
+            return
+        }
+        stopAudioCaptureOnly()
+        audioRunning = true
+        activeAudioCapturing = true
+
+        val token = ShellTokenStore.getOrCreateToken(context)
+        val thread = Thread({
+            var sock: LocalSocket? = null
+            try {
+                val s = LocalSocket()
+                s.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                s.soTimeout = 5000
+                sock = s
+                shellAudioSocket = s
+
+                val out = s.outputStream
+                out.write("AUDIO_STREAM $token\n".toByteArray(Charsets.UTF_8))
+                out.flush()
+
+                // 逐字节读取首行响应（禁止用 BufferedReader，防止预读吞掉后续原始 PCM 字节）
+                val ins = s.inputStream
+                val header = StringBuilder()
+                while (header.length < 256) {
+                    val b = ins.read()
+                    if (b < 0 || b == '\n'.code) break
+                    if (b != '\r'.code) header.append(b.toChar())
+                }
+                val headerStr = header.toString().trim()
+                if (headerStr != "OK") {
+                    LogBook.w("AUDIO", "UID 2000 audio stream rejected: $headerStr")
+                    return@Thread
+                }
+
+                s.soTimeout = 4000
+                LogBook.i("AUDIO", "UID 2000 REMOTE_SUBMIX audio stream active (48kHz stereo -> IMA-ADPCM)")
+                val chunk = ByteArray(3840) // 20ms stereo Int16LE
+                while (audioRunning && shellAudioSocket === s) {
+                    var offset = 0
+                    while (offset < chunk.size && audioRunning) {
+                        val n = ins.read(chunk, offset, chunk.size - offset)
+                        if (n <= 0) {
+                            offset = -1
+                            break
+                        }
+                        offset += n
+                    }
+                    if (offset < 0) break
+                    val packet = AudioAdpcmCodec.encodeStereoInt16Le(chunk, offset)
+                    if (packet.isNotEmpty()) onAudioPcm(packet)
+                }
+            } catch (t: Throwable) {
+                if (audioRunning) {
+                    LogBook.w("AUDIO", "UID 2000 audio stream ended: ${t.javaClass.simpleName}: ${t.message}")
+                }
+            } finally {
+                if (shellAudioSocket === sock) {
+                    shellAudioSocket = null
+                    activeAudioCapturing = false
+                }
+                runCatching { sock?.close() }
+            }
+        }, "CarCastShellAudio")
+        thread.isDaemon = true
+        thread.start()
+        audioThread = thread
+    }
+
     private fun startSystemAudioCapture(projection: MediaProjection) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        if (!hasPerm) return
+        if (!hasPerm) {
+            LogBook.w("AUDIO", "Missing RECORD_AUDIO permission for AudioPlaybackCapture")
+            return
+        }
 
         runCatching {
             val captureConfig = AudioPlaybackCaptureConfiguration.Builder(projection)
@@ -631,6 +764,7 @@ class AndroidScreenRtcEngine(
 
             if (record.state != AudioRecord.STATE_INITIALIZED) {
                 record.release()
+                LogBook.w("AUDIO", "AudioPlaybackCapture AudioRecord failed to initialize")
                 return
             }
 
@@ -638,6 +772,7 @@ class AndroidScreenRtcEngine(
             audioRunning = true
             activeAudioCapturing = true
             record.startRecording()
+            LogBook.i("AUDIO", "MediaProjection AudioPlaybackCapture active (48kHz stereo)")
 
             // 每 20ms 采集 3840B 立体声 PCM 并实时 4:1 IMA-ADPCM 压缩为 971B（省 75% 带宽）
             val chunkSize = 3840
@@ -656,6 +791,8 @@ class AndroidScreenRtcEngine(
             thread.isDaemon = true
             thread.start()
             audioThread = thread
+        }.onFailure { err ->
+            LogBook.w("AUDIO", "AudioPlaybackCapture failed: ${err.javaClass.simpleName}: ${err.message}")
         }
     }
 
@@ -807,11 +944,7 @@ class AndroidScreenRtcEngine(
             ShizukuManager.releaseVirtualDisplay()
         }
 
-        audioRunning = false
-        runCatching { audioRecord?.stop() }
-        runCatching { audioRecord?.release() }
-        audioRecord = null
-        audioThread = null
+        stopAudioCaptureOnly()
 
         for (clientId in sessions.keys.toList()) {
             sessions.remove(clientId)?.let {

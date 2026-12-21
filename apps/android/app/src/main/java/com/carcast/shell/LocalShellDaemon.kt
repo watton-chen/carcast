@@ -3,6 +3,10 @@ package com.carcast.shell
 import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.content.Context
+import android.content.ContextWrapper
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
@@ -40,6 +44,12 @@ object LocalShellDaemon {
     @Volatile
     private var serverSocket: LocalServerSocket? = null
 
+    @Volatile
+    private var daemonSystemContext: Context? = null
+
+    @Volatile
+    private var activeAudioSocket: LocalSocket? = null
+
     @Keep
     @JvmStatic
     fun main(args: Array<String>) {
@@ -67,6 +77,7 @@ object LocalShellDaemon {
         // 必须在主线程（已 prepareMainLooper）上初始化 ActivityThread.systemMain()，
         // 否则 Binder 线程池调用 createVirtualDisplay 时 resolveSystemContext() 会因无 Looper 返回 null。
         val sysCtx = initSystemContextOnMainThread()
+        daemonSystemContext = sysCtx
         val bridge = if (sysCtx != null) ShizukuBridgeService(sysCtx) else ShizukuBridgeService()
         val myPid = Process.myPid()
         System.out.println("[JYCastDaemon] Started pid=$myPid uid=${Process.myUid()} ver=${BuildConfig.VERSION_CODE} hasSysCtx=${sysCtx != null} pkg=$appPackage")
@@ -172,7 +183,9 @@ object LocalShellDaemon {
                 } catch (_: Throwable) {
                     break
                 }
-                handleClient(client, authority, secretToken, appUid, bridge, myPid)
+                thread(name = "jycast-sock-client", isDaemon = true) {
+                    handleClient(client, authority, secretToken, appUid, bridge, myPid)
+                }
             }
         }
     }
@@ -216,8 +229,13 @@ object LocalShellDaemon {
                             writer.println("ERR:$err")
                         }
                     }
+                    "AUDIO_STREAM" -> {
+                        streamSystemAudio(sock)
+                    }
                     "STOP" -> {
                         writer.println("BYE")
+                        runCatching { activeAudioSocket?.close() }
+                        activeAudioSocket = null
                         runCatching { serverSocket?.close() }
                         thread(name = "jycast-daemon-exit", isDaemon = false) {
                             runCatching { Thread.sleep(60L) }
@@ -230,6 +248,111 @@ object LocalShellDaemon {
         } catch (t: Throwable) {
             System.err.println("[JYCastDaemon] Client handler error: ${t.message}")
         }
+    }
+
+    @SuppressLint("MissingPermission", "PrivateApi")
+    private fun streamSystemAudio(sock: LocalSocket) {
+        // 确保同时只有一路 REMOTE_SUBMIX 音频采集，防止重复占用音频路由
+        runCatching { activeAudioSocket?.close() }
+        activeAudioSocket = sock
+
+        val out = sock.outputStream
+        var record: AudioRecord? = null
+        try {
+            val sampleRate = 48000
+            val channelMask = AudioFormat.CHANNEL_IN_STEREO
+            val encoding = AudioFormat.ENCODING_PCM_16BIT
+            val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(3840)
+            val format = AudioFormat.Builder()
+                .setEncoding(encoding)
+                .setSampleRate(sampleRate)
+                .setChannelMask(channelMask)
+                .build()
+
+            val errors = mutableListOf<String>()
+            record = createShellSubmixAudioRecord(format, minBuf * 4, errors)
+            if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
+                runCatching { record?.release() }
+                val errLine = "ERR:AUDIO_INIT:${errors.joinToString("; ")}\n"
+                out.write(errLine.toByteArray(Charsets.UTF_8))
+                out.flush()
+                return
+            }
+
+            record.startRecording()
+            out.write("OK\n".toByteArray(Charsets.UTF_8))
+            out.flush()
+            sock.soTimeout = 0
+
+            val buf = ByteArray(3840) // 20ms @ 48kHz stereo Int16LE
+            while (activeAudioSocket === sock) {
+                val read = record.read(buf, 0, buf.size)
+                if (read > 0) {
+                    out.write(buf, 0, read)
+                } else if (read < 0) {
+                    break
+                }
+            }
+        } catch (t: Throwable) {
+            System.err.println("[JYCastDaemon] Audio stream ended: ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            runCatching { record?.stop() }
+            runCatching { record?.release() }
+            if (activeAudioSocket === sock) {
+                activeAudioSocket = null
+            }
+            runCatching { sock.close() }
+        }
+    }
+
+    @SuppressLint("MissingPermission", "NewApi")
+    private fun createShellSubmixAudioRecord(
+        format: AudioFormat,
+        bufferSizeBytes: Int,
+        errors: MutableList<String>
+    ): AudioRecord? {
+        val sysCtx = daemonSystemContext
+        val ctxCandidates = mutableListOf<Context?>()
+        if (sysCtx != null) {
+            runCatching {
+                val pkgCtx = sysCtx.createPackageContext(
+                    "com.android.shell",
+                    Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY
+                )
+                ctxCandidates += ShellAudioContext(pkgCtx)
+            }.onFailure { errors += "pkgCtx:${it.message}" }
+            ctxCandidates += ShellAudioContext(sysCtx)
+        }
+        ctxCandidates += null
+
+        for ((idx, candidateCtx) in ctxCandidates.withIndex()) {
+            try {
+                val builder = AudioRecord.Builder()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && candidateCtx != null) {
+                    builder.setContext(candidateCtx)
+                }
+                builder.setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
+                builder.setAudioFormat(format)
+                builder.setBufferSizeInBytes(bufferSizeBytes)
+                val rec = builder.build()
+                if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                    return rec
+                }
+                rec.release()
+                errors += "ctx#$idx:uninitialized"
+            } catch (t: Throwable) {
+                val cause = t.cause ?: t
+                errors += "ctx#$idx:${cause.javaClass.simpleName}:${cause.message}"
+            }
+        }
+        return null
+    }
+
+    private class ShellAudioContext(base: Context) : ContextWrapper(base) {
+        override fun getPackageName(): String = "com.android.shell"
+        override fun getOpPackageName(): String = "com.android.shell"
+        override fun getApplicationContext(): Context = this
+        override fun getAttributionTag(): String? = null
     }
 
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")

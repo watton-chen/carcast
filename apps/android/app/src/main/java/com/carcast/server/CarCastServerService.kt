@@ -196,6 +196,8 @@ class CarCastServerService : Service() {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val audioSendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val mainHandler = Handler(Looper.getMainLooper())
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var configStore: ConfigStore
@@ -284,7 +286,7 @@ class CarCastServerService : Service() {
                     compatAudioQueue.addLast(packet)
                 }
                 if (wsClients.values.any { it.wantAudio }) {
-                    scope.launch {
+                    audioSendScope.launch {
                         wsClients.values.forEach { peer ->
                             if (peer.wantAudio) {
                                 runCatching { peer.session.send(Frame.Binary(true, packet)) }
@@ -352,6 +354,7 @@ class CarCastServerService : Service() {
                     _casting.value = true
                     _virtualMode.value = false
                     _virtualDisplayId.value = -1
+                    syncAudioCaptureDemand()
                     updateNotification()
                     broadcastStatus()
                 }.onFailure { err ->
@@ -1174,6 +1177,7 @@ class CarCastServerService : Service() {
                         wsClients.remove(clientId)
                         rtcEngine.closeSession(clientId)
                         _clientCount.value = wsClients.size
+                        syncAudioCaptureDemand()
                     }
                 }
 
@@ -1330,6 +1334,7 @@ class CarCastServerService : Service() {
         when (obj["type"]?.jsonPrimitive?.content) {
             "rtc_join" -> {
                 wsClients[clientId]?.wantAudio = obj["wantAudio"]?.jsonPrimitive?.content == "true"
+                syncAudioCaptureDemand()
                 val prev = activeRtcViewerId
                 if (prev != null && prev != clientId && wsClients.containsKey(prev)) {
                     // 独占会话保护：新标签页接入时优雅通知旧标签页暂停，避免双路推流争抢带宽
@@ -1367,12 +1372,16 @@ class CarCastServerService : Service() {
                 }
             }
             "rtc_audio" -> {
-                wsClients[clientId]?.wantAudio = obj["enabled"]?.jsonPrimitive?.content == "true"
+                val enabled = obj["enabled"]?.jsonPrimitive?.content == "true"
+                wsClients[clientId]?.wantAudio = enabled
+                LogBook.i("AUDIO", "Client $clientId toggled car audio enabled=$enabled")
+                syncAudioCaptureDemand()
             }
             "rtc_leave" -> {
                 wsClients[clientId]?.wantAudio = false
                 if (activeRtcViewerId == clientId) activeRtcViewerId = null
                 rtcEngine.closeSession(clientId)
+                syncAudioCaptureDemand()
             }
             "rtc_answer" -> {
                 val sid = obj["sessionId"]?.jsonPrimitive?.intOrNull ?: 0
@@ -1411,9 +1420,15 @@ class CarCastServerService : Service() {
         _casting.value = true
         _virtualMode.value = true
         _virtualDisplayId.value = displayId
+        syncAudioCaptureDemand()
         updateNotification()
         broadcastStatus()
         return displayId
+    }
+
+    private fun syncAudioCaptureDemand() {
+        val anyWantAudio = wsClients.values.any { it.wantAudio }
+        rtcEngine.setClientWantsAudio(anyWantAudio)
     }
 
     private fun ensureVirtualDisplayReady(): Pair<Int, Boolean> {
