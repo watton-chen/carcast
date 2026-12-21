@@ -113,7 +113,9 @@ class CarCastServerService : Service() {
         const val ACTION_STOP_CAST = "com.carcast.STOP_CAST"
         const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
         const val ACTION_PHOTO_FRAME_CMD = "com.carcast.PHOTO_FRAME_CMD"
+        const val ACTION_SET_AUDIO_ROUTE = "com.carcast.SET_AUDIO_ROUTE"
         const val EXTRA_PHOTO_FRAME_ACTION = "photoFrameAction"
+        const val EXTRA_AUDIO_ROUTE = "audioRoute"
         const val EXTRA_AUTO_VIEWPORT = "autoViewport"
 
         const val EXTRA_RESULT_CODE = "resultCode"
@@ -151,6 +153,9 @@ class CarCastServerService : Service() {
 
         private val _lastError = MutableStateFlow<String?>(null)
         val lastError: StateFlow<String?> = _lastError
+
+        private val _audioRoute = MutableStateFlow("phone")
+        val audioRoute: StateFlow<String> = _audioRoute
 
         /**
          * 折叠屏自适应投屏分辨率计算（兼容外屏窄竖屏、展开内屏近正方形如 Z Fold、普通宽横屏）：
@@ -217,7 +222,10 @@ class CarCastServerService : Service() {
     private var lastClientViewport: Pair<Int, Int>? = null
 
     @Volatile
-    private var audioEnabled = true
+    private var audioEnabled = false
+
+    @Volatile
+    private var preferredAudioRoute = "phone"
 
     @Volatile
     private var controlEnabled = true
@@ -268,6 +276,10 @@ class CarCastServerService : Service() {
     override fun onCreate() {
         super.onCreate()
         configStore = ConfigStore(applicationContext)
+        val initRoute = normalizeAudioRoute(configStore.load().castAudioRoute)
+        preferredAudioRoute = initRoute
+        audioEnabled = initRoute == "car"
+        _audioRoute.value = initRoute
         lastObservedDisplayBounds = currentDefaultDisplayBounds()
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -342,7 +354,11 @@ class CarCastServerService : Service() {
                     val fps = intent.getIntExtra(EXTRA_FPS, 60)
                     lastTargetHeight = targetHeight
                     lastFps = fps
-                    audioEnabled = intent.getBooleanExtra(EXTRA_AUDIO, true)
+                    val routeFromPrefs = normalizeAudioRoute(configStore.load().castAudioRoute)
+                    val wantAudioOnStart = intent.getBooleanExtra(EXTRA_AUDIO, routeFromPrefs == "car")
+                    preferredAudioRoute = if (wantAudioOnStart) "car" else "phone"
+                    _audioRoute.value = preferredAudioRoute
+                    audioEnabled = wantAudioOnStart
                     controlEnabled = intent.getBooleanExtra(EXTRA_CONTROL, true)
 
                     if (dataIntent == null) {
@@ -350,7 +366,7 @@ class CarCastServerService : Service() {
                     }
                     lastObservedDisplayBounds = currentDefaultDisplayBounds()
                     val (outW, outH) = computeCaptureDimensions(targetHeight)
-                    rtcEngine.startCapture(resultCode, dataIntent, outW, outH, fps, audioEnabled)
+                    rtcEngine.startCapture(resultCode, dataIntent, outW, outH, fps, audioEnabled && wsClients.isNotEmpty())
                     _casting.value = true
                     _virtualMode.value = false
                     _virtualDisplayId.value = -1
@@ -445,8 +461,16 @@ class CarCastServerService : Service() {
                 broadcastStatus()
             }
             ACTION_RELOAD_CONFIG -> {
+                val savedRoute = normalizeAudioRoute(configStore.load().castAudioRoute)
+                if (savedRoute != preferredAudioRoute) {
+                    applyAudioRoute(savedRoute, persist = false)
+                }
                 broadcastConfig()
                 broadcastStatus()
+            }
+            ACTION_SET_AUDIO_ROUTE -> {
+                val nextRoute = normalizeAudioRoute(intent.getStringExtra(EXTRA_AUDIO_ROUTE))
+                applyAudioRoute(nextRoute, persist = true)
             }
             ACTION_PHOTO_FRAME_CMD -> {
                 val frameAction = intent.getStringExtra(EXTRA_PHOTO_FRAME_ACTION)?.trim().orEmpty()
@@ -763,6 +787,20 @@ class CarCastServerService : Service() {
                     }
                     dispatchControlPayload(payload)
                     call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
+                post("/api/audio/route") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val rawRoute = obj?.get("route")?.jsonPrimitive?.content
+                        ?: if (obj?.get("enabled")?.jsonPrimitive?.booleanOrNull == true) "car" else "phone"
+                    val nextRoute = normalizeAudioRoute(rawRoute)
+                    applyAudioRoute(nextRoute, persist = true)
+                    call.respondText(
+                        """{"ok":true,"audioRoute":"$nextRoute","audioEnabled":${rtcEngine.activeAudioCapturing}}""",
+                        ContentType.Application.Json
+                    )
                 }
 
                 get("/api/media/roots") {
@@ -1160,8 +1198,9 @@ class CarCastServerService : Service() {
                     }
 
                     val clientId = UUID.randomUUID().toString()
-                    wsClients[clientId] = WsPeer(this, wantAudio = false)
+                    wsClients[clientId] = WsPeer(this, wantAudio = (preferredAudioRoute == "car"))
                     _clientCount.value = wsClients.size
+                    syncAudioCaptureDemand()
                     send(Frame.Text("""{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""))
 
                     try {
@@ -1330,7 +1369,7 @@ class CarCastServerService : Service() {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         when (obj["type"]?.jsonPrimitive?.content) {
             "rtc_join" -> {
-                wsClients[clientId]?.wantAudio = obj["wantAudio"]?.jsonPrimitive?.content == "true"
+                wsClients[clientId]?.wantAudio = (preferredAudioRoute == "car")
                 syncAudioCaptureDemand()
                 val prev = activeRtcViewerId
                 if (prev != null && prev != clientId && wsClients.containsKey(prev)) {
@@ -1368,14 +1407,19 @@ class CarCastServerService : Service() {
                     }
                 }
             }
+            "audio_route" -> {
+                val nextRoute = normalizeAudioRoute(obj["route"]?.jsonPrimitive?.content)
+                LogBook.i("AUDIO", "Client $clientId set global audioRoute=$nextRoute")
+                applyAudioRoute(nextRoute, persist = true)
+            }
             "rtc_audio" -> {
                 val enabled = obj["enabled"]?.jsonPrimitive?.content == "true"
-                wsClients[clientId]?.wantAudio = enabled
-                LogBook.i("AUDIO", "Client $clientId toggled car audio enabled=$enabled")
-                syncAudioCaptureDemand()
+                val nextRoute = if (enabled) "car" else "phone"
+                LogBook.i("AUDIO", "Client $clientId toggled car audio enabled=$enabled -> route=$nextRoute")
+                applyAudioRoute(nextRoute, persist = true)
             }
             "rtc_leave" -> {
-                wsClients[clientId]?.wantAudio = false
+                // 切回座舱主页仅释放视频 WebRTC，不改变全局音频路由（支持跨页面无缝保活车机播歌）
                 if (activeRtcViewerId == clientId) activeRtcViewerId = null
                 rtcEngine.closeSession(clientId)
                 syncAudioCaptureDemand()
@@ -1423,9 +1467,28 @@ class CarCastServerService : Service() {
         return displayId
     }
 
+    private fun normalizeAudioRoute(raw: String?): String = if (raw == "car") "car" else "phone"
+
+    private fun applyAudioRoute(route: String, persist: Boolean) {
+        val normalized = normalizeAudioRoute(route)
+        preferredAudioRoute = normalized
+        audioEnabled = normalized == "car"
+        _audioRoute.value = normalized
+        wsClients.values.forEach { it.wantAudio = (normalized == "car") }
+        if (persist) {
+            val cur = configStore.load()
+            if (cur.castAudioRoute != normalized) {
+                configStore.save(cur.copy(castAudioRoute = normalized))
+            }
+        }
+        syncAudioCaptureDemand()
+        broadcastStatus()
+    }
+
     private fun syncAudioCaptureDemand() {
-        val anyWantAudio = wsClients.values.any { it.wantAudio }
-        rtcEngine.setClientWantsAudio(anyWantAudio)
+        val wantCarAudio = preferredAudioRoute == "car" && wsClients.isNotEmpty()
+        wsClients.values.forEach { it.wantAudio = wantCarAudio }
+        rtcEngine.setClientWantsAudio(wantCarAudio)
     }
 
     private fun ensureVirtualDisplayReady(): Pair<Int, Boolean> {
@@ -1712,6 +1775,7 @@ class CarCastServerService : Service() {
             ips = NetworkUtils.localIPv4Addresses(),
             casting = rtcEngine.isCasting,
             audioEnabled = rtcEngine.activeAudioCapturing,
+            audioRoute = preferredAudioRoute,
             audioMode = "ws_pcm",
             controlEnabled = controlEnabled && prefs.allowRemoteControl && (shizukuActive || CarCastAccessibilityService.isEnabled()),
             sourceName = when {

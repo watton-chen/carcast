@@ -246,12 +246,14 @@ class AndroidScreenRtcEngine(
 
         videoTrack = pcf.createVideoTrack("carcast_video_0", vSource).apply { setEnabled(true) }
 
-        // 可选：复用同一个 MediaProjection 采集系统音频（48kHz 立体声 4:1 IMA-ADPCM → /ws 推送）
+        // 音频捕获优先级：UID 2000 就绪时优先走 REMOTE_SUBMIX 独占采集（手机自动静音零双响），未就绪再降级 MediaProjection 内录
         activeAudioCapturing = false
         if (captureAudio || clientWantsAudio) {
-            startSystemAudioCapture(projection)
-            if (!activeAudioCapturing && clientWantsAudio && ShizukuManager.isReady()) {
+            if (ShizukuManager.isReady()) {
                 startShellAudioCapture()
+            }
+            if (!activeAudioCapturing) {
+                startSystemAudioCapture(projection)
             }
         }
 
@@ -612,10 +614,10 @@ class AndroidScreenRtcEngine(
     }
 
     /**
-     * 按车机端「车机出声: 开/关」动态启停系统音频采集：
-     * - 车机关闭出声时立即释放 UID 2000 REMOTE_SUBMIX，避免劫持手机外放与车载蓝牙；
-     * - 车机开启出声时：独立副屏模式自动通过 UID 2000 REMOTE_SUBMIX 采集 48kHz 立体声（支持所有音乐/导航 App 且手机自动静音无回音）；
-     *   主屏镜像模式优先使用 MediaProjection AudioPlaybackCapture，未就绪或无录音权限时若 UID 2000 就绪则无缝兜底！
+     * 按单一事实来源「音频输出路由（car / phone）」动态启停系统音频采集：
+     * - 切回 phone（手机/车载蓝牙）时立即停止一切采集（包括 REMOTE_SUBMIX 与 AudioPlaybackCapture），声音秒回手机/蓝牙；
+     * - 切到 car（车机网页出声）时：无论独立副屏还是主屏镜像，均优先使用 UID 2000 REMOTE_SUBMIX 独占采集
+     *   （系统级自动静音手机外放，零回音无双响），仅在 UID 2000 未就绪时兜底 MediaProjection AudioPlaybackCapture。
      */
     @Synchronized
     fun setClientWantsAudio(want: Boolean) {
@@ -623,22 +625,19 @@ class AndroidScreenRtcEngine(
         if (!isCasting || isSyntheticMode) return
         if (want) {
             if (activeAudioCapturing) return
-            if (isVirtualMode) {
+            if (ShizukuManager.isReady()) {
                 startShellAudioCapture()
-            } else {
+            }
+            if (!activeAudioCapturing && !isVirtualMode) {
                 val proj = mediaProjection
                 if (proj != null) {
                     startSystemAudioCapture(proj)
                 }
-                if (!activeAudioCapturing && ShizukuManager.isReady()) {
-                    startShellAudioCapture()
-                }
             }
         } else {
-            // 仅当正在走 REMOTE_SUBMIX（会接管手机扬声器）时立即释放，让声音秒回手机/蓝牙
-            if (shellAudioPfd != null || isVirtualMode) {
+            if (activeAudioCapturing || shellAudioPfd != null || audioRecord != null) {
                 stopAudioCaptureOnly()
-                LogBook.i("AUDIO", "Released UID 2000 REMOTE_SUBMIX audio capture (returned to phone/BT)")
+                LogBook.i("AUDIO", "Released audio capture (returned to phone/BT)")
             }
         }
     }

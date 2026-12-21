@@ -249,9 +249,15 @@ private fun CarCastMainScreen(
         Settings.canDrawOverlays(ctx)
     }
 
+    val serviceAudioRoute by CarCastServerService.audioRoute.collectAsState()
+    val audioEnabled = (if (running) serviceAudioRoute else prefs.castAudioRoute) == "car"
+    LaunchedEffect(serviceAudioRoute, running) {
+        if (running && prefs.castAudioRoute != serviceAudioRoute) {
+            onPrefsChanged(prefs.copy(castAudioRoute = serviceAudioRoute))
+        }
+    }
     var targetHeight by remember { mutableIntStateOf(800) }
     var targetFps by remember { mutableIntStateOf(60) }
-    var audioEnabled by remember { mutableStateOf(true) }
     var controlEnabled by remember { mutableStateOf(true) }
     var virtualPreset by remember { mutableIntStateOf(0) }
     var virtualDpi by remember { mutableIntStateOf(200) }
@@ -726,11 +732,19 @@ private fun CarCastMainScreen(
                             Toast.makeText(ctx, "画质已切换为：$label", Toast.LENGTH_SHORT).show()
                         },
                         onToggleAudioAndControl = {
-                            audioEnabled = !audioEnabled
-                            val tip = when {
-                                casting && !virtualMode -> if (audioEnabled) "已设为网页出声（下次重新开始主屏镜像时生效）" else "已设为静音（当前可在车机「⋯ 更多」随时静音）"
-                                audioEnabled -> "已开启投屏声音（由车机网页播放）"
-                                else -> "已静音（推荐走车载蓝牙，避免双声回音）"
+                            val nextRoute = if (audioEnabled) "phone" else "car"
+                            saveAndNotify(prefs.copy(castAudioRoute = nextRoute))
+                            if (running) {
+                                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                                    action = CarCastServerService.ACTION_SET_AUDIO_ROUTE
+                                    putExtra(CarCastServerService.EXTRA_AUDIO_ROUTE, nextRoute)
+                                })
+                            }
+                            val tip = if (nextRoute == "car") {
+                                if (shizukuReady) "已切换：车机网页出声（UID 2000 独占采集 · 手机静音无回音）"
+                                else "已切换：车机网页出声（双端已实时同步）"
+                            } else {
+                                "已切换：手机 / 车载蓝牙输出（双端已实时同步）"
                             }
                             Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
                         },
@@ -1199,7 +1213,7 @@ private fun LuminousHomeDashboard(
             ) {
                 val quickItems = listOf(
                     Quadruple(JiyueGlyph.QUALITY, "画质", presetShort, false),
-                    Quadruple(JiyueGlyph.SPEAKER, "声音", if (audioEnabled) "网页声" else "走蓝牙", audioEnabled),
+                    Quadruple(JiyueGlyph.SPEAKER, "声音", if (audioEnabled) "车机出声" else "手机/蓝牙", audioEnabled),
                     Quadruple(JiyueGlyph.MOON, "熄屏", if (physicalScreenOff) "已熄屏" else "防烧屏", physicalScreenOff),
                     Quadruple(JiyueGlyph.PORTAL, "相框", "一键切", false)
                 )

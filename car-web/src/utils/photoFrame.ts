@@ -1,3 +1,4 @@
+import { isAmbientOverlay, isStandaloneSceneOverlay } from '../store/cockpitStore';
 import type { NowPlayingInfo, PortalConfig, WallpaperAlbumItem } from '../types';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from './fullscreen';
 import { jyIcon } from './icons';
@@ -214,35 +215,60 @@ export class PhotoFrameController {
     this.lastMinute = formatClockNow();
 
     const overlayId = cfg.interactiveOverlay;
-    const hasInteractiveOverlay = isInteractiveOverlayActive(overlayId);
-    const isDirectStage = overlayId === 'car' || overlayId === 'html';
+    const isScene = isStandaloneSceneOverlay(overlayId);
+    const isHtmlScene = overlayId === 'html';
+    const isCarScene = overlayId === 'car';
+    const hasAmbient = isAmbientOverlay(overlayId);
+
     const overlay = document.createElement('div');
     overlay.id = 'portalPhotoFrame';
-    overlay.className = isDirectStage
-      ? 'pf-overlay is-interactive'
-      : hasInteractiveOverlay
-        ? 'pf-overlay has-ia-overlay'
-        : 'pf-overlay';
+    overlay.className = isHtmlScene
+      ? 'pf-overlay is-scene is-scene-html'
+      : isCarScene
+        ? 'pf-overlay is-scene is-scene-car'
+        : hasAmbient
+          ? 'pf-overlay has-ambient-overlay'
+          : 'pf-overlay';
+
+    const quickHintText = isHtmlScene
+      ? 'HTML 活壁纸互动模式 · 右上角可全屏或退出 · 双击时钟返回座舱'
+      : isCarScene
+        ? '极越 3D 赏车 · 拖屏旋转 · 轻触时钟唤出控制栏 · 双击时钟返回座舱'
+        : hasAmbient
+          ? `${getInteractiveOverlayMeta(overlayId)?.name || '氛围叠层'} · 底部控制栏可切图调版式 · 双击时钟返回座舱`
+          : '轻触唤出控制 · 左右滑动切图 · 双击返回座舱';
+
     overlay.innerHTML = `
-      <!-- 双图层全屏模糊氛围底（竖图无裁切/画廊模式使用） -->
-      <div class="pf-ambient-layer">
-        <div class="pf-ambient-slot active" id="pfAmbA"></div>
-        <div class="pf-ambient-slot" id="pfAmbB"></div>
+      <!-- 底层相册/相框视觉层（z-index: 90，叠层特效层位于 z-index: 93，UI 控制层位于 z-index: 96） -->
+      <div class="pf-backdrop-wrap" id="pfBackdropWrap">
+        <div class="pf-ambient-layer">
+          <div class="pf-ambient-slot active" id="pfAmbA"></div>
+          <div class="pf-ambient-slot" id="pfAmbB"></div>
+        </div>
+        <div class="pf-stage-full" id="pfStageFull">
+          <div class="pf-photo-slot active" id="pfFullA"><img class="pf-img" alt="" decoding="async" /><video class="pf-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
+          <div class="pf-photo-slot" id="pfFullB"><img class="pf-img" alt="" decoding="async" /><video class="pf-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
+          <div class="pf-preset-fallback" id="pfPresetBg"></div>
+        </div>
+        <div class="pf-veil" id="pfVeil"></div>
+        <div class="pf-stage-card-wrap">
+          <div class="pf-frame-card" id="pfFrameCard">
+            <div class="pf-card-slot active" id="pfCardA"><img class="pf-card-img" alt="" decoding="async" /><video class="pf-card-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
+            <div class="pf-card-slot" id="pfCardB"><img class="pf-card-img" alt="" decoding="async" /><video class="pf-card-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
+            <div class="pf-card-preset" id="pfCardPreset"></div>
+            <div class="pf-card-empty" id="pfCardEmpty" style="display:none;">
+              <span>${jyIcon('camera', 34)}</span>
+              <strong>在手机 JY Cast「座舱」批量导入照片或视频壁纸</strong>
+              <small>支持最多 30 个照片 / MP4 视频 / GIF 动态壁纸 · 竖图智能不裁切</small>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- 满屏/纯图模式双图层高清照片 / 视频 -->
-      <div class="pf-stage-full" id="pfStageFull">
-        <div class="pf-photo-slot active" id="pfFullA"><img class="pf-img" alt="" decoding="async" /><video class="pf-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
-        <div class="pf-photo-slot" id="pfFullB"><img class="pf-img" alt="" decoding="async" /><video class="pf-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
-        <div class="pf-preset-fallback" id="pfPresetBg"></div>
-      </div>
-
-      <div class="pf-veil" id="pfVeil"></div>
-
-      <!-- 主内容排版层（4 套版式通过 data-layout 切换；息屏相框保持独立暗色毛玻璃主题，不随座舱主题变化） -->
+      <!-- 顶层交互 UI 层（z-index: 96，永远在雨雾/RGB/流体叠层之上，触控清晰无遮挡） -->
       <div class="pf-layout-body" id="pfLayoutBody">
         <div class="pf-left-stack" id="pfLeftStack">
-          <div class="pf-clock-panel" id="pfClockPanel">
+          <div class="pf-clock-panel" id="pfClockPanel" title="轻触唤出控制 · 双击退出相框">
             <div class="pf-time" id="pfTime">${this.lastMinute}</div>
             <div class="pf-date" id="pfDate">${formatDateLongCN()}</div>
             <div class="pf-meta-row">
@@ -251,7 +277,6 @@ export class PhotoFrameController {
             </div>
           </div>
 
-          <!-- 播放多媒体时智能浮现的同款烟熏毛玻璃黑胶播控组件（无媒体播放时自动隐藏） -->
           <div class="pf-media-card" id="pfMediaCard" data-playing="0" data-has-cover="0" style="display:none;">
             <div class="pf-media-disc-box" aria-hidden="true">
               <div class="pf-media-disc" id="pfMediaDisc">
@@ -274,74 +299,69 @@ export class PhotoFrameController {
             </div>
           </div>
         </div>
-
-        <!-- 画廊双屏 / 极暗 OLED 专用圆角相框舞台 -->
-        <div class="pf-frame-card" id="pfFrameCard">
-          <div class="pf-card-slot active" id="pfCardA"><img class="pf-card-img" alt="" decoding="async" /><video class="pf-card-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
-          <div class="pf-card-slot" id="pfCardB"><img class="pf-card-img" alt="" decoding="async" /><video class="pf-card-vid" autoplay loop muted playsinline preload="auto" style="display:none;"></video></div>
-          <div class="pf-card-preset" id="pfCardPreset"></div>
-          <div class="pf-card-empty" id="pfCardEmpty" style="display:none;">
-            <span>${jyIcon('camera', 34)}</span>
-            <strong>在手机 JY Cast 批量导入照片或视频壁纸</strong>
-            <small>支持最多 30 个照片 / MP4 视频 / GIF 动态壁纸 · 竖图智能不裁切</small>
-          </div>
-        </div>
       </div>
-
-      <!-- 底部轻触呼出悬浮控制胶囊 -->
-      <div class="pf-controls-bar" id="pfControlsBar">
-        <div class="pf-ctrl-group" id="pfNavGroup">
-          <button class="pf-ctrl-btn icon" id="pfPrevBtn" title="上一张">${jyIcon('prev', 18)}</button>
-          <button class="pf-ctrl-btn icon" id="pfPauseBtn" title="暂停/继续轮播">${jyIcon('pause', 18)}</button>
-          <button class="pf-ctrl-btn icon" id="pfNextBtn" title="下一张">${jyIcon('next', 18)}</button>
-        </div>
-        <div class="pf-ctrl-sep" id="pfNavSep"></div>
-        <button class="pf-ctrl-btn" id="pfLayoutBtn"></button>
-        <button class="pf-ctrl-btn" id="pfIntervalBtn"></button>
-        <button class="pf-ctrl-btn" id="pfFitBtn"></button>
-        <button class="pf-ctrl-btn" id="pfBrightBtn"></button>
-        <button class="pf-ctrl-btn icon" id="pfFsBtn" title="全屏">${jyIcon('fullscreen', 18)}</button>
-        <button class="pf-ctrl-btn exit" id="pfExitBtn">退出相框</button>
-      </div>
-
-      <div class="pf-quick-hint" id="pfQuickHint">${
-        hasInteractiveOverlay
-          ? `${getInteractiveOverlayMeta(overlayId)?.name || '交互特效'} · ${getInteractiveOverlayMeta(overlayId)?.hint || '自由触控交互'}`
-          : '轻触唤出控制 · 左右滑动切图 · 双击返回座舱'
-      }</div>
 
       ${
-        hasInteractiveOverlay
+        isHtmlScene
           ? `
-        <div class="pf-ia-dock" id="pfIaDock">
-          <div class="pf-ia-actions" id="pfIaActions"></div>
-          <button class="pf-ctrl-btn icon" id="pfIaFsBtn" title="全屏">${jyIcon('fullscreen', 18)}</button>
-          <button class="pf-ctrl-btn exit" id="pfIaExitBtn">退出相框</button>
+        <!-- HTML 活壁纸分区防打架：底部 100% 让给 HTML 壁纸自带 HUD，相框控制收在右上角极简胶囊 -->
+        <div class="pf-html-corner-bar" id="pfHtmlCornerBar">
+          <button class="pf-ctrl-btn icon" id="pfFsBtn" title="全屏">${jyIcon('fullscreen', 18)}</button>
+          <button class="pf-ctrl-btn exit" id="pfExitBtn">退出相框</button>
+        </div>
+        <button class="pf-ia-wake-btn pf-wake-top-right" id="pfIaWakeBtn" title="显示退出/全屏" aria-label="显示控制栏">${jyIcon('tune', 18)}</button>
+      `
+          : `
+        <!-- 统一底部毛玻璃控制栏（普通 / 氛围叠层 / 极越 3D 共用，4.2 秒自动隐藏，绝无两套打架） -->
+        <div class="pf-controls-bar" id="pfControlsBar">
+          ${
+            isCarScene
+              ? `<div class="pf-ia-actions" id="pfIaActions"></div>`
+              : `
+                <div class="pf-ctrl-group" id="pfNavGroup">
+                  <button class="pf-ctrl-btn icon" id="pfPrevBtn" title="上一张">${jyIcon('prev', 18)}</button>
+                  <button class="pf-ctrl-btn icon" id="pfPauseBtn" title="暂停/继续轮播">${jyIcon('pause', 18)}</button>
+                  <button class="pf-ctrl-btn icon" id="pfNextBtn" title="下一张">${jyIcon('next', 18)}</button>
+                </div>
+                <div class="pf-ctrl-sep" id="pfNavSep"></div>
+                <button class="pf-ctrl-btn" id="pfLayoutBtn"></button>
+                <button class="pf-ctrl-btn" id="pfIntervalBtn"></button>
+                <button class="pf-ctrl-btn" id="pfFitBtn"></button>
+                <button class="pf-ctrl-btn" id="pfBrightBtn"></button>
+                ${hasAmbient ? `<div class="pf-ctrl-sep"></div><div class="pf-ia-actions" id="pfIaActions"></div>` : ''}
+              `
+          }
+          <button class="pf-ctrl-btn icon" id="pfFsBtn" title="全屏">${jyIcon('fullscreen', 18)}</button>
+          <button class="pf-ctrl-btn exit" id="pfExitBtn">退出相框</button>
         </div>
         <button class="pf-ia-wake-btn" id="pfIaWakeBtn" title="显示控制栏" aria-label="显示控制栏">${jyIcon('tune', 18)}</button>
       `
-          : ''
       }
+
+      <div class="pf-quick-hint" id="pfQuickHint">${quickHintText}</div>
     `;
 
     document.body.appendChild(overlay);
     this.overlay = overlay;
-    if (hasInteractiveOverlay) {
-      setInteractiveFullscreenStage(true);
+    if (isScene) {
+      setInteractiveFullscreenStage(true, 'scene');
+    } else if (hasAmbient) {
+      setWallpaperVideoPausedForOverlay(true);
+      setInteractiveFullscreenStage(true, 'ambient');
     } else {
       setWallpaperVideoPausedForOverlay(true);
     }
 
-    this.bindOverlayEvents(overlay);
+    this.bindOverlayEvents(overlay, isScene, hasAmbient, isHtmlScene);
     this.applyVisualState();
-    this.renderCurrentPhoto(true);
+    if (!isScene) {
+      this.renderCurrentPhoto(true);
+    }
     this.syncControlLabels();
     this.syncInteractiveDock();
     this.syncNowPlaying();
-    // 顶部操作提示仅在刚进入相框时轻柔展示 3.6 秒后自动淡出，不再常驻
-    this.showQuickHintTemporarily(3600);
-    // 无论是纯图相框还是交互特效相框，控制栏均在短暂展示后自动平滑隐藏
-    this.showControlsTemporarily(hasInteractiveOverlay ? 4500 : 4200);
+    this.showQuickHintTemporarily(3200);
+    this.showControlsTemporarily(4200);
 
     // 每 5 秒检查一次分钟变更，静态分钟间 0 DOM 写入（保持 LTPO 1Hz 省电）
     this.clockTimer = window.setInterval(() => this.tickClockAndDrift(), 5_000);
@@ -430,14 +450,21 @@ export class PhotoFrameController {
     }
   }
 
-  private bindOverlayEvents(overlay: HTMLElement): void {
-    const bar = overlay.querySelector('#pfControlsBar') as HTMLElement;
-    bar.addEventListener('pointerdown', (ev) => {
-      ev.stopPropagation();
-      this.wakeFromDeepDim();
-      this.showControlsTemporarily(5500);
-    });
-    bar.addEventListener('click', (ev) => ev.stopPropagation());
+  private bindOverlayEvents(
+    overlay: HTMLElement,
+    isScene: boolean,
+    hasAmbient: boolean,
+    isHtmlScene: boolean
+  ): void {
+    const bar = (overlay.querySelector('#pfControlsBar') || overlay.querySelector('#pfHtmlCornerBar')) as HTMLElement | null;
+    if (bar) {
+      bar.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        this.wakeFromDeepDim();
+        this.showControlsTemporarily(5000);
+      });
+      bar.addEventListener('click', (ev) => ev.stopPropagation());
+    }
 
     // 息屏相框内毛玻璃多媒体播控卡：拦截事件冒泡，绝不误触退相框或闪烁控制栏
     const mediaCard = overlay.querySelector('#pfMediaCard') as HTMLElement | null;
@@ -460,13 +487,35 @@ export class PhotoFrameController {
       });
     }
 
+    // 时钟面板统一手势：轻触唤出/收起控制栏，双击直接退出相框（全模式一致、零误触）
+    const clockPanel = overlay.querySelector('#pfClockPanel') as HTMLElement | null;
+    if (clockPanel) {
+      clockPanel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+      clockPanel.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        this.wakeFromDeepDim();
+        const now = performance.now();
+        if (now - this.lastTapTs < 340) {
+          this.lastTapTs = 0;
+          this.close(true);
+          return;
+        }
+        this.lastTapTs = now;
+        if (this.controlsVisible) {
+          this.hideControls();
+        } else {
+          this.showControlsTemporarily(5000);
+        }
+      });
+    }
+
     overlay.querySelector('#pfPrevBtn')?.addEventListener('click', () => {
       this.stepPhoto(-1);
-      this.showControlsTemporarily(5500);
+      this.showControlsTemporarily(5000);
     });
     overlay.querySelector('#pfNextBtn')?.addEventListener('click', () => {
       this.stepPhoto(1);
-      this.showControlsTemporarily(5500);
+      this.showControlsTemporarily(5000);
     });
     overlay.querySelector('#pfPauseBtn')?.addEventListener('click', () => this.togglePause());
 
@@ -474,49 +523,34 @@ export class PhotoFrameController {
       const idx = PHOTO_FRAME_LAYOUTS.findIndex((x) => x.id === this.prefs.layout);
       const next = PHOTO_FRAME_LAYOUTS[(idx + 1) % PHOTO_FRAME_LAYOUTS.length].id;
       this.updatePrefs({ layout: next });
-      this.showControlsTemporarily(5500);
+      this.showControlsTemporarily(5000);
     });
 
     overlay.querySelector('#pfIntervalBtn')?.addEventListener('click', () => {
       const idx = PHOTO_FRAME_INTERVALS.findIndex((x) => x.sec === this.prefs.intervalSec);
       const next = PHOTO_FRAME_INTERVALS[(idx + 1) % PHOTO_FRAME_INTERVALS.length].sec;
       this.updatePrefs({ intervalSec: next });
-      this.showControlsTemporarily(5500);
+      this.showControlsTemporarily(5000);
     });
 
     overlay.querySelector('#pfFitBtn')?.addEventListener('click', () => {
       this.updatePrefs({ fit: this.prefs.fit === 'smart' ? 'cover' : 'smart' });
-      this.showControlsTemporarily(5500);
+      this.showControlsTemporarily(5000);
     });
 
     overlay.querySelector('#pfBrightBtn')?.addEventListener('click', () => {
       const order: PhotoFrameBrightness[] = ['normal', 'soft', 'dim'];
       const next = order[(order.indexOf(this.prefs.brightness) + 1) % order.length];
       this.updatePrefs({ brightness: next });
-      this.showControlsTemporarily(5500);
+      this.showControlsTemporarily(5000);
     });
 
     overlay.querySelector('#pfFsBtn')?.addEventListener('click', () => {
-      void toggleBrowserFullscreen(document.documentElement).then(() => this.syncFullscreenBtn());
-      this.showControlsTemporarily(5500);
-    });
-    overlay.querySelector('#pfIaFsBtn')?.addEventListener('click', () => {
       void toggleBrowserFullscreen(document.documentElement).then(() => this.syncFullscreenBtn());
       this.showControlsTemporarily(5000);
     });
 
     overlay.querySelector('#pfExitBtn')?.addEventListener('click', () => this.close(true));
-    overlay.querySelector('#pfIaExitBtn')?.addEventListener('click', () => this.close(true));
-
-    const iaDock = overlay.querySelector('#pfIaDock') as HTMLElement | null;
-    if (iaDock) {
-      iaDock.addEventListener('pointerdown', (ev) => {
-        ev.stopPropagation();
-        this.wakeFromDeepDim();
-        this.showControlsTemporarily(5000);
-      });
-      iaDock.addEventListener('click', (ev) => ev.stopPropagation());
-    }
 
     const iaWakeBtn = overlay.querySelector('#pfIaWakeBtn') as HTMLButtonElement | null;
     if (iaWakeBtn) {
@@ -524,62 +558,45 @@ export class PhotoFrameController {
       iaWakeBtn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.wakeFromDeepDim();
-        this.showControlsTemporarily(5500);
+        this.showControlsTemporarily(5000);
       });
     }
 
-    if (overlay.classList.contains('is-interactive') || overlay.classList.contains('has-ia-overlay')) {
-      // 交互特效模式下点击时钟面板也可随手唤出/收起控制栏，双击时钟直接退出相框
-      const clockPanel = overlay.querySelector('#pfClockPanel') as HTMLElement | null;
-      if (clockPanel) {
-        clockPanel.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-        clockPanel.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          this.wakeFromDeepDim();
-          const now = performance.now();
-          if (now - this.lastTapTs < 340) {
-            this.lastTapTs = 0;
-            this.close(true);
-            return;
-          }
-          this.lastTapTs = now;
-          if (this.controlsVisible) {
-            this.hideControls();
-          } else {
-            this.showControlsTemporarily(5500);
-          }
-        });
-      }
+    // 独立主场景（极越 3D / HTML 活壁纸）保留全屏自由触控，不拦截空白区拖拽
+    if (isScene || isHtmlScene) {
       return;
     }
 
-    // 手势支持：左右滑动切图 / 单击唤出或隐藏控制条 / 双击退出息屏相框
+    // 相册/光场及氛围叠层模式：背景层手势支持左右滑动切图（无擦雾冲突时）/ 非拖拽轻触唤出控制栏 / 双击退出
+    const backdrop = overlay.querySelector('#pfBackdropWrap') as HTMLElement | null;
+    const gestureHost = backdrop || overlay;
+    const isDragAmbient = hasAmbient && (this.opts.getConfig().interactiveOverlay === 'weather' || this.opts.getConfig().interactiveOverlay === 'fluid');
     let startX = 0;
     let startY = 0;
     let tracking = false;
-    overlay.addEventListener('pointerdown', (ev) => {
+    gestureHost.addEventListener('pointerdown', (ev) => {
       const target = ev.target as HTMLElement;
-      if (target.closest('#pfControlsBar') || target.closest('#pfMediaCard')) return;
+      if (target.closest('#pfControlsBar, #pfMediaCard, #pfClockPanel, #pfIaWakeBtn')) return;
       tracking = true;
       startX = ev.clientX;
       startY = ev.clientY;
     });
 
-    overlay.addEventListener('pointerup', (ev) => {
+    gestureHost.addEventListener('pointerup', (ev) => {
       if (!tracking) return;
       tracking = false;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
       this.wakeFromDeepDim();
 
-      if (Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (!isDragAmbient && Math.abs(dx) >= 64 && Math.abs(dx) > Math.abs(dy) * 1.4) {
         this.stepPhoto(dx < 0 ? 1 : -1);
         return;
       }
 
-      if (Math.hypot(dx, dy) < 18) {
+      if (Math.hypot(dx, dy) < 16) {
         const now = performance.now();
-        if (now - this.lastTapTs < 340) {
+        if (!isDragAmbient && now - this.lastTapTs < 340) {
           this.lastTapTs = 0;
           this.close(true);
         } else {
@@ -587,7 +604,7 @@ export class PhotoFrameController {
           if (this.controlsVisible) {
             this.hideControls();
           } else {
-            this.showControlsTemporarily(5500);
+            this.showControlsTemporarily(5000);
           }
         }
       }
@@ -922,43 +939,42 @@ export class PhotoFrameController {
     const opts = interactiveWallpaperManager.getOptions();
 
     if (ov === 'weather') {
+      const curW = WEATHER_MODE_OPTIONS.find((w) => w.id === opts.weatherMode) || WEATHER_MODE_OPTIONS[0];
       actionsEl.innerHTML =
-        WEATHER_MODE_OPTIONS.map(
-          (w) => `<button class="pf-ctrl-btn ${opts.weatherMode === w.id ? 'ia-active' : ''}" data-pf-weather="${w.id}">${w.label}</button>`
-        ).join('') +
+        `<button class="pf-ctrl-btn ia-active" id="pfWeatherCycleBtn">天气 · ${curW.label}</button>` +
         (opts.weatherMode === 'rain' ? `<button class="pf-ctrl-btn" id="pfFogResetBtn">重新起雾</button>` : '');
-      actionsEl.querySelectorAll<HTMLButtonElement>('[data-pf-weather]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const next = btn.dataset.pfWeather as typeof opts.weatherMode | undefined;
-          if (!next) return;
-          interactiveWallpaperManager.updateOptions({ weatherMode: next });
-          this.syncInteractiveDock();
-        });
+      actionsEl.querySelector('#pfWeatherCycleBtn')?.addEventListener('click', () => {
+        const idx = WEATHER_MODE_OPTIONS.findIndex((w) => w.id === opts.weatherMode);
+        const next = WEATHER_MODE_OPTIONS[(idx + 1) % WEATHER_MODE_OPTIONS.length].id;
+        interactiveWallpaperManager.updateOptions({ weatherMode: next });
+        this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfFogResetBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.resetWeatherFog();
+        this.showControlsTemporarily(5000);
       });
     } else if (ov === 'music') {
       const curStyle = MUSIC_STYLE_OPTIONS.find((s) => s.id === opts.musicStyle) || MUSIC_STYLE_OPTIONS[0];
       const curPal = MUSIC_PALETTE_OPTIONS.find((p) => p.id === opts.musicPalette) || MUSIC_PALETTE_OPTIONS[0];
       actionsEl.innerHTML = `
-        <button class="pf-ctrl-btn ia-active" id="pfMusicStyleBtn">样式 · ${curStyle.label}</button>
-        <button class="pf-ctrl-btn" id="pfMusicPalBtn">配色 · ${curPal.label}</button>
-        ${this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : ''}
+        <button class="pf-ctrl-btn ia-active" id="pfMusicStyleBtn">灯效 · ${curStyle.label}</button>
+        <button class="pf-ctrl-btn" id="pfMusicPalBtn">${curPal.label}</button>
       `;
       actionsEl.querySelector('#pfMusicStyleBtn')?.addEventListener('click', () => {
         const idx = MUSIC_STYLE_OPTIONS.findIndex((s) => s.id === opts.musicStyle);
         const next = MUSIC_STYLE_OPTIONS[(idx + 1) % MUSIC_STYLE_OPTIONS.length].id;
         interactiveWallpaperManager.updateOptions({ musicStyle: next });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfMusicPalBtn')?.addEventListener('click', () => {
         const idx = MUSIC_PALETTE_OPTIONS.findIndex((p) => p.id === opts.musicPalette);
         const next = MUSIC_PALETTE_OPTIONS[(idx + 1) % MUSIC_PALETTE_OPTIONS.length].id;
         interactiveWallpaperManager.updateOptions({ musicPalette: next });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
-      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => this.stepPhoto(1));
     } else if (ov === 'car') {
       const curModel = CAR_MODEL_OPTIONS.find((m) => m.id === opts.carModel) || CAR_MODEL_OPTIONS[0];
       const curColor = CAR_COLOR_OPTIONS.find((c) => c.id === opts.carColor) || CAR_COLOR_OPTIONS[0];
@@ -976,45 +992,41 @@ export class PhotoFrameController {
         const next = CAR_MODEL_OPTIONS[(idx + 1) % CAR_MODEL_OPTIONS.length].id;
         interactiveWallpaperManager.updateOptions({ carModel: next });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfCarPaintBtn')?.addEventListener('click', () => {
         const idx = CAR_COLOR_OPTIONS.findIndex((c) => c.id === opts.carColor);
         const next = CAR_COLOR_OPTIONS[(idx + 1) % CAR_COLOR_OPTIONS.length].id;
         interactiveWallpaperManager.updateOptions({ carColor: next });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfCarLightBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.updateOptions({ carLights: !opts.carLights });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfCarAiBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.updateOptions({ carAiPulse: !opts.carAiPulse });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfCarSpoilerBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.updateOptions({ carSpoilerUp: !opts.carSpoilerUp });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfCarBgBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.updateOptions({ carBackdrop: opts.carBackdrop === 'studio' ? 'transparent' : 'studio' });
         this.syncInteractiveDock();
+        this.showControlsTemporarily(5000);
       });
       actionsEl.querySelector('#pfCarResetBtn')?.addEventListener('click', () => {
         interactiveWallpaperManager.resetCarView();
-      });
-    } else if (ov === 'fluid') {
-      actionsEl.innerHTML = this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : '';
-      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => {
-        this.stepPhoto(1);
         this.showControlsTemporarily(5000);
       });
-    } else if (ov === 'html') {
-      // HTML 交互壁纸自带独立 HUD 时，宿主相框控制条保持最精简（仅留换底图/全屏/退出）
-      actionsEl.innerHTML = this.album.length >= 2 ? `<button class="pf-ctrl-btn" id="pfIaNextPhotoBtn">换底图</button>` : '';
-      actionsEl.querySelector('#pfIaNextPhotoBtn')?.addEventListener('click', () => {
-        this.stepPhoto(1);
-        this.showControlsTemporarily(5000);
-      });
+    } else {
+      actionsEl.innerHTML = '';
     }
   }
 }

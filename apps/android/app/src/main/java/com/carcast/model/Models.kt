@@ -59,6 +59,7 @@ data class MediaRootConfig(
 data class AppPreferences(
     val port: Int = 8889,
     val appTheme: String = "dark", // "frost" | "light" | "dark" | "amoled" | "system"
+    val castAudioRoute: String = "phone", // "car" | "phone"
     val advancedModeEnabled: Boolean = true,
     val pinEnabled: Boolean = false,
     val accessPin: String = "",
@@ -88,6 +89,7 @@ data class HostInfo(
     val ips: List<String>,
     val casting: Boolean,
     val audioEnabled: Boolean,
+    val audioRoute: String = "phone", // "car" | "phone"
     val audioMode: String = "webrtc",
     val controlEnabled: Boolean,
     val sourceName: String,

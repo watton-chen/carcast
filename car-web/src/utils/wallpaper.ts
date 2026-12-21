@@ -191,7 +191,9 @@ let lastIsCastRoute = false;
 let cachedAlbum: WallpaperAlbumItem[] = [];
 let overlayPausedVideo = false;
 let overlayInteractiveStage = false;
+let overlayStageMode: 'none' | 'scene' | 'ambient' = 'none';
 let currentVideoSrc = '';
+let currentBgCss = '';
 let cachedHtmlConfigured = false;
 let cachedHtmlVersion = 0;
 let cachedCarGlbConfigured = false;
@@ -221,9 +223,15 @@ export function notifyInteractiveNowPlaying(info: NowPlayingInfo | null): void {
   interactiveWallpaperManager.setNowPlaying(info);
 }
 
-export function setInteractiveFullscreenStage(active: boolean): void {
+export function setInteractiveFullscreenStage(
+  active: boolean,
+  mode: 'scene' | 'ambient' = 'scene'
+): void {
   overlayInteractiveStage = active;
+  overlayStageMode = active ? mode : 'none';
   document.body.classList.toggle('pf-interactive-active', active);
+  document.body.classList.toggle('pf-scene-active', active && mode === 'scene');
+  document.body.classList.toggle('pf-ambient-active', active && mode === 'ambient');
   interactiveWallpaperManager.setFullscreenStage(active);
   if (lastAppliedConfig) {
     applyWallpaperState(lastAppliedConfig, lastIsCastRoute);
@@ -503,8 +511,9 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   const isLight = activeTheme === 'light';
   const { layer, bg, video, scrim, overlayLayer } = ensureWallpaperLayerDom();
   const resolved = buildWallpaperBackgroundCss(config, isLight);
+  const configHasOverlay = isInteractiveOverlayActive(config.interactiveOverlay);
   const hasBase = !isCastRoute && resolved.active;
-  const hasOverlay = !isCastRoute && isInteractiveOverlayActive(config.interactiveOverlay);
+  const hasOverlay = !isCastRoute && configHasOverlay;
 
   document.body.classList.toggle('has-wallpaper', hasBase || hasOverlay);
   document.body.classList.toggle('has-interactive-wallpaper', hasOverlay);
@@ -513,20 +522,26 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   overlayLayer.dataset.overlay = hasOverlay ? config.interactiveOverlay : 'none';
   overlayLayer.dataset.musicStyle = hasOverlay && config.interactiveOverlay === 'music' ? interactiveWallpaperManager.getOptions().musicStyle : '';
 
-  // 1. 底层壁纸（相册照片 / MP4 视频 / GIF / 经典光场）独立渲染，不再被叠加特效覆盖销毁
+  // 1. 底层壁纸：进入 /cast 时仅暂停播放并隐藏层（保留已解码视频 src 与图片背景热缓存），切回座舱 0ms 零闪屏续播！
   if (!hasBase) {
     video.pause();
-    video.style.display = 'none';
-    if (currentVideoSrc) {
-      video.removeAttribute('src');
-      video.load();
-      currentVideoSrc = '';
+    if (!isCastRoute) {
+      video.style.display = 'none';
+      if (currentVideoSrc) {
+        video.removeAttribute('src');
+        video.load();
+        currentVideoSrc = '';
+      }
+      currentBgCss = '';
     }
     bg.classList.remove('live-motion');
     ensureOrbitTimer(false);
   } else {
     bg.style.display = 'block';
-    bg.style.background = resolved.bgValue;
+    if (currentBgCss !== resolved.bgValue) {
+      currentBgCss = resolved.bgValue;
+      bg.style.background = resolved.bgValue;
+    }
     bg.classList.toggle('burn-in-guard', config.wallpaperBurnInGuard);
     bg.classList.toggle('is-custom-photo', resolved.isCustomImage);
     bg.classList.toggle('live-motion', !resolved.isCustomImage && getWallpaperLiveMotion());
@@ -556,15 +571,18 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
       }
     }
 
-    scrim.style.background = overlayInteractiveStage
-      ? 'transparent'
-      : computeWallpaperScrimCss(config.wallpaperDim, activeTheme);
+    scrim.style.background =
+      overlayInteractiveStage && overlayStageMode === 'scene'
+        ? 'transparent'
+        : computeWallpaperScrimCss(config.wallpaperDim, activeTheme);
     ensureOrbitTimer(config.wallpaperBurnInGuard);
     syncAutoRotateTimer();
   }
 
-  // 2. 独立可叠加交互特效层（严格在 /cast 路由彻底冻结停帧）
-  if (hasOverlay && isInteractiveOverlayActive(config.interactiveOverlay)) {
+  // 2. 交互特效/主场景层：/cast 路由仅暂停停帧并隐藏（保留 HTML iframe 与 3D 场景热缓存），切回座舱 0ms 瞬间恢复！
+  if (isCastRoute && configHasOverlay) {
+    interactiveWallpaperManager.setPaused(true);
+  } else if (hasOverlay && isInteractiveOverlayActive(config.interactiveOverlay)) {
     interactiveWallpaperManager.setPaused(document.hidden || isCastRoute);
     interactiveWallpaperManager.apply({
       overlay: config.interactiveOverlay,

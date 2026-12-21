@@ -1,3 +1,4 @@
+import { cockpitStore } from '../store/cockpitStore';
 import type { ControlMessage, HostInfo, LaunchableApp } from '../types';
 import {
   loadLaunchMode,
@@ -9,6 +10,7 @@ import {
   type PhoneAppFilter
 } from '../portal/carApps';
 import { appendPinQuery, authFetch } from '../utils/auth';
+import { carAudioBridge } from '../utils/carAudioBridge';
 import { CastRecoveryTracker } from '../utils/castRecovery';
 import { mapClientToNormalizedVideo } from '../utils/coord';
 import {
@@ -22,7 +24,6 @@ import {
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
-import { PcmStreamPlayer } from '../utils/pcmPlayer';
 import { safeLocalStorage } from '../utils/storage';
 import type { CarCastWsClient } from '../utils/wsClient';
 
@@ -61,10 +62,8 @@ export class CastView {
   private playOverlayBtn!: HTMLButtonElement;
   private compatFallbackBtn!: HTMLButtonElement;
   private takeoverBtn!: HTMLButtonElement;
-  private audioUnlockBtn!: HTMLButtonElement;
   private hudShieldEl!: HTMLElement;
   private hudViewportLabelEl!: HTMLElement;
-  private hudPhoneAudioBtn!: HTMLButtonElement;
   private statsEl!: HTMLElement;
   private barEl!: HTMLElement;
   private dockFsBtnEl!: HTMLButtonElement;
@@ -92,8 +91,6 @@ export class CastView {
 
   private objectFit: 'contain' | 'cover' = 'contain';
   private controlActive = true;
-  private audioMode: 'phone' | 'browser' | 'browser_muted' = 'phone';
-  private audioPlayBlocked = false;
   private autoplayBlocked = false;
   private preemptedByPeer = false;
   private showStats = false;
@@ -138,11 +135,10 @@ export class CastView {
   private cachedVideoRect: DOMRect | null = null;
   private dragRafId: number | null = null;
 
-  private readonly pcmPlayer = new PcmStreamPlayer(48000, 2);
   private unsubJson: (() => void) | null = null;
-  private unsubBin: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
   private unsubFs: (() => void) | null = null;
+  private unsubAudioStore: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private readonly handleResizeBound = () => {
     this.cachedVideoRect = null;
@@ -210,7 +206,6 @@ export class CastView {
           </div>
         </div>
 
-        <button class="cast-audio-unlock-pill" id="castAudioUnlockBtn" style="display:none;">${jyIcon('volUp', 16)}<span>点击开启车机声音</span></button>
         <div class="cast-stats-badge" id="castStats" style="display:none;">等待视频流...</div>
         <div class="cast-toast" id="castToast" style="display:none;"></div>
 
@@ -244,7 +239,7 @@ export class CastView {
           <div class="cast-primary-grid">
             <button class="cast-tile-btn warn" id="hudMuteBtn">
               <span class="tile-ico">${jyIcon('volMute', 20)}</span>
-              <span class="tile-txt">车机出声: 关</span>
+              <span class="tile-txt">手机 / 蓝牙</span>
             </button>
             <button class="cast-tile-btn ok" id="hudControlBtn">
               <span class="tile-ico">${jyIcon('touch', 20)}</span>
@@ -259,7 +254,6 @@ export class CastView {
               <span class="tile-txt quick-val">进入全屏</span>
             </button>
           </div>
-          <button class="cast-audio-return-btn" id="hudPhoneAudioBtn" style="display:none;">切回手机 / 车载蓝牙输出（释放车机声音）</button>
 
           <button class="cast-adv-toggle" id="hudAdvancedToggleBtn" type="button">
             <span>进阶调节（熄屏 · 媒体 · 帧率 · DPI）</span>
@@ -382,10 +376,8 @@ export class CastView {
     this.playOverlayBtn = document.getElementById('castPlayOverlayBtn') as HTMLButtonElement;
     this.compatFallbackBtn = document.getElementById('castCompatBtn') as HTMLButtonElement;
     this.takeoverBtn = document.getElementById('castTakeoverBtn') as HTMLButtonElement;
-    this.audioUnlockBtn = document.getElementById('castAudioUnlockBtn') as HTMLButtonElement;
     this.hudShieldEl = document.getElementById('castHudShield') as HTMLElement;
     this.hudViewportLabelEl = document.getElementById('hudViewportLabel') as HTMLElement;
-    this.hudPhoneAudioBtn = document.getElementById('hudPhoneAudioBtn') as HTMLButtonElement;
     this.statsEl = document.getElementById('castStats') as HTMLElement;
     this.barEl = document.getElementById('castDockBar') as HTMLElement;
     this.dockFsBtnEl = document.getElementById('castFsBtn') as HTMLButtonElement;
@@ -458,13 +450,13 @@ export class CastView {
       ev.stopPropagation();
       this.autoplayBlocked = false;
       this.playOverlayBtn.style.display = 'none';
-      this.videoEl.muted = this.audioMode !== 'browser';
+      this.videoEl.muted = true;
       this.videoEl.play().then(() => {
         this.placeholderEl.style.display = 'none';
-      }).catch(() => {
-        this.videoEl.muted = true;
-        this.videoEl.play().catch(() => {});
-      });
+      }).catch(() => {});
+      if (carAudioBridge.getRoute() === 'car') {
+        void carAudioBridge.unlock();
+      }
     });
 
     this.takeoverBtn.addEventListener('click', (ev) => {
@@ -485,50 +477,22 @@ export class CastView {
       openCompatPage();
     });
 
-    const activateBrowserAudio = async () => {
-      this.audioMode = 'browser';
-      this.audioPlayBlocked = false;
-      this.pcmPlayer.setMuted(false);
-      this.videoEl.muted = false;
-      this.opts.ws.sendJson({ type: 'rtc_audio', enabled: true });
-      this.videoEl.play().catch(() => {});
-      try {
-        const running = await this.pcmPlayer.enable();
-        this.audioPlayBlocked = !running;
-      } catch {
-        this.audioPlayBlocked = true;
-      }
-      this.syncAudioButtons();
-    };
-
+    // 极简 2 态音频直切：「车机出声」↔「手机 / 蓝牙」（与全局 CarAudioBridge & 手机端实时双向同步）
     this.muteBtn.addEventListener('click', async () => {
-      if (this.audioMode === 'phone') {
-        await activateBrowserAudio();
-      } else if (this.audioMode === 'browser' && !this.audioPlayBlocked) {
-        // 仅静音车机浏览器，不切回手机外放
-        this.audioMode = 'browser_muted';
-        this.pcmPlayer.setMuted(true);
-        this.videoEl.muted = true;
-        this.syncAudioButtons();
+      const { route, blocked } = await carAudioBridge.toggleRoute();
+      const info = this.opts.getInfo();
+      if (route === 'car') {
+        if (blocked) {
+          this.showToast('已切到车机出声，请再轻点画面解锁音频');
+        } else if (!info?.shizukuReady && !info?.virtualMode) {
+          this.showToast('已切到车机出声（未开 UID 2000 时主屏内录可能手机同步发声，建议开启 UID 2000 或走蓝牙）');
+        } else {
+          this.showToast('已切换：车机网页出声（切回主页不中断）');
+        }
       } else {
-        await activateBrowserAudio();
+        this.showToast('已切换：手机 / 车载蓝牙输出');
       }
-      this.bumpHud();
-    });
-
-    this.audioUnlockBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      void activateBrowserAudio();
-    });
-
-    this.hudPhoneAudioBtn.addEventListener('click', () => {
-      this.audioMode = 'phone';
-      this.audioPlayBlocked = false;
-      this.pcmPlayer.disable();
-      this.videoEl.muted = true;
-      this.opts.ws.sendJson({ type: 'rtc_audio', enabled: false });
       this.syncAudioButtons();
-      this.showToast('声音已切回手机 / 车载蓝牙输出');
       this.bumpHud();
     });
 
@@ -690,13 +654,9 @@ export class CastView {
     });
     this.syncFullscreenButtons();
     this.syncAudioButtons();
+    this.unsubAudioStore = cockpitStore.subscribe('audio', () => this.syncAudioButtons());
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
-    this.unsubBin = this.opts.ws.onBinary((buf) => {
-      if (this.audioMode !== 'phone') {
-        this.pcmPlayer.pushPacket(buf);
-      }
-    });
     this.unsubState = this.opts.ws.onState((connected) => {
       if (connected) {
         this.scheduleViewportReport(true);
@@ -712,21 +672,14 @@ export class CastView {
   }
 
   private syncAudioButtons(): void {
-    if (this.audioMode === 'phone') {
-      this.muteBtn.className = 'cast-tile-btn warn';
-      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">车机出声: 关</span>`;
-      this.hudPhoneAudioBtn.style.display = 'none';
-      this.audioUnlockBtn.style.display = 'none';
-    } else if (this.audioMode === 'browser_muted') {
-      this.muteBtn.className = 'cast-tile-btn warn';
-      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">车机已静音</span>`;
-      this.hudPhoneAudioBtn.style.display = 'block';
-      this.audioUnlockBtn.style.display = 'none';
-    } else {
+    const route = carAudioBridge.getRoute();
+    const blocked = carAudioBridge.isBlocked();
+    if (route === 'car') {
       this.muteBtn.className = 'cast-tile-btn ok';
-      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volUp', 20)}</span><span class="tile-txt">${this.audioPlayBlocked ? '点击开启声音' : '车机出声: 开'}</span>`;
-      this.hudPhoneAudioBtn.style.display = 'block';
-      this.audioUnlockBtn.style.display = this.audioPlayBlocked ? 'inline-flex' : 'none';
+      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volUp', 20)}</span><span class="tile-txt">${blocked ? '点此恢复车机声' : '车机出声'}</span>`;
+    } else {
+      this.muteBtn.className = 'cast-tile-btn';
+      this.muteBtn.innerHTML = `<span class="tile-ico">${jyIcon('volMute', 20)}</span><span class="tile-txt">手机 / 蓝牙</span>`;
     }
   }
 
@@ -1087,7 +1040,7 @@ export class CastView {
     if (this.opts.ws.isConnected()) {
       this.opts.ws.sendJson({
         type: 'rtc_join',
-        wantAudio: this.audioMode !== 'phone',
+        wantAudio: carAudioBridge.getRoute() === 'car',
         forceTakeover
       });
     }
@@ -1193,7 +1146,8 @@ export class CastView {
         }
       };
       this.videoEl.srcObject = stream;
-      this.videoEl.muted = this.audioMode !== 'browser';
+      // 音频统一由全局 CarAudioBridge (48kHz IMA-ADPCM) 输出，video 元素恒定 muted 保证 100% 自动播放无回音
+      this.videoEl.muted = true;
       this.videoEl.disablePictureInPicture = true;
       this.videoEl.onloadedmetadata = tryPlay;
       this.videoEl.onplaying = hidePlaceholderOnce;
@@ -1660,7 +1614,6 @@ export class CastView {
     this.placeholderLottie = null;
     this.opts.ws.sendJson({ type: 'rtc_leave' });
     this.closePeer();
-    this.pcmPlayer.destroy();
     if (this.dragRafId !== null) {
       window.cancelAnimationFrame(this.dragRafId);
       this.dragRafId = null;
@@ -1671,6 +1624,7 @@ export class CastView {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.unsubFs?.();
+    this.unsubAudioStore?.();
     if (this.hudTimer !== null) window.clearTimeout(this.hudTimer);
     if (this.dockIdleTimer !== null) window.clearTimeout(this.dockIdleTimer);
     if (this.statsTimer !== null) window.clearInterval(this.statsTimer);
@@ -1679,7 +1633,6 @@ export class CastView {
     if (this.viewportTimer !== null) window.clearTimeout(this.viewportTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.unsubJson?.();
-    this.unsubBin?.();
     this.unsubState?.();
   }
 }

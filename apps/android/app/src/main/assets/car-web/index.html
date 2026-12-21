@@ -7,8 +7,26 @@
   <meta name="theme-color" id="metaThemeColor" content="#080b12">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>JY Cast · 智联座舱</title>
-  <script type="module" crossorigin src="/assets/index-DiKYVcQE.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CEmn_A4j.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('jycast_web_theme_v1');
+        if (t !== 'frost' && t !== 'light' && t !== 'dark' && t !== 'amoled') return;
+        var h = document.documentElement;
+        h.classList.add('theme-' + t);
+        h.style.colorScheme = t === 'light' ? 'light only' : 'dark only';
+        var m = document.getElementById('metaThemeColor');
+        if (m) {
+          m.content = t === 'light' ? '#e7f0fa' : t === 'amoled' ? '#000000' : t === 'frost' ? '#0a0e18' : '#080b12';
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+          if (document.body && t !== 'dark') document.body.classList.add(t);
+        });
+      } catch (_) {}
+    }());
+  </script>
+  <script type="module" crossorigin src="/assets/index-BQdsT3Op.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-WXoqiEwJ.css">
 </head>
 <body>
   <div id="app"></div>

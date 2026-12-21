@@ -661,7 +661,7 @@ export class InteractiveWallpaperManager {
     if (!(target instanceof HTMLElement)) return false;
     if (
       target.closest(
-        '.cos-modal-backdrop, .cos-web-shell-overlay, .pf-controls-bar, .pf-media-card, .pf-ia-dock, .pf-ia-wake-btn, .pf-clock-panel'
+        '.cos-modal-backdrop, .cos-web-shell-overlay, .pf-controls-bar, .pf-media-card, .pf-ia-dock, .pf-ia-wake-btn, .pf-html-corner-bar, .pf-clock-panel, .wp-strip-dock'
       )
     ) {
       return true;

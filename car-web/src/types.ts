@@ -14,6 +14,9 @@ export interface PortalWidget {
 }
 
 export type InteractiveOverlayId = 'none' | 'fluid' | 'weather' | 'music' | 'car' | 'html';
+export type AmbientOverlayId = 'none' | 'weather' | 'music' | 'fluid';
+export type PrimarySceneId = 'car' | 'html';
+export type AudioRoute = 'car' | 'phone';
 
 /** @deprecated Legacy v1.10.0 combined IDs — auto-migrated into interactiveOverlay by normalizeConfig */
 export type InteractiveWallpaperId = 'ia_fluid' | 'ia_weather' | 'ia_music' | 'ia_car' | 'ia_html';
@@ -81,6 +84,7 @@ export interface HostInfo {
   ips: string[];
   casting: boolean;
   audioEnabled: boolean;
+  audioRoute?: AudioRoute;
   audioMode: 'webrtc' | 'ws_pcm';
   controlEnabled: boolean;
   sourceName: string;

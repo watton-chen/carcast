@@ -2,9 +2,10 @@ import './styles.css';
 import { CastView } from './cast';
 import { MediaView } from './media';
 import { PortalView } from './portal';
+import { cockpitStore, type CockpitRoute } from './store/cockpitStore';
 import type { HostInfo, PortalConfig, WallpaperAlbumItem } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
-import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from './utils/config';
+import { carAudioBridge } from './utils/carAudioBridge';
 import { jyIcon } from './utils/icons';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
@@ -18,19 +19,26 @@ const ws = new CarCastWsClient();
 
 const SAFETY_ACK_KEY = 'carcast_driving_safety_ack_v1';
 
-let currentConfig: PortalConfig = structuredClone(DEFAULT_PORTAL_CONFIG);
-let currentInfo: HostInfo | null = null;
-let activeView: {
-  destroy: () => void;
-  render?: () => void;
-  patchStatus?: () => void;
-  handlePhotoFrameCommand?: (action: string) => void;
-  onAlbumUpdated?: () => void;
-} | null = null;
-let currentRoute = normalizeRoute(window.location.pathname);
+// 双宿主槽位：portalHost 常驻保活（切去 /cast 不销毁 DOM，切回 0ms 零闪屏），routeHost 挂载 /cast 或 /media
+const portalHost = document.createElement('div');
+portalHost.id = 'portalHost';
+portalHost.className = 'cos-route-host';
+portalHost.style.display = 'none';
+
+const routeHost = document.createElement('div');
+routeHost.id = 'routeHost';
+routeHost.className = 'cos-route-host';
+routeHost.style.display = 'none';
+
+appEl.innerHTML = '';
+appEl.append(portalHost, routeHost);
+
+let portalView: PortalView | null = null;
+let transientView: { destroy: () => void } | null = null;
+let currentRoute: CockpitRoute = normalizeRoute(window.location.pathname);
 let currentMediaFilter: 'all' | 'video' | 'audio' = parseMediaFilter(window.location.search);
 
-function normalizeRoute(pathname: string): '/portal' | '/cast' | '/media' {
+function normalizeRoute(pathname: string): CockpitRoute {
   if (pathname.startsWith('/cast')) return '/cast';
   if (pathname.startsWith('/media')) return '/media';
   return '/portal';
@@ -53,81 +61,110 @@ function navigate(path: string): void {
     window.history.pushState({}, '', fullUrl);
   }
   currentRoute = next;
+  cockpitStore.setRoute(next);
   mountRoute();
 }
 
-function updateHostTheme(next: WebTheme): void {
-  currentConfig = { ...currentConfig, theme: next };
-  applyWebTheme(next, true);
-  applyWallpaperState(currentConfig, currentRoute === '/cast');
-  if (currentRoute === '/portal') activeView?.render?.();
+function persistConfigToHost(cfg: PortalConfig): void {
   void authFetch('/api/config', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(currentConfig)
+    body: JSON.stringify(cfg)
   }).catch(() => {});
+}
+
+function updateHostTheme(next: WebTheme): void {
+  // 先更新 DOM 主题与 currentTheme，再通知 Store 订阅者补丁顶栏胶囊文案，避免读到旧主题名
+  applyWebTheme(next, true);
+  const changed = cockpitStore.setConfig({ theme: next });
+  if (changed.length > 0) {
+    applyWallpaperState(cockpitStore.getState().config, currentRoute === '/cast');
+    persistConfigToHost(cockpitStore.getState().config);
+  }
 }
 
 function updateHostWallpaper(
   partial: Partial<Pick<PortalConfig, 'wallpaper' | 'interactiveOverlay' | 'activeWallpaperId' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
 ): void {
-  currentConfig = normalizeConfig({ ...currentConfig, ...partial });
-  applyWallpaperState(currentConfig, currentRoute === '/cast');
-  if (currentRoute === '/portal') activeView?.render?.();
-  void authFetch('/api/config', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(currentConfig)
-  }).catch(() => {});
+  const changed = cockpitStore.setConfig(partial);
+  if (changed.length > 0) {
+    applyWallpaperState(cockpitStore.getState().config, currentRoute === '/cast');
+    persistConfigToHost(cockpitStore.getState().config);
+  }
 }
 
-function mountRoute(): void {
-  activeView?.destroy();
-  activeView = null;
-
-  if (currentRoute === '/cast') {
-    activeView = new CastView({
-      container: appEl,
+function ensurePortalMounted(): PortalView {
+  if (!portalView) {
+    portalView = new PortalView({
+      container: portalHost,
       ws,
-      getInfo: () => currentInfo,
-      navigate
-    });
-  } else if (currentRoute === '/media') {
-    activeView = new MediaView({
-      container: appEl,
-      navigate,
-      initialFilter: currentMediaFilter
-    });
-  } else {
-    activeView = new PortalView({
-      container: appEl,
-      ws,
-      getConfig: () => currentConfig,
-      getInfo: () => currentInfo,
-      isWsConnected: () => ws.isConnected(),
+      getConfig: () => cockpitStore.getState().config,
+      getInfo: () => cockpitStore.getState().info,
+      isWsConnected: () => cockpitStore.getState().wsConnected,
       onSelectTheme: updateHostTheme,
       onUpdateWallpaper: updateHostWallpaper,
       navigate
     });
   }
+  return portalView;
+}
 
-  applyWallpaperState(currentConfig, currentRoute === '/cast');
-  syncEdgeVignette(currentRoute === '/cast');
+function playViewFadeIn(hostEl: HTMLElement): void {
+  hostEl.classList.remove('cos-view-enter');
+  void hostEl.offsetWidth;
+  hostEl.classList.add('cos-view-enter');
+  hostEl.addEventListener('animationend', () => hostEl.classList.remove('cos-view-enter'), { once: true });
+}
 
-  // 严格禁止在 /cast 投屏容器上挂载 transform 过渡动画：
-  // Android 12L 车机 WebView / Chromium 中，animation-fill-mode: both 保留的 transform 层会破坏硬解 <video> 合成导致黑屏无画面
-  if (currentRoute !== '/cast') {
-    const rootChild = appEl.firstElementChild as HTMLElement | null;
-    if (rootChild) {
-      rootChild.classList.remove('cos-view-enter');
-      void rootChild.offsetWidth;
-      rootChild.classList.add('cos-view-enter');
-      rootChild.addEventListener(
-        'animationend',
-        () => rootChild.classList.remove('cos-view-enter'),
-        { once: true }
-      );
-    }
+function mountRoute(): void {
+  const isCast = currentRoute === '/cast';
+  const cfg = cockpitStore.getState().config;
+
+  // 关键防闪时序：离开 /cast 切回 /portal 或 /media 时，必须先恢复壁纸层与 body.has-wallpaper，
+  // 再显示座舱 DOM，彻底杜绝首帧闪出默认纯色主题！
+  if (!isCast) {
+    applyWallpaperState(cfg, false);
+    syncEdgeVignette(false);
+  }
+
+  if (transientView) {
+    transientView.destroy();
+    transientView = null;
+    routeHost.innerHTML = '';
+  }
+
+  if (currentRoute === '/portal') {
+    routeHost.style.display = 'none';
+    const pv = ensurePortalMounted();
+    portalHost.style.display = 'block';
+    pv.setActive(true);
+    playViewFadeIn(portalHost);
+    return;
+  }
+
+  // 切去 /cast 或 /media：保活 portalHost DOM（仅隐藏并暂停轮询），切回 0ms 瞬时显露
+  if (portalView) {
+    portalView.setActive(false);
+  }
+  portalHost.style.display = 'none';
+  routeHost.style.display = 'block';
+
+  if (isCast) {
+    applyWallpaperState(cfg, true);
+    syncEdgeVignette(true);
+    transientView = new CastView({
+      container: routeHost,
+      ws,
+      getInfo: () => cockpitStore.getState().info,
+      navigate
+    });
+  } else {
+    transientView = new MediaView({
+      container: routeHost,
+      navigate,
+      initialFilter: currentMediaFilter
+    });
+    playViewFadeIn(routeHost);
   }
 }
 
@@ -256,7 +293,6 @@ function ensureDrivingSafetyNotice(): void {
 
 async function bootstrap(): Promise<void> {
   absorbPinFromUrl();
-  // 首帧立即应用已保存主题，避免闪屏；同时开启 LTPO 防烧屏微位移
   const savedTheme = loadSavedWebTheme();
   if (savedTheme) applyWebTheme(savedTheme, false);
   startLtpoPixelShift();
@@ -286,92 +322,105 @@ async function bootstrap(): Promise<void> {
       authFetch('/api/wallpapers').catch(() => null)
     ]);
     if (infoRes.ok) {
-      currentInfo = (await infoRes.json()) as HostInfo;
+      const info = (await infoRes.json()) as HostInfo;
+      cockpitStore.setInfo(info);
       setInteractiveHostMeta({
-        htmlConfigured: Boolean(currentInfo.interactiveHtmlConfigured),
-        htmlVersion: currentInfo.interactiveHtmlVersion || 0,
-        customCarModelConfigured: Boolean(currentInfo.customCarModelConfigured),
-        customCarModelVersion: currentInfo.customCarModelVersion || 0
+        htmlConfigured: Boolean(info.interactiveHtmlConfigured),
+        htmlVersion: info.interactiveHtmlVersion || 0,
+        customCarModelConfigured: Boolean(info.customCarModelConfigured),
+        customCarModelVersion: info.customCarModelVersion || 0
       });
     }
     if (albumRes && albumRes.ok) {
       const items = (await albumRes.json()) as WallpaperAlbumItem[];
       setWallpaperAlbum(items);
+      cockpitStore.bumpAlbumRev();
     }
     if (cfgRes.ok) {
-      currentConfig = normalizeConfig((await cfgRes.json()) as Partial<PortalConfig>);
-      applyWebTheme(currentConfig.theme, true);
-      applyWallpaperState(currentConfig, currentRoute === '/cast');
+      const incoming = (await cfgRes.json()) as Partial<PortalConfig>;
+      cockpitStore.setConfig(incoming);
+      const cfg = cockpitStore.getState().config;
+      applyWebTheme(cfg.theme, true);
+      applyWallpaperState(cfg, currentRoute === '/cast');
     }
   } catch {
-    // 离线降级为默认或已缓存配置
-    applyWebTheme(savedTheme ?? currentConfig.theme, false);
-    applyWallpaperState(currentConfig, currentRoute === '/cast');
+    const cfg = cockpitStore.getState().config;
+    applyWebTheme(savedTheme ?? cfg.theme, false);
+    applyWallpaperState(cfg, currentRoute === '/cast');
   }
 
   registerAutoRotateHandler((patch) => {
     updateHostWallpaper(patch);
   });
 
+  // 3. 启动全局音频桥接器（跨 /cast ↔ /portal ↔ 息屏相框 无缝保活）
+  carAudioBridge.attach(ws);
+
   ws.onJson((msg) => {
     if (msg.type === 'status' && msg.info) {
-      currentInfo = msg.info as HostInfo;
+      const info = msg.info as HostInfo;
+      cockpitStore.setInfo(info);
       setInteractiveHostMeta({
-        htmlConfigured: Boolean(currentInfo.interactiveHtmlConfigured),
-        htmlVersion: currentInfo.interactiveHtmlVersion || 0,
-        customCarModelConfigured: Boolean(currentInfo.customCarModelConfigured),
-        customCarModelVersion: currentInfo.customCarModelVersion || 0
+        htmlConfigured: Boolean(info.interactiveHtmlConfigured),
+        htmlVersion: info.interactiveHtmlVersion || 0,
+        customCarModelConfigured: Boolean(info.customCarModelConfigured),
+        customCarModelVersion: info.customCarModelVersion || 0
       });
-      if (currentRoute === '/portal') {
-        if (activeView?.patchStatus) activeView.patchStatus();
-        else activeView?.render?.();
-      }
     } else if (msg.type === 'config_updated' && msg.config) {
       if (Array.isArray(msg.album)) {
         setWallpaperAlbum(msg.album as WallpaperAlbumItem[]);
+        cockpitStore.bumpAlbumRev();
+        portalView?.onAlbumUpdated();
       } else {
         void authFetch('/api/wallpapers')
           .then((r) => (r.ok ? (r.json() as Promise<WallpaperAlbumItem[]>) : null))
           .then((items) => {
             if (items) {
               setWallpaperAlbum(items);
-              activeView?.onAlbumUpdated?.();
+              cockpitStore.bumpAlbumRev();
+              portalView?.onAlbumUpdated();
             }
           })
           .catch(() => {});
       }
-      currentConfig = normalizeConfig(msg.config as Partial<PortalConfig>);
-      applyWebTheme(currentConfig.theme, true);
-      applyWallpaperState(currentConfig, currentRoute === '/cast');
-      activeView?.onAlbumUpdated?.();
-      if (currentRoute === '/portal') activeView?.render?.();
+      const changed = cockpitStore.setConfig(msg.config as Partial<PortalConfig>);
+      // Diff Guard：仅当远端配置确实与本地不同时才应用主题/壁纸，绝不因自身 PUT 回声触发重绘闪屏
+      if (changed.length > 0) {
+        const cfg = cockpitStore.getState().config;
+        if (changed.includes('theme')) {
+          applyWebTheme(cfg.theme, true);
+        }
+        if (changed.includes('theme') || changed.includes('wallpaper')) {
+          applyWallpaperState(cfg, currentRoute === '/cast');
+        }
+        portalView?.onAlbumUpdated();
+      }
     } else if (msg.type === 'photo_frame_cmd' && typeof msg.action === 'string') {
       const act = msg.action;
       if (act === 'enter' && currentRoute !== '/portal') {
         navigate('/portal');
       }
       if (currentRoute === '/portal') {
-        activeView?.handlePhotoFrameCommand?.(act);
+        ensurePortalMounted().handlePhotoFrameCommand(act);
       }
     }
   });
 
-  ws.onState(() => {
-    if (currentRoute === '/portal') {
-      if (activeView?.patchStatus) activeView.patchStatus();
-      else activeView?.render?.();
-    }
-  });
-
-  window.addEventListener('popstate', () => {
-    currentRoute = normalizeRoute(window.location.pathname);
-    currentMediaFilter = parseMediaFilter(window.location.search);
-    mountRoute();
+  ws.onState((connected) => {
+    cockpitStore.setWsConnected(connected);
   });
 
   ws.connect();
+  cockpitStore.setRoute(currentRoute);
   mountRoute();
   ensureDrivingSafetyNotice();
+
+  window.addEventListener('popstate', () => {
+    currentRoute = normalizeRoute(window.location.pathname);
+    currentMediaFilter = currentRoute === '/media' ? parseMediaFilter(window.location.search) : 'all';
+    cockpitStore.setRoute(currentRoute);
+    mountRoute();
+  });
 }
 
-bootstrap();
+void bootstrap();

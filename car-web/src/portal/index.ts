@@ -1,47 +1,23 @@
-import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidget, WallpaperAlbumItem } from '../types';
+import { cockpitStore } from '../store/cockpitStore';
+import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidget } from '../types';
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
+import { carAudioBridge } from '../utils/carAudioBridge';
 import { getVisibleWidgets } from '../utils/config';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
-import { applyStaggerReveal, closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
-import { applyWebTheme, cycleWebTheme, getActiveWebTheme, getWebThemeLabel, WEB_THEMES, type WebTheme } from '../utils/theme';
+import { closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
+import { applyWebTheme, cycleWebTheme, getActiveWebTheme, getWebThemeLabel, type WebTheme } from '../utils/theme';
 import {
   loadPhotoFramePrefs,
-  PHOTO_FRAME_IDLE_OPTIONS,
-  PHOTO_FRAME_INTERVALS,
-  PHOTO_FRAME_LAYOUTS,
   PhotoFrameController,
-  type PhotoFrameIdleMin,
-  type PhotoFrameIntervalSec,
-  type PhotoFrameLayout,
   type PhotoFrameMediaKey
 } from '../utils/photoFrame';
 import {
-  CAR_COLOR_OPTIONS,
-  CAR_MODEL_OPTIONS,
-  CAR_STUDIO_LIGHTING_OPTIONS,
   INTERACTIVE_OVERLAY_PRESETS,
-  interactiveWallpaperManager,
-  isInteractiveOverlayActive,
-  MUSIC_PALETTE_OPTIONS,
-  MUSIC_STYLE_OPTIONS,
-  WEATHER_MODE_OPTIONS
+  isInteractiveOverlayActive
 } from '../utils/interactiveWallpaper';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
-import {
-  buildWallpaperPhotoUrl,
-  getWallpaperAlbum,
-  getWallpaperAutoRotate,
-  getWallpaperLiveMotion,
-  isAnimatedWebpWallpaperItem,
-  isGifWallpaperItem,
-  isVideoWallpaperItem,
-  notifyInteractiveNowPlaying,
-  setWallpaperAlbum,
-  setWallpaperAutoRotate,
-  setWallpaperLiveMotion,
-  WALLPAPER_PRESETS
-} from '../utils/wallpaper';
+import { notifyInteractiveNowPlaying } from '../utils/wallpaper';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
   loadPinnedApps,
@@ -54,6 +30,7 @@ import {
   type NavShortcuts,
   type PhoneAppFilter
 } from './carApps';
+import { WallpaperDockController } from './wallpaperDock';
 
 export interface PortalViewOptions {
   container: HTMLElement;
@@ -82,7 +59,6 @@ const keepAliveWebApps = new Map<string, KeptAliveWebApp>();
 
 type StageTab = 'featured' | 'apps_music' | 'web';
 const STAGE_TAB_ORDER: readonly StageTab[] = ['featured', 'apps_music', 'web'];
-type WallpaperModalTab = 'base' | 'effects' | 'frame';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
   <path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/>
@@ -95,17 +71,19 @@ const ARROW_SVG = jyIcon('arrowUpRight', 15);
 
 export class PortalView {
   private readonly opts: PortalViewOptions;
+  private isActive = true;
   private clockTimer: number | null = null;
   private lastClockStr = '';
   private nowPlayingTimer: number | null = null;
   private toastTimer: number | null = null;
   private idleFrameTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
+  private unsubStore: (() => void)[] = [];
   private readonly photoFrame: PhotoFrameController;
+  private readonly wallpaperDock: WallpaperDockController;
   private readonly onUserActivityBound = () => this.resetIdlePhotoFrameTimer();
 
   private stageTab: StageTab = 'featured';
-  private wpModalTab: WallpaperModalTab = 'base';
   private phoneFilter: PhoneAppFilter = 'car';
   private phoneQuery = '';
   private pinnedPkgs: Set<string> = loadPinnedApps();
@@ -119,7 +97,6 @@ export class PortalView {
   private vinylProgressTickTimer: number | null = null;
   private renderedAndroidReady: boolean | null = null;
   private renderedProReady: boolean | null = null;
-  private renderedCasting: boolean | null = null;
   private fluidLottie: LottieMicroHandle | null = null;
   private vinylWaveLottie: LottieMicroHandle | null = null;
   private readonly onResizeSliderBound = () => this.updateStageTabSlider(false);
@@ -137,16 +114,93 @@ export class PortalView {
       },
       onClosed: () => this.resetIdlePhotoFrameTimer()
     });
+    this.wallpaperDock = new WallpaperDockController({
+      photoFrame: this.photoFrame,
+      onSelectTheme: this.opts.onSelectTheme,
+      onUpdateWallpaper: this.opts.onUpdateWallpaper,
+      onResetIdleTimer: () => this.resetIdlePhotoFrameTimer(),
+      onOpenPhotoFrame: () => this.openWallpaperClockScreen(),
+      showToast: (m) => this.showToast(m)
+    });
     this.render();
-    this.clockTimer = window.setInterval(() => this.updateClock(), 1000);
+    this.startTimers();
     this.ensureProDataIfReady();
-    this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4000);
-    this.vinylProgressTickTimer = window.setInterval(() => this.tickVinylProgress(), 1000);
     this.unsubFs = onFullscreenChange(() => this.syncDockFullscreenBtn());
     window.addEventListener('pointerdown', this.onUserActivityBound, { passive: true });
     window.addEventListener('keydown', this.onUserActivityBound, { passive: true });
     window.addEventListener('resize', this.onResizeSliderBound, { passive: true });
+    this.bindStoreSubscriptions();
     this.resetIdlePhotoFrameTimer();
+  }
+
+  /**
+   * 路由常驻保活生命周期：离开 /portal 时暂停定时器与动效、收起浮层；切回时 0ms 原地恢复
+   */
+  setActive(active: boolean): void {
+    if (this.isActive === active) return;
+    this.isActive = active;
+    if (active) {
+      this.startTimers();
+      this.updateClock();
+      this.patchStatus();
+      this.patchThemeChip();
+      this.patchWallpaperChip();
+      this.patchAudioRouteButtons();
+      this.patchBgAppChip();
+      this.ensureProDataIfReady();
+      this.resetIdlePhotoFrameTimer();
+      window.requestAnimationFrame(() => this.updateStageTabSlider(false));
+    } else {
+      this.stopTimers();
+      this.wallpaperDock.closeAll(false);
+      this.closeWallpaperClockScreen(false);
+      this.fluidLottie?.setActive(false);
+      this.vinylWaveLottie?.setActive(false);
+    }
+  }
+
+  private startTimers(): void {
+    if (this.clockTimer === null) {
+      this.clockTimer = window.setInterval(() => this.updateClock(), 1000);
+    }
+    if (this.nowPlayingTimer === null) {
+      this.nowPlayingTimer = window.setInterval(() => void this.pollNowPlaying(), 4000);
+    }
+    if (this.vinylProgressTickTimer === null) {
+      this.vinylProgressTickTimer = window.setInterval(() => this.tickVinylProgress(), 1000);
+    }
+  }
+
+  private stopTimers(): void {
+    if (this.clockTimer !== null) {
+      window.clearInterval(this.clockTimer);
+      this.clockTimer = null;
+    }
+    if (this.nowPlayingTimer !== null) {
+      window.clearInterval(this.nowPlayingTimer);
+      this.nowPlayingTimer = null;
+    }
+    if (this.vinylProgressTickTimer !== null) {
+      window.clearInterval(this.vinylProgressTickTimer);
+      this.vinylProgressTickTimer = null;
+    }
+    if (this.idleFrameTimer !== null) {
+      window.clearTimeout(this.idleFrameTimer);
+      this.idleFrameTimer = null;
+    }
+  }
+
+  private bindStoreSubscriptions(): void {
+    this.unsubStore.forEach((fn) => fn());
+    this.unsubStore = [
+      cockpitStore.subscribe('theme', () => this.patchThemeChip()),
+      cockpitStore.subscribe('wallpaper', () => this.patchWallpaperChip()),
+      cockpitStore.subscribe('status', () => this.patchStatus()),
+      cockpitStore.subscribe('audio', () => this.patchAudioRouteButtons()),
+      cockpitStore.subscribe('widgets', () => {
+        if (this.isActive) this.renderStageBodyOnly();
+      })
+    ];
   }
 
   handlePhotoFrameCommand(action: string): void {
@@ -173,9 +227,9 @@ export class PortalView {
       this.idleFrameTimer = null;
     }
     const idleMin = loadPhotoFramePrefs().idleAutoEnterMin;
-    if (idleMin <= 0 || this.photoFrame.isOpen()) return;
+    if (!this.isActive || idleMin <= 0 || this.photoFrame.isOpen()) return;
     this.idleFrameTimer = window.setTimeout(() => {
-      if (this.photoFrame.isOpen()) return;
+      if (!this.isActive || this.photoFrame.isOpen() || this.wallpaperDock.isOpen()) return;
       if (this.opts.getInfo()?.casting) return;
       if (document.querySelector('.cos-modal-backdrop') || document.querySelector('.cos-web-shell-overlay')) return;
       this.photoFrame.open();
@@ -382,7 +436,6 @@ export class PortalView {
     const proReady = this.isProReady();
     this.renderedAndroidReady = androidAppsReady;
     this.renderedProReady = proReady;
-    this.renderedCasting = Boolean(info?.casting);
     this.ensureProDataIfReady();
 
     const activeTheme = getActiveWebTheme();
@@ -453,7 +506,6 @@ export class PortalView {
       const wpText = isInteractiveOverlayActive(config.interactiveOverlay)
         ? `壁纸 · ${INTERACTIVE_OVERLAY_PRESETS.find((p) => p.id === config.interactiveOverlay)?.shortName || '特效'}`
         : '壁纸';
-      const runningBgApp = Array.from(keepAliveWebApps.values()).pop() || null;
       topBar.innerHTML = `
         <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill" title="${info?.casting ? '点击切入实时投屏' : '点击查看设备连接信息'}">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
@@ -462,18 +514,13 @@ export class PortalView {
             <span class="${dotClass}" id="fluidStatusDot" style="display:none;"></span>
             <span id="fluidHostTxt">${escapeHtml(hostLabel)}</span>
           </div>
-          ${info?.casting ? `<span class="fluid-cta" id="fluidCtaTxt">LIVE →</span>` : ''}
+          <span class="fluid-cta" id="fluidCtaTxt" style="display:${info?.casting ? 'inline-flex' : 'none'};">LIVE →</span>
         </div>
         <div class="cos-top-right">
-          ${runningBgApp ? `
-            <div class="cos-chip cos-bg-app-chip" id="bgAppChip">
-              <button class="bg-app-resume" id="bgAppResumeBtn" title="回到后台运行中的应用">${jyIcon('music', 15)}<span>${escapeHtml(truncate(runningBgApp.title, 8))} · 后台</span></button>
-              <button class="bg-app-stop" id="bgAppStopBtn" title="停止后台播放" aria-label="停止后台播放">✕</button>
-            </div>
-          ` : ''}
-          <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' || config.interactiveOverlay !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${jyIcon('wallpaper', 16)}<span>${escapeHtml(wpText)}</span></button>
+          <div id="bgAppChipSlot" style="display:contents;"></div>
+          <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' || config.interactiveOverlay !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${jyIcon('wallpaper', 16)}<span id="wallpaperBtnTxt">${escapeHtml(wpText)}</span></button>
           <button class="cos-chip cos-chip-btn cos-pf-launch-chip" id="photoFrameBtn" title="一键进入息屏电子相框">${jyIcon('clock', 16)}<span>息屏相框</span></button>
-          <button class="cos-chip cos-chip-btn" id="themeToggleBtn">${themeIcon}<span>${themeText}</span></button>
+          <button class="cos-chip cos-chip-btn" id="themeToggleBtn"><span id="themeToggleIco">${themeIcon}</span><span id="themeToggleTxt">${themeText}</span></button>
         </div>
       `;
       main.appendChild(topBar);
@@ -515,37 +562,27 @@ export class PortalView {
     this.syncDockFullscreenBtn();
     dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => {
-      if (info?.casting) {
+      const latestInfo = this.opts.getInfo();
+      if (latestInfo?.casting) {
         this.opts.navigate('/cast');
       } else {
-        this.openAboutModal(info);
+        this.openAboutModal(latestInfo);
       }
     });
-    main.querySelector('#bgAppResumeBtn')?.addEventListener('click', () => {
-      const latest = Array.from(keepAliveWebApps.values()).pop();
-      if (latest) this.openEmbeddedWebShell(latest.key, latest.title, latest.url);
-    });
-    main.querySelector('#bgAppStopBtn')?.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      const latest = Array.from(keepAliveWebApps.values()).pop();
-      if (latest) {
-        this.destroyKeepAliveWebApp(latest.key);
-        this.render();
-        this.showToast(`已停止后台应用：${latest.title}`);
-      }
-    });
-    main.querySelector('#wallpaperBtn')?.addEventListener('click', () => this.openWallpaperModal(info));
+    main.querySelector('#wallpaperBtn')?.addEventListener('click', () => this.wallpaperDock.toggleStrip());
     main.querySelector('#photoFrameBtn')?.addEventListener('click', () => this.openWallpaperClockScreen());
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
-      const next = cycleWebTheme(activeTheme);
+      const next = cycleWebTheme(getActiveWebTheme());
       if (this.opts.onSelectTheme) {
         this.opts.onSelectTheme(next);
       } else {
         applyWebTheme(next, true);
-        this.render();
+        this.patchThemeChip();
       }
     });
 
+    this.patchBgAppChip();
+    this.patchAudioRouteButtons();
     this.renderStageBodyOnly();
     this.updateNowPlayingDom();
 
@@ -739,6 +776,7 @@ export class PortalView {
               <div class="vinyl-artist" id="portalNpArtist" style="display:none;"></div>
             </div>
             <div class="vinyl-vol-mini">
+              <button class="vinyl-audio-route-btn" id="portalVinylAudioBtn" title="切换车机出声 / 手机蓝牙">${jyIcon('volMute', 14)}<span>手机·蓝牙</span></button>
               <button class="vinyl-vol-btn" data-np-key="VOL_DOWN" title="音量减">${jyIcon('volDown', 15)}</button>
               <button class="vinyl-vol-btn" data-np-key="VOL_UP" title="音量加">${jyIcon('volUp', 15)}</button>
             </div>
@@ -759,6 +797,9 @@ export class PortalView {
           if (!code) return;
           this.dispatchMediaKey(code);
         });
+      });
+      npCard.querySelector('#portalVinylAudioBtn')?.addEventListener('click', () => {
+        void this.handleQuickAudioRouteToggle();
       });
     } else {
       // 标准模式：突出原生 60fps 本地影院与无损音乐台（无需投屏！）
@@ -785,39 +826,43 @@ export class PortalView {
       col.appendChild(cinemaCard);
     }
 
-    // 4) 仅当后台虚拟副屏正在运行时显示一条紧凑「正在投屏」控制条，平时不重复放置投屏卡片（左侧 Dock 已有唯一入口）
+    // 4) 常驻挂载但按需显隐的「正在投屏」控制条（空闲时 display:none，开始/停止投屏原地显隐零重建！）
     const isLive = Boolean(info?.casting);
-    if (isLive) {
-      const castMini = document.createElement('div');
-      castMini.id = 'portalCastMiniCard';
-      castMini.className = 'cos-cast-mini-card live';
-      castMini.innerHTML = `
-        <div class="cast-mini-left" id="portalEnterCastArea">
-          <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
-          <div class="cast-mini-text">
-            <div class="cast-mini-title" id="portalCastMiniTitle">LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}</div>
-            <div class="cast-mini-sub" id="portalCastMiniSub">点击立即切入 60fps 画面</div>
-          </div>
+    const castMini = document.createElement('div');
+    castMini.id = 'portalCastMiniCard';
+    castMini.className = `cos-cast-mini-card${isLive ? ' live' : ''}`;
+    castMini.style.display = isLive ? 'flex' : 'none';
+    castMini.innerHTML = `
+      <div class="cast-mini-left" id="portalEnterCastArea">
+        <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
+        <div class="cast-mini-text">
+          <div class="cast-mini-title" id="portalCastMiniTitle">LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}</div>
+          <div class="cast-mini-sub" id="portalCastMiniSub">点击立即切入 60fps 画面</div>
         </div>
-        <div class="cast-mini-actions">
-          ${info?.virtualMode && proReady ? `<button class="cast-mini-stop" id="portalStopVirtualBtn" title="关闭后台虚拟副屏省电">${jyIcon('stop', 16)}</button>` : ''}
-          <button class="cast-mini-go" id="portalEnterCastBtn">观看 →</button>
-        </div>
-      `;
-      col.appendChild(castMini);
+      </div>
+      <div class="cast-mini-actions">
+        <button class="cast-mini-audio" id="portalCastAudioBtn" title="一键切换车机出声 / 蓝牙">${jyIcon('volMute', 15)}</button>
+        <button class="cast-mini-stop" id="portalStopVirtualBtn" style="display:${info?.virtualMode && proReady ? 'inline-flex' : 'none'};" title="关闭后台虚拟副屏省电">${jyIcon('stop', 16)}</button>
+        <button class="cast-mini-go" id="portalEnterCastBtn">观看 →</button>
+      </div>
+    `;
+    col.appendChild(castMini);
 
-      castMini.querySelector('#portalEnterCastArea')?.addEventListener('click', () => this.opts.navigate('/cast'));
-      castMini.querySelector('#portalEnterCastBtn')?.addEventListener('click', () => this.opts.navigate('/cast'));
-      castMini.querySelector('#portalStopVirtualBtn')?.addEventListener('click', async (ev) => {
-        ev.stopPropagation();
-        try {
-          await authFetch('/api/shizuku/stop-virtual', { method: 'POST' });
-          this.showToast('已关闭后台虚拟副屏，手机更省电');
-        } catch {
-          this.showToast('关闭副屏失败');
-        }
-      });
-    }
+    castMini.querySelector('#portalEnterCastArea')?.addEventListener('click', () => this.opts.navigate('/cast'));
+    castMini.querySelector('#portalEnterCastBtn')?.addEventListener('click', () => this.opts.navigate('/cast'));
+    castMini.querySelector('#portalCastAudioBtn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      void this.handleQuickAudioRouteToggle();
+    });
+    castMini.querySelector('#portalStopVirtualBtn')?.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      try {
+        await authFetch('/api/shizuku/stop-virtual', { method: 'POST' });
+        this.showToast('已关闭后台虚拟副屏，手机更省电');
+      } catch {
+        this.showToast('关闭副屏失败');
+      }
+    });
 
     return col;
   }
@@ -1039,7 +1084,6 @@ export class PortalView {
       );
       wrap.appendChild(grid);
       body.appendChild(wrap);
-      if (animate) applyStaggerReveal(body, '.cos-web-card, .portal-app-tile');
       return;
     }
 
@@ -1070,7 +1114,6 @@ export class PortalView {
         grid.appendChild(this.buildWidgetWebCard(w, info));
       }
       body.appendChild(grid);
-      if (animate) applyStaggerReveal(body, '.cos-web-card');
       return;
     }
 
@@ -1138,7 +1181,6 @@ export class PortalView {
     }
     wrap.appendChild(webGrid);
     body.appendChild(wrap);
-    if (animate) applyStaggerReveal(body, '.cos-web-card, .portal-app-tile');
   }
 
   private findSodaCarApp(): LaunchableApp | undefined {
@@ -1431,12 +1473,12 @@ export class PortalView {
     });
     overlay.querySelector('[data-shell-act="minimize"]')?.addEventListener('click', () => {
       overlay.style.display = 'none';
-      this.render();
+      this.patchBgAppChip();
       this.showToast(`${title} 已切入后台播放，点顶栏胶囊随时秒回`);
     });
     overlay.querySelector('[data-shell-act="close"]')?.addEventListener('click', () => {
       this.destroyKeepAliveWebApp(key);
-      this.render();
+      this.patchBgAppChip();
     });
   }
 
@@ -1602,558 +1644,9 @@ export class PortalView {
       this.navShortcuts = { home, work, provider: chosenProvider };
       saveNavShortcuts(this.navShortcuts);
       close();
-      this.render();
+      this.patchNavShortcutsDom();
       this.showToast('常用导航地址已保存');
     });
-  }
-
-  private openWallpaperModal(info: HostInfo | null): void {
-    document.getElementById('portalWallpaperModal')?.remove();
-    const overlay = document.createElement('div');
-    overlay.id = 'portalWallpaperModal';
-    overlay.className = 'cos-modal-backdrop';
-
-    const renderModalInner = () => {
-      const cfg = this.opts.getConfig();
-      const latestInfo = this.opts.getInfo() || info;
-      const album = getWallpaperAlbum();
-      const hasCustom = Boolean(album.length > 0 || latestInfo?.wallpaperConfigured || cfg.wallpaper === 'custom');
-      const autoRotate = getWallpaperAutoRotate();
-      const liveMotion = getWallpaperLiveMotion();
-      const activeId = cfg.activeWallpaperId || album[0]?.id || '';
-      const isLightTheme = getActiveWebTheme() === 'light';
-
-      const presetCardsHtml = WALLPAPER_PRESETS.map(
-        (p) => `
-          <button class="wp-preset-card ${cfg.wallpaper === p.id ? 'active' : ''}" data-wp-id="${p.id}">
-            <span class="wp-thumb" style="background:${isLightTheme ? p.lightPreviewCss : p.previewCss};">
-              <span class="wp-ltpo-tag">${escapeHtml(p.ltpoBadge)}</span>
-            </span>
-            <span class="wp-preset-name">${escapeHtml(p.name)}</span>
-            <span class="wp-preset-desc">${escapeHtml(p.desc)}</span>
-          </button>
-        `
-      ).join('');
-
-      const iaOpts = interactiveWallpaperManager.getOptions();
-      const activeOv = cfg.interactiveOverlay;
-      const interactiveCardsHtml =
-        `<button class="wp-preset-card wp-ia-card ${activeOv === 'none' ? 'active' : ''}" data-ov-id="none">
-            <span class="wp-thumb" style="background:linear-gradient(135deg,rgba(30,41,59,0.72),rgba(15,23,42,0.88));">
-              <span class="wp-ltpo-tag">纯净底图</span>
-            </span>
-            <span class="wp-preset-name">关闭叠加</span>
-            <span class="wp-preset-desc">仅显示所选照片/视频或光场底图</span>
-          </button>` +
-        INTERACTIVE_OVERLAY_PRESETS.map(
-          (p) => `
-          <button class="wp-preset-card wp-ia-card ${activeOv === p.id ? 'active' : ''}" data-ov-id="${p.id}">
-            <span class="wp-thumb" style="background:${isLightTheme ? p.lightPreviewCss : p.previewCss};">
-              <span class="wp-ltpo-tag wp-ia-badge">${escapeHtml(p.badge)}</span>
-            </span>
-            <span class="wp-preset-name">${escapeHtml(p.name)}</span>
-            <span class="wp-preset-desc">${escapeHtml(p.desc)}</span>
-          </button>
-        `
-        ).join('');
-
-      let interactiveControlsHtml = '';
-      if (activeOv === 'weather') {
-        interactiveControlsHtml = `
-          <div class="wp-ia-subbar">
-            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>叠加天气特效（细雨擦雾直接覆在底图上，手指一划透出壁纸）</span></span>
-            <div class="wp-dim-pills">
-              ${WEATHER_MODE_OPTIONS.map(
-                (w) => `<button class="wp-pill-btn ${iaOpts.weatherMode === w.id ? 'active' : ''}" data-ia-weather="${w.id}">${escapeHtml(w.label)}</button>`
-              ).join('')}
-              ${iaOpts.weatherMode === 'rain' ? `<button class="wp-pill-btn" id="iaResetFogBtn">重新起雾</button>` : ''}
-            </div>
-          </div>
-        `;
-      } else if (activeOv === 'music') {
-        interactiveControlsHtml = `
-          <div class="wp-ia-subbar wp-ia-subbar-col">
-            <div class="wp-ia-subrow">
-              <span class="wp-ctrl-label">${jyIcon('music', 15)}<span>RGB 音乐律动样式（直接叠加在壁纸与息屏相框之上）</span></span>
-              <div class="wp-dim-pills">
-                ${MUSIC_STYLE_OPTIONS.map(
-                  (s) => `<button class="wp-pill-btn ${iaOpts.musicStyle === s.id ? 'active' : ''}" data-ia-music-style="${s.id}" title="${escapeHtml(s.desc)}">${escapeHtml(s.label)}</button>`
-                ).join('')}
-              </div>
-            </div>
-            <div class="wp-ia-subrow">
-              <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>氛围灯配色与亮度</span></span>
-              <div class="wp-dim-pills">
-                ${MUSIC_PALETTE_OPTIONS.map(
-                  (p) => `<button class="wp-pill-btn ${iaOpts.musicPalette === p.id ? 'active' : ''}" data-ia-music-pal="${p.id}">${escapeHtml(p.label)}</button>`
-                ).join('')}
-                <button class="wp-pill-btn ${iaOpts.musicIntensity <= 0.65 ? 'active' : ''}" data-ia-music-int="0.58">柔和</button>
-                <button class="wp-pill-btn ${iaOpts.musicIntensity > 0.65 && iaOpts.musicIntensity < 0.92 ? 'active' : ''}" data-ia-music-int="0.85">标准</button>
-                <button class="wp-pill-btn ${iaOpts.musicIntensity >= 0.92 ? 'active' : ''}" data-ia-music-int="1.0">炫彩</button>
-              </div>
-            </div>
-          </div>
-        `;
-      } else if (activeOv === 'car') {
-        const glbHint = latestInfo?.customCarModelConfigured
-          ? `已导入自定义模型：${latestInfo.customCarModelName || 'car_model.glb'}（支持 Draco / Meshopt 压缩）`
-          : '支持手机导入自定义极越 .glb（原生离线 Draco / Meshopt 秒解码）';
-        interactiveControlsHtml = `
-          <div class="wp-ia-subbar wp-ia-subbar-col">
-            <div class="wp-ia-subrow">
-              <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>极越 PBR 3D 车型（${escapeHtml(glbHint)}）</span></span>
-              <div class="wp-dim-pills">
-                ${CAR_MODEL_OPTIONS.map(
-                  (m) => `<button class="wp-pill-btn ${iaOpts.carModel === m.id ? 'active' : ''}" data-ia-car-model="${m.id}">${escapeHtml(m.label)}</button>`
-                ).join('')}
-                <button class="wp-pill-btn ${iaOpts.carBackdrop === 'transparent' ? 'active' : ''}" data-ia-car-bg="transparent">透明叠壁纸</button>
-                <button class="wp-pill-btn ${iaOpts.carBackdrop === 'studio' ? 'active' : ''}" data-ia-car-bg="studio">暗黑影棚底</button>
-              </div>
-            </div>
-            <div class="wp-ia-subrow">
-              <span class="wp-ctrl-label">影棚光感与原厂车漆</span>
-              <div class="wp-dim-pills">
-                ${CAR_STUDIO_LIGHTING_OPTIONS.map(
-                  (l) => `<button class="wp-pill-btn ${iaOpts.carStudioLighting === l.id ? 'active' : ''}" data-ia-car-light="${l.id}">${escapeHtml(l.label)}</button>`
-                ).join('')}
-                ${CAR_COLOR_OPTIONS.map(
-                  (c) => `<button class="wp-pill-btn ${iaOpts.carColor === c.id ? 'active' : ''}" data-ia-car-color="${c.id}">${escapeHtml(c.label)}</button>`
-                ).join('')}
-                <button class="wp-pill-btn ${iaOpts.carLights ? 'active' : ''}" id="iaCarLightToggle">车灯：${iaOpts.carLights ? '开' : '关'}</button>
-                <button class="wp-pill-btn ${iaOpts.carAiPulse ? 'active' : ''}" id="iaCarAiToggle">AI灯语：${iaOpts.carAiPulse ? '开' : '关'}</button>
-                <button class="wp-pill-btn ${iaOpts.carSpoilerUp ? 'active' : ''}" id="iaCarSpoilerToggle">尾翼：${iaOpts.carSpoilerUp ? '升' : '降'}</button>
-                <button class="wp-pill-btn ${iaOpts.carWindTunnel ? 'active' : ''}" id="iaCarWindToggle">风洞：${iaOpts.carWindTunnel ? '开' : '关'}</button>
-              </div>
-            </div>
-          </div>
-        `;
-      } else if (activeOv === 'html') {
-        const htmlStatus = latestInfo?.interactiveHtmlConfigured
-          ? `已加载手机自定义包：${latestInfo.interactiveHtmlName || 'index.html'}`
-          : '当前运行内置 HTML 透明叠加示范 · 可在手机 JY Cast「座舱 → 壁纸与特效」导入本地 .html / .zip 壁纸包';
-        interactiveControlsHtml = `
-          <div class="wp-ia-subbar">
-            <span class="wp-ctrl-label">${jyIcon('code', 15)}<span>${escapeHtml(htmlStatus)}</span></span>
-          </div>
-        `;
-      }
-
-      const albumSectionHtml = album.length > 0
-        ? `
-          <div class="wp-album-sec">
-            <div class="wp-album-head">
-              <span class="wp-ctrl-label">${jyIcon('camera', 15)}<span>我的相册与动态壁纸（${album.length} 个 · WebP 高清缩略图秒加载 · 支持静态 / 动态 WebP / GIF / MP4）</span></span>
-            </div>
-            <div class="wp-album-grid">
-              ${album
-                .map((item, idx) => {
-                  const isActive = cfg.wallpaper === 'custom' && (activeId === item.id || (!activeId && idx === 0));
-                  const isVid = isVideoWallpaperItem(item);
-                  const isAnimWebp = isAnimatedWebpWallpaperItem(item);
-                  const isGif = isGifWallpaperItem(item);
-                  const thumbUrl = buildWallpaperPhotoUrl(item.id, cfg.wallpaperVersion || item.addedAt, true);
-                  const mediaTag = isVid
-                    ? '<span class="wp-album-media-tag">视频</span>'
-                    : isAnimWebp
-                      ? '<span class="wp-album-media-tag">动图</span>'
-                      : isGif
-                        ? '<span class="wp-album-media-tag">GIF</span>'
-                        : '';
-                  return `
-                    <button class="wp-album-tile ${isActive ? 'active' : ''}" data-album-id="${escapeHtml(item.id)}">
-                      <span class="wp-album-img wp-img-skeleton">
-                        <img class="wp-album-img-el" src="${escapeHtml(thumbUrl)}" alt="壁纸 #${idx + 1}" loading="lazy" decoding="async" />
-                      </span>
-                      ${mediaTag}
-                      <span class="wp-album-idx">#${idx + 1}</span>
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
-          </div>
-        `
-        : `
-          <div class="wp-album-empty">
-            <span class="wp-empty-ico">${jyIcon('camera', 26)}</span>
-            <div class="wp-album-empty-copy">
-              <strong>支持手机相册多选导入照片、MP4 视频与 GIF 动态壁纸（最多 30 个）</strong>
-              <span>在手机 JY Cast「座舱 → 壁纸与特效」点击「添加照片 / 视频壁纸」，导入后实时同步到车机桌面与息屏相框。</span>
-            </div>
-          </div>
-        `;
-
-      const pfPrefs = this.photoFrame.getPrefs();
-      const activeThemeNow = getActiveWebTheme();
-      const themePillsHtml = WEB_THEMES.map(
-        (t) => `<button class="wp-pill-btn ${activeThemeNow === t.id ? 'active' : ''}" data-wp-theme="${t.id}" title="${escapeHtml(t.shortDesc)}">${escapeHtml(t.label)}</button>`
-      ).join('');
-      const layoutPillsHtml = PHOTO_FRAME_LAYOUTS.map(
-        (l) => `<button class="wp-pill-btn ${pfPrefs.layout === l.id ? 'active' : ''}" data-pf-layout="${l.id}">${escapeHtml(l.label)}</button>`
-      ).join('');
-      const intervalPillsHtml = PHOTO_FRAME_INTERVALS.map(
-        (iv) => `<button class="wp-pill-btn ${pfPrefs.intervalSec === iv.sec ? 'active' : ''}" data-pf-int="${iv.sec}">${escapeHtml(iv.label)}</button>`
-      ).join('');
-      const idlePillsHtml = PHOTO_FRAME_IDLE_OPTIONS.map(
-        (opt) => `<button class="wp-pill-btn ${pfPrefs.idleAutoEnterMin === opt.min ? 'active' : ''}" data-pf-idle="${opt.min}">${escapeHtml(opt.label)}</button>`
-      ).join('');
-
-      const curTab = this.wpModalTab;
-      const baseTabHtml = `
-          <div class="wp-theme-bar">
-            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>座舱主题</span></span>
-            <div class="wp-dim-pills">${themePillsHtml}</div>
-          </div>
-
-          <div class="wp-section-head">
-            <span class="wp-ctrl-label">${jyIcon('wallpaper', 15)}<span>光场壁纸预设</span></span>
-          </div>
-          <div class="wp-preset-grid wp-preset-grid-6">
-            ${presetCardsHtml}
-          </div>
-
-          ${albumSectionHtml}
-
-          <div class="wp-controls-bar">
-            <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">背景压暗蒙层</span>
-              <div class="wp-dim-pills">
-                <button class="wp-pill-btn ${cfg.wallpaperDim <= 35 ? 'active' : ''}" data-wp-dim="30">清透 30%</button>
-                <button class="wp-pill-btn ${cfg.wallpaperDim > 35 && cfg.wallpaperDim < 58 ? 'active' : ''}" data-wp-dim="45">适中 45%</button>
-                <button class="wp-pill-btn ${cfg.wallpaperDim >= 58 ? 'active' : ''}" data-wp-dim="65">深邃 65%</button>
-              </div>
-            </div>
-
-            <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">动态与轮播</span>
-              <div class="wp-dim-pills">
-                <button class="wp-pill-btn ${liveMotion ? 'active' : ''}" id="wpLiveMotionBtn">
-                  ${jyIcon('sparkle', 15)}<span>预设流光：${liveMotion ? '开' : '关'}</span>
-                </button>
-                <button class="wp-pill-btn ${autoRotate ? 'active' : ''}" id="wpAutoRotateBtn">
-                  ${jyIcon('refresh', 15)}<span>5 分钟轮播：${autoRotate ? '开' : '关'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-      `;
-
-      const effectsTabHtml = `
-          <div class="wp-section-head">
-            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>可叠加交互特效（独立叠在照片 / 视频 / 光场底图之上）</span></span>
-          </div>
-          <div class="wp-preset-grid wp-preset-grid-6">
-            ${interactiveCardsHtml}
-          </div>
-          ${interactiveControlsHtml || `
-            <div class="wp-ia-subbar">
-              <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>选择上方任意特效后，此处将展示对应的 RGB 样式、天气模式或 3D 极越车模控制项。</span></span>
-            </div>
-          `}
-      `;
-
-      const frameTabHtml = `
-          <div class="wp-controls-bar wp-pf-settings-bar">
-            <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">息屏相框版式</span>
-              <div class="wp-dim-pills">${layoutPillsHtml}</div>
-            </div>
-            <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">相框切图间隔</span>
-              <div class="wp-dim-pills">${intervalPillsHtml}</div>
-            </div>
-            <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">待机无操作自动进入相框</span>
-              <div class="wp-dim-pills">${idlePillsHtml}</div>
-            </div>
-            <div class="wp-ctrl-group">
-              <span class="wp-ctrl-label">LTPO OLED 防烧屏保护</span>
-              <div class="wp-dim-pills">
-                <button class="wp-pill-btn ${cfg.wallpaperBurnInGuard ? 'active' : ''}" id="wpGuardToggleBtn">
-                  ${jyIcon('shield', 15)}<span>像素微移防烧屏：${cfg.wallpaperBurnInGuard ? '已开启' : '已关闭'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-      `;
-
-      overlay.innerHTML = `
-        <div class="cos-modal-card wp-modal-card">
-          <div class="cos-modal-head">
-            <div>
-              <div class="cos-modal-title jy-inline-label">${jyIcon('wallpaper', 22)}<span>外观、壁纸与息屏相框</span></div>
-            </div>
-            <button class="cast-pop-close" id="wpCloseBtn" aria-label="关闭">✕</button>
-          </div>
-
-          <div class="wp-modal-tabs" role="tablist">
-            <button class="wp-modal-tab ${curTab === 'base' ? 'active' : ''}" data-wp-modal-tab="base" role="tab">${jyIcon('wallpaper', 16)}<span>底图与相册</span></button>
-            <button class="wp-modal-tab ${curTab === 'effects' ? 'active' : ''}" data-wp-modal-tab="effects" role="tab">${jyIcon('sparkle', 16)}<span>交互特效${activeOv !== 'none' ? ' · 开' : ''}</span></button>
-            <button class="wp-modal-tab ${curTab === 'frame' ? 'active' : ''}" data-wp-modal-tab="frame" role="tab">${jyIcon('clock', 16)}<span>息屏相框</span></button>
-          </div>
-
-          <div class="wp-modal-tab-body">
-            ${curTab === 'base' ? baseTabHtml : curTab === 'effects' ? effectsTabHtml : frameTabHtml}
-          </div>
-
-          <div class="cos-modal-actions wp-modal-foot">
-            <button class="cos-primary-btn wp-clock-launch-primary" id="wpClockLaunchBtn">${jyIcon(isInteractiveOverlayActive(cfg.interactiveOverlay) ? 'sparkle' : 'clock', 18)}<span>${isInteractiveOverlayActive(cfg.interactiveOverlay) ? '立即进入全屏互动相框' : '立即进入息屏相框'}</span></button>
-            <button class="btn" id="wpOkBtn" style="height:48px;padding:0 24px;font-size:15px;">完成</button>
-          </div>
-        </div>
-      `;
-
-      const close = () => closeOverlayAnimated(overlay);
-      overlay.querySelector('#wpCloseBtn')?.addEventListener('click', close);
-      overlay.querySelector('#wpOkBtn')?.addEventListener('click', close);
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-modal-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const next = btn.dataset.wpModalTab as WallpaperModalTab | undefined;
-          if (!next || next === this.wpModalTab) return;
-          this.wpModalTab = next;
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-theme]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const nextTheme = btn.dataset.wpTheme as WebTheme | undefined;
-          if (!nextTheme) return;
-          if (this.opts.onSelectTheme) {
-            this.opts.onSelectTheme(nextTheme);
-          } else {
-            applyWebTheme(nextTheme, true);
-          }
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ov-id]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const ovId = btn.dataset.ovId as PortalConfig['interactiveOverlay'] | undefined;
-          if (!ovId) return;
-          this.opts.onUpdateWallpaper?.({ interactiveOverlay: ovId });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-id]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.wpId as PortalConfig['wallpaper'] | undefined;
-          if (!id) return;
-          this.opts.onUpdateWallpaper?.({ wallpaper: id });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-weather]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const mode = btn.dataset.iaWeather as 'auto' | 'clear' | 'rain' | 'aurora' | 'snow' | undefined;
-          if (!mode) return;
-          interactiveWallpaperManager.updateOptions({ weatherMode: mode });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelector('#iaResetFogBtn')?.addEventListener('click', () => {
-        interactiveWallpaperManager.resetWeatherFog();
-        this.showToast('玻璃水雾已重新凝结，划屏可再次擦雾');
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-music-style]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const st = btn.dataset.iaMusicStyle as 'rgb_border' | 'rgb_led_bar' | 'side_pillars' | 'vinyl_halo' | 'silk_wave' | undefined;
-          if (!st) return;
-          interactiveWallpaperManager.updateOptions({ musicStyle: st });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-music-pal]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const pal = btn.dataset.iaMusicPal as 'rainbow_rgb' | 'cover_sync' | 'ice_cyan' | 'jiyue_purple' | 'sunset_gold' | undefined;
-          if (!pal) return;
-          interactiveWallpaperManager.updateOptions({ musicPalette: pal });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-music-int]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const v = Number(btn.dataset.iaMusicInt || 0.85);
-          interactiveWallpaperManager.updateOptions({ musicIntensity: v });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-car-model]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const m = btn.dataset.iaCarModel as 'jiyue_07' | 'jiyue_01' | 'custom_glb' | undefined;
-          if (!m) return;
-          if (m === 'custom_glb' && !this.opts.getInfo()?.customCarModelConfigured) {
-            this.showToast('请在手机 JY Cast「座舱 → 壁纸与特效」导入自定义极越 .glb 车模文件');
-          }
-          interactiveWallpaperManager.updateOptions({ carModel: m });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-car-bg]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const bg = btn.dataset.iaCarBg === 'studio' ? 'studio' : 'transparent';
-          interactiveWallpaperManager.updateOptions({ carBackdrop: bg });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-car-light]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const l = btn.dataset.iaCarLight as 'cyber_night' | 'glacier_day' | 'sunset_gold' | undefined;
-          if (!l) return;
-          interactiveWallpaperManager.updateOptions({ carStudioLighting: l });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLImageElement>('.wp-album-img-el').forEach((img) => {
-        if (img.complete && img.naturalWidth > 0) {
-          img.classList.add('is-loaded');
-          img.parentElement?.classList.remove('wp-img-skeleton');
-        } else {
-          img.addEventListener('load', () => {
-            img.classList.add('is-loaded');
-            img.parentElement?.classList.remove('wp-img-skeleton');
-          }, { once: true });
-        }
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-car-color]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const color = btn.dataset.iaCarColor as 'purple' | 'white' | 'orange' | 'obsidian' | 'ice' | undefined;
-          if (!color) return;
-          interactiveWallpaperManager.updateOptions({ carColor: color });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelector('#iaCarLightToggle')?.addEventListener('click', () => {
-        const cur = interactiveWallpaperManager.getOptions();
-        interactiveWallpaperManager.updateOptions({ carLights: !cur.carLights });
-        renderModalInner();
-      });
-
-      overlay.querySelector('#iaCarAiToggle')?.addEventListener('click', () => {
-        const cur = interactiveWallpaperManager.getOptions();
-        interactiveWallpaperManager.updateOptions({ carAiPulse: !cur.carAiPulse });
-        renderModalInner();
-      });
-
-      overlay.querySelector('#iaCarSpoilerToggle')?.addEventListener('click', () => {
-        const cur = interactiveWallpaperManager.getOptions();
-        interactiveWallpaperManager.updateOptions({ carSpoilerUp: !cur.carSpoilerUp });
-        renderModalInner();
-      });
-
-      overlay.querySelector('#iaCarWindToggle')?.addEventListener('click', () => {
-        const cur = interactiveWallpaperManager.getOptions();
-        interactiveWallpaperManager.updateOptions({ carWindTunnel: !cur.carWindTunnel });
-        renderModalInner();
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-album-id]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const photoId = btn.dataset.albumId;
-          if (!photoId) return;
-          this.opts.onUpdateWallpaper?.({ wallpaper: 'custom', activeWallpaperId: photoId });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-wp-dim]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const dim = Number(btn.dataset.wpDim || 45);
-          this.opts.onUpdateWallpaper?.({ wallpaperDim: dim });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelector('#wpGuardToggleBtn')?.addEventListener('click', () => {
-        const next = !this.opts.getConfig().wallpaperBurnInGuard;
-        this.opts.onUpdateWallpaper?.({ wallpaperBurnInGuard: next });
-        this.showToast(next ? '已开启 LTPO 防烧屏保护（每分钟微移 + 峰值降亮）' : '已关闭壁纸防烧屏保护');
-        renderModalInner();
-      });
-
-      overlay.querySelector('#wpLiveMotionBtn')?.addEventListener('click', () => {
-        const next = !getWallpaperLiveMotion();
-        setWallpaperLiveMotion(next);
-        this.showToast(next ? '已开启内置壁纸柔和动态流光（GPU 合成）' : '已切换为静谧 LTPO 1Hz 省电态');
-        renderModalInner();
-      });
-
-      overlay.querySelector('#wpAutoRotateBtn')?.addEventListener('click', () => {
-        const next = !getWallpaperAutoRotate();
-        setWallpaperAutoRotate(next);
-        this.showToast(
-          next
-            ? album.length >= 2
-              ? '已开启每 5 分钟相册图集防烧屏轮播'
-              : '已开启每 5 分钟防烧屏壁纸自动轮播'
-            : '已关闭壁纸自动轮播'
-        );
-        renderModalInner();
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-pf-layout]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const layout = btn.dataset.pfLayout as PhotoFrameLayout | undefined;
-          if (!layout) return;
-          this.photoFrame.updatePrefs({ layout });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-pf-int]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const sec = Number(btn.dataset.pfInt || 30) as PhotoFrameIntervalSec;
-          this.photoFrame.updatePrefs({ intervalSec: sec });
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelectorAll<HTMLButtonElement>('[data-pf-idle]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const min = Number(btn.dataset.pfIdle || 0) as PhotoFrameIdleMin;
-          this.photoFrame.updatePrefs({ idleAutoEnterMin: min });
-          this.resetIdlePhotoFrameTimer();
-          this.showToast(min > 0 ? `已开启：桌面无操作 ${min} 分钟后自动进入息屏相框` : '已关闭自动进入息屏相框');
-          renderModalInner();
-        });
-      });
-
-      overlay.querySelector('#wpClockLaunchBtn')?.addEventListener('click', () => {
-        close();
-        this.openWallpaperClockScreen();
-      });
-    };
-
-    renderModalInner();
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) closeOverlayAnimated(overlay);
-    });
-    document.body.appendChild(overlay);
-
-    // 异步刷新手机最新相册图集列表
-    void authFetch('/api/wallpapers')
-      .then((res) => (res.ok ? (res.json() as Promise<WallpaperAlbumItem[]>) : null))
-      .then((items) => {
-        if (items && document.body.contains(overlay)) {
-          setWallpaperAlbum(items);
-          renderModalInner();
-        }
-      })
-      .catch(() => {});
   }
 
   private closeWallpaperClockScreen(animated = false): void {
@@ -2213,17 +1706,111 @@ export class PortalView {
     }, 2400);
   }
 
+  private async handleQuickAudioRouteToggle(): Promise<void> {
+    const { route, blocked } = await carAudioBridge.toggleRoute();
+    const info = this.opts.getInfo();
+    if (route === 'car') {
+      if (blocked) {
+        this.showToast('已切到车机出声，请再轻点屏幕以解锁浏览器音频');
+      } else if (!this.isProReady() && info?.casting && !info?.virtualMode) {
+        this.showToast('已切到车机出声（未开 UID 2000 时如手机同时出声，建议开启 UID 2000 或走蓝牙）');
+      } else {
+        this.showToast('已切换：车机网页出声（跨主页/相框持续保活）');
+      }
+    } else {
+      this.showToast('已切换：手机 / 车载蓝牙输出');
+    }
+  }
+
+  private patchThemeChip(): void {
+    const activeTheme = getActiveWebTheme();
+    const ico = document.getElementById('themeToggleIco');
+    const txt = document.getElementById('themeToggleTxt');
+    if (ico) {
+      ico.innerHTML =
+        activeTheme === 'frost'
+          ? jyIcon('sparkle', 16)
+          : activeTheme === 'light'
+            ? jyIcon('sun', 16)
+            : activeTheme === 'amoled'
+              ? jyIcon('amoled', 16)
+              : jyIcon('moon', 16);
+    }
+    if (txt) txt.textContent = getWebThemeLabel(activeTheme);
+  }
+
+  private patchWallpaperChip(): void {
+    const cfg = this.opts.getConfig();
+    const btn = document.getElementById('wallpaperBtn');
+    const txt = document.getElementById('wallpaperBtnTxt');
+    const wpText = isInteractiveOverlayActive(cfg.interactiveOverlay)
+      ? `壁纸 · ${INTERACTIVE_OVERLAY_PRESETS.find((p) => p.id === cfg.interactiveOverlay)?.shortName || '特效'}`
+      : '壁纸';
+    if (btn) btn.classList.toggle('active-chip', cfg.wallpaper !== 'none' || cfg.interactiveOverlay !== 'none');
+    if (txt) txt.textContent = wpText;
+  }
+
+  private patchAudioRouteButtons(): void {
+    const route = carAudioBridge.getRoute();
+    const isCar = route === 'car';
+    const vinylBtn = document.getElementById('portalVinylAudioBtn');
+    if (vinylBtn) {
+      vinylBtn.classList.toggle('is-car', isCar);
+      vinylBtn.innerHTML = `${jyIcon(isCar ? 'volUp' : 'volMute', 14)}<span>${isCar ? '车机声' : '手机·蓝牙'}</span>`;
+    }
+    const castBtn = document.getElementById('portalCastAudioBtn');
+    if (castBtn) {
+      castBtn.classList.toggle('is-car', isCar);
+      castBtn.innerHTML = jyIcon(isCar ? 'volUp' : 'volMute', 15);
+      castBtn.title = isCar ? '当前：车机出声（点击切回手机/蓝牙）' : '当前：手机/蓝牙（点击切到车机出声）';
+    }
+  }
+
+  private patchBgAppChip(): void {
+    const slot = document.getElementById('bgAppChipSlot');
+    if (!slot) return;
+    const runningBgApp = Array.from(keepAliveWebApps.values()).pop() || null;
+    if (!runningBgApp) {
+      slot.innerHTML = '';
+      return;
+    }
+    slot.innerHTML = `
+      <div class="cos-chip cos-bg-app-chip" id="bgAppChip">
+        <button class="bg-app-resume" id="bgAppResumeBtn" title="回到后台运行中的应用">${jyIcon('music', 15)}<span>${escapeHtml(truncate(runningBgApp.title, 8))} · 后台</span></button>
+        <button class="bg-app-stop" id="bgAppStopBtn" title="停止后台播放" aria-label="停止后台播放">✕</button>
+      </div>
+    `;
+    slot.querySelector('#bgAppResumeBtn')?.addEventListener('click', () => {
+      const latest = Array.from(keepAliveWebApps.values()).pop();
+      if (latest) this.openEmbeddedWebShell(latest.key, latest.title, latest.url);
+    });
+    slot.querySelector('#bgAppStopBtn')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const latest = Array.from(keepAliveWebApps.values()).pop();
+      if (latest) {
+        this.destroyKeepAliveWebApp(latest.key);
+        this.patchBgAppChip();
+        this.showToast(`已停止后台应用：${latest.title}`);
+      }
+    });
+  }
+
+  private patchNavShortcutsDom(): void {
+    const homeSmall = document.querySelector('#portalNavHomeBtn small');
+    if (homeSmall) homeSmall.textContent = this.navShortcuts.home ? truncate(this.navShortcuts.home, 10) : '点此设置家的地址';
+    const workSmall = document.querySelector('#portalNavWorkBtn small');
+    if (workSmall) workSmall.textContent = this.navShortcuts.work ? truncate(this.navShortcuts.work, 10) : '点此设置公司地址';
+  }
+
   /**
    * 零闪烁局部增量刷新（避免 WS status 推送全量重建 DOM 导致动效打断与滚动重置）
    */
   patchStatus(): void {
     const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
-    const isLiveNow = Boolean(this.opts.getInfo()?.casting);
     if (
       this.renderedAndroidReady !== androidAppsReady ||
       this.renderedProReady !== proReady ||
-      this.renderedCasting !== isLiveNow ||
       !document.getElementById('dockStatusDot')
     ) {
       this.render();
@@ -2251,21 +1838,25 @@ export class PortalView {
     if (fluidDot) fluidDot.className = dotClass;
     if (fluidHost) {
       fluidHost.textContent = info
-        ? `${info.deviceName} · ${isLive ? (info.sourceName || '投屏运行中') : proReady ? '原生导航与直达就绪' : '座舱互联已就绪'}`
+        ? `${info.deviceName} · ${isLive ? (info.sourceName || '投屏运行中') : proReady ? '独立副屏与直达就绪' : '座舱互联在线'}`
         : wsOk
           ? '设备已连接'
           : '正在连接手机...';
     }
-    if (fluidCta) fluidCta.textContent = isLive ? '切入投屏 →' : '实时投屏 →';
+    if (fluidCta) {
+      fluidCta.style.display = isLive ? 'inline-flex' : 'none';
+      fluidCta.textContent = 'LIVE →';
+    }
 
     const castCard = document.getElementById('portalCastMiniCard');
     const castTitle = document.getElementById('portalCastMiniTitle');
-    const castSub = document.getElementById('portalCastMiniSub');
-    const castBtn = document.getElementById('portalEnterCastBtn');
-    if (castCard) castCard.classList.toggle('live', isLive);
-    if (castTitle) castTitle.textContent = isLive ? `LIVE · ${info?.sourceName || '投屏运行中'}` : '实时投屏（增强功能）';
-    if (castSub) castSub.textContent = isLive ? '点击立即切入 60fps 投屏画面' : '按需观看手机屏幕并触摸反控';
-    if (castBtn) castBtn.textContent = isLive ? '观看 →' : '进入 →';
+    const castStop = document.getElementById('portalStopVirtualBtn');
+    if (castCard) {
+      castCard.style.display = isLive ? 'flex' : 'none';
+      castCard.classList.toggle('live', isLive);
+    }
+    if (castTitle && isLive) castTitle.textContent = `LIVE · ${info?.sourceName || '投屏运行中'}`;
+    if (castStop) castStop.style.display = info?.virtualMode && proReady ? 'inline-flex' : 'none';
 
     if (proReady && typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
       document.querySelectorAll<HTMLButtonElement>('[data-portal-dpi]').forEach((b) =>
@@ -2289,11 +1880,10 @@ export class PortalView {
   }
 
   destroy(): void {
-    if (this.clockTimer !== null) window.clearInterval(this.clockTimer);
-    if (this.nowPlayingTimer !== null) window.clearInterval(this.nowPlayingTimer);
-    if (this.vinylProgressTickTimer !== null) window.clearInterval(this.vinylProgressTickTimer);
+    this.stopTimers();
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
-    if (this.idleFrameTimer !== null) window.clearTimeout(this.idleFrameTimer);
+    this.unsubStore.forEach((fn) => fn());
+    this.unsubStore = [];
     window.removeEventListener('pointerdown', this.onUserActivityBound);
     window.removeEventListener('keydown', this.onUserActivityBound);
     window.removeEventListener('resize', this.onResizeSliderBound);
@@ -2301,12 +1891,12 @@ export class PortalView {
     this.fluidLottie = null;
     this.vinylWaveLottie?.destroy();
     this.vinylWaveLottie = null;
+    this.wallpaperDock.closeAll(false);
     this.closeWallpaperClockScreen(false);
     this.unsubFs?.();
     // 故意保留 keepAliveWebApps 后台运行，离开座舱也不中断背景音乐
     document.getElementById('portalLaunchingOverlay')?.remove();
     document.getElementById('portalNavModal')?.remove();
-    document.getElementById('portalWallpaperModal')?.remove();
   }
 }
 
