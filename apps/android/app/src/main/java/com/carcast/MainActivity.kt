@@ -136,14 +136,10 @@ import com.carcast.ui.rememberAnimatedLuminousPalette
 import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -265,17 +261,6 @@ private fun CarCastMainScreen(
     var showWirelessEngineDialog by remember { mutableStateOf(false) }
 
     val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
-
-    // 实时时钟（与车机 Web 座舱 Flux 大时钟同步）
-    var nowTime by remember { mutableStateOf(formatTimeNow()) }
-    var nowDate by remember { mutableStateOf(formatDateNow()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowTime = formatTimeNow()
-            nowDate = formatDateNow()
-            delay(5_000L)
-        }
-    }
 
     fun saveAndNotify(updated: AppPreferences) {
         onPrefsChanged(updated)
@@ -2380,13 +2365,6 @@ internal fun WallpaperThumbTile(
             Text("×", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
-}
-
-private fun formatTimeNow(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-
-private fun formatDateNow(): String {
-    val sdf = SimpleDateFormat("M月d日 · EEEE", Locale.CHINA)
-    return sdf.format(Date())
 }
 
 private fun queryDisplayName(context: Context, uri: Uri): String? {

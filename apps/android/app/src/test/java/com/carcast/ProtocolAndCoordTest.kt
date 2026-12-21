@@ -44,8 +44,8 @@ class ProtocolAndCoordTest {
 
         val prefs = json.decodeFromString<AppPreferences>("""{"port":8889,"customSiteConfigured":false}""")
         assertEquals(8889, prefs.port)
-        assertFalse(prefs.advancedModeEnabled)
-        assertFalse(AppPreferences().advancedModeEnabled)
+        assertTrue(prefs.advancedModeEnabled)
+        assertTrue(AppPreferences().advancedModeEnabled)
     }
 
     @Test
