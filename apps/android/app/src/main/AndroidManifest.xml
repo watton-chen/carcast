@@ -63,6 +63,12 @@
             android:foregroundServiceType="dataSync|mediaProjection" />
 
         <service
+            android:name=".shell.AdbPairingService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".control.CarCastAccessibilityService"
             android:exported="false"
             android:label="@string/accessibility_service_label"

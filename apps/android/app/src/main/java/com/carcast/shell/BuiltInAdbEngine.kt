@@ -1,5 +1,6 @@
 package com.carcast.shell
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,8 +14,8 @@ import androidx.core.app.RemoteInput
 import com.carcast.BuildConfig
 import com.carcast.MainActivity
 import com.carcast.R
-import com.carcast.util.LogBook
 import com.carcast.shizuku.ShizukuManager
+import com.carcast.util.LogBook
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import io.github.muntashirakon.adb.AdbPairingRequiredException
 import io.github.muntashirakon.adb.android.AdbMdns
@@ -36,6 +37,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.PrintWriter
 import java.math.BigInteger
+import java.net.ConnectException
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
@@ -51,7 +53,9 @@ data class BuiltInAdbState(
     val busy: Boolean = false,
     val monitoringMdns: Boolean = false,
     val discoveredPairingPort: Int = 0,
+    val discoveredPairingHost: String = "",
     val discoveredConnectPort: Int = 0,
+    val discoveredConnectHost: String = "",
     val daemonPid: Int = -1,
     val lastMessage: String = ""
 )
@@ -61,15 +65,17 @@ data class BuiltInAdbState(
  *
  * 能力闭环：
  * 1. 纯 JVM 持久化 RSA-2048 密钥 + 自签 X.509 证书（一次配对，重启后免重配）；
- * 2. mDNS 自动发现 `_adb-tls-pairing` 与 `_adb-tls-connect` 端口；
- * 3. 支持通知栏快捷内联回复（RemoteInput）输入 6 位无线调试配对码，无需分屏；
+ * 2. mDNS 自动发现 `_adb-tls-pairing` 与 `_adb-tls-connect` 端口及宿主地址；
+ * 3. 搭配前台服务 AdbPairingService + 通知栏快捷内联回复（RemoteInput），
+ *    在系统「使用配对码配对设备」弹窗保持打开的状态下直接下拉通知填码完成配对；
  * 4. TLS 1.3 (Conscrypt) + SPAKE2 配对并拉起脱离会话的 UID 2000 `LocalShellDaemon`；
  * 5. 同开机周期支持抽象 Unix 域套接字离线毫秒级重连（关闭 Wi-Fi 与无线调试依然可用）。
  */
 object BuiltInAdbEngine {
 
-    const val PAIRING_CHANNEL_ID = "jycast_wireless_pairing"
+    const val PAIRING_CHANNEL_ID = "jycast_wireless_pairing_v2"
     const val PAIRING_NOTIFICATION_ID = 2042
+    const val PAIRING_RESULT_NOTIFICATION_ID = 2043
     const val EXTRA_PAIRING_PORT = "extra_pairing_port"
     const val REMOTE_INPUT_PAIRING_CODE = "remote_input_pairing_code"
 
@@ -150,33 +156,43 @@ object BuiltInAdbEngine {
     }
 
     /**
-     * 启动 mDNS 监听：自动发现系统的无线调试配对端口与连接端口，并推送通知栏快捷配对入口。
+     * 启动 mDNS 监听：自动发现系统的无线调试配对端口与连接端口，并实时刷新通知栏快捷配对入口。
      */
     fun startDiscoveryAndPairingNotification(context: Context, showNotification: Boolean = true) {
         val ctx = context.applicationContext
         stopDiscovery()
 
-        val pMdns = AdbMdns(ctx, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { _, port ->
+        val pMdns = AdbMdns(ctx, AdbMdns.SERVICE_TYPE_TLS_PAIRING) { host, port ->
             val validPort = if (port in 1..65535) port else 0
-            _state.value = _state.value.copy(discoveredPairingPort = validPort)
+            val hostStr = host?.hostAddress.orEmpty()
+            val prevPort = _state.value.discoveredPairingPort
+            _state.value = _state.value.copy(
+                discoveredPairingPort = validPort,
+                discoveredPairingHost = if (validPort > 0) hostStr else ""
+            )
             if (validPort > 0) {
-                LogBook.i("SHELL-MDNS", "Discovered wireless pairing port=$validPort")
+                LogBook.i("SHELL-MDNS", "Discovered wireless pairing host=$hostStr port=$validPort")
                 if (showNotification) {
                     postPairingNotification(
                         ctx,
                         port = validPort,
-                        statusText = "已发现配对端口 :$validPort，直接点击下方输入 6 位配对码"
+                        statusText = "已发现配对端口 :$validPort，请保持配对弹窗不关闭，点下方「输入配对码」填写 6 位数字",
+                        alertHeadsUp = (validPort != prevPort)
                     )
                 }
             }
         }
 
-        val cMdns = AdbMdns(ctx, AdbMdns.SERVICE_TYPE_TLS_CONNECT) { _, port ->
+        val cMdns = AdbMdns(ctx, AdbMdns.SERVICE_TYPE_TLS_CONNECT) { host, port ->
             val validPort = if (port in 1..65535) port else 0
-            _state.value = _state.value.copy(discoveredConnectPort = validPort)
+            val hostStr = host?.hostAddress.orEmpty()
+            _state.value = _state.value.copy(
+                discoveredConnectPort = validPort,
+                discoveredConnectHost = if (validPort > 0) hostStr else ""
+            )
             if (validPort > 0) {
                 ShellTokenStore.setLastConnectPort(ctx, validPort)
-                LogBook.i("SHELL-MDNS", "Discovered wireless connect port=$validPort")
+                LogBook.i("SHELL-MDNS", "Discovered wireless connect host=$hostStr port=$validPort")
             }
         }
 
@@ -192,7 +208,7 @@ object BuiltInAdbEngine {
             postPairingNotification(
                 ctx,
                 port = _state.value.discoveredPairingPort,
-                statusText = "请进入「开发者选项 → 无线调试 → 使用配对码配对设备」，发现端口后自动弹出输入框"
+                statusText = "请打开「开发者选项 → 无线调试 → 使用配对码配对设备」，发现端口后下拉通知栏直接填码"
             )
         }
     }
@@ -251,21 +267,56 @@ object BuiltInAdbEngine {
             return@withContext false to msg
         }
 
-        _state.value = _state.value.copy(busy = true, lastMessage = "正在与 127.0.0.1:$effectivePort 配对...")
+        _state.value = _state.value.copy(busy = true, lastMessage = "正在与本机 :$effectivePort 配对...")
         if (fromNotification) {
-            postPairingNotification(ctx, effectivePort, "正在校验配对码并建立 TLS 信任...", inProgress = true)
+            postPairingNotification(ctx, effectivePort, "正在校验 6 位配对码并建立 TLS 信任...", inProgress = true)
         }
 
-        val pairedOk = try {
-            val mgr = getOrCreateManager(ctx)
-            mgr.pair("127.0.0.1", effectivePort, cleanCode)
+        // 优先尝试 127.0.0.1；若被拒且 mDNS 上报了实际网卡地址（如 Wi-Fi IP），自动回退再试一次
+        val hostsToTry = buildList {
+            add("127.0.0.1")
+            val mdnsHost = _state.value.discoveredPairingHost
+            if (mdnsHost.isNotBlank() && mdnsHost != "127.0.0.1" && !mdnsHost.contains("%")) {
+                add(mdnsHost)
+            }
+        }
+
+        var pairedOk = false
+        var sawConnRefused = false
+        var lastErr = ""
+
+        val mgr = try {
+            getOrCreateManager(ctx)
         } catch (t: Throwable) {
-            LogBook.w("SHELL-PAIR", "Pairing failed on port=$effectivePort: ${t.javaClass.simpleName} ${t.message}")
-            false
+            val msg = "初始化本地密钥失败：${t.message}"
+            _state.value = _state.value.copy(busy = false, lastMessage = msg)
+            if (fromNotification) postPairingNotification(ctx, effectivePort, msg)
+            return@withContext false to msg
+        }
+
+        for (host in hostsToTry) {
+            try {
+                if (mgr.pair(host, effectivePort, cleanCode)) {
+                    pairedOk = true
+                    LogBook.i("SHELL-PAIR", "Wireless pairing succeeded on $host:$effectivePort")
+                    break
+                }
+            } catch (t: Throwable) {
+                val root = t.cause ?: t
+                if (t is ConnectException || root is ConnectException || (t.message?.contains("ECONNREFUSED") == true)) {
+                    sawConnRefused = true
+                }
+                lastErr = "${t.javaClass.simpleName}: ${t.message}"
+                LogBook.w("SHELL-PAIR", "Pairing failed on $host:$effectivePort: $lastErr")
+            }
         }
 
         if (!pairedOk) {
-            val msg = "配对失败：请核对 6 位配对码与端口（若弹窗已刷新请重新输入）"
+            val msg = if (sawConnRefused) {
+                "配对端口 :$effectivePort 已关闭！切出系统「使用配对码配对设备」弹窗会立即关闭端口，请下拉通知栏直接填码，或用分屏/小窗保持弹窗不关闭。"
+            } else {
+                "配对失败：请核对 6 位配对码（若弹窗已刷新请重新输入）"
+            }
             _state.value = _state.value.copy(busy = false, lastMessage = msg)
             if (fromNotification) postPairingNotification(ctx, effectivePort, msg)
             return@withContext false to msg
@@ -276,20 +327,20 @@ object BuiltInAdbEngine {
             paired = true,
             lastMessage = "无线调试配对成功！正在自动激活 UID 2000 引擎..."
         )
-        LogBook.i("SHELL-PAIR", "Wireless pairing succeeded on port=$effectivePort")
         if (fromNotification) {
             postPairingNotification(ctx, 0, "配对成功！正在自动启动 UID 2000 守护引擎...", inProgress = true)
         }
 
         delay(450L)
         val (actOk, actMsg) = activateDaemonInternal(ctx, manualConnectPort = 0)
+        AdbPairingService.stop(ctx)
         if (actOk) {
             stopDiscovery()
             if (fromNotification) {
-                postResultNotification(ctx, "JY Cast 硬件引擎已就绪", "UID 2000 守护进程已激活，现在可返回 JY Cast 使用独立副屏与物理熄屏。")
+                postResultNotification(ctx, "JY Cast 硬件引擎已就绪", "UID 2000 守护进程已激活，可返回 JY Cast 使用独立副屏与物理熄屏。")
             }
         } else if (fromNotification) {
-            postResultNotification(ctx, "无线调试已配对成功", "请确保「无线调试」总开关已打开，回到 JY Cast 点「一键激活」即可。")
+            postResultNotification(ctx, "无线调试已配对成功", "请确保「无线调试」总开关已打开，回到 JY Cast 点「一键无线激活」即可。")
         }
         return@withContext actOk to actMsg
     }
@@ -405,7 +456,7 @@ object BuiltInAdbEngine {
             if (!connected) {
                 val msg = if (pairingRequired) {
                     ShellTokenStore.setPaired(ctx, false)
-                    "尚未完成无线调试配对，请先点击「无线调试配对」输入 6 位配对码"
+                    "尚未完成无线调试配对，请先点下方「通知栏快捷配对」并在通知栏输入 6 位配对码"
                 } else {
                     "未连接到无线调试：请确认已连 Wi-Fi 并开启「开发者选项 → 无线调试」" +
                         if (lastConnectErr.isNotBlank()) " ($lastConnectErr)" else ""
@@ -524,24 +575,26 @@ object BuiltInAdbEngine {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val channel = NotificationChannel(
                 PAIRING_CHANNEL_ID,
-                "内置无线调试配对",
+                "无线调试快捷配对",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "用于在开发者选项界面通过通知栏直接输入 6 位无线调试配对码"
+                enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
         }
     }
 
-    private fun postPairingNotification(
+    fun buildPairingNotification(
         context: Context,
         port: Int,
         statusText: String,
-        inProgress: Boolean = false
-    ) {
+        inProgress: Boolean = false,
+        alertHeadsUp: Boolean = false
+    ): Notification {
         ensurePairingChannel(context)
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         val openAppIntent = PendingIntent.getActivity(
             context,
             2040,
@@ -551,21 +604,36 @@ object BuiltInAdbEngine {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val stopServiceIntent = PendingIntent.getService(
+            context,
+            2044,
+            Intent(context, AdbPairingService::class.java).apply {
+                action = AdbPairingService.ACTION_STOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val builder = NotificationCompat.Builder(context, PAIRING_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(
-                if (port > 0) "已发现无线调试端口 :$port" else "等待无线调试配对服务"
+                if (port > 0) "已发现无线调试端口 :$port" else "正在等待无线调试配对服务"
             )
             .setContentText(statusText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(statusText))
             .setContentIntent(openAppIntent)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setOnlyAlertOnce(true)
-            .setOngoing(inProgress)
+            .setOnlyAlertOnce(!alertHeadsUp)
+            .setOngoing(true)
+
+        if (alertHeadsUp) {
+            builder.setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+        }
 
         if (port > 0 && !inProgress) {
             val remoteInput = RemoteInput.Builder(REMOTE_INPUT_PAIRING_CODE)
-                .setLabel("输入 6 位无线调试配对码")
+                .setLabel("输入 6 位配对码")
                 .build()
             val replyIntent = Intent(context, AdbPairingReplyReceiver::class.java).apply {
                 action = AdbPairingReplyReceiver.ACTION_SUBMIT_PAIRING_CODE
@@ -583,16 +651,36 @@ object BuiltInAdbEngine {
                 replyPendingIntent
             )
                 .addRemoteInput(remoteInput)
+                .setShowsUserInterface(false)
+                .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
                 .setAllowGeneratedReplies(false)
                 .build()
             builder.addAction(action)
         }
 
-        if (inProgress) {
+        if (!inProgress) {
+            builder.addAction(
+                R.drawable.ic_launcher_foreground,
+                "停止监听",
+                stopServiceIntent
+            )
+        } else {
             builder.setProgress(0, 0, true)
         }
 
-        runCatching { nm.notify(PAIRING_NOTIFICATION_ID, builder.build()) }
+        return builder.build()
+    }
+
+    private fun postPairingNotification(
+        context: Context,
+        port: Int,
+        statusText: String,
+        inProgress: Boolean = false,
+        alertHeadsUp: Boolean = false
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val notification = buildPairingNotification(context, port, statusText, inProgress, alertHeadsUp)
+        runCatching { nm.notify(PAIRING_NOTIFICATION_ID, notification) }
     }
 
     private fun postResultNotification(context: Context, title: String, content: String) {
@@ -612,10 +700,11 @@ object BuiltInAdbEngine {
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
             .setContentIntent(openAppIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        runCatching { nm.notify(PAIRING_NOTIFICATION_ID, notification) }
+        runCatching { nm.notify(PAIRING_RESULT_NOTIFICATION_ID, notification) }
     }
 
     /**
