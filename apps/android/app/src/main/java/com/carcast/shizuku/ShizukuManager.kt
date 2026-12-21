@@ -1,32 +1,42 @@
 package com.carcast.shizuku
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.ServiceConnection
-import android.content.pm.PackageManager
 import android.os.IBinder
 import android.view.MotionEvent
 import android.view.Surface
-import com.carcast.BuildConfig
 import com.carcast.model.ControlPayload
+import com.carcast.util.LogBook
+import com.carcast.shell.BuiltInAdbEngine
+import com.carcast.shell.ShellTokenStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuProvider
+import kotlinx.coroutines.launch
 
 enum class ShizukuStatus {
-    NOT_INSTALLED,
+    NOT_PAIRED,
     NOT_RUNNING,
-    NEED_PERMISSION,
     CONNECTING,
     READY
 }
 
+/**
+ * 原生 UID 2000 硬件级增强引擎管理器（已彻底摆脱外部 Shizuku App 依赖）。
+ *
+ * 通过内置无线调试引擎（BuiltInAdbEngine）拉起自宿主 UID 2000 LocalShellDaemon，
+ * 并经 ShellBridgeProvider 接收活体 IShizukuBridge IBinder，支持：
+ * - 独立虚拟车载副屏（跨进程 Surface）
+ * - Display 级硬件触摸与按键注入
+ * - 真·物理熄屏防烧屏
+ * - 同开机周期断网/关无线调试后毫秒级离线重连
+ */
 object ShizukuManager {
 
-    private const val REQUEST_CODE = 10086
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val _status = MutableStateFlow(ShizukuStatus.NOT_RUNNING)
+    private val _status = MutableStateFlow(ShizukuStatus.NOT_PAIRED)
     val status: StateFlow<ShizukuStatus> = _status
 
     private val _activeVirtualDisplayId = MutableStateFlow(-1)
@@ -35,137 +45,106 @@ object ShizukuManager {
     private val _physicalScreenOff = MutableStateFlow(false)
     val physicalScreenOff: StateFlow<Boolean> = _physicalScreenOff
 
+    private val _daemonPid = MutableStateFlow(-1)
+    val daemonPid: StateFlow<Int> = _daemonPid
+
     @Volatile
     private var bridge: IShizukuBridge? = null
 
     @Volatile
-    private var initialized = false
-
-    @Volatile
     private var appContext: Context? = null
 
-    private val serviceArgs: Shizuku.UserServiceArgs by lazy {
-        Shizuku.UserServiceArgs(
-            ComponentName(BuildConfig.APPLICATION_ID, ShizukuBridgeService::class.java.name)
-        )
-            .daemon(false)
-            .processNameSuffix("shizuku_bridge")
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
-    }
+    @Volatile
+    private var reattachInFlight = false
 
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            if (binder != null && binder.pingBinder()) {
-                bridge = IShizukuBridge.Stub.asInterface(binder)
-                _status.value = ShizukuStatus.READY
-            }
-        }
-
-        override fun onServiceDisconnected(name: ComponentName?) {
-            bridge = null
-            _activeVirtualDisplayId.value = -1
-            refreshStatus()
-        }
+    private val deathRecipient = IBinder.DeathRecipient {
+        LogBook.w("SHELL-MGR", "UID 2000 bridge binder died")
+        bridge = null
+        _daemonPid.value = -1
+        _activeVirtualDisplayId.value = -1
+        _physicalScreenOff.value = false
+        updateIdleStatus()
     }
 
     fun init(context: Context) {
-        appContext = context.applicationContext
-        if (initialized) {
-            refreshStatus()
-            return
-        }
-        initialized = true
-
-        Shizuku.addBinderReceivedListenerSticky {
-            refreshStatus()
-            if (hasPermission() && bridge == null) {
-                bindBridge()
-            }
-        }
-        Shizuku.addBinderDeadListener {
-            bridge = null
-            _activeVirtualDisplayId.value = -1
-            refreshStatus()
-        }
-        Shizuku.addRequestPermissionResultListener { requestCode, grantResult ->
-            if (requestCode == REQUEST_CODE) {
-                if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    bindBridge()
-                } else {
-                    refreshStatus()
-                }
-            }
-        }
+        val ctx = context.applicationContext
+        appContext = ctx
+        BuiltInAdbEngine.init(ctx)
         refreshStatus()
     }
 
-    fun isShizukuAppInstalled(context: Context): Boolean {
-        return runCatching {
-            context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
-            true
-        }.getOrDefault(false)
+    /**
+     * 由 ShellBridgeProvider 在收到 UID 2000 LocalShellDaemon 投递的活体 IBinder 时回调。
+     */
+    fun attachNativeBridge(context: Context, binder: IBinder, daemonPid: Int) {
+        appContext = context.applicationContext
+        runCatching { bridge?.asBinder()?.unlinkToDeath(deathRecipient, 0) }
+        val iface = IShizukuBridge.Stub.asInterface(binder)
+        bridge = iface
+        _daemonPid.value = daemonPid
+        runCatching { binder.linkToDeath(deathRecipient, 0) }
+        _status.value = ShizukuStatus.READY
     }
 
-    fun hasPermission(): Boolean {
-        return runCatching {
-            Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-        }.getOrDefault(false)
+    fun markConnecting() {
+        if (!isReady()) {
+            _status.value = ShizukuStatus.CONNECTING
+        }
     }
 
-    fun isReady(): Boolean = bridge != null && bridge!!.asBinder().pingBinder()
+    fun isReady(): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.asBinder().pingBinder() }.getOrDefault(false)
+    }
 
     fun refreshStatus() {
         val ctx = appContext
-        val binderAlive = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-        if (!binderAlive && ctx != null) {
-            runCatching { ShizukuProvider.requestBinderForNonProviderProcess(ctx) }
-        }
-        val aliveAfter = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-        if (ctx != null && !isShizukuAppInstalled(ctx) && !aliveAfter) {
-            _status.value = ShizukuStatus.NOT_INSTALLED
+        if (isReady()) {
+            _status.value = ShizukuStatus.READY
             return
         }
-        if (!aliveAfter) {
+        bridge = null
+        _daemonPid.value = -1
+        updateIdleStatus()
+
+        // 后台静默尝试一次离线抽象套接字重连：若本开机周期守护进程仍存活，毫秒级自动恢复 READY
+        if (ctx != null && !reattachInFlight) {
+            reattachInFlight = true
+            scope.launch {
+                try {
+                    val ok = BuiltInAdbEngine.tryOfflineReattach(ctx)
+                    if (!ok && !isReady()) {
+                        updateIdleStatus()
+                    }
+                } finally {
+                    reattachInFlight = false
+                }
+            }
+        }
+    }
+
+    fun stopNativeDaemon(context: Context): Boolean {
+        val ctx = context.applicationContext
+        if (_physicalScreenOff.value) {
+            runCatching { setPhysicalScreenPower(true) }
+        }
+        releaseVirtualDisplay()
+        val ok = BuiltInAdbEngine.stopDaemon(ctx)
+        bridge = null
+        _daemonPid.value = -1
+        updateIdleStatus()
+        return ok
+    }
+
+    private fun updateIdleStatus() {
+        val ctx = appContext
+        if (isReady()) {
+            _status.value = ShizukuStatus.READY
+        } else if (ctx != null && ShellTokenStore.isPaired(ctx)) {
             _status.value = ShizukuStatus.NOT_RUNNING
-            return
-        }
-        if (!hasPermission()) {
-            _status.value = ShizukuStatus.NEED_PERMISSION
-            return
-        }
-        if (isReady()) {
-            _status.value = ShizukuStatus.READY
         } else {
-            _status.value = ShizukuStatus.CONNECTING
-            bindBridge()
+            _status.value = ShizukuStatus.NOT_PAIRED
         }
-    }
-
-    fun requestPermission() {
-        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
-            refreshStatus()
-            return
-        }
-        if (hasPermission()) {
-            bindBridge()
-        } else {
-            runCatching { Shizuku.requestPermission(REQUEST_CODE) }
-        }
-    }
-
-    fun bindBridge() {
-        if (isReady()) {
-            _status.value = ShizukuStatus.READY
-            return
-        }
-        if (!hasPermission()) {
-            _status.value = ShizukuStatus.NEED_PERMISSION
-            return
-        }
-        _status.value = ShizukuStatus.CONNECTING
-        runCatching { Shizuku.bindUserService(serviceArgs, connection) }
-            .onFailure { _status.value = ShizukuStatus.NOT_RUNNING }
     }
 
     fun createVirtualDisplay(name: String, width: Int, height: Int, dpi: Int, surface: Surface): Int {
@@ -241,12 +220,12 @@ object ShizukuManager {
     }
 
     fun execShell(command: String): String {
-        val svc = bridge ?: return "ERR: Shizuku 服务未就绪"
+        val svc = bridge ?: return "ERR: 内置 UID 2000 引擎未激活"
         return runCatching { svc.execShell(command) }.getOrElse { "ERR: ${it.message}" }
     }
 
     /**
-     * 将车机发来的归一化反控事件通过 Shizuku 精准注入到指定 displayId（无需无障碍服务！）。
+     * 将车机发来的归一化反控事件通过内置 UID 2000 引擎精准注入到指定 displayId（无需无障碍服务！）。
      */
     fun handleControl(payload: ControlPayload, displayId: Int, width: Int, height: Int): Boolean {
         val svc = bridge ?: return false

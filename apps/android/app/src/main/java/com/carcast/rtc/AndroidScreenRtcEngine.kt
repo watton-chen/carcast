@@ -269,7 +269,7 @@ class AndroidScreenRtcEngine(
         stopCapture()
 
         if (!ShizukuManager.isReady()) {
-            throw IllegalStateException("Shizuku 服务未就绪，请先激活并授权 Shizuku")
+            throw IllegalStateException("内置 UID 2000 无线调试引擎未就绪，请先在手机端一键激活")
         }
 
         val width = align16(rawWidth)
@@ -318,7 +318,7 @@ class AndroidScreenRtcEngine(
         if (displayId <= 0) {
             val detail = ShizukuManager.getLastBridgeError()
             stopCapture()
-            throw IllegalStateException("Shizuku 创建独立虚拟副屏失败 (displayId=$displayId)${if (detail.isNotBlank()) "：$detail" else ""}")
+            throw IllegalStateException("创建独立虚拟副屏失败 (displayId=$displayId)${if (detail.isNotBlank()) "：$detail" else ""}")
         }
 
         vSource.capturerObserver.onCapturerStarted(true)

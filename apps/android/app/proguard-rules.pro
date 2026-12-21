@@ -9,10 +9,17 @@
     @androidx.annotation.Keep <fields>;
 }
 
-# Shizuku 跨进程 AIDL & UserService
+# 内置 UID 2000 无线调试与 app_process 守护引擎（AIDL + LibADB + Conscrypt + BouncyCastle）
 -keep class com.carcast.shizuku.** { *; }
--keep class rikka.shizuku.** { *; }
--keep class moe.shizuku.** { *; }
+-keep class com.carcast.shell.** { *; }
+-keep class io.github.muntashirakon.adb.** { *; }
+-keep class io.github.muntashirakon.crypto.** { *; }
+-dontwarn io.github.muntashirakon.**
+-keep class org.conscrypt.** { *; }
+-dontwarn org.conscrypt.**
+-keep class org.bouncycastle.** { *; }
+-dontwarn org.bouncycastle.**
+-dontwarn javax.naming.**
 
 # WebRTC Native JNI 回调必须完整保留
 -keep class org.webrtc.** { *; }

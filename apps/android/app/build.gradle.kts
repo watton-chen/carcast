@@ -13,8 +13,8 @@ android {
         applicationId = "com.carcast.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1110
-        versionName = "1.11.0"
+        versionCode = 1120
+        versionName = "1.12.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("zh", "en")
         ndk {
@@ -76,6 +76,9 @@ android {
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1,INDEX.LIST,io.netty.versions.properties}"
+            excludes += "/META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            excludes += "/META-INF/BC*.DSA"
+            excludes += "/META-INF/BC*.SF"
         }
     }
 }
@@ -101,9 +104,10 @@ dependencies {
     // 硬件 H.264 WebRTC
     implementation("io.getstream:stream-webrtc-android:1.3.4")
 
-    // Shizuku SDK (UID 2000 shell 权限：独立虚拟副屏 + displayId 触摸注入 + 强拉组件)
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // 内置无线调试引擎 (Android 11+ mDNS + SPAKE2 + TLS 1.3，免装 Shizuku 等任何第三方管理器)
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
 
     // Kotlin 序列化与协程
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

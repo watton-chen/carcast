@@ -88,9 +88,9 @@ JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
    License: Apache License 2.0
    https://developer.android.com/jetpack
 
-5. Shizuku API & Provider
-   License: Apache License 2.0
-   https://github.com/RikkaApps/Shizuku-API
+5. libadb-android, BouncyCastle, Conscrypt (内置无线调试引擎)
+   License: Apache License 2.0 / MIT
+   https://github.com/MuntashirAkon/libadb-android
 
 6. Vite & TypeScript (车机 Web 端构建)
    License: MIT / Apache-2.0
@@ -139,7 +139,7 @@ JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
                         "在手机 App「桌面」页可随时切换深色/浅色主题（双端联动）、添加自定义网址卡片（支持自建 Emby / Jellyfin / AList / B站），或导入自己的 HTML / ZIP 静态页面。"
                     )
                 ),
-                tip = "免 Shizuku 也能直接调起手机里的「汽水音乐车载版 / 高德车机版 / QQ音乐车机版 / B站 HD」：在首页开启「后台拉起车机应用（悬浮窗）」或无障碍权限后，即可从车机主屏直接拉起与控歌，配合「主屏镜像」即可在车机大屏观看与操控。"
+                tip = "免激活 UID 2000 引擎也能直接调起手机里的「汽水音乐车载版 / 高德车机版 / QQ音乐车机版 / B站 HD」：在首页开启「后台拉起车机应用（悬浮窗）」或无障碍权限后，即可从车机主屏直接拉起与控歌，配合「主屏镜像」即可在车机大屏观看与操控。"
             ),
             TutorialChapter(
                 id = "cast",
@@ -233,12 +233,16 @@ JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE})
             base += TutorialChapter(
                 id = "advanced",
                 shortTitle = "7. 高级玩法",
-                title = "高级实验模式全攻略（Shizuku 增强）",
-                summary = "解锁车机专属副屏、免手动投屏直达原生导航与车机/HD 版 App、物理熄屏防烧屏。",
+                title = "高级实验模式全攻略（内置无线调试引擎 · 免装 Shizuku）",
+                summary = "无需安装 Shizuku 等任何第三方管理器！JY Cast 原生内置无线调试与 UID 2000 守护引擎，解锁独立副屏、免手动投屏直达原生导航与物理熄屏防烧屏。",
                 steps = listOf(
                     TutorialStep(
-                        "开启与激活 Shizuku",
-                        "在「我的」页最底部连点版本号 5 次即可开启高级实验模式（可随时在高级卡片内一键关闭）。先在手机安装并启动 Shizuku（通过系统「开发者选项 → 无线调试」配对），再回到 JY Cast 点击 Shizuku 状态行完成授权。"
+                        "开启高级模式并配对内置无线调试（仅首次）",
+                        "在「我的」页最底部连点版本号 5 次即可开启高级实验模式。点击「内置无线调试引擎」→「通知栏快捷配对」，在系统「开发者选项 → 无线调试 → 使用配对码配对设备」中，下拉通知栏直接输入 6 位配对码即可自动完成配对与激活！"
+                    ),
+                    TutorialStep(
+                        "同开机周期离线秒连，重启手机一键激活",
+                        "激活后守护进程脱离无线调试常驻后台，即使关闭无线调试或切换手机热点仍可持续工作；只有重启手机后，连一下 Wi-Fi 点「一键无线激活」即可恢复（无需再配对）。"
                     ),
                     TutorialStep(
                         "车机主屏一键原生导航（免手动开投屏）",

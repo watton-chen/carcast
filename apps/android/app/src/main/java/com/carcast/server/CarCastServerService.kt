@@ -1026,7 +1026,7 @@ class CarCastServerService : Service() {
                     }
                     val (displayId, autoStarted) = ensureVirtualDisplayReady()
                     if (displayId <= 0) {
-                        call.respondText("""{"ok":false,"error":"启动虚拟副屏失败，请检查 Shizuku 状态"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
+                        call.respondText("""{"ok":false,"error":"启动虚拟副屏失败，请先在手机端激活内置无线调试引擎"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
                         return@post
                     }
                     if (autoStarted) delay(280)
@@ -1057,7 +1057,7 @@ class CarCastServerService : Service() {
                     }
                     val (displayId, autoStarted) = ensureVirtualDisplayReady()
                     if (displayId <= 0) {
-                        call.respondText("""{"ok":false,"error":"启动虚拟副屏失败，请检查 Shizuku 状态"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
+                        call.respondText("""{"ok":false,"error":"启动虚拟副屏失败，请先在手机端激活内置无线调试引擎"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
                         return@post
                     }
                     if (autoStarted) delay(280)

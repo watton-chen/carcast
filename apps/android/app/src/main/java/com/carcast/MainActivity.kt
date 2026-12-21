@@ -108,6 +108,8 @@ import com.carcast.server.CarCastServerService
 import com.carcast.security.AppMeta
 import com.carcast.security.LegalDocs
 import com.carcast.security.SecurityGuard
+import com.carcast.shell.BuiltInAdbEngine
+import com.carcast.shell.BuiltInWirelessEngineDialog
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
 import com.carcast.ui.LuminousCircleIconButton
@@ -259,6 +261,7 @@ private fun CarCastMainScreen(
     var pendingCastAfterPerm by remember { mutableStateOf(false) }
     var activeLegalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showTutorial by remember { mutableStateOf(false) }
+    var showWirelessEngineDialog by remember { mutableStateOf(false) }
 
     val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
 
@@ -498,20 +501,13 @@ private fun CarCastMainScreen(
     fun handleShizukuAction() {
         if (!prefs.advancedModeEnabled) return
         ShizukuManager.init(ctx)
-        when (shizukuStatus) {
-            ShizukuStatus.NEED_PERMISSION -> ShizukuManager.requestPermission()
-            else -> {
-                ShizukuManager.refreshStatus()
-                val openIntent = ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                if (openIntent != null) ctx.startActivity(openIntent)
-                else Toast.makeText(ctx, "请先安装并激活 Shizuku App", Toast.LENGTH_SHORT).show()
-            }
-        }
+        showWirelessEngineDialog = true
     }
 
     fun togglePhysicalScreenPower() {
         if (!effectiveShizukuReady) {
-            Toast.makeText(ctx, "请先完成 Shizuku 授权并确保服务已就绪", Toast.LENGTH_SHORT).show()
+            showWirelessEngineDialog = true
+            Toast.makeText(ctx, "请先激活内置 UID 2000 无线调试引擎", Toast.LENGTH_SHORT).show()
             return
         }
         val nextOn = physicalScreenOff
@@ -565,13 +561,8 @@ private fun CarCastMainScreen(
                 action = CarCastServerService.ACTION_STOP_CAST
             })
         } else if (shizukuStatus != ShizukuStatus.READY) {
-            if (shizukuStatus == ShizukuStatus.NEED_PERMISSION) {
-                ShizukuManager.requestPermission()
-            } else {
-                val openIntent = ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-                if (openIntent != null) ctx.startActivity(openIntent)
-                else Toast.makeText(ctx, "请先安装并激活 Shizuku", Toast.LENGTH_LONG).show()
-            }
+            showWirelessEngineDialog = true
+            Toast.makeText(ctx, "请先通过内置无线调试引擎一键激活 UID 2000 副屏服务", Toast.LENGTH_SHORT).show()
         } else {
             val (vw, vh) = when (virtualPreset) {
                 0 -> 1600 to 800
@@ -696,7 +687,7 @@ private fun CarCastMainScreen(
                             ips = NetworkUtils.localIPv4Addresses()
                             if (prefs.advancedModeEnabled) {
                                 ShizukuManager.refreshStatus()
-                                Toast.makeText(ctx, "已刷新网络与 Shizuku 状态", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(ctx, "已刷新网络与内置引擎状态", Toast.LENGTH_SHORT).show()
                             } else {
                                 Toast.makeText(ctx, "已刷新局域网地址", Toast.LENGTH_SHORT).show()
                             }
@@ -883,7 +874,7 @@ private fun CarCastMainScreen(
                         onEnableAdvancedMode = {
                             ShizukuManager.init(ctx)
                             saveAndNotify(prefs.copy(advancedModeEnabled = true))
-                            Toast.makeText(ctx, "已开启高级实验模式（Shizuku 增强引擎）", Toast.LENGTH_LONG).show()
+                            Toast.makeText(ctx, "已开启高级实验模式（内置 UID 2000 无线调试引擎）", Toast.LENGTH_LONG).show()
                         },
                         onDisableAdvancedMode = {
                             if (ShizukuManager.physicalScreenOff.value) {
@@ -895,18 +886,19 @@ private fun CarCastMainScreen(
                                 })
                             }
                             saveAndNotify(prefs.copy(advancedModeEnabled = false))
-                            Toast.makeText(ctx, "已关闭高级实验模式并隐藏 Shizuku 选项", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "已关闭高级实验模式并隐藏增强引擎选项", Toast.LENGTH_SHORT).show()
                         },
                         onShizukuAction = { handleShizukuAction() },
                         onTogglePhysicalScreen = { togglePhysicalScreenPower() },
                         onGrantProjectMedia = {
                             if (!effectiveShizukuReady) {
-                                Toast.makeText(ctx, "请先完成 Shizuku 授权", Toast.LENGTH_SHORT).show()
+                                showWirelessEngineDialog = true
+                                Toast.makeText(ctx, "请先激活内置 UID 2000 引擎", Toast.LENGTH_SHORT).show()
                             } else {
                                 val ok = ShizukuManager.grantProjectMediaOp(ctx.packageName)
                                 Toast.makeText(
                                     ctx,
-                                    if (ok) "已授予免弹窗录屏权限（下次主屏镜像生效）" else "授权未生效，请检查 Shizuku 状态",
+                                    if (ok) "已授予免弹窗录屏权限（下次主屏镜像生效）" else "授权未生效，请检查内置引擎状态",
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -990,6 +982,23 @@ private fun CarCastMainScreen(
         )
     }
 
+    // 内置无线调试与 UID 2000 守护引擎激活弹窗（彻底告别 Shizuku 等第三方管理器）
+    if (showWirelessEngineDialog) {
+        BuiltInWirelessEngineDialog(
+            isExpanded = isExpanded,
+            shizukuStatus = shizukuStatus,
+            onRequestNotificationPermission = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+                }
+            },
+            onCopyText = { text, tip -> copyToClipboard(text, tip) },
+            onDismiss = { showWirelessEngineDialog = false }
+        )
+    }
+
     // 内置合规文档与帮助阅读器弹窗
     activeLegalDoc?.let { (docTitle, docBody) ->
         AlertDialog(
@@ -1062,17 +1071,16 @@ private fun LuminousHomeDashboard(
     val shizukuReady = advancedMode && shizukuStatus == ShizukuStatus.READY
     val primaryUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
     val shizukuSub = when (shizukuStatus) {
-        ShizukuStatus.READY -> "UID 2000 硬件级副屏与反控已就绪"
-        ShizukuStatus.NEED_PERMISSION -> "检测到 Shizuku，点此一键授权"
-        ShizukuStatus.CONNECTING -> "正在握手连接 Shizuku 服务..."
-        ShizukuStatus.NOT_RUNNING -> "未激活 · 请在 Shizuku App 中启动"
-        ShizukuStatus.NOT_INSTALLED -> "未安装 · 可作为免弹窗副屏与反控增强"
+        ShizukuStatus.READY -> "内置 UID 2000 硬件级副屏与反控已就绪（免第三方管理器）"
+        ShizukuStatus.CONNECTING -> "正在握手激活内置 UID 2000 守护引擎..."
+        ShizukuStatus.NOT_RUNNING -> "已配对 · 点此一键无线激活或离线重连"
+        ShizukuStatus.NOT_PAIRED -> "内置免装 Shizuku · 点此无线调试配对并激活"
     }
     val shizukuPill = when (shizukuStatus) {
         ShizukuStatus.READY -> "已就绪"
-        ShizukuStatus.NEED_PERMISSION -> "去授权"
-        ShizukuStatus.CONNECTING -> "连接中"
-        else -> "未开启"
+        ShizukuStatus.CONNECTING -> "激活中"
+        ShizukuStatus.NOT_RUNNING -> "去激活"
+        ShizukuStatus.NOT_PAIRED -> "去配对"
     }
     val presetText = when (virtualPreset) {
         0 -> "自适应零黑边 · ${targetFps}fps"
@@ -1181,7 +1189,7 @@ private fun LuminousHomeDashboard(
                         title = "车机专属副屏",
                         subtitle = if (casting && virtualMode) "正在输出大屏 · 点此停止" else "手机照常用 · 车机跑横屏",
                         active = casting && virtualMode,
-                        badge = if (casting && virtualMode) "LIVE" else "Shizuku",
+                        badge = if (casting && virtualMode) "LIVE" else "UID 2000",
                         activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
                         tall = true,
                         modifier = Modifier.weight(1f),
@@ -1242,7 +1250,7 @@ private fun LuminousHomeDashboard(
                     val showScreenOff = shizukuReady
                     LuminousListRow(
                         glyph = JiyueGlyph.KEY,
-                        title = "Shizuku 服务（高级模式）",
+                        title = "内置无线调试引擎（免装 Shizuku）",
                         subtitle = shizukuSub,
                         iconBg = if (shizukuReady) palette.emeraldSoft else palette.accentSoft,
                         iconTint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
@@ -2146,17 +2154,16 @@ private fun SecurityAndAboutTab(
     var lastVersionTapMs by remember { mutableStateOf(0L) }
 
     val shizukuSub = when (shizukuStatus) {
-        ShizukuStatus.READY -> "UID 2000 硬件级副屏与全套增强能力已就绪"
-        ShizukuStatus.NEED_PERMISSION -> "检测到 Shizuku，点此一键授权"
-        ShizukuStatus.CONNECTING -> "正在握手连接 Shizuku 服务..."
-        ShizukuStatus.NOT_RUNNING -> "未激活 · 请在 Shizuku App 中启动"
-        ShizukuStatus.NOT_INSTALLED -> "未安装 · 请先安装 Shizuku App"
+        ShizukuStatus.READY -> "内置 UID 2000 守护已就绪（关闭无线调试与断网仍可用）"
+        ShizukuStatus.CONNECTING -> "正在握手激活内置 UID 2000 守护引擎..."
+        ShizukuStatus.NOT_RUNNING -> "已配对 · 点此一键无线激活或离线重连"
+        ShizukuStatus.NOT_PAIRED -> "免装 Shizuku · 点此通过系统无线调试配对"
     }
     val shizukuPill = when (shizukuStatus) {
         ShizukuStatus.READY -> "已就绪"
-        ShizukuStatus.NEED_PERMISSION -> "去授权"
-        ShizukuStatus.CONNECTING -> "连接中"
-        else -> "未开启"
+        ShizukuStatus.CONNECTING -> "激活中"
+        ShizukuStatus.NOT_RUNNING -> "去激活"
+        ShizukuStatus.NOT_PAIRED -> "去配对"
     }
 
     val headerBlock: @Composable () -> Unit = {
@@ -2254,7 +2261,7 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.QUALITY,
                     title = "发送 60fps 合成诊断画面",
-                    subtitle = if (syntheticMode) "正在推送自检测试图 · 可在车机校验帧率与触控落点" else "免录屏授权与 Shizuku，一键验证车机硬解流畅度与零黑边",
+                    subtitle = if (syntheticMode) "正在推送自检测试图 · 可在车机校验帧率与触控落点" else "免录屏授权与无线调试，一键验证车机硬解流畅度与零黑边",
                     iconBg = if (syntheticMode) palette.emeraldSoft else palette.cyanSoft,
                     iconTint = if (syntheticMode) JiyueColors.Emerald else JiyueColors.Cyan,
                     statusPill = if (syntheticMode) "停止测试" else "开始测试",
@@ -2291,7 +2298,7 @@ private fun SecurityAndAboutTab(
     val advancedCard: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "高级实验模式（Shizuku 增强引擎）",
+                "高级实验模式（内置 UID 2000 无线调试引擎）",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple,
@@ -2304,7 +2311,7 @@ private fun SecurityAndAboutTab(
                 Column {
                     LuminousListRow(
                         glyph = JiyueGlyph.KEY,
-                        title = "Shizuku 授权与服务状态",
+                        title = "内置无线调试与守护进程",
                         subtitle = shizukuSub,
                         iconBg = if (shizukuReady) palette.emeraldSoft else palette.accentSoft,
                         iconTint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
@@ -2384,7 +2391,7 @@ private fun SecurityAndAboutTab(
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("关闭高级实验模式并隐藏 Shizuku", color = JiyueColors.Danger, fontSize = 12.5.sp)
+                            Text("关闭高级实验模式并隐藏增强引擎", color = JiyueColors.Danger, fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -2421,7 +2428,7 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.PORTAL,
                     title = "悬浮窗 / 后台弹出界面权限",
-                    subtitle = "免 Shizuku 从车机主屏拉起汽水车载版、高德车机版等应用",
+                    subtitle = "免激活增强引擎也能从车机主屏拉起汽水车载版、高德车机版等应用",
                     iconBg = palette.cyanSoft,
                     iconTint = JiyueColors.Cyan,
                     statusPill = if (overlayPermGranted) "已授权" else "去开启",
@@ -2467,7 +2474,7 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.FOLDER,
                     title = "第三方开源软件许可",
-                    subtitle = if (prefs.advancedModeEnabled) "WebRTC · Ktor · Shizuku · Jetpack Compose · Vite" else "WebRTC · Ktor · Jetpack Compose · Vite",
+                    subtitle = if (prefs.advancedModeEnabled) "WebRTC · Ktor · LibADB · Conscrypt · Jetpack Compose" else "WebRTC · Ktor · Jetpack Compose · Vite",
                     iconBg = palette.cardSubtle,
                     iconTint = palette.iconPrimary,
                     onClick = { onOpenDoc("第三方开源软件许可", LegalDocs.OPEN_SOURCE_NOTICES) }
