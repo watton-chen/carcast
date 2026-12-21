@@ -3,13 +3,6 @@ package com.carcast.shell
 import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.content.Context
-import android.content.ContextWrapper
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
-import android.net.LocalServerSocket
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
@@ -23,32 +16,30 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.io.PrintWriter
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /**
  * 运行在 UID 2000 (com.android.shell) 独立 app_process 进程中的自宿主守护引擎。
  *
- * 彻底取代外部 Shizuku App：
  * 1. 通过内置无线调试拉起后自动常驻后台（nohup 脱离 ADB 会话，关闭无线调试/断开 Wi-Fi 依然存活）；
- * 2. 实例化 ShizukuBridgeService (IShizukuBridge.Stub)，通过 IActivityManager -> ShellBridgeProvider.call
- *    将原生 IBinder 投递给 JY Cast（完整支持 Surface 跨进程虚拟副屏、Display 级触摸注入与物理熄屏）；
- * 3. 监听抽象 Unix 域套接字 `jycast_shell_v1`（严格校验 peerCredentials.uid + 128-bit 令牌），
- *    JY Cast 重启或断网后无需重新走 ADB，毫秒级发送 `REATTACH <token>` 即可找回活体 IBinder。
+ * 2. 主线程初始化 ActivityThread.systemMain() 并实例化 ShizukuBridgeService (IShizukuBridge.Stub)，
+ *    通过 IActivityManager -> ShellBridgeProvider.call 投递原生 IBinder（支持跨进程 Surface 虚拟副屏、
+ *    跨 SELinux 域 ParcelFileDescriptor 系统内录管道、Display 级触控注入与物理熄屏）；
+ * 3. 在 127.0.0.1:38472 环回口监听离线控制指令（严格校验 128-bit 令牌，100% 穿透 SELinux 且断网可用），
+ *    JY Cast 重启后毫秒级 `REATTACH` 找回活体 IBinder，升级新版本自动替换旧守护进程。
  */
 @Keep
 object LocalShellDaemon {
 
-    const val SOCKET_NAME = "jycast_shell_v1"
+    const val CONTROL_PORT = 38472
 
     @Volatile
-    private var serverSocket: LocalServerSocket? = null
-
-    @Volatile
-    private var daemonSystemContext: Context? = null
-
-    @Volatile
-    private var activeAudioSocket: LocalSocket? = null
+    private var serverSocket: ServerSocket? = null
 
     @Keep
     @JvmStatic
@@ -60,7 +51,6 @@ object LocalShellDaemon {
         val appPackage = args[0]
         val authority = args[1]
         val secretToken = args[2]
-        val appUid = args[3].toIntOrNull() ?: -1
 
         try {
             if (Looper.getMainLooper() == null) {
@@ -71,21 +61,19 @@ object LocalShellDaemon {
             // 部分 ROM 主线程已准备 Looper
         }
 
-        // 先优雅通知可能存在的旧实例退出，释放抽象套接字名
+        // 先优雅通知可能存在的旧实例退出，释放环回端口
         stopExistingInstance(secretToken)
 
-        // 必须在主线程（已 prepareMainLooper）上初始化 ActivityThread.systemMain()，
-        // 否则 Binder 线程池调用 createVirtualDisplay 时 resolveSystemContext() 会因无 Looper 返回 null。
+        // 必须在主线程（已 prepareMainLooper）上初始化 ActivityThread.systemMain()
         val sysCtx = initSystemContextOnMainThread()
-        daemonSystemContext = sysCtx
         val bridge = if (sysCtx != null) ShizukuBridgeService(sysCtx) else ShizukuBridgeService()
         val myPid = Process.myPid()
         System.out.println("[JYCastDaemon] Started pid=$myPid uid=${Process.myUid()} ver=${BuildConfig.VERSION_CODE} hasSysCtx=${sysCtx != null} pkg=$appPackage")
 
-        // 启动离线重连与控制监听线程
-        startControlSocketLoop(authority, secretToken, appUid, bridge, myPid)
+        // 启动 127.0.0.1 环回离线重连监听线程（SELinux 放行且无 Wi-Fi 依然可用）
+        startControlSocketLoop(authority, secretToken, bridge, myPid)
 
-        // 首次启动后立刻向 JY Cast 投递 IBinder（带短重试，防止冷启动竞态）
+        // 首次启动后立刻向 JY Cast 投递 IBinder
         var delivered = false
         for (attempt in 1..4) {
             val err = deliverBinderToApp(authority, secretToken, bridge, myPid)
@@ -98,7 +86,7 @@ object LocalShellDaemon {
             runCatching { Thread.sleep(250L) }
         }
         if (!delivered) {
-            System.err.println("[JYCastDaemon] Initial delivery failed; waiting for REATTACH on @$SOCKET_NAME")
+            System.err.println("[JYCastDaemon] Initial delivery failed; waiting for REATTACH on 127.0.0.1:$CONTROL_PORT")
         }
 
         Looper.loop()
@@ -106,7 +94,6 @@ object LocalShellDaemon {
 
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun initSystemContextOnMainThread(): Context? {
-        // 策略 1：标准 ActivityThread.systemMain()（Shizuku 同款，必须在主线程调用）
         runCatching {
             val atClass = Class.forName("android.app.ActivityThread")
             val current = atClass.getMethod("currentActivityThread").invoke(null)
@@ -118,7 +105,6 @@ object LocalShellDaemon {
             System.err.println("[JYCastDaemon] ActivityThread.systemMain failed: ${cause.javaClass.simpleName}: ${cause.message}")
         }
 
-        // 策略 2：scrcpy 同款反射构造 ActivityThread 并写入 sCurrentActivityThread（兼容部分深度魔改 ROM / Android 17）
         runCatching {
             val atClass = Class.forName("android.app.ActivityThread")
             val ctor = atClass.getDeclaredConstructor()
@@ -143,12 +129,11 @@ object LocalShellDaemon {
 
     private fun stopExistingInstance(secretToken: String) {
         runCatching {
-            LocalSocket().use { sock ->
-                sock.connect(LocalSocketAddress(SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+            Socket().use { sock ->
+                sock.connect(InetSocketAddress("127.0.0.1", CONTROL_PORT), 800)
                 sock.soTimeout = 1000
-                val writer = PrintWriter(OutputStreamWriter(sock.outputStream, Charsets.UTF_8), true)
-                writer.println("STOP $secretToken")
-                sock.inputStream.bufferedReader().readLine()
+                PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true).println("STOP $secretToken")
+                sock.getInputStream().bufferedReader().readLine()
             }
             Thread.sleep(150L)
         }
@@ -157,23 +142,25 @@ object LocalShellDaemon {
     private fun startControlSocketLoop(
         authority: String,
         secretToken: String,
-        appUid: Int,
         bridge: ShizukuBridgeService,
         myPid: Int
     ) {
-        thread(name = "jycast-shell-sock", isDaemon = true) {
-            var ss: LocalServerSocket? = null
+        thread(name = "jycast-shell-ctl", isDaemon = true) {
+            var ss: ServerSocket? = null
             for (i in 1..8) {
                 try {
-                    ss = LocalServerSocket(SOCKET_NAME)
+                    ss = ServerSocket().apply {
+                        reuseAddress = true
+                        bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), CONTROL_PORT), 8)
+                    }
                     break
                 } catch (e: Throwable) {
-                    System.err.println("[JYCastDaemon] Bind @$SOCKET_NAME retry $i: ${e.message}")
+                    System.err.println("[JYCastDaemon] Bind 127.0.0.1:$CONTROL_PORT retry $i: ${e.message}")
                     runCatching { Thread.sleep(150L) }
                 }
             }
             if (ss == null) {
-                System.err.println("[JYCastDaemon] Fatal: unable to bind @$SOCKET_NAME")
+                System.err.println("[JYCastDaemon] Fatal: unable to bind 127.0.0.1:$CONTROL_PORT")
                 return@thread
             }
             serverSocket = ss
@@ -183,32 +170,28 @@ object LocalShellDaemon {
                 } catch (_: Throwable) {
                     break
                 }
-                thread(name = "jycast-sock-client", isDaemon = true) {
-                    handleClient(client, authority, secretToken, appUid, bridge, myPid)
+                thread(name = "jycast-ctl-client", isDaemon = true) {
+                    handleClient(client, authority, secretToken, bridge, myPid)
                 }
             }
         }
     }
 
     private fun handleClient(
-        client: LocalSocket,
+        client: Socket,
         authority: String,
         secretToken: String,
-        appUid: Int,
         bridge: ShizukuBridgeService,
         myPid: Int
     ) {
         try {
             client.use { sock ->
                 sock.soTimeout = 3000
-                val peerUid = runCatching { sock.peerCredentials.uid }.getOrDefault(-1)
-                val allowed = peerUid == 0 || peerUid == 2000 || (appUid > 0 && peerUid == appUid)
-                if (!allowed) {
-                    System.err.println("[JYCastDaemon] Rejected unauthorized socket peer uid=$peerUid")
+                if (sock.inetAddress?.isLoopbackAddress != true) {
                     return
                 }
-                val reader = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8))
-                val writer = PrintWriter(OutputStreamWriter(sock.outputStream, Charsets.UTF_8), true)
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
+                val writer = PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)
                 val line = reader.readLine()?.trim().orEmpty()
                 val parts = line.split(' ', limit = 2)
                 val cmd = parts.getOrNull(0).orEmpty()
@@ -229,13 +212,8 @@ object LocalShellDaemon {
                             writer.println("ERR:$err")
                         }
                     }
-                    "AUDIO_STREAM" -> {
-                        streamSystemAudio(sock)
-                    }
                     "STOP" -> {
                         writer.println("BYE")
-                        runCatching { activeAudioSocket?.close() }
-                        activeAudioSocket = null
                         runCatching { serverSocket?.close() }
                         thread(name = "jycast-daemon-exit", isDaemon = false) {
                             runCatching { Thread.sleep(60L) }
@@ -248,111 +226,6 @@ object LocalShellDaemon {
         } catch (t: Throwable) {
             System.err.println("[JYCastDaemon] Client handler error: ${t.message}")
         }
-    }
-
-    @SuppressLint("MissingPermission", "PrivateApi")
-    private fun streamSystemAudio(sock: LocalSocket) {
-        // 确保同时只有一路 REMOTE_SUBMIX 音频采集，防止重复占用音频路由
-        runCatching { activeAudioSocket?.close() }
-        activeAudioSocket = sock
-
-        val out = sock.outputStream
-        var record: AudioRecord? = null
-        try {
-            val sampleRate = 48000
-            val channelMask = AudioFormat.CHANNEL_IN_STEREO
-            val encoding = AudioFormat.ENCODING_PCM_16BIT
-            val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(3840)
-            val format = AudioFormat.Builder()
-                .setEncoding(encoding)
-                .setSampleRate(sampleRate)
-                .setChannelMask(channelMask)
-                .build()
-
-            val errors = mutableListOf<String>()
-            record = createShellSubmixAudioRecord(format, minBuf * 4, errors)
-            if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
-                runCatching { record?.release() }
-                val errLine = "ERR:AUDIO_INIT:${errors.joinToString("; ")}\n"
-                out.write(errLine.toByteArray(Charsets.UTF_8))
-                out.flush()
-                return
-            }
-
-            record.startRecording()
-            out.write("OK\n".toByteArray(Charsets.UTF_8))
-            out.flush()
-            sock.soTimeout = 0
-
-            val buf = ByteArray(3840) // 20ms @ 48kHz stereo Int16LE
-            while (activeAudioSocket === sock) {
-                val read = record.read(buf, 0, buf.size)
-                if (read > 0) {
-                    out.write(buf, 0, read)
-                } else if (read < 0) {
-                    break
-                }
-            }
-        } catch (t: Throwable) {
-            System.err.println("[JYCastDaemon] Audio stream ended: ${t.javaClass.simpleName}: ${t.message}")
-        } finally {
-            runCatching { record?.stop() }
-            runCatching { record?.release() }
-            if (activeAudioSocket === sock) {
-                activeAudioSocket = null
-            }
-            runCatching { sock.close() }
-        }
-    }
-
-    @SuppressLint("MissingPermission", "NewApi")
-    private fun createShellSubmixAudioRecord(
-        format: AudioFormat,
-        bufferSizeBytes: Int,
-        errors: MutableList<String>
-    ): AudioRecord? {
-        val sysCtx = daemonSystemContext
-        val ctxCandidates = mutableListOf<Context?>()
-        if (sysCtx != null) {
-            runCatching {
-                val pkgCtx = sysCtx.createPackageContext(
-                    "com.android.shell",
-                    Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY
-                )
-                ctxCandidates += ShellAudioContext(pkgCtx)
-            }.onFailure { errors += "pkgCtx:${it.message}" }
-            ctxCandidates += ShellAudioContext(sysCtx)
-        }
-        ctxCandidates += null
-
-        for ((idx, candidateCtx) in ctxCandidates.withIndex()) {
-            try {
-                val builder = AudioRecord.Builder()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && candidateCtx != null) {
-                    builder.setContext(candidateCtx)
-                }
-                builder.setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
-                builder.setAudioFormat(format)
-                builder.setBufferSizeInBytes(bufferSizeBytes)
-                val rec = builder.build()
-                if (rec.state == AudioRecord.STATE_INITIALIZED) {
-                    return rec
-                }
-                rec.release()
-                errors += "ctx#$idx:uninitialized"
-            } catch (t: Throwable) {
-                val cause = t.cause ?: t
-                errors += "ctx#$idx:${cause.javaClass.simpleName}:${cause.message}"
-            }
-        }
-        return null
-    }
-
-    private class ShellAudioContext(base: Context) : ContextWrapper(base) {
-        override fun getPackageName(): String = "com.android.shell"
-        override fun getOpPackageName(): String = "com.android.shell"
-        override fun getApplicationContext(): Context = this
-        override fun getAttributionTag(): String? = null
     }
 
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
@@ -406,7 +279,6 @@ object LocalShellDaemon {
     }
 
     private fun getContentProviderExternal(am: Any, authority: String, token: IBinder): Any? {
-        // Android 10~17 标准 4 参签名: getContentProviderExternal(String name, int userId, IBinder token, String tag)
         val m4 = runCatching {
             am.javaClass.getMethod(
                 "getContentProviderExternal",
@@ -419,7 +291,6 @@ object LocalShellDaemon {
         if (m4 != null) {
             return m4.invoke(am, authority, 0, token, "*jycast*")
         }
-        // 回退 3 参签名: getContentProviderExternal(String name, int userId, IBinder token)
         val m3 = am.javaClass.getMethod(
             "getContentProviderExternal",
             String::class.java,
@@ -462,7 +333,6 @@ object LocalShellDaemon {
     ): Any? {
         val clazz = provider.javaClass
 
-        // Android 12+ (API 31 ~ 37): call(AttributionSource, String authority, String method, String arg, Bundle extras)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val m31 = runCatching {
                 clazz.getMethod(
@@ -482,7 +352,6 @@ object LocalShellDaemon {
             }
         }
 
-        // Android 11 (API 30): call(String callingPkg, String featureId, String authority, String method, String arg, Bundle extras)
         val m30 = runCatching {
             clazz.getMethod(
                 "call",
@@ -498,7 +367,6 @@ object LocalShellDaemon {
             return m30.invoke(provider, "com.android.shell", null, authority, method, arg, extras)
         }
 
-        // Android 10 (API 29): call(String callingPkg, String authority, String method, String arg, Bundle extras)
         val m29 = clazz.getMethod(
             "call",
             String::class.java,

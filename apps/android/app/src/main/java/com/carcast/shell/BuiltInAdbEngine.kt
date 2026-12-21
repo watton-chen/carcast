@@ -6,8 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
@@ -38,6 +36,8 @@ import java.io.OutputStreamWriter
 import java.io.PrintWriter
 import java.math.BigInteger
 import java.net.ConnectException
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
@@ -102,17 +102,17 @@ object BuiltInAdbEngine {
 
     /**
      * 离线快速重连：若本开机周期内 LocalShellDaemon 已在后台存活，
-     * 无需 Wi-Fi / 无需无线调试，直接通过抽象套接字要求其重新投递 IBinder。
+     * 无需 Wi-Fi / 无需无线调试，直接通过 127.0.0.1 环回控制口（SELinux 100% 放行）找回活体 IBinder。
      */
     fun tryOfflineReattach(context: Context): Boolean {
         val ctx = context.applicationContext
         val token = ShellTokenStore.getOrCreateToken(ctx)
         return runCatching {
-            LocalSocket().use { sock ->
-                sock.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+            Socket().use { sock ->
+                sock.connect(InetSocketAddress("127.0.0.1", LocalShellDaemon.CONTROL_PORT), 600)
                 sock.soTimeout = 2500
-                val writer = PrintWriter(OutputStreamWriter(sock.outputStream, Charsets.UTF_8), true)
-                val reader = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8))
+                val writer = PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
                 writer.println("PING $token")
                 val pingResp = reader.readLine()?.trim().orEmpty()
                 if (!pingResp.startsWith("PONG")) {
@@ -123,20 +123,20 @@ object BuiltInAdbEngine {
                 val runningVer = pingParts.getOrNull(2)?.toIntOrNull() ?: 0
                 if (runningVer != BuildConfig.VERSION_CODE) {
                     LogBook.i("SHELL-ENG", "Stopping outdated daemon (runningVer=$runningVer, appVer=${BuildConfig.VERSION_CODE})")
-                    LocalSocket().use { stopSock ->
-                        stopSock.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                    Socket().use { stopSock ->
+                        stopSock.connect(InetSocketAddress("127.0.0.1", LocalShellDaemon.CONTROL_PORT), 600)
                         stopSock.soTimeout = 1500
-                        PrintWriter(OutputStreamWriter(stopSock.outputStream, Charsets.UTF_8), true).println("STOP $token")
-                        runCatching { stopSock.inputStream.bufferedReader().readLine() }
+                        PrintWriter(OutputStreamWriter(stopSock.getOutputStream(), Charsets.UTF_8), true).println("STOP $token")
+                        runCatching { stopSock.getInputStream().bufferedReader().readLine() }
                     }
                     return@runCatching false
                 }
                 // 版本一致，再发起 REATTACH 投递活体 IBinder
-                LocalSocket().use { reSock ->
-                    reSock.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                Socket().use { reSock ->
+                    reSock.connect(InetSocketAddress("127.0.0.1", LocalShellDaemon.CONTROL_PORT), 600)
                     reSock.soTimeout = 2500
-                    PrintWriter(OutputStreamWriter(reSock.outputStream, Charsets.UTF_8), true).println("REATTACH $token")
-                    val resp = BufferedReader(InputStreamReader(reSock.inputStream, Charsets.UTF_8)).readLine()?.trim().orEmpty()
+                    PrintWriter(OutputStreamWriter(reSock.getOutputStream(), Charsets.UTF_8), true).println("REATTACH $token")
+                    val resp = BufferedReader(InputStreamReader(reSock.getInputStream(), Charsets.UTF_8)).readLine()?.trim().orEmpty()
                     if (resp.startsWith("OK")) {
                         val pid = resp.split(' ').getOrNull(1)?.toIntOrNull() ?: -1
                         _state.value = _state.value.copy(
@@ -161,11 +161,11 @@ object BuiltInAdbEngine {
         val ctx = context.applicationContext
         val token = ShellTokenStore.getOrCreateToken(ctx)
         val ok = runCatching {
-            LocalSocket().use { sock ->
-                sock.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+            Socket().use { sock ->
+                sock.connect(InetSocketAddress("127.0.0.1", LocalShellDaemon.CONTROL_PORT), 600)
                 sock.soTimeout = 1500
-                val writer = PrintWriter(OutputStreamWriter(sock.outputStream, Charsets.UTF_8), true)
-                val reader = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8))
+                val writer = PrintWriter(OutputStreamWriter(sock.getOutputStream(), Charsets.UTF_8), true)
+                val reader = BufferedReader(InputStreamReader(sock.getInputStream(), Charsets.UTF_8))
                 writer.println("STOP $token")
                 reader.readLine()
                 true

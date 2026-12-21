@@ -18,16 +18,13 @@ import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.carcast.model.ControlPayload
-import com.carcast.shell.LocalShellDaemon
-import com.carcast.shell.ShellTokenStore
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
@@ -91,7 +88,7 @@ class AndroidScreenRtcEngine(
     private var audioRecord: AudioRecord? = null
     private var audioThread: Thread? = null
     @Volatile
-    private var shellAudioSocket: LocalSocket? = null
+    private var shellAudioPfd: ParcelFileDescriptor? = null
     private var syntheticThread: Thread? = null
 
     @Volatile
@@ -639,7 +636,7 @@ class AndroidScreenRtcEngine(
             }
         } else {
             // 仅当正在走 REMOTE_SUBMIX（会接管手机扬声器）时立即释放，让声音秒回手机/蓝牙
-            if (shellAudioSocket != null || isVirtualMode) {
+            if (shellAudioPfd != null || isVirtualMode) {
                 stopAudioCaptureOnly()
                 LogBook.i("AUDIO", "Released UID 2000 REMOTE_SUBMIX audio capture (returned to phone/BT)")
             }
@@ -650,8 +647,12 @@ class AndroidScreenRtcEngine(
     private fun stopAudioCaptureOnly() {
         audioRunning = false
         activeAudioCapturing = false
-        runCatching { shellAudioSocket?.close() }
-        shellAudioSocket = null
+        val hadShell = shellAudioPfd != null
+        runCatching { shellAudioPfd?.close() }
+        shellAudioPfd = null
+        if (hadShell) {
+            ShizukuManager.stopAudioStream()
+        }
         runCatching { audioRecord?.stop() }
         runCatching { audioRecord?.release() }
         audioRecord = null
@@ -667,38 +668,22 @@ class AndroidScreenRtcEngine(
         audioRunning = true
         activeAudioCapturing = true
 
-        val token = ShellTokenStore.getOrCreateToken(context)
         val thread = Thread({
-            var sock: LocalSocket? = null
+            var pfd: ParcelFileDescriptor? = null
             try {
-                val s = LocalSocket()
-                s.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
-                s.soTimeout = 5000
-                sock = s
-                shellAudioSocket = s
-
-                val out = s.outputStream
-                out.write("AUDIO_STREAM $token\n".toByteArray(Charsets.UTF_8))
-                out.flush()
-
-                // 逐字节读取首行响应（禁止用 BufferedReader，防止预读吞掉后续原始 PCM 字节）
-                val ins = s.inputStream
-                val header = StringBuilder()
-                while (header.length < 256) {
-                    val b = ins.read()
-                    if (b < 0 || b == '\n'.code) break
-                    if (b != '\r'.code) header.append(b.toChar())
-                }
-                val headerStr = header.toString().trim()
-                if (headerStr != "OK") {
-                    LogBook.w("AUDIO", "UID 2000 audio stream rejected: $headerStr")
+                val pipeRead = ShizukuManager.openAudioStream()
+                if (pipeRead == null) {
+                    val detail = ShizukuManager.getLastBridgeError()
+                    LogBook.w("AUDIO", "UID 2000 Binder audio pipe failed: $detail")
                     return@Thread
                 }
+                pfd = pipeRead
+                shellAudioPfd = pipeRead
+                LogBook.i("AUDIO", "UID 2000 REMOTE_SUBMIX Binder audio pipe active (48kHz stereo -> IMA-ADPCM)")
 
-                s.soTimeout = 4000
-                LogBook.i("AUDIO", "UID 2000 REMOTE_SUBMIX audio stream active (48kHz stereo -> IMA-ADPCM)")
+                val ins = ParcelFileDescriptor.AutoCloseInputStream(pipeRead)
                 val chunk = ByteArray(3840) // 20ms stereo Int16LE
-                while (audioRunning && shellAudioSocket === s) {
+                while (audioRunning && shellAudioPfd === pipeRead) {
                     var offset = 0
                     while (offset < chunk.size && audioRunning) {
                         val n = ins.read(chunk, offset, chunk.size - offset)
@@ -714,14 +699,15 @@ class AndroidScreenRtcEngine(
                 }
             } catch (t: Throwable) {
                 if (audioRunning) {
-                    LogBook.w("AUDIO", "UID 2000 audio stream ended: ${t.javaClass.simpleName}: ${t.message}")
+                    LogBook.w("AUDIO", "UID 2000 audio pipe ended: ${t.javaClass.simpleName}: ${t.message}")
                 }
             } finally {
-                if (shellAudioSocket === sock) {
-                    shellAudioSocket = null
+                if (shellAudioPfd === pfd) {
+                    shellAudioPfd = null
                     activeAudioCapturing = false
                 }
-                runCatching { sock?.close() }
+                runCatching { pfd?.close() }
+                ShizukuManager.stopAudioStream()
             }
         }, "CarCastShellAudio")
         thread.isDaemon = true

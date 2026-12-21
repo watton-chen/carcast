@@ -2,6 +2,7 @@ package com.carcast.shizuku
 
 import android.content.Context
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.view.MotionEvent
 import android.view.Surface
 import com.carcast.model.ControlPayload
@@ -222,6 +223,15 @@ object ShizukuManager {
     fun execShell(command: String): String {
         val svc = bridge ?: return "ERR: 内置 UID 2000 引擎未激活"
         return runCatching { svc.execShell(command) }.getOrElse { "ERR: ${it.message}" }
+    }
+
+    fun openAudioStream(): ParcelFileDescriptor? {
+        val svc = bridge ?: return null
+        return runCatching { svc.openAudioStream() }.getOrNull()
+    }
+
+    fun stopAudioStream() {
+        runCatching { bridge?.stopAudioStream() }
     }
 
     /**

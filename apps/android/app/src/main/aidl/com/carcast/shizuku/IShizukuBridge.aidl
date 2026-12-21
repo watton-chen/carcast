@@ -1,5 +1,6 @@
 package com.carcast.shizuku;
 
+import android.os.ParcelFileDescriptor;
 import android.view.Surface;
 
 interface IShizukuBridge {
@@ -81,4 +82,15 @@ interface IShizukuBridge {
      * 读取手机当前活跃媒体会话（dumpsys media_session）摘要，供车机主屏显示正在播放曲目。
      */
     String getNowPlayingSummary() = 17;
+
+    /**
+     * 在 UID 2000 (com.android.shell) 中以 REMOTE_SUBMIX 打开 48kHz 立体声系统内录，
+     * 并通过 Binder 传递跨 SELinux 域的内核管道读端（彻底免 Socket 权限拦截与零回音）。
+     */
+    ParcelFileDescriptor openAudioStream() = 18;
+
+    /**
+     * 立即停止 UID 2000 REMOTE_SUBMIX 系统内录并释放音频路由（秒回手机/车载蓝牙）。
+     */
+    void stopAudioStream() = 19;
 }

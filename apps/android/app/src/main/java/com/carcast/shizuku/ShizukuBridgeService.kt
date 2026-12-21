@@ -5,8 +5,12 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.InputEvent
@@ -38,6 +42,15 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     @Volatile
     private var lastErrorMsg: String = ""
 
+    @Volatile
+    private var audioStreamRunning: Boolean = false
+
+    @Volatile
+    private var activeAudioRecord: AudioRecord? = null
+
+    @Volatile
+    private var activeAudioWritePfd: ParcelFileDescriptor? = null
+
     @Keep
     constructor() : super()
 
@@ -47,6 +60,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun destroy() {
+        stopAudioStream()
         if (physicalScreenTurnedOff) {
             runCatching { setPhysicalScreenPower(true) }
         }
@@ -608,6 +622,139 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             if (injected) return true
         }
         return false
+    }
+
+    @SuppressLint("MissingPermission", "NewApi")
+    override fun openAudioStream(): ParcelFileDescriptor? {
+        stopAudioStream()
+        lastErrorMsg = ""
+
+        val sampleRate = 48000
+        val channelMask = AudioFormat.CHANNEL_IN_STEREO
+        val encoding = AudioFormat.ENCODING_PCM_16BIT
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding).coerceAtLeast(3840)
+        val format = AudioFormat.Builder()
+            .setEncoding(encoding)
+            .setSampleRate(sampleRate)
+            .setChannelMask(channelMask)
+            .build()
+
+        val errors = mutableListOf<String>()
+        val record = buildShellSubmixAudioRecord(format, minBuf * 4, errors)
+        if (record == null || record.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { record?.release() }
+            lastErrorMsg = "UID 2000 REMOTE_SUBMIX 初始化失败: ${errors.joinToString(" | ")}"
+            return null
+        }
+
+        val pipe = try {
+            ParcelFileDescriptor.createPipe()
+        } catch (t: Throwable) {
+            runCatching { record.release() }
+            lastErrorMsg = "createPipe 失败: ${t.message}"
+            return null
+        }
+
+        val readEnd = pipe[0]
+        val writeEnd = pipe[1]
+
+        try {
+            record.startRecording()
+        } catch (t: Throwable) {
+            runCatching { record.release() }
+            runCatching { readEnd.close() }
+            runCatching { writeEnd.close() }
+            lastErrorMsg = "startRecording 失败: ${t.javaClass.simpleName}: ${t.message}"
+            return null
+        }
+
+        activeAudioRecord = record
+        activeAudioWritePfd = writeEnd
+        audioStreamRunning = true
+
+        val writerThread = Thread({
+            val out = ParcelFileDescriptor.AutoCloseOutputStream(writeEnd)
+            val buf = ByteArray(3840) // 20ms @ 48kHz stereo Int16LE
+            try {
+                while (audioStreamRunning && activeAudioRecord === record) {
+                    val read = record.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        out.write(buf, 0, read)
+                    } else if (read < 0) {
+                        break
+                    }
+                }
+            } catch (_: Throwable) {
+                // 读端关闭（车机关声音或停止投屏）会正常触发 EPIPE 退出循环
+            } finally {
+                runCatching { out.close() }
+                runCatching { record.stop() }
+                runCatching { record.release() }
+                if (activeAudioRecord === record) {
+                    activeAudioRecord = null
+                    activeAudioWritePfd = null
+                    audioStreamRunning = false
+                }
+            }
+        }, "JYCastUid2000Audio")
+        writerThread.isDaemon = true
+        writerThread.start()
+
+        return readEnd
+    }
+
+    override fun stopAudioStream() {
+        audioStreamRunning = false
+        val rec = activeAudioRecord
+        val pfd = activeAudioWritePfd
+        activeAudioRecord = null
+        activeAudioWritePfd = null
+        runCatching { rec?.stop() }
+        runCatching { rec?.release() }
+        runCatching { pfd?.close() }
+    }
+
+    @SuppressLint("MissingPermission", "NewApi")
+    private fun buildShellSubmixAudioRecord(
+        format: AudioFormat,
+        bufferSizeBytes: Int,
+        errors: MutableList<String>
+    ): AudioRecord? {
+        val baseCtx = appContext ?: resolveSystemContext(errors)
+        val ctxCandidates = mutableListOf<Context?>()
+        if (baseCtx != null) {
+            runCatching {
+                val pkgCtx = baseCtx.createPackageContext(
+                    "com.android.shell",
+                    Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY
+                )
+                ctxCandidates += ShellFakeContext(pkgCtx)
+            }.onFailure { errors += "pkgCtx:${it.message}" }
+            ctxCandidates += ShellFakeContext(baseCtx)
+        }
+        ctxCandidates += null
+
+        for ((idx, candidateCtx) in ctxCandidates.withIndex()) {
+            try {
+                val builder = AudioRecord.Builder()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && candidateCtx != null) {
+                    builder.setContext(candidateCtx)
+                }
+                builder.setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
+                builder.setAudioFormat(format)
+                builder.setBufferSizeInBytes(bufferSizeBytes)
+                val rec = builder.build()
+                if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                    return rec
+                }
+                rec.release()
+                errors += "ctx#$idx:uninitialized"
+            } catch (t: Throwable) {
+                val cause = t.cause ?: t
+                errors += "ctx#$idx:${cause.javaClass.simpleName}:${cause.message}"
+            }
+        }
+        return null
     }
 
     @SuppressLint("PrivateApi")
