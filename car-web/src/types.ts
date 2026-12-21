@@ -32,6 +32,7 @@ export type InteractiveCarColor = 'purple' | 'white' | 'orange' | 'obsidian' | '
 export type MusicVisualizerStyle = 'rgb_border' | 'rgb_led_bar' | 'side_pillars' | 'vinyl_halo' | 'silk_wave';
 export type MusicVisualizerPalette = 'rainbow_rgb' | 'cover_sync' | 'ice_cyan' | 'jiyue_purple' | 'sunset_gold';
 export type JiyueCarModelId = 'jiyue_07' | 'jiyue_01' | 'custom_glb';
+export type CarStudioLighting = 'cyber_night' | 'glacier_day' | 'sunset_gold';
 
 export interface InteractiveWallpaperOptions {
   weatherMode: InteractiveWeatherMode;
@@ -41,6 +42,7 @@ export interface InteractiveWallpaperOptions {
   musicIntensity: number;
   carModel: JiyueCarModelId;
   carColor: InteractiveCarColor;
+  carStudioLighting: CarStudioLighting;
   carLights: boolean;
   carAiPulse: boolean;
   carSpoilerUp: boolean;
@@ -51,7 +53,7 @@ export interface InteractiveWallpaperOptions {
 export interface WallpaperAlbumItem {
   id: string;
   addedAt: number;
-  mediaType?: 'image' | 'video' | 'gif';
+  mediaType?: 'image' | 'video' | 'gif' | 'animated_webp';
   ext?: string;
   mimeType?: string;
 }

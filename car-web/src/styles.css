@@ -5918,3 +5918,250 @@ body.pf-interactive-active .pf-overlay.has-ia-overlay {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ===== v1.13.0 光学高光磨砂精修、共享滑动 Tab 胶囊、同源 Lottie 微动效、WebP 骨架淡入与 3D 进度胶囊 ===== */
+
+/* 1. 全站等宽防抖数字排版 */
+.dock-clock,
+.flux-time,
+.wp-clock-time,
+.cast-stats-badge,
+.wp-album-idx,
+.pf-clock-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 2. 光学磨砂顶部 1px 折光高光边（GPU 零重绘，适配深/雾影/浅/纯黑四主题） */
+.cos-flux-card,
+.cos-nav-card,
+.cos-now-card,
+.cos-cast-mini-card,
+.cos-app-stage,
+.cos-modal-card {
+  position: relative;
+}
+
+.cos-flux-card::before,
+.cos-nav-card::before,
+.cos-now-card::before,
+.cos-app-stage::before,
+.cos-modal-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  height: 1px;
+  pointer-events: none;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.34) 50%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0.72;
+  z-index: 2;
+}
+
+body.light .cos-flux-card::before,
+body.light .cos-nav-card::before,
+body.light .cos-now-card::before,
+body.light .cos-app-stage::before,
+body.light .cos-modal-card::before {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.96) 50%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0.95;
+}
+
+body.amoled .cos-flux-card::before,
+body.amoled .cos-nav-card::before,
+body.amoled .cos-now-card::before,
+body.amoled .cos-app-stage::before,
+body.amoled .cos-modal-card::before {
+  opacity: 0.32;
+}
+
+/* 3. 主舞台共享弹簧滑动指示胶囊（基于 offsetLeft + translate3d，无 box-shadow 动画） */
+.stage-tabs {
+  position: relative;
+}
+
+.stage-tab-slider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--cos-accent-bright), var(--cos-accent));
+  pointer-events: none;
+  opacity: 0;
+  z-index: 0;
+  will-change: transform, width;
+  transition: transform 0.28s var(--cos-ease-spring), width 0.28s var(--cos-ease-spring), opacity 0.18s ease;
+}
+
+.stage-tabs .stage-tab {
+  position: relative;
+  z-index: 1;
+}
+
+.stage-tabs .stage-tab.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+body.light .stage-tabs .stage-tab.active {
+  background: transparent !important;
+  color: #ffffff !important;
+}
+
+/* 4. 同源 Lottie 微动效槽位 */
+.fluid-lottie-slot {
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fluid-lottie-slot svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.vinyl-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.vinyl-wave-lottie {
+  width: 0;
+  height: 18px;
+  opacity: 0;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: width 0.22s var(--cos-ease-spring), opacity 0.22s ease;
+}
+
+.vinyl-wave-lottie.is-playing {
+  width: 18px;
+  opacity: 1;
+}
+
+.vinyl-wave-lottie svg {
+  width: 18px !important;
+  height: 18px !important;
+}
+
+.launching-lottie-orb {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.launching-lottie-orb svg {
+  width: 56px !important;
+  height: 56px !important;
+}
+
+/* 投屏等待页 Lottie 能量光环 */
+.cast-placeholder-orb {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cast-placeholder-lottie {
+  position: absolute;
+  inset: -12px;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.cast-placeholder-orb .cast-placeholder-logo {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+}
+
+/* 5. WebP 壁纸缩略图骨架闪烁与平滑淡入 */
+@keyframes wpSkeletonPulse {
+  0%, 100% { opacity: 0.48; }
+  50% { opacity: 0.85; }
+}
+
+.wp-album-img.wp-img-skeleton {
+  background: linear-gradient(135deg, rgba(139, 70, 247, 0.16), rgba(56, 189, 248, 0.12));
+  animation: wpSkeletonPulse 1.4s ease-in-out infinite;
+}
+
+.wp-album-img {
+  position: relative;
+  overflow: hidden;
+}
+
+.wp-album-img-el {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transform: scale(1.03);
+  transition: opacity 0.26s ease, transform 0.34s var(--cos-ease-spring);
+}
+
+.wp-album-img-el.is-loaded {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* 6. 3D 模型 Draco / Meshopt 加载状态浮层胶囊 */
+.cos-3d-status-pill {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 88;
+  padding: 9px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #f8fafc;
+  background: rgba(12, 16, 28, 0.76);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(139, 70, 247, 0.45);
+  pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s var(--cos-ease-spring);
+}
+
+.cos-3d-status-pill[data-state='ready'] {
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.cos-3d-status-pill[data-state='error'] {
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+.cos-3d-status-pill.is-fading {
+  opacity: 0;
+  transform: translate3d(-50%, -8px, 0);
+}
+
+/* 中等屏宽（<=1420px）下 2 列舒适排布，宽车机屏（2032px+）保持 3 列大气排布 */
+@media (max-width: 1420px) {
+  .cos-web-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

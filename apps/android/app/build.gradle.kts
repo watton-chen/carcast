@@ -13,8 +13,8 @@ android {
         applicationId = "com.carcast.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1121
-        versionName = "1.12.1"
+        versionCode = 1130
+        versionName = "1.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("zh", "en")
         ndk {
@@ -108,6 +108,9 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("org.bouncycastle:bcpkix-jdk15to18:1.81")
     implementation("org.conscrypt:conscrypt-android:2.5.3")
+
+    // 同源轻量 Lottie 微动效（与车机 Web 端共享 4 套极越光场 JSON，严守 LTPO 1Hz 暂停策略）
+    implementation("com.airbnb.android:lottie-compose:6.6.2")
 
     // Kotlin 序列化与协程
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

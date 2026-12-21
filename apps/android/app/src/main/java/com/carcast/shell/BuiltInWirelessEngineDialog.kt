@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import androidx.core.content.ContextCompat
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
 import com.carcast.ui.JiyueColors
+import com.carcast.ui.JiyueLottieMicro
 import com.carcast.ui.LocalLuminousPalette
 
 /**
@@ -210,10 +210,10 @@ fun BuiltInWirelessEngineDialog(
                                 color = statusBadgeColor
                             )
                             if (adbState.busy) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = JiyueColors.PurpleLight
+                                JiyueLottieMicro(
+                                    assetName = "link_handshake.json",
+                                    active = true,
+                                    size = 24.dp
                                 )
                             } else if (isReady && daemonPid > 0) {
                                 Text(

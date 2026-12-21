@@ -2,6 +2,30 @@ import type { WebTheme } from './theme';
 
 export type WebGLEffectMode = 'rain' | 'aurora' | 'snow' | 'clear' | 'fluid';
 
+/**
+ * 针对 4K 超宽车机屏（如 4064×1920）智能封顶 WebGL 片元缓冲区长边，
+ * 在硬件线性采样下保持肉眼近无损观感，同时将片元着色器像素量降低 ~75%，稳住 60fps 并防发烫。
+ */
+export function computeClampedGlBufferSize(
+  width: number,
+  height: number,
+  dpr: number,
+  maxLongEdge = 1920
+): { width: number; height: number } {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  const safeDpr = Math.max(0.5, Math.min(2, dpr || 1));
+  let rw = Math.max(1, Math.floor(safeW * safeDpr));
+  let rh = Math.max(1, Math.floor(safeH * safeDpr));
+  const longEdge = Math.max(rw, rh);
+  if (longEdge > maxLongEdge) {
+    const scale = maxLongEdge / longEdge;
+    rw = Math.max(1, Math.round(rw * scale));
+    rh = Math.max(1, Math.round(rh * scale));
+  }
+  return { width: rw, height: rh };
+}
+
 interface TrailPoint {
   x: number; // 0..1
   y: number; // 0..1
@@ -364,8 +388,7 @@ export class WebGLEffectRenderer {
 
   resize(width: number, height: number, dpr: number): void {
     if (!this.canvas || !this.gl) return;
-    const rw = Math.max(1, Math.floor(width * dpr));
-    const rh = Math.max(1, Math.floor(height * dpr));
+    const { width: rw, height: rh } = computeClampedGlBufferSize(width, height, dpr, 1920);
     if (this.canvas.width !== rw || this.canvas.height !== rh) {
       this.canvas.width = rw;
       this.canvas.height = rh;

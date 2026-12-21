@@ -3,6 +3,7 @@ package com.carcast.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,6 +49,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -56,6 +60,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -547,7 +554,33 @@ fun JiyueLogoBadge(
 }
 
 /**
- * 光场流体 顶部「流体云 Fluid Cloud」胶囊（带 LIVE 呼吸脉动光点 + 弹性按压动效）
+ * 顶部 1px 光学折光高光边（与车机 Web 座舱卡片材质统一，纯 Canvas 零额外布局开销）
+ */
+private fun Modifier.drawSpecularTopEdge(palette: LuminousPalette, horizontalInset: Dp = 18.dp): Modifier {
+    return this.drawWithContent {
+        drawContent()
+        val peakAlpha = when {
+            palette.isAmoled -> 0.14f
+            palette.isDark -> 0.24f
+            else -> 0.85f
+        }
+        val insetPx = horizontalInset.toPx().coerceAtMost(size.width * 0.25f)
+        val y = 1.dp.toPx() * 0.5f
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, Color.White.copy(alpha = peakAlpha), Color.Transparent),
+                startX = insetPx,
+                endX = (size.width - insetPx).coerceAtLeast(insetPx + 1f)
+            ),
+            start = Offset(insetPx, y),
+            end = Offset((size.width - insetPx).coerceAtLeast(insetPx + 1f), y),
+            strokeWidth = 1.dp.toPx()
+        )
+    }
+}
+
+/**
+ * 光场流体 顶部「流体云 Fluid Cloud」胶囊（带同源 Lottie LIVE 脉冲 + 弹性按压 + 触觉反馈）
  */
 @Composable
 fun LuminousFluidBanner(
@@ -559,6 +592,7 @@ fun LuminousFluidBanner(
     onToggleServer: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -566,21 +600,6 @@ fun LuminousFluidBanner(
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 520f),
         label = "fluidScale"
     )
-    // LTPO OLED 1Hz 静态节能：仅在 LIVE 投屏中启用指示点脉动，待机零空转
-    val dotScale = if (casting && !palette.isAmoled) {
-        val inf = rememberInfiniteTransition(label = "fluidPulse")
-        inf.animateFloat(
-            initialValue = 0.90f,
-            targetValue = 1.28f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "dotScale"
-        ).value
-    } else {
-        1f
-    }
     val borderColor by animateColorAsState(
         targetValue = if (casting) JiyueColors.PurpleLight.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.16f),
         animationSpec = tween(280),
@@ -591,7 +610,10 @@ fun LuminousFluidBanner(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onCopyUrl),
+            .clickable(interactionSource = interactionSource, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCopyUrl()
+            },
         shape = RoundedCornerShape(30.dp),
         color = Color.Transparent,
         shadowElevation = if (casting) 10.dp else 5.dp,
@@ -601,31 +623,29 @@ fun LuminousFluidBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.linearGradient(colors = listOf(JiyueColors.FluidDarkStart, JiyueColors.FluidDarkEnd)))
+                .drawSpecularTopEdge(palette)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             JiyueLogoBadge(size = 38.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .graphicsLayer {
-                                if (running || casting) {
-                                    scaleX = dotScale
-                                    scaleY = dotScale
-                                }
-                            }
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    casting -> JiyueColors.PurpleLight
-                                    running -> JiyueColors.Emerald
-                                    else -> Color(0xFF6B7280)
-                                }
-                            )
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (casting || running) {
+                        JiyueLottieMicro(
+                            assetName = if (casting) "cast_live.json" else "link_handshake.json",
+                            active = casting,
+                            size = 15.dp,
+                            speed = if (casting) 1.05f else 0.85f
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF6B7280))
+                        )
+                    }
                     Text(
                         text = statusLabel,
                         fontSize = 11.5.sp,
@@ -651,7 +671,10 @@ fun LuminousFluidBanner(
                     .size(42.dp)
                     .clip(CircleShape)
                     .background(if (running) JiyueColors.Purple else Color.White.copy(alpha = 0.13f))
-                    .clickable(onClick = onToggleServer),
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleServer()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 JiyueLineIcon(JiyueGlyph.POWER, tint = Color.White, size = 20.dp)
@@ -729,6 +752,7 @@ fun LuminousHeroStageCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Brush.linearGradient(colors = listOf(palette.heroStart, palette.heroEnd)))
+                .drawSpecularTopEdge(palette, horizontalInset = 22.dp)
         ) {
             // 卡片内部右上紫晕 + 左下微青光场（同 Web .cos-hero-stage）
             Canvas(modifier = Modifier.matchParentSize()) {
@@ -775,6 +799,7 @@ fun LuminousHeroStageCard(
                         fontSize = 46.sp,
                         fontWeight = FontWeight.ExtraLight,
                         letterSpacing = (-1.2).sp,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
                         color = palette.textPrimary
                     )
                     Text(
@@ -784,16 +809,25 @@ fun LuminousHeroStageCard(
                     )
                 }
 
-                // Web 座舱同款双环呼吸光球
+                // Web 座舱同款双环呼吸光球（LIVE 时叠加同源 Lottie 光环脉冲）
                 Box(
                     modifier = Modifier.size(92.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val r1 = (size.minDimension / 2f) * ring1Scale
-                        val r2 = (size.minDimension * 0.39f) * ring2Scale
-                        drawCircle(color = palette.orbRing1, radius = r1, style = Stroke(width = 2f))
-                        drawCircle(color = palette.orbRing2, radius = r2, style = Stroke(width = 1.6f))
+                    if (animateOrb) {
+                        JiyueLottieMicro(
+                            assetName = "cast_live.json",
+                            active = true,
+                            size = 92.dp,
+                            speed = 0.9f
+                        )
+                    } else {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r1 = (size.minDimension / 2f) * ring1Scale
+                            val r2 = (size.minDimension * 0.39f) * ring2Scale
+                            drawCircle(color = palette.orbRing1, radius = r1, style = Stroke(width = 2f))
+                            drawCircle(color = palette.orbRing2, radius = r2, style = Stroke(width = 1.6f))
+                        }
                     }
                     JiyueLogoBadge(size = 52.dp)
                 }
@@ -818,6 +852,7 @@ fun LuminousControlTile(
     onClick: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -835,7 +870,10 @@ fun LuminousControlTile(
         modifier = modifier
             .height(if (tall) 124.dp else 84.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .clickable(interactionSource = interactionSource, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         shape = RoundedCornerShape(26.dp),
         color = if (active) Color.Transparent else palette.card,
         shadowElevation = if (active) 8.dp else if (palette.isDark) 0.dp else 2.dp,
@@ -845,8 +883,11 @@ fun LuminousControlTile(
             Modifier
                 .fillMaxSize()
                 .background(Brush.linearGradient(colors = activeGradient))
+                .drawSpecularTopEdge(palette)
         } else {
-            Modifier.fillMaxSize()
+            Modifier
+                .fillMaxSize()
+                .drawSpecularTopEdge(palette)
         }
 
         if (tall) {
@@ -970,7 +1011,10 @@ fun JiyueSurfaceCard(
         shadowElevation = if (palette.isDark) 0.dp else 1.5.dp,
         border = BorderStroke(0.6.dp, resolvedBorder)
     ) {
-        Column(content = content)
+        Column(
+            modifier = Modifier.drawSpecularTopEdge(palette, horizontalInset = 16.dp),
+            content = content
+        )
     }
 }
 
@@ -1074,6 +1118,7 @@ fun LuminousCircleIconButton(
     tint: Color? = null
 ) {
     val palette = LocalLuminousPalette.current
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1085,7 +1130,10 @@ fun LuminousCircleIconButton(
         modifier = Modifier
             .size(40.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .clickable(interactionSource = interactionSource, indication = null) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         shape = CircleShape,
         color = palette.card,
         shadowElevation = if (palette.isDark) 0.dp else 2.dp,
@@ -1098,7 +1146,7 @@ fun LuminousCircleIconButton(
 }
 
 /**
- * 光场流体 底部悬浮凝光药丸导航栏（深/浅模式平滑过渡 + 弹性按压）
+ * 光场流体 底部悬浮凝光药丸导航栏（弹簧滑动指示药丸 + 细腻触觉反馈 + 深/浅模式平滑过渡）
  */
 @Composable
 fun LuminousFloatingNavBar(
@@ -1106,6 +1154,7 @@ fun LuminousFloatingNavBar(
     onSelect: (Int) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptic = LocalHapticFeedback.current
     val items = listOf(
         Triple(0, "首页", JiyueGlyph.MIRROR_CAST),
         Triple(1, "桌面", JiyueGlyph.PORTAL),
@@ -1126,53 +1175,71 @@ fun LuminousFloatingNavBar(
             shadowElevation = if (palette.isDark) 8.dp else 10.dp,
             border = BorderStroke(0.7.dp, palette.border)
         ) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+                    .drawSpecularTopEdge(palette, horizontalInset = 24.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                items.forEach { (idx, label, glyph) ->
-                    val selected = idx == currentTab
-                    val pillBg by animateColorAsState(
-                        targetValue = if (selected) palette.navSelectedBg else Color.Transparent,
-                        animationSpec = tween(220),
-                        label = "navPillBg"
-                    )
-                    val activeTint = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) activeTint else palette.textSecondary,
-                        animationSpec = tween(220),
-                        label = "navTint"
-                    )
-                    val interactionSource = remember { MutableInteractionSource() }
-                    val pressed by interactionSource.collectIsPressedAsState()
-                    val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.94f else 1f,
-                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 540f),
-                        label = "navItemScale"
-                    )
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .graphicsLayer { scaleX = scale; scaleY = scale }
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(pillBg)
-                            .clickable(interactionSource = interactionSource, indication = null) { onSelect(idx) }
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        JiyueLineIcon(glyph = glyph, tint = contentColor, size = 18.dp)
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = label,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1
+                val itemWidth = maxWidth / items.size
+                val indicatorOffset by animateDpAsState(
+                    targetValue = itemWidth * currentTab.coerceIn(0, items.lastIndex),
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                    label = "navSlideIndicator"
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = indicatorOffset)
+                        .width(itemWidth)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.navSelectedBg)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items.forEach { (idx, label, glyph) ->
+                        val selected = idx == currentTab
+                        val activeTint = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                        val contentColor by animateColorAsState(
+                            targetValue = if (selected) activeTint else palette.textSecondary,
+                            animationSpec = tween(220),
+                            label = "navTint"
                         )
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val pressed by interactionSource.collectIsPressedAsState()
+                        val scale by animateFloatAsState(
+                            targetValue = if (pressed) 0.94f else 1f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = 540f),
+                            label = "navItemScale"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .graphicsLayer { scaleX = scale; scaleY = scale }
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(interactionSource = interactionSource, indication = null) {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(idx)
+                                    }
+                                },
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            JiyueLineIcon(glyph = glyph, tint = contentColor, size = 18.dp)
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = contentColor,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

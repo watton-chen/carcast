@@ -243,7 +243,11 @@ export function isVideoWallpaperItem(item?: WallpaperAlbumItem | null): boolean 
 }
 
 export function isGifWallpaperItem(item?: WallpaperAlbumItem | null): boolean {
-  return item?.mediaType === 'gif';
+  return item?.mediaType === 'gif' || item?.mediaType === 'animated_webp';
+}
+
+export function isAnimatedWebpWallpaperItem(item?: WallpaperAlbumItem | null): boolean {
+  return item?.mediaType === 'animated_webp';
 }
 
 export function resolveActiveAlbumItem(config: Pick<PortalConfig, 'wallpaper' | 'activeWallpaperId'>): WallpaperAlbumItem | undefined {

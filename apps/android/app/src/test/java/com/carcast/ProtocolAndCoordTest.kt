@@ -127,4 +127,13 @@ class ProtocolAndCoordTest {
         assertTrue(SecurityGuard.isOriginAllowed("http://192.168.43.1:8889", "192.168.43.1:8889"))
         assertFalse(SecurityGuard.isOriginAllowed("https://evil.example.com", "192.168.43.1:8889"))
     }
+
+    @Test
+    fun mimeTypeCoversDracoWasmGlbAndWebpAssets() {
+        assertEquals("application/wasm", NetworkUtils.mimeType("draco/draco_decoder.wasm"))
+        assertEquals("model/gltf-binary", NetworkUtils.mimeType("car_model.glb"))
+        assertEquals("model/gltf+json", NetworkUtils.mimeType("scene.gltf"))
+        assertEquals("image/webp", NetworkUtils.mimeType("wp_01_thumb.webp"))
+        assertEquals("image/gif", NetworkUtils.mimeType("live.gif"))
+    }
 }

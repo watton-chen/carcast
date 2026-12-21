@@ -23,10 +23,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -81,13 +83,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -651,9 +657,15 @@ private fun CarCastMainScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 targetState = tab,
                 transitionSpec = {
+                    val forward = targetState >= initialState
+                    val enterOffset: (Int) -> Int = { if (forward) it / 16 else -it / 16 }
+                    val exitOffset: (Int) -> Int = { if (forward) -it / 24 else it / 24 }
                     (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 24 })
-                        .togetherWith(fadeOut(tween(140)))
+                        slideInHorizontally(tween(250, easing = FastOutSlowInEasing), enterOffset))
+                        .togetherWith(
+                            fadeOut(tween(150)) +
+                                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing), exitOffset)
+                        )
                 },
                 label = "tabTransition"
             ) { activeTab ->
@@ -1634,8 +1646,14 @@ private fun PortalEditorTab(
                 }
                 if (prefs.customCarModelConfigured && prefs.customCarModelName.isNotBlank()) {
                     Text(
-                        "已托管自定义 3D 车模：${prefs.customCarModelName}",
+                        "已托管自定义 3D 车模：${prefs.customCarModelName}（已开启离线 Draco / Meshopt 秒解码）",
                         fontSize = 11.5.sp,
+                        color = palette.textSecondary
+                    )
+                } else {
+                    Text(
+                        "3D 车展支持离线 Draco / Meshopt 压缩 .glb（20MB 模型压至 2-3MB 秒开）",
+                        fontSize = 11.sp,
                         color = palette.textSecondary
                     )
                 }
@@ -2792,6 +2810,7 @@ private fun WallpaperThumbTile(
     onRemove: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptic = LocalHapticFeedback.current
     val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = item.id, key2 = version) {
         value = withContext(Dispatchers.IO) {
             if (file == null || !file.exists() || !file.isFile) return@withContext null
@@ -2807,10 +2826,15 @@ private fun WallpaperThumbTile(
             }.getOrNull()
         }
     }
+    val imgAlpha by animateFloatAsState(
+        targetValue = if (thumb != null) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "thumbFade"
+    )
 
     Box(
         modifier = Modifier
-            .size(width = 92.dp, height = 60.dp)
+            .size(width = 96.dp, height = 62.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(palette.cardSubtle)
             .border(
@@ -2818,7 +2842,10 @@ private fun WallpaperThumbTile(
                 color = if (selected) JiyueColors.PurpleLight else palette.border,
                 shape = RoundedCornerShape(14.dp)
             )
-            .clickable(onClick = onSelect)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSelect()
+            }
     ) {
         val img = thumb
         if (img != null) {
@@ -2826,15 +2853,32 @@ private fun WallpaperThumbTile(
                 bitmap = img,
                 contentDescription = "壁纸缩略图",
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = imgAlpha }
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.36f))
+                        )
+                    )
             )
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("壁纸", fontSize = 10.sp, color = palette.textSecondary)
+                Text("WebP", fontSize = 10.sp, color = palette.textSecondary)
             }
         }
 
-        if (item.mediaType == "video" || item.mediaType == "gif") {
+        val mediaBadgeLabel = when (item.mediaType) {
+            "video" -> "视频"
+            "animated_webp" -> "动图"
+            "gif" -> "GIF"
+            else -> null
+        }
+        if (mediaBadgeLabel != null) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -2844,7 +2888,7 @@ private fun WallpaperThumbTile(
                     .padding(horizontal = 5.dp, vertical = 1.dp)
             ) {
                 Text(
-                    if (item.mediaType == "video") "视频" else "GIF",
+                    mediaBadgeLabel,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White

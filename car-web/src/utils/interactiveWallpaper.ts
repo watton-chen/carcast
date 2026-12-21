@@ -1,4 +1,5 @@
 import type {
+  CarStudioLighting,
   InteractiveCarColor,
   InteractiveOverlayId,
   InteractiveWallpaperOptions,
@@ -121,6 +122,12 @@ export const CAR_COLOR_OPTIONS: ReadonlyArray<{ id: InteractiveCarColor; label: 
   { id: 'obsidian', label: '极夜黑' }
 ];
 
+export const CAR_STUDIO_LIGHTING_OPTIONS: ReadonlyArray<{ id: CarStudioLighting; label: string }> = [
+  { id: 'cyber_night', label: '星夜展厅' },
+  { id: 'glacier_day', label: '冰川柔光' },
+  { id: 'sunset_gold', label: '落日金辉' }
+];
+
 const OPTIONS_STORAGE_KEY = 'jycast_interactive_wp_opts_v2';
 
 export const DEFAULT_INTERACTIVE_OPTIONS: InteractiveWallpaperOptions = {
@@ -131,6 +138,7 @@ export const DEFAULT_INTERACTIVE_OPTIONS: InteractiveWallpaperOptions = {
   musicIntensity: 0.88,
   carModel: 'jiyue_07',
   carColor: 'purple',
+  carStudioLighting: 'cyber_night',
   carLights: true,
   carAiPulse: true,
   carSpoilerUp: true,
@@ -188,6 +196,12 @@ export function loadInteractiveWallpaperOptions(): InteractiveWallpaperOptions {
       parsed.carColor === 'ice'
         ? parsed.carColor
         : DEFAULT_INTERACTIVE_OPTIONS.carColor;
+    const carStudioLighting: CarStudioLighting =
+      parsed.carStudioLighting === 'cyber_night' ||
+      parsed.carStudioLighting === 'glacier_day' ||
+      parsed.carStudioLighting === 'sunset_gold'
+        ? parsed.carStudioLighting
+        : DEFAULT_INTERACTIVE_OPTIONS.carStudioLighting;
     const clamp01 = (v: unknown, fb: number) =>
       typeof v === 'number' && Number.isFinite(v) ? Math.max(0.35, Math.min(1.0, v)) : fb;
 
@@ -199,6 +213,7 @@ export function loadInteractiveWallpaperOptions(): InteractiveWallpaperOptions {
       musicIntensity: clamp01(parsed.musicIntensity, DEFAULT_INTERACTIVE_OPTIONS.musicIntensity),
       carModel,
       carColor,
+      carStudioLighting,
       carLights: typeof parsed.carLights === 'boolean' ? parsed.carLights : DEFAULT_INTERACTIVE_OPTIONS.carLights,
       carAiPulse: typeof parsed.carAiPulse === 'boolean' ? parsed.carAiPulse : DEFAULT_INTERACTIVE_OPTIONS.carAiPulse,
       carSpoilerUp: typeof parsed.carSpoilerUp === 'boolean' ? parsed.carSpoilerUp : DEFAULT_INTERACTIVE_OPTIONS.carSpoilerUp,
@@ -552,6 +567,7 @@ export class InteractiveWallpaperManager {
       const mod = await import('./threeCarShowcase');
       if (!this.car3dHost) return;
       const inst = new mod.ThreeCarShowcase();
+      inst.setModelStatusListener((status) => this.updateCarModelBadge(status.state, status.detail));
       if (inst.mount(this.car3dHost)) {
         this.threeCar = inst;
         inst.resize(this.width, this.height);
@@ -565,6 +581,32 @@ export class InteractiveWallpaperManager {
       // Three.js unavailable fallback
     } finally {
       this.threeLoading = false;
+    }
+  }
+
+  private updateCarModelBadge(state: 'idle' | 'loading' | 'ready' | 'error', detail?: string): void {
+    const id = 'jyCar3dStatusPill';
+    let pill = document.getElementById(id);
+    if (state === 'idle' || !detail) {
+      pill?.remove();
+      return;
+    }
+    if (!pill) {
+      pill = document.createElement('div');
+      pill.id = id;
+      pill.className = 'cos-3d-status-pill';
+      document.body.appendChild(pill);
+    }
+    pill.dataset.state = state;
+    pill.textContent = detail;
+    if (state === 'ready' || state === 'error') {
+      window.setTimeout(() => {
+        const el = document.getElementById(id);
+        if (el && el.dataset.state === state) {
+          el.classList.add('is-fading');
+          window.setTimeout(() => el.remove(), 350);
+        }
+      }, state === 'ready' ? 2400 : 3800);
     }
   }
 

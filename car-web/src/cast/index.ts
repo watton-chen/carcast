@@ -21,6 +21,7 @@ import {
 } from '../utils/floatingSnap';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
+import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
 import { PcmStreamPlayer } from '../utils/pcmPlayer';
 import { safeLocalStorage } from '../utils/storage';
 import type { CarCastWsClient } from '../utils/wsClient';
@@ -117,6 +118,7 @@ export class CastView {
   private currentScreenOff = false;
   private currentVirtualDpi = 200;
   private forceLandscapeOn = true;
+  private placeholderLottie: LottieMicroHandle | null = null;
 
   private dockState: FabDockState = loadDockState();
   private isMirrorNavMode = false;
@@ -173,6 +175,10 @@ export class CastView {
   constructor(opts: CastViewOptions) {
     this.opts = opts;
     this.buildDom();
+    this.placeholderLottie = mountLottieMicro(document.getElementById('castPlaceholderLottie'), 'cast_live', {
+      active: true,
+      speed: 0.9
+    });
     this.bindEvents();
     this.syncHostCapabilities(this.opts.getInfo());
     this.applyDockedPosition(false);
@@ -190,7 +196,10 @@ export class CastView {
         <div class="cast-touch-layer" id="castTouchLayer"></div>
 
         <div class="cast-placeholder" id="castPlaceholder">
-          <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
+          <div class="cast-placeholder-orb">
+            <div class="cast-placeholder-lottie" id="castPlaceholderLottie" aria-hidden="true"></div>
+            <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
+          </div>
           <h2 id="castPlaceholderTitle">等待手机开始投屏</h2>
           <p id="castPlaceholderDesc">请在手机 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
           <div class="cast-placeholder-actions">
@@ -1605,6 +1614,8 @@ export class CastView {
   }
 
   destroy(): void {
+    this.placeholderLottie?.destroy();
+    this.placeholderLottie = null;
     this.opts.ws.sendJson({ type: 'rtc_leave' });
     this.closePeer();
     this.pcmPlayer.destroy();

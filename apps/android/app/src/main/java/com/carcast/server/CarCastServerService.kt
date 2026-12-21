@@ -829,13 +829,13 @@ class CarCastServerService : Service() {
                         call.respondText("Bad Request", status = HttpStatusCode.BadRequest)
                         return@get
                     }
-                    val png = loadAppIconPng(pkg)
-                    if (png == null) {
+                    val iconBytes = loadAppIconWebp(pkg)
+                    if (iconBytes == null) {
                         call.respondText("Not Found", status = HttpStatusCode.NotFound)
                         return@get
                     }
-                    call.response.header(HttpHeaders.CacheControl, "public, max-age=3600")
-                    call.respondBytes(png, ContentType.Image.PNG)
+                    call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
+                    call.respondBytes(iconBytes, ContentType.parse("image/webp"))
                 }
 
                 post("/api/apps/launch") {
@@ -979,13 +979,13 @@ class CarCastServerService : Service() {
                         call.respondText("Bad Request", status = HttpStatusCode.BadRequest)
                         return@get
                     }
-                    val png = loadAppIconPng(pkg)
-                    if (png == null) {
+                    val iconBytes = loadAppIconWebp(pkg)
+                    if (iconBytes == null) {
                         call.respondText("Not Found", status = HttpStatusCode.NotFound)
                         return@get
                     }
-                    call.response.header(HttpHeaders.CacheControl, "public, max-age=3600")
-                    call.respondBytes(png, ContentType.Image.PNG)
+                    call.response.header(HttpHeaders.CacheControl, "public, max-age=86400")
+                    call.respondBytes(iconBytes, ContentType.parse("image/webp"))
                 }
 
                 post("/api/shizuku/launch") {
@@ -1539,17 +1539,23 @@ class CarCastServerService : Service() {
         return true
     }
 
-    private fun loadAppIconPng(packageName: String): ByteArray? {
+    @Suppress("DEPRECATION")
+    private fun loadAppIconWebp(packageName: String): ByteArray? {
         iconCache[packageName]?.let { return it }
         return runCatching {
             val drawable = packageManager.getApplicationIcon(packageName)
-            val size = 72
+            val size = 84
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
             drawable.setBounds(0, 0, size, size)
             drawable.draw(canvas)
             val out = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
+            val fmt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                Bitmap.CompressFormat.WEBP
+            }
+            bmp.compress(fmt, 88, out)
             bmp.recycle()
             val bytes = out.toByteArray()
             if (iconCache.size < 120) {

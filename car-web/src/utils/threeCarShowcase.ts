@@ -1,8 +1,107 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { InteractiveCarColor, InteractiveWallpaperOptions, JiyueCarModelId } from '../types';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type {
+  CarStudioLighting,
+  InteractiveCarColor,
+  InteractiveWallpaperOptions,
+  JiyueCarModelId
+} from '../types';
 import { appendPinQuery } from './auth';
+
+export interface CarModelLoadStatus {
+  state: 'idle' | 'loading' | 'ready' | 'error';
+  progress?: number;
+  detail?: string;
+}
+
+export interface StudioLightingSpec {
+  id: CarStudioLighting;
+  label: string;
+  exposure: number;
+  bgHex: number;
+  ambientHex: number;
+  ambientIntensity: number;
+  keyHex: number;
+  keyIntensity: number;
+  rimHex: number;
+  rimIntensity: number;
+  fillHex: number;
+  fillIntensity: number;
+  stripMainHex: number;
+  stripSideHex: number;
+  floorRingHex: number;
+}
+
+export const CAR_STUDIO_LIGHTING_SPECS: Record<CarStudioLighting, StudioLightingSpec> = {
+  cyber_night: {
+    id: 'cyber_night',
+    label: '星夜展厅',
+    exposure: 1.2,
+    bgHex: 0x050914,
+    ambientHex: 0xdbeafe,
+    ambientIntensity: 0.44,
+    keyHex: 0xffffff,
+    keyIntensity: 2.25,
+    rimHex: 0x7dd3fc,
+    rimIntensity: 1.55,
+    fillHex: 0xa855f7,
+    fillIntensity: 1.35,
+    stripMainHex: 0xf8fbff,
+    stripSideHex: 0x7dd3fc,
+    floorRingHex: 0x8b5cf6
+  },
+  glacier_day: {
+    id: 'glacier_day',
+    label: '冰川柔光',
+    exposure: 1.28,
+    bgHex: 0x0f172a,
+    ambientHex: 0xf8fafc,
+    ambientIntensity: 0.68,
+    keyHex: 0xffffff,
+    keyIntensity: 2.55,
+    rimHex: 0xbae6fd,
+    rimIntensity: 1.3,
+    fillHex: 0xe0e7ff,
+    fillIntensity: 1.15,
+    stripMainHex: 0xffffff,
+    stripSideHex: 0xe0f2fe,
+    floorRingHex: 0x38bdf8
+  },
+  sunset_gold: {
+    id: 'sunset_gold',
+    label: '落日金辉',
+    exposure: 1.22,
+    bgHex: 0x120a16,
+    ambientHex: 0xfef3c7,
+    ambientIntensity: 0.48,
+    keyHex: 0xffe8c2,
+    keyIntensity: 2.35,
+    rimHex: 0xfb923c,
+    rimIntensity: 1.65,
+    fillHex: 0xc084fc,
+    fillIntensity: 1.25,
+    stripMainHex: 0xfff1d6,
+    stripSideHex: 0xfdba74,
+    floorRingHex: 0xf59e0b
+  }
+};
+
+/**
+ * 针对超宽车机屏（如 4064×1920）智能封顶 Three.js DPR，兼顾高清锐利与 60fps 温控。
+ */
+export function compute3dPixelRatio(width: number, height: number, rawDpr: number): number {
+  const safeW = Math.max(320, width);
+  const safeH = Math.max(240, height);
+  const capped = Math.min(Math.max(1, rawDpr || 1), 1.5);
+  const maxPixels = 2_250_000; // 约等效 1920×1170 像素预算
+  const area = safeW * safeH;
+  if (area * capped * capped <= maxPixels) {
+    return capped;
+  }
+  return Math.max(0.75, Math.min(capped, Math.sqrt(maxPixels / area)));
+}
 
 export const JIYUE_PAINT_PALETTE: Record<
   InteractiveCarColor,
@@ -244,15 +343,103 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   c.width = 256;
   c.height = 512;
   const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(128, 256, 28, 128, 256, 126);
-  g.addColorStop(0, 'rgba(0,0,0,0.78)');
-  g.addColorStop(0.55, 'rgba(0,0,0,0.42)');
-  g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g;
+  ctx.clearRect(0, 0, 256, 512);
+
+  // 外层大范围柔和环境光遮蔽（AO）衰减
+  const outer = ctx.createRadialGradient(128, 256, 32, 128, 256, 126);
+  outer.addColorStop(0, 'rgba(2, 6, 18, 0.56)');
+  outer.addColorStop(0.55, 'rgba(2, 6, 18, 0.28)');
+  outer.addColorStop(1, 'rgba(2, 6, 18, 0)');
+  ctx.fillStyle = outer;
   ctx.fillRect(0, 0, 256, 512);
+
+  // 内层贴地核心深影（模拟底盘与四轮近地遮挡）
+  ctx.save();
+  ctx.translate(128, 256);
+  ctx.scale(0.68, 1.58);
+  const core = ctx.createRadialGradient(0, 0, 12, 0, 0, 108);
+  core.addColorStop(0, 'rgba(0, 0, 0, 0.88)');
+  core.addColorStop(0.62, 'rgba(0, 0, 0, 0.52)');
+  core.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, 110, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   const tex = new THREE.CanvasTexture(c);
   tex.needsUpdate = true;
   return tex;
+}
+
+function createGlowSpriteTexture(r: number, g: number, b: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, `rgba(255, 255, 255, 0.96)`);
+  grad.addColorStop(0.22, `rgba(${r}, ${g}, ${b}, 0.72)`);
+  grad.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.22)`);
+  grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * 专用汽车摄影棚柔光箱环境场景（供 PMREMGenerator 烘焙成高精车漆反射贴图）
+ * 相比通用 RoomEnvironment，能在溜背车顶与腰线上投出真实展厅级“双条形高光带”。
+ */
+function buildAutomotiveStudioEnvScene(spec: StudioLightingSpec): THREE.Scene {
+  const env = new THREE.Scene();
+  env.background = new THREE.Color(spec.bgHex);
+
+  const mainStripMat = new THREE.MeshBasicMaterial({ color: spec.stripMainHex });
+  mainStripMat.color.multiplyScalar(3.4);
+
+  const sideStripMat = new THREE.MeshBasicMaterial({ color: spec.stripSideHex });
+  sideStripMat.color.multiplyScalar(2.4);
+
+  const accentStripMat = new THREE.MeshBasicMaterial({ color: spec.floorRingHex });
+  accentStripMat.color.multiplyScalar(1.9);
+
+  // 顶部双长条形汽车柔光箱灯带
+  for (const zOff of [-2.4, 2.4]) {
+    const overhead = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.35), mainStripMat);
+    overhead.position.set(0, 6.8, zOff);
+    overhead.rotation.x = Math.PI / 2;
+    env.add(overhead);
+  }
+
+  // 车头与车尾柔和穹顶补光板
+  const frontPanel = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.6), sideStripMat);
+  frontPanel.position.set(9.5, 3.2, 0);
+  frontPanel.rotation.y = -Math.PI / 2;
+  env.add(frontPanel);
+
+  const rearPanel = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.2), accentStripMat);
+  rearPanel.position.set(-9.5, 2.8, 0);
+  rearPanel.rotation.y = Math.PI / 2;
+  env.add(rearPanel);
+
+  // 车侧腰线水平反光灯带（赋予车身侧裙与翼子板流动金属光泽）
+  for (const side of [-1, 1]) {
+    const flank = new THREE.Mesh(new THREE.PlaneGeometry(13, 0.95), sideStripMat);
+    flank.position.set(0, 2.15, side * 7.8);
+    flank.rotation.y = side > 0 ? Math.PI : 0;
+    env.add(flank);
+  }
+
+  // 地台微光环反射
+  const floorRing = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.4, 48), accentStripMat);
+  floorRing.rotation.x = -Math.PI / 2;
+  floorRing.position.y = -0.2;
+  env.add(floorRing);
+
+  return env;
 }
 
 function createHeadlightBeamTexture(): THREE.CanvasTexture {
@@ -297,27 +484,44 @@ export class ThreeCarShowcase {
   private builtInGroup: THREE.Group | null = null;
   private customGlbGroup: THREE.Group | null = null;
   private studioGroup: THREE.Group | null = null;
+  private studioFloorMesh: THREE.Mesh | null = null;
+  private contactShadowMesh: THREE.Mesh | null = null;
   private windGroup: THREE.Group | null = null;
 
-  // Dynamic PBR refs
+  // Dynamic light & PBR refs
+  private ambientLight: THREE.AmbientLight | null = null;
+  private keyLight: THREE.DirectionalLight | null = null;
+  private rimLight: THREE.DirectionalLight | null = null;
+  private fillLight: THREE.PointLight | null = null;
   private bodyMat: THREE.MeshPhysicalMaterial | null = null;
   private caliperMat: THREE.MeshStandardMaterial | null = null;
   private drlMat: THREE.MeshStandardMaterial | null = null;
   private aiPulseMat: THREE.MeshStandardMaterial | null = null;
   private tailMat: THREE.MeshStandardMaterial | null = null;
   private beamGroup: THREE.Group | null = null;
+  private glowSpritesGroup: THREE.Group | null = null;
   private spoilerMesh: THREE.Object3D | null = null;
   private wheels: THREE.Object3D[] = [];
   private windLines: THREE.Line[] = [];
+  private dracoLoader: DRACOLoader | null = null;
+  private onModelStatus: ((status: CarModelLoadStatus) => void) | null = null;
 
   private activeModelId: JiyueCarModelId = 'jiyue_07';
+  private activeLighting: CarStudioLighting = 'cyber_night';
   private loadedGlbVersion = -1;
   private yaw = -0.62;
+  private targetYaw = -0.62;
   private pitch = 0.24;
+  private targetPitch = 0.24;
   private yawVel = 0.0028;
+  private modelPopScale = 1;
   private spoilerProgress = 0;
   private animT = 0;
   private mounted = false;
+
+  setModelStatusListener(listener: ((status: CarModelLoadStatus) => void) | null): void {
+    this.onModelStatus = listener;
+  }
 
   mount(host: HTMLElement): boolean {
     this.host = host;
@@ -327,9 +531,11 @@ export class ThreeCarShowcase {
         antialias: true,
         powerPreference: 'high-performance'
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      const initW = host.clientWidth || window.innerWidth || 1280;
+      const initH = host.clientHeight || window.innerHeight || 720;
+      renderer.setPixelRatio(compute3dPixelRatio(initW, initH, window.devicePixelRatio || 1));
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = CAR_STUDIO_LIGHTING_SPECS.cyber_night.exposure;
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.domElement.className = 'cos-wallpaper-3d-canvas';
 
@@ -340,33 +546,35 @@ export class ThreeCarShowcase {
       const scene = new THREE.Scene();
       this.scene = scene;
 
-      // 专业影棚柔光箱环境贴图（赋予车漆与全景玻璃真实流动反射）
+      // 专业汽车摄影棚柔光箱环境贴图（赋予车漆与全景玻璃真实双条形高光带）
       const pmrem = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      this.envRT = pmrem.fromScene(roomEnv, 0.04);
-      scene.environment = this.envRT.texture;
-      roomEnv.dispose();
       this.pmrem = pmrem;
 
       const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 60);
       camera.position.set(0, 2.0, 7.6);
       this.camera = camera;
 
-      // 三点汽车摄影棚布光（主柔光顶灯 + 轮廓冷光 + 暖色补光）
-      const amb = new THREE.AmbientLight(0xdbeafe, 0.42);
+      // 三点汽车摄影棚布光（主柔光顶灯 + 轮廓冷光 + 氛围补光）
+      const amb = new THREE.AmbientLight(0xdbeafe, 0.44);
       scene.add(amb);
+      this.ambientLight = amb;
 
-      const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.25);
       keyLight.position.set(5, 8, 6);
       scene.add(keyLight);
+      this.keyLight = keyLight;
 
-      const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.45);
+      const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.55);
       rimLight.position.set(-6, 4.5, -5);
       scene.add(rimLight);
+      this.rimLight = rimLight;
 
-      const fillLight = new THREE.PointLight(0xa855f7, 1.2, 18);
+      const fillLight = new THREE.PointLight(0xa855f7, 1.35, 18);
       fillLight.position.set(0, 3.2, -5.5);
       scene.add(fillLight);
+      this.fillLight = fillLight;
+
+      this.applyStudioLighting('cyber_night');
 
       this.rootGroup = new THREE.Group();
       scene.add(this.rootGroup);
@@ -378,12 +586,50 @@ export class ThreeCarShowcase {
       this.rootGroup.add(this.windGroup);
 
       this.rebuildBuiltInModel('jiyue_07');
-      this.resize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight);
+      this.resize(initW, initH);
       this.mounted = true;
       return true;
     } catch {
       this.mounted = false;
       return false;
+    }
+  }
+
+  private applyStudioLighting(preset: CarStudioLighting): void {
+    if (!this.scene || !this.pmrem || !this.renderer) return;
+    const spec = CAR_STUDIO_LIGHTING_SPECS[preset] || CAR_STUDIO_LIGHTING_SPECS.cyber_night;
+    this.activeLighting = spec.id;
+    this.renderer.toneMappingExposure = spec.exposure;
+
+    if (this.envRT) {
+      this.envRT.dispose();
+      this.envRT = null;
+    }
+    const envScene = buildAutomotiveStudioEnvScene(spec);
+    this.envRT = this.pmrem.fromScene(envScene, 0.035);
+    this.scene.environment = this.envRT.texture;
+    envScene.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        if (obj.material instanceof THREE.Material) obj.material.dispose();
+      }
+    });
+
+    if (this.ambientLight) {
+      this.ambientLight.color.setHex(spec.ambientHex);
+      this.ambientLight.intensity = spec.ambientIntensity;
+    }
+    if (this.keyLight) {
+      this.keyLight.color.setHex(spec.keyHex);
+      this.keyLight.intensity = spec.keyIntensity;
+    }
+    if (this.rimLight) {
+      this.rimLight.color.setHex(spec.rimHex);
+      this.rimLight.intensity = spec.rimIntensity;
+    }
+    if (this.fillLight) {
+      this.fillLight.color.setHex(spec.fillHex);
+      this.fillLight.intensity = spec.fillIntensity;
     }
   }
 
@@ -395,21 +641,22 @@ export class ThreeCarShowcase {
     if (!this.renderer || !this.camera) return;
     const width = Math.max(320, w);
     const height = Math.max(240, h);
+    this.renderer.setPixelRatio(compute3dPixelRatio(width, height, window.devicePixelRatio || 1));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
 
   drag(dx: number, dy: number): void {
-    this.yaw += dx * 0.0085;
-    this.pitch = Math.max(0.08, Math.min(0.68, this.pitch + dy * 0.0045));
+    this.targetYaw += dx * 0.0085;
+    this.targetPitch = Math.max(0.08, Math.min(0.68, this.targetPitch + dy * 0.0045));
     this.yawVel = dx * 0.0038;
   }
 
   resetView(): void {
-    this.yaw = -0.62;
-    this.pitch = 0.24;
-    this.yawVel = 0.003;
+    this.targetYaw = -0.62;
+    this.targetPitch = 0.24;
+    this.yawVel = 0.0028;
   }
 
   syncOptions(
@@ -419,13 +666,25 @@ export class ThreeCarShowcase {
   ): void {
     if (!this.scene || !this.rootGroup) return;
 
+    // 切换影棚光感预设（星夜展厅 / 冰川柔光 / 落日金辉）
+    const targetLighting: CarStudioLighting =
+      opts.carStudioLighting === 'glacier_day' || opts.carStudioLighting === 'sunset_gold'
+        ? opts.carStudioLighting
+        : 'cyber_night';
+    if (this.activeLighting !== targetLighting) {
+      this.applyStudioLighting(targetLighting);
+    }
+
     // 切换背景（透明叠加在壁纸之上 vs 暗黑影棚展厅）
+    const activeSpec = CAR_STUDIO_LIGHTING_SPECS[this.activeLighting];
     if (opts.carBackdrop === 'studio') {
-      this.scene.background = new THREE.Color(0x050914);
+      this.scene.background = new THREE.Color(activeSpec.bgHex);
       if (this.studioGroup) this.studioGroup.visible = true;
+      if (this.studioFloorMesh) this.studioFloorMesh.visible = true;
     } else {
       this.scene.background = null;
       if (this.studioGroup) this.studioGroup.visible = true;
+      if (this.studioFloorMesh) this.studioFloorMesh.visible = false;
     }
 
     // 切换车型（极越 07 / 极越 01 / 自定义 GLB）
@@ -442,6 +701,8 @@ export class ThreeCarShowcase {
       if (this.customGlbGroup) this.customGlbGroup.visible = false;
       if (this.activeModelId !== targetModel || !this.builtInGroup) {
         this.rebuildBuiltInModel(targetModel);
+        this.modelPopScale = 0.92;
+        this.fitContactShadow(4.95, 2.02);
       }
       if (this.builtInGroup) this.builtInGroup.visible = true;
     }
@@ -455,13 +716,16 @@ export class ThreeCarShowcase {
       this.caliperMat.color.setHex(paint.caliperHex);
     }
     if (this.drlMat) {
-      this.drlMat.emissiveIntensity = opts.carLights ? 2.6 : 0.15;
+      this.drlMat.emissiveIntensity = opts.carLights ? 2.8 : 0.15;
     }
     if (this.tailMat) {
-      this.tailMat.emissiveIntensity = opts.carLights ? 2.8 : 0.25;
+      this.tailMat.emissiveIntensity = opts.carLights ? 3.0 : 0.25;
     }
     if (this.beamGroup) {
       this.beamGroup.visible = opts.carLights;
+    }
+    if (this.glowSpritesGroup) {
+      this.glowSpritesGroup.visible = opts.carLights;
     }
     if (this.windGroup) {
       this.windGroup.visible = opts.carWindTunnel;
@@ -473,12 +737,19 @@ export class ThreeCarShowcase {
     this.animT += dt;
 
     if (!isDragging) {
-      this.yaw += this.yawVel * dt * 60;
+      this.targetYaw += this.yawVel * dt * 60;
       const idleSpin = 0.0024;
       this.yawVel += (idleSpin - this.yawVel) * Math.min(1, dt * 2.4);
     }
 
+    // 丝滑惯性阻尼插值
+    const damp = Math.min(1, dt * (isDragging ? 18 : 8.5));
+    this.yaw += (this.targetYaw - this.yaw) * damp;
+    this.pitch += (this.targetPitch - this.pitch) * damp;
+    this.modelPopScale += (1 - this.modelPopScale) * Math.min(1, dt * 7.5);
+
     this.rootGroup.rotation.y = this.yaw;
+    this.rootGroup.scale.setScalar(this.modelPopScale);
 
     // 相机微俯视定位（桌面模式下稍微右偏避开左侧时钟与 Dock，全屏相框居中大气展示）
     const radius = fullscreenStage ? 6.8 : 7.6;
@@ -523,21 +794,42 @@ export class ThreeCarShowcase {
     this.renderer.render(this.scene, this.camera);
   }
 
+  private fitContactShadow(lengthX: number, widthZ: number): void {
+    if (!this.contactShadowMesh) return;
+    const scaleX = Math.max(0.75, Math.min(1.45, widthZ / 2.05));
+    const scaleY = Math.max(0.75, Math.min(1.45, lengthX / 4.95));
+    this.contactShadowMesh.scale.set(scaleX, scaleY, 1);
+  }
+
   private buildStudioStage(): THREE.Group {
     const g = new THREE.Group();
 
-    // 贴地软阴影椭圆（在透明叠加壁纸模式下提供真实接地感）
-    const shadowGeo = new THREE.PlaneGeometry(3.2, 6.2);
+    // 暗黑影棚磨砂展厅地台（仅在 studio 影棚模式可见）
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1020,
+      metalness: 0.35,
+      roughness: 0.62
+    });
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(6.8, 64), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.005;
+    floor.visible = false;
+    this.studioFloorMesh = floor;
+    g.add(floor);
+
+    // 贴地双层软阴影椭圆（在透明叠加壁纸模式下提供真实接地感，支持随导入 GLB 自动缩放）
+    const shadowGeo = new THREE.PlaneGeometry(3.35, 6.35);
     const shadowMat = new THREE.MeshBasicMaterial({
       map: createContactShadowTexture(),
       transparent: true,
       depthWrite: false,
-      opacity: 0.85
+      opacity: 0.9
     });
     const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.rotation.x = -Math.PI / 2;
     shadow.rotation.z = Math.PI / 2;
     shadow.position.y = 0.01;
+    this.contactShadowMesh = shadow;
     g.add(shadow);
 
     // 极细科技光环地台
@@ -825,6 +1117,38 @@ export class ThreeCarShowcase {
     car.add(beamGroup);
     this.beamGroup = beamGroup;
 
+    // 10. 零额外 Pass 物理车灯微辉光精灵（前日行灯翼端 + 贯穿赤红尾灯柔光晕）
+    const glowGroup = new THREE.Group();
+    const frontGlowTex = createGlowSpriteTexture(180, 232, 255);
+    const frontGlowMat = new THREE.SpriteMaterial({
+      map: frontGlowTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.78
+    });
+    const rearGlowTex = createGlowSpriteTexture(255, 48, 88);
+    const rearGlowMat = new THREE.SpriteMaterial({
+      map: rearGlowTex,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      opacity: 0.72
+    });
+    for (const side of [-1, 1]) {
+      const fSprite = new THREE.Sprite(frontGlowMat);
+      fSprite.position.set(frontX + 0.04, frontY - 0.04, side * 0.72);
+      fSprite.scale.set(0.88, 0.56, 1);
+      glowGroup.add(fSprite);
+
+      const rSprite = new THREE.Sprite(rearGlowMat);
+      rSprite.position.set(rearX - 0.04, rearY, side * 0.72);
+      rSprite.scale.set(0.92, 0.46, 1);
+      glowGroup.add(rSprite);
+    }
+    car.add(glowGroup);
+    this.glowSpritesGroup = glowGroup;
+
     this.builtInGroup = car;
     this.rootGroup.add(car);
   }
@@ -832,6 +1156,17 @@ export class ThreeCarShowcase {
   private loadCustomGlb(version: number): void {
     this.loadedGlbVersion = version;
     const loader = new GLTFLoader();
+    if (!this.dracoLoader) {
+      const draco = new DRACOLoader();
+      draco.setDecoderPath('/draco/');
+      draco.setDecoderConfig({ type: 'wasm' });
+      draco.preload();
+      this.dracoLoader = draco;
+    }
+    loader.setDRACOLoader(this.dracoLoader);
+    loader.setMeshoptDecoder(MeshoptDecoder);
+
+    this.onModelStatus?.({ state: 'loading', progress: 0, detail: '正在解码 3D 模型（支持 Draco / Meshopt）...' });
     const url = appendPinQuery(`/api/car-model.glb?v=${version || 1}`);
     loader.load(
       url,
@@ -851,26 +1186,55 @@ export class ThreeCarShowcase {
         const normScale = 4.9 / maxDim;
         model.scale.setScalar(normScale);
         model.position.set(-center.x * normScale, -box.min.y * normScale + 0.02, -center.z * normScale);
+
+        let triCount = 0;
         model.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            obj.material.envMapIntensity = Math.max(1.2, obj.material.envMapIntensity || 1.0);
+          if (obj instanceof THREE.Mesh) {
+            const geom = obj.geometry;
+            if (geom?.index) {
+              triCount += Math.round(geom.index.count / 3);
+            } else if (geom?.attributes?.position) {
+              triCount += Math.round(geom.attributes.position.count / 3);
+            }
+            if (obj.material instanceof THREE.MeshStandardMaterial) {
+              obj.material.envMapIntensity = Math.max(1.35, obj.material.envMapIntensity || 1.0);
+            }
           }
         });
+
+        // 按模型实际长宽自适应贴地接触阴影
+        const scaledX = Math.max(size.x, size.z) * normScale;
+        const scaledZ = Math.min(size.x, size.z) * normScale;
+        this.fitContactShadow(scaledX, Math.max(1.75, scaledZ));
+
         const holder = new THREE.Group();
         holder.add(model);
         this.customGlbGroup = holder;
         this.rootGroup.add(holder);
+        this.modelPopScale = 0.9;
+        const kTris = triCount > 1000 ? `${(triCount / 1000).toFixed(1)}k 面` : `${triCount} 面`;
+        this.onModelStatus?.({ state: 'ready', progress: 100, detail: `3D 模型已就绪 · ${kTris}` });
       },
-      undefined,
+      (evt) => {
+        if (evt.total > 0) {
+          const pct = Math.min(99, Math.round((evt.loaded / evt.total) * 100));
+          this.onModelStatus?.({ state: 'loading', progress: pct, detail: `正在加载 3D 模型 ${pct}%` });
+        }
+      },
       () => {
         // 加载失败时自动回退至内置极越 07 PBR 车模
         if (this.builtInGroup) this.builtInGroup.visible = true;
+        this.onModelStatus?.({ state: 'error', detail: '自定义 GLB 解码失败，已回退内置极越车模' });
       }
     );
   }
 
   destroy(): void {
     this.mounted = false;
+    if (this.dracoLoader) {
+      this.dracoLoader.dispose();
+      this.dracoLoader = null;
+    }
     if (this.envRT) {
       this.envRT.dispose();
       this.envRT = null;

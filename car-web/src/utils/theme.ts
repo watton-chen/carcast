@@ -1,3 +1,4 @@
+import { syncAllLottieMicroGuards } from './lottieMicro';
 import { safeLocalStorage } from './storage';
 
 export type WebTheme = 'frost' | 'light' | 'dark' | 'amoled';
@@ -96,6 +97,7 @@ export function applyWebTheme(theme: WebTheme, persist = false): void {
             ? '#0a0e18'
             : '#080b12';
   }
+  syncAllLottieMicroGuards();
 }
 
 export function cycleWebTheme(from: WebTheme = currentTheme): WebTheme {
