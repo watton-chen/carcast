@@ -741,7 +741,7 @@ private fun CarCastMainScreen(
                                 })
                             }
                             val tip = if (nextRoute == "car") {
-                                if (shizukuReady) "已切换：车机网页出声（UID 2000 独占采集 · 手机静音无回音）"
+                                if (effectiveShizukuReady) "已切换：车机网页出声（UID 2000 独占采集 · 手机静音无回音）"
                                 else "已切换：车机网页出声（双端已实时同步）"
                             } else {
                                 "已切换：手机 / 车载蓝牙输出（双端已实时同步）"
