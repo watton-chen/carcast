@@ -1206,6 +1206,18 @@ class CarCastServerService : Service() {
                     }
                 }
 
+                get("/wp-html/{path...}") {
+                    if (!ensureAuthorized(call)) return@get
+                    val rel = call.parameters.getAll("path")?.joinToString("/") ?: ""
+                    val effective = rel.ifEmpty { "index.html" }
+                    val target = NetworkUtils.resolveSafeFile(configStore.interactiveWallpaperDir, effective)
+                    if (target != null && target.isFile) {
+                        call.respondFile(target)
+                    } else {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                    }
+                }
+
                 get("/{path...}") {
                     val rel = call.parameters.getAll("path")?.joinToString("/") ?: "index.html"
                     serveAssetFile("car-web/$rel", call)
@@ -1682,6 +1694,9 @@ class CarCastServerService : Service() {
             customSiteConfigured = prefs.customSiteConfigured,
             wallpaperConfigured = albumCount > 0 || (prefs.wallpaperConfigured && configStore.wallpaperFile.exists()),
             wallpaperCount = albumCount,
+            interactiveHtmlConfigured = prefs.interactiveHtmlConfigured && File(configStore.interactiveWallpaperDir, "index.html").exists(),
+            interactiveHtmlName = prefs.interactiveHtmlName,
+            interactiveHtmlVersion = prefs.interactiveHtmlVersion,
             connectedClients = wsClients.size,
             pinRequired = prefs.pinEnabled,
             appsAvailable = true,

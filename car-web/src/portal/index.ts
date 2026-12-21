@@ -17,6 +17,13 @@ import {
   type PhotoFrameMediaKey
 } from '../utils/photoFrame';
 import {
+  CAR_COLOR_OPTIONS,
+  INTERACTIVE_WALLPAPER_PRESETS,
+  interactiveWallpaperManager,
+  isInteractiveWallpaperId,
+  WEATHER_MODE_OPTIONS
+} from '../utils/interactiveWallpaper';
+import {
   buildWallpaperPhotoUrl,
   getWallpaperAlbum,
   getWallpaperAutoRotate,
@@ -24,6 +31,7 @@ import {
   getWallpaperLiveMotion,
   isGifWallpaperItem,
   isVideoWallpaperItem,
+  notifyInteractiveNowPlaying,
   setWallpaperAlbum,
   setWallpaperAutoRotate,
   setWallpaperLiveMotion,
@@ -310,6 +318,7 @@ export class PortalView {
     }
     this.updateVinylRingDom();
     this.photoFrame.syncNowPlaying();
+    notifyInteractiveNowPlaying(this.nowPlaying);
   }
 
   private dispatchMediaKey(code: PhotoFrameMediaKey): void {
@@ -1538,6 +1547,55 @@ export class PortalView {
         `
       ).join('');
 
+      const iaOpts = interactiveWallpaperManager.getOptions();
+      const interactiveCardsHtml = INTERACTIVE_WALLPAPER_PRESETS.map(
+        (p) => `
+          <button class="wp-preset-card wp-ia-card ${cfg.wallpaper === p.id ? 'active' : ''}" data-wp-id="${p.id}">
+            <span class="wp-thumb" style="background:${isLightTheme ? p.lightPreviewCss : p.previewCss};">
+              <span class="wp-ltpo-tag wp-ia-badge">${escapeHtml(p.badge)}</span>
+            </span>
+            <span class="wp-preset-name">${escapeHtml(p.name)}</span>
+            <span class="wp-preset-desc">${escapeHtml(p.desc)}</span>
+          </button>
+        `
+      ).join('');
+
+      let interactiveControlsHtml = '';
+      if (cfg.wallpaper === 'ia_weather') {
+        interactiveControlsHtml = `
+          <div class="wp-ia-subbar">
+            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>天气窗景氛围（细雨模式支持手指擦雾）</span></span>
+            <div class="wp-dim-pills">
+              ${WEATHER_MODE_OPTIONS.map(
+                (w) => `<button class="wp-pill-btn ${iaOpts.weatherMode === w.id ? 'active' : ''}" data-ia-weather="${w.id}">${escapeHtml(w.label)}</button>`
+              ).join('')}
+            </div>
+          </div>
+        `;
+      } else if (cfg.wallpaper === 'ia_car') {
+        interactiveControlsHtml = `
+          <div class="wp-ia-subbar">
+            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>360° 车模定制（桌面或全屏相框均可拖动旋转）</span></span>
+            <div class="wp-dim-pills">
+              ${CAR_COLOR_OPTIONS.map(
+                (c) => `<button class="wp-pill-btn ${iaOpts.carColor === c.id ? 'active' : ''}" data-ia-car-color="${c.id}">${escapeHtml(c.label)}</button>`
+              ).join('')}
+              <button class="wp-pill-btn ${iaOpts.carLights ? 'active' : ''}" id="iaCarLightToggle">车灯：${iaOpts.carLights ? '开' : '关'}</button>
+              <button class="wp-pill-btn ${iaOpts.carWindTunnel ? 'active' : ''}" id="iaCarWindToggle">风洞：${iaOpts.carWindTunnel ? '开' : '关'}</button>
+            </div>
+          </div>
+        `;
+      } else if (cfg.wallpaper === 'ia_html') {
+        const htmlStatus = latestInfo?.interactiveHtmlConfigured
+          ? `已加载手机自定义包：${latestInfo.interactiveHtmlName || 'index.html'}`
+          : '当前运行内置 HTML 交互示范页 · 可在手机 JY Cast「页面」导入本地 .html / .zip 壁纸包';
+        interactiveControlsHtml = `
+          <div class="wp-ia-subbar">
+            <span class="wp-ctrl-label">${jyIcon('code', 15)}<span>${escapeHtml(htmlStatus)}</span></span>
+          </div>
+        `;
+      }
+
       const albumSectionHtml = album.length > 0
         ? `
           <div class="wp-album-sec">
@@ -1604,6 +1662,17 @@ export class PortalView {
             <div class="wp-dim-pills">${themePillsHtml}</div>
           </div>
 
+          <div class="wp-section-head">
+            <span class="wp-ctrl-label">${jyIcon('sparkle', 15)}<span>可交互活壁纸（5 套 · 60fps 触控 / LTPO 自动降帧）</span></span>
+          </div>
+          <div class="wp-preset-grid wp-preset-grid-5">
+            ${interactiveCardsHtml}
+          </div>
+          ${interactiveControlsHtml}
+
+          <div class="wp-section-head">
+            <span class="wp-ctrl-label">${jyIcon('wallpaper', 15)}<span>经典光场壁纸</span></span>
+          </div>
           <div class="wp-preset-grid wp-preset-grid-6">
             ${presetCardsHtml}
           </div>
@@ -1652,7 +1721,7 @@ export class PortalView {
           </div>
 
           <div class="cos-modal-actions wp-modal-foot">
-            <button class="cos-primary-btn wp-clock-launch-primary" id="wpClockLaunchBtn">${jyIcon('clock', 18)}<span>立即进入息屏相框</span></button>
+            <button class="cos-primary-btn wp-clock-launch-primary" id="wpClockLaunchBtn">${jyIcon(isInteractiveWallpaperId(cfg.wallpaper) ? 'sparkle' : 'clock', 18)}<span>${isInteractiveWallpaperId(cfg.wallpaper) ? '立即进入全屏互动相框' : '立即进入息屏相框'}</span></button>
             <button class="btn" id="wpOkBtn" style="height:48px;padding:0 24px;font-size:15px;">完成</button>
           </div>
         </div>
@@ -1682,6 +1751,36 @@ export class PortalView {
           this.opts.onUpdateWallpaper?.({ wallpaper: id });
           renderModalInner();
         });
+      });
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-weather]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.iaWeather as 'auto' | 'clear' | 'rain' | 'aurora' | 'snow' | undefined;
+          if (!mode) return;
+          interactiveWallpaperManager.updateOptions({ weatherMode: mode });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelectorAll<HTMLButtonElement>('[data-ia-car-color]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const color = btn.dataset.iaCarColor as 'purple' | 'ice' | 'silver' | 'cyan' | 'obsidian' | undefined;
+          if (!color) return;
+          interactiveWallpaperManager.updateOptions({ carColor: color });
+          renderModalInner();
+        });
+      });
+
+      overlay.querySelector('#iaCarLightToggle')?.addEventListener('click', () => {
+        const cur = interactiveWallpaperManager.getOptions();
+        interactiveWallpaperManager.updateOptions({ carLights: !cur.carLights });
+        renderModalInner();
+      });
+
+      overlay.querySelector('#iaCarWindToggle')?.addEventListener('click', () => {
+        const cur = interactiveWallpaperManager.getOptions();
+        interactiveWallpaperManager.updateOptions({ carWindTunnel: !cur.carWindTunnel });
+        renderModalInner();
       });
 
       overlay.querySelectorAll<HTMLButtonElement>('[data-album-id]').forEach((btn) => {

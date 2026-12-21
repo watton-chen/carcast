@@ -35,6 +35,9 @@ class ConfigStore(private val context: Context) {
     val customSiteDir: File
         get() = File(context.filesDir, "custom_site").apply { mkdirs() }
 
+    val interactiveWallpaperDir: File
+        get() = File(context.filesDir, "interactive_wallpaper").apply { mkdirs() }
+
     val wallpaperFile: File
         get() = File(context.filesDir, "wallpaper.jpg")
 
@@ -216,6 +219,102 @@ class ConfigStore(private val context: Context) {
             current.copy(
                 customSiteConfigured = false,
                 portalConfig = current.portalConfig.copy(portalMode = "dashboard")
+            )
+        )
+    }
+
+    /**
+     * 导入本地单文件 HTML 或 ZIP 可交互壁纸包到 interactive_wallpaper 目录（含 Zip Slip 与 30MB 体积安全上限）。
+     */
+    fun importInteractiveWallpaperUri(uri: Uri, fileName: String): Boolean {
+        val targetDir = interactiveWallpaperDir
+        targetDir.deleteRecursively()
+        targetDir.mkdirs()
+
+        val maxTotalBytes = 30L * 1024L * 1024L
+        val maxEntries = 400
+        val resolver = context.contentResolver
+        if (fileName.lowercase().endsWith(".zip")) {
+            resolver.openInputStream(uri)?.use { input ->
+                ZipInputStream(input).use { zis ->
+                    val rootCanonical = targetDir.canonicalPath + File.separator
+                    var entry = zis.nextEntry
+                    var entryCount = 0
+                    var totalBytes = 0L
+                    val buf = ByteArray(16_384)
+                    while (entry != null) {
+                        entryCount += 1
+                        if (entryCount > maxEntries) {
+                            throw SecurityException("ZIP 文件条目过多（上限 $maxEntries 个）")
+                        }
+                        val outFile = File(targetDir, entry.name)
+                        if (!outFile.canonicalPath.startsWith(rootCanonical)) {
+                            throw SecurityException("Zip Slip blocked: ${entry.name}")
+                        }
+                        if (entry.isDirectory) {
+                            outFile.mkdirs()
+                        } else {
+                            outFile.parentFile?.mkdirs()
+                            outFile.outputStream().use { out ->
+                                while (true) {
+                                    val n = zis.read(buf)
+                                    if (n <= 0) break
+                                    totalBytes += n
+                                    if (totalBytes > maxTotalBytes) {
+                                        throw SecurityException("ZIP 解压体积超过安全上限（30MB）")
+                                    }
+                                    out.write(buf, 0, n)
+                                }
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
+                    }
+                }
+            } ?: throw IllegalStateException("无法读取所选 ZIP 文件")
+        } else {
+            val outFile = File(targetDir, "index.html")
+            resolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { out ->
+                    val buf = ByteArray(16_384)
+                    var totalBytes = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        totalBytes += n
+                        if (totalBytes > 15L * 1024L * 1024L) {
+                            throw SecurityException("单个 HTML 壁纸超过 15MB 安全上限")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+            } ?: throw IllegalStateException("无法读取所选 HTML 文件")
+        }
+        val current = load()
+        val ver = System.currentTimeMillis()
+        save(
+            current.copy(
+                interactiveHtmlConfigured = true,
+                interactiveHtmlName = fileName,
+                interactiveHtmlVersion = ver,
+                portalConfig = current.portalConfig.copy(
+                    wallpaper = "ia_html",
+                    wallpaperVersion = ver
+                )
+            )
+        )
+        return true
+    }
+
+    fun clearInteractiveWallpaper() {
+        interactiveWallpaperDir.deleteRecursively()
+        interactiveWallpaperDir.mkdirs()
+        val current = load()
+        save(
+            current.copy(
+                interactiveHtmlConfigured = false,
+                interactiveHtmlName = "",
+                interactiveHtmlVersion = System.currentTimeMillis()
             )
         )
     }

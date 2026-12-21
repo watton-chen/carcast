@@ -5718,6 +5718,148 @@ body.light .wp-theme-bar {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32);
 }
 
+/* ===== 五合一可交互壁纸画布、HTML 沙盒与息屏全屏互动舞台 ===== */
+.cos-wallpaper-canvas,
+.cos-wallpaper-html-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  pointer-events: none;
+}
+
+.cos-wallpaper-html-host.interactive-direct {
+  pointer-events: auto;
+  z-index: 2;
+}
+
+.cos-wallpaper-html-frame {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+  background: transparent;
+}
+
+.wp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.wp-preset-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.wp-ia-badge {
+  background: rgba(124, 58, 237, 0.72) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
+
+.wp-ia-subbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(124, 58, 237, 0.12);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+}
+
+body.light .wp-ia-subbar {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(14, 165, 233, 0.28);
+}
+
+/* 息屏相框全屏交互模式：隐藏桌面壳层并使相框背景完全透明，让触摸直达可交互壁纸 */
+body.pf-interactive-active #app {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+body.pf-interactive-active .cos-wallpaper-layer {
+  z-index: 80;
+  pointer-events: auto;
+}
+
+.pf-overlay.is-interactive {
+  background: transparent !important;
+  pointer-events: none;
+}
+
+.pf-overlay.is-interactive .pf-ambient-layer,
+.pf-overlay.is-interactive .pf-stage-full,
+.pf-overlay.is-interactive .pf-frame-card,
+.pf-overlay.is-interactive .pf-veil,
+.pf-overlay.is-interactive .pf-controls-bar {
+  display: none !important;
+}
+
+.pf-overlay.is-interactive .pf-layout-body {
+  pointer-events: none;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 36px 44px;
+}
+
+.pf-overlay.is-interactive .pf-left-stack {
+  pointer-events: none;
+}
+
+.pf-overlay.is-interactive .pf-clock-panel,
+.pf-overlay.is-interactive .pf-media-card,
+.pf-overlay.is-interactive .pf-ia-dock {
+  pointer-events: auto;
+}
+
+.pf-overlay.is-interactive .pf-quick-hint {
+  opacity: 0.88;
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: none;
+}
+
+.pf-ia-dock {
+  position: fixed;
+  right: 40px;
+  bottom: 36px;
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+}
+
+.pf-ia-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pf-ia-tip {
+  padding: 0 12px;
+  font-size: 13px;
+  color: rgba(236, 244, 255, 0.86);
+  white-space: nowrap;
+}
+
+.pf-ctrl-btn.ia-active {
+  background: rgba(139, 92, 246, 0.42);
+  border-color: rgba(196, 181, 253, 0.55);
+  color: #ffffff;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
