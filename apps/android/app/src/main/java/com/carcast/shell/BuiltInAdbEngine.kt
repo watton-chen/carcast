@@ -113,19 +113,42 @@ object BuiltInAdbEngine {
                 sock.soTimeout = 2500
                 val writer = PrintWriter(OutputStreamWriter(sock.outputStream, Charsets.UTF_8), true)
                 val reader = BufferedReader(InputStreamReader(sock.inputStream, Charsets.UTF_8))
-                writer.println("REATTACH $token")
-                val resp = reader.readLine()?.trim().orEmpty()
-                if (resp.startsWith("OK")) {
-                    val pid = resp.removePrefix("OK").trim().toIntOrNull() ?: -1
-                    _state.value = _state.value.copy(
-                        daemonPid = pid,
-                        lastMessage = "已离线重连 UID 2000 守护进程"
-                    )
-                    LogBook.i("SHELL-ENG", "Offline reattach succeeded (pid=$pid)")
-                    true
-                } else {
-                    LogBook.w("SHELL-ENG", "Offline reattach response: $resp")
-                    false
+                writer.println("PING $token")
+                val pingResp = reader.readLine()?.trim().orEmpty()
+                if (!pingResp.startsWith("PONG")) {
+                    LogBook.w("SHELL-ENG", "Offline ping response: $pingResp")
+                    return@runCatching false
+                }
+                val pingParts = pingResp.split(' ').filter { it.isNotBlank() }
+                val runningVer = pingParts.getOrNull(2)?.toIntOrNull() ?: 0
+                if (runningVer != BuildConfig.VERSION_CODE) {
+                    LogBook.i("SHELL-ENG", "Stopping outdated daemon (runningVer=$runningVer, appVer=${BuildConfig.VERSION_CODE})")
+                    LocalSocket().use { stopSock ->
+                        stopSock.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                        stopSock.soTimeout = 1500
+                        PrintWriter(OutputStreamWriter(stopSock.outputStream, Charsets.UTF_8), true).println("STOP $token")
+                        runCatching { stopSock.inputStream.bufferedReader().readLine() }
+                    }
+                    return@runCatching false
+                }
+                // 版本一致，再发起 REATTACH 投递活体 IBinder
+                LocalSocket().use { reSock ->
+                    reSock.connect(LocalSocketAddress(LocalShellDaemon.SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT))
+                    reSock.soTimeout = 2500
+                    PrintWriter(OutputStreamWriter(reSock.outputStream, Charsets.UTF_8), true).println("REATTACH $token")
+                    val resp = BufferedReader(InputStreamReader(reSock.inputStream, Charsets.UTF_8)).readLine()?.trim().orEmpty()
+                    if (resp.startsWith("OK")) {
+                        val pid = resp.split(' ').getOrNull(1)?.toIntOrNull() ?: -1
+                        _state.value = _state.value.copy(
+                            daemonPid = pid,
+                            lastMessage = "已离线重连 UID 2000 守护进程"
+                        )
+                        LogBook.i("SHELL-ENG", "Offline reattach succeeded (pid=$pid, ver=$runningVer)")
+                        true
+                    } else {
+                        LogBook.w("SHELL-ENG", "Offline reattach response: $resp")
+                        false
+                    }
                 }
             }
         }.getOrDefault(false)

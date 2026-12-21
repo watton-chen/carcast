@@ -2,6 +2,7 @@ package com.carcast.shell
 
 import android.annotation.SuppressLint
 import android.content.AttributionSource
+import android.content.Context
 import android.net.LocalServerSocket
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
@@ -12,6 +13,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import androidx.annotation.Keep
+import com.carcast.BuildConfig
 import com.carcast.shizuku.ShizukuBridgeService
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -62,9 +64,12 @@ object LocalShellDaemon {
         // 先优雅通知可能存在的旧实例退出，释放抽象套接字名
         stopExistingInstance(secretToken)
 
-        val bridge = ShizukuBridgeService()
+        // 必须在主线程（已 prepareMainLooper）上初始化 ActivityThread.systemMain()，
+        // 否则 Binder 线程池调用 createVirtualDisplay 时 resolveSystemContext() 会因无 Looper 返回 null。
+        val sysCtx = initSystemContextOnMainThread()
+        val bridge = if (sysCtx != null) ShizukuBridgeService(sysCtx) else ShizukuBridgeService()
         val myPid = Process.myPid()
-        System.out.println("[JYCastDaemon] Started pid=$myPid uid=${Process.myUid()} pkg=$appPackage")
+        System.out.println("[JYCastDaemon] Started pid=$myPid uid=${Process.myUid()} ver=${BuildConfig.VERSION_CODE} hasSysCtx=${sysCtx != null} pkg=$appPackage")
 
         // 启动离线重连与控制监听线程
         startControlSocketLoop(authority, secretToken, appUid, bridge, myPid)
@@ -86,6 +91,43 @@ object LocalShellDaemon {
         }
 
         Looper.loop()
+    }
+
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun initSystemContextOnMainThread(): Context? {
+        // 策略 1：标准 ActivityThread.systemMain()（Shizuku 同款，必须在主线程调用）
+        runCatching {
+            val atClass = Class.forName("android.app.ActivityThread")
+            val current = atClass.getMethod("currentActivityThread").invoke(null)
+                ?: atClass.getMethod("systemMain").invoke(null)
+            val ctx = atClass.getMethod("getSystemContext").invoke(current) as? Context
+            if (ctx != null) return ctx
+        }.onFailure {
+            val cause = it.cause ?: it
+            System.err.println("[JYCastDaemon] ActivityThread.systemMain failed: ${cause.javaClass.simpleName}: ${cause.message}")
+        }
+
+        // 策略 2：scrcpy 同款反射构造 ActivityThread 并写入 sCurrentActivityThread（兼容部分深度魔改 ROM / Android 17）
+        runCatching {
+            val atClass = Class.forName("android.app.ActivityThread")
+            val ctor = atClass.getDeclaredConstructor()
+            ctor.isAccessible = true
+            val at = ctor.newInstance()
+            val sField = atClass.getDeclaredField("sCurrentActivityThread")
+            sField.isAccessible = true
+            sField.set(null, at)
+            runCatching {
+                val mSystemThread = atClass.getDeclaredField("mSystemThread")
+                mSystemThread.isAccessible = true
+                mSystemThread.setBoolean(at, true)
+            }
+            val ctx = atClass.getMethod("getSystemContext").invoke(at) as? Context
+            if (ctx != null) return ctx
+        }.onFailure {
+            val cause = it.cause ?: it
+            System.err.println("[JYCastDaemon] ActivityThread fallback ctor failed: ${cause.javaClass.simpleName}: ${cause.message}")
+        }
+        return null
     }
 
     private fun stopExistingInstance(secretToken: String) {
@@ -165,11 +207,11 @@ object LocalShellDaemon {
                 }
 
                 when (cmd) {
-                    "PING" -> writer.println("PONG $myPid")
+                    "PING" -> writer.println("PONG $myPid ${BuildConfig.VERSION_CODE}")
                     "REATTACH" -> {
                         val err = deliverBinderToApp(authority, secretToken, bridge, myPid)
                         if (err == null) {
-                            writer.println("OK $myPid")
+                            writer.println("OK $myPid ${BuildConfig.VERSION_CODE}")
                         } else {
                             writer.println("ERR:$err")
                         }

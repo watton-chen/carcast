@@ -123,7 +123,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     private fun buildShellDisplayManagers(errors: MutableList<String>): List<DisplayManager> {
         val result = mutableListOf<DisplayManager>()
-        val baseCtx = resolveSystemContext() ?: appContext
+        val baseCtx = appContext ?: resolveSystemContext(errors)
         if (baseCtx == null) {
             errors += "baseCtx=null"
             return result
@@ -611,12 +611,15 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     @SuppressLint("PrivateApi")
-    private fun resolveSystemContext(): Context? {
+    private fun resolveSystemContext(errors: MutableList<String>? = null): Context? {
         return runCatching {
             val atClass = Class.forName("android.app.ActivityThread")
             val current = atClass.getMethod("currentActivityThread").invoke(null)
                 ?: atClass.getMethod("systemMain").invoke(null)
             atClass.getMethod("getSystemContext").invoke(current) as? Context
+        }.onFailure {
+            val cause = it.cause ?: it
+            errors?.add("sysCtx:${cause.javaClass.simpleName}:${cause.message}")
         }.getOrNull()
     }
 
