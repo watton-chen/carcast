@@ -159,9 +159,13 @@ body.light .media-item.active {
   to { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
 }
 
+/* 严格禁止给承载 /cast 的 #routeHost 加 contain: layout（Android 12L 车机 WebView 会破坏硬解 <video> 合成导致黑屏！） */
 .cos-route-host {
   width: 100%;
   height: 100%;
+}
+
+#portalHost {
   contain: layout style;
 }
 

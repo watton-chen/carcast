@@ -197,7 +197,9 @@ class CarCastServerService : Service() {
 
     private data class WsPeer(
         val session: DefaultWebSocketServerSession,
-        @Volatile var wantAudio: Boolean = false
+        @Volatile var wantAudio: Boolean = false,
+        val serverIp: String? = null,
+        val remoteIp: String? = null
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -1198,7 +1200,14 @@ class CarCastServerService : Service() {
                     }
 
                     val clientId = UUID.randomUUID().toString()
-                    wsClients[clientId] = WsPeer(this, wantAudio = (preferredAudioRoute == "car"))
+                    val serverIp = extractIpv4(host?.substringBefore(':'))
+                    val remoteIp = extractIpv4(call.request.local.remoteHost)
+                    wsClients[clientId] = WsPeer(
+                        session = this,
+                        wantAudio = (preferredAudioRoute == "car"),
+                        serverIp = serverIp,
+                        remoteIp = remoteIp
+                    )
                     _clientCount.value = wsClients.size
                     syncAudioCaptureDemand()
                     send(Frame.Text("""{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""))
@@ -1384,12 +1393,14 @@ class CarCastServerService : Service() {
                 }
                 activeRtcViewerId = clientId
                 if (rtcEngine.isCasting) {
-                    rtcEngine.createOffer(clientId)
+                    val peer = wsClients[clientId]
+                    rtcEngine.createOffer(clientId, peer?.serverIp, peer?.remoteIp)
                 }
             }
             "rtc_recover_video" -> {
                 if (rtcEngine.isCasting) {
-                    rtcEngine.requestKeyFrame(clientId)
+                    val peer = wsClients[clientId]
+                    rtcEngine.requestKeyFrame(clientId, peer?.serverIp, peer?.remoteIp)
                 }
             }
             "client_viewport" -> {
@@ -1437,7 +1448,7 @@ class CarCastServerService : Service() {
                 val cand = candObj["candidate"]?.jsonPrimitive?.content ?: return
                 val mid = candObj["sdpMid"]?.jsonPrimitive?.content
                 val idx = candObj["sdpMLineIndex"]?.jsonPrimitive?.intOrNull ?: 0
-                rtcEngine.addRemoteCandidate(clientId, sid, cand, mid, idx)
+                rtcEngine.addRemoteCandidate(clientId, sid, cand, mid, idx, wsClients[clientId]?.remoteIp)
             }
             "control" -> {
                 val payloadEl = obj["payload"] ?: return
@@ -1465,6 +1476,16 @@ class CarCastServerService : Service() {
         updateNotification()
         broadcastStatus()
         return displayId
+    }
+
+    private fun extractIpv4(raw: String?): String? {
+        val cleaned = raw?.trim()?.removePrefix("::ffff:")?.substringBefore('%') ?: return null
+        val parts = cleaned.split('.')
+        if (parts.size != 4) return null
+        val nums = parts.map { it.toIntOrNull() ?: return null }
+        if (nums.any { it !in 0..255 }) return null
+        if (cleaned == "127.0.0.1" || cleaned == "0.0.0.0") return null
+        return cleaned
     }
 
     private fun normalizeAudioRoute(raw: String?): String = if (raw == "car") "car" else "phone"

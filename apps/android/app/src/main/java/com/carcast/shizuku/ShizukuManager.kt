@@ -79,7 +79,11 @@ object ShizukuManager {
      */
     fun attachNativeBridge(context: Context, binder: IBinder, daemonPid: Int) {
         appContext = context.applicationContext
-        runCatching { bridge?.asBinder()?.unlinkToDeath(deathRecipient, 0) }
+        val existingBinder = bridge?.asBinder()
+        if (existingBinder === binder && _daemonPid.value == daemonPid && _status.value == ShizukuStatus.READY) {
+            return
+        }
+        runCatching { existingBinder?.unlinkToDeath(deathRecipient, 0) }
         val iface = IShizukuBridge.Stub.asInterface(binder)
         bridge = iface
         _daemonPid.value = daemonPid

@@ -155,7 +155,13 @@ class AndroidScreenRtcEngine(
         val sessionId: Int,
         val pc: PeerConnection,
         var videoSender: RtpSender? = null,
-        var dc: DataChannel? = null
+        var dc: DataChannel? = null,
+        val serverIp: String? = null,
+        val remoteIp: String? = null,
+        @Volatile var localCandCount: Int = 0,
+        @Volatile var remoteCandCount: Int = 0,
+        @Volatile var patchedRemoteMdns: Boolean = false,
+        @Volatile var recoveryAttempts: Int = 0
     )
 
     private val sessions = ConcurrentHashMap<String, PeerSession>()
@@ -509,24 +515,45 @@ class AndroidScreenRtcEngine(
         return latestCompatJpeg
     }
 
-    fun requestKeyFrame(clientId: String) {
+    fun requestKeyFrame(clientId: String, serverIp: String? = null, remoteIp: String? = null) {
         if (!isCasting) return
-        LogBook.i("RTC", "KeyFrame/IDR recovery requested by $clientId")
         val session = sessions[clientId]
+        val iceState = session?.pc?.iceConnectionState()
+        val pcState = session?.pc?.connectionState()
+        LogBook.i(
+            "RTC",
+            "KeyFrame/IDR recovery requested by $clientId (ice=$iceState, pc=$pcState, localCands=${session?.localCandCount ?: 0}, remoteCands=${session?.remoteCandCount ?: 0})"
+        )
         if (session == null) {
-            createOffer(clientId)
+            createOffer(clientId, serverIp, remoteIp)
             return
         }
-        val state = session.pc.connectionState()
-        if (state == PeerConnection.PeerConnectionState.FAILED ||
-            state == PeerConnection.PeerConnectionState.CLOSED ||
-            state == PeerConnection.PeerConnectionState.DISCONNECTED
-        ) {
-            createOffer(clientId)
-        } else {
-            applySenderEncodingParams(session.videoSender)
-            createOffer(clientId)
+        val effectiveServerIp = serverIp ?: session.serverIp
+        val effectiveRemoteIp = remoteIp ?: session.remoteIp
+        val isBroken =
+            pcState == PeerConnection.PeerConnectionState.FAILED ||
+                pcState == PeerConnection.PeerConnectionState.CLOSED ||
+                pcState == PeerConnection.PeerConnectionState.DISCONNECTED ||
+                iceState == PeerConnection.IceConnectionState.FAILED ||
+                iceState == PeerConnection.IceConnectionState.CLOSED ||
+                iceState == PeerConnection.IceConnectionState.DISCONNECTED
+        if (isBroken) {
+            createOffer(clientId, effectiveServerIp, effectiveRemoteIp)
+            return
         }
+        session.recoveryAttempts += 1
+        applySenderEncodingParams(session.videoSender)
+        // 若 ICE 已连通但首帧卡住，首次先轻推编码器刷关键帧，避免过早重建 PeerConnection 打断正在收敛的解码器
+        if ((iceState == PeerConnection.IceConnectionState.CONNECTED ||
+                iceState == PeerConnection.IceConnectionState.COMPLETED) &&
+            session.recoveryAttempts == 1
+        ) {
+            runCatching {
+                videoSource?.adaptOutputFormat(currentWidth, currentHeight, currentFps.coerceIn(24, 60))
+            }
+            return
+        }
+        createOffer(clientId, effectiveServerIp, effectiveRemoteIp)
     }
 
     private fun maybeCaptureCompatJpeg(frame: VideoFrame) {
@@ -781,7 +808,7 @@ class AndroidScreenRtcEngine(
         }
     }
 
-    fun createOffer(clientId: String) {
+    fun createOffer(clientId: String, serverIp: String? = null, remoteIp: String? = null) {
         val pcf = factory ?: return
         val vTrack = videoTrack ?: return
         closeSession(clientId)
@@ -794,10 +821,15 @@ class AndroidScreenRtcEngine(
         lateinit var session: PeerSession
         val pc = pcf.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
-                emitCandidate(clientId, sid, candidate)
+                if (::session.isInitialized) {
+                    session.localCandCount += 1
+                }
+                emitCandidate(clientId, sid, candidate, serverIp)
             }
             override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
-            override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) = Unit
+            override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
+                LogBook.i("RTC", "ICE state=$newState sid=$sid (serverIp=${serverIp ?: "-"}, remoteIp=${remoteIp ?: "-"})")
+            }
             override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
             override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) = Unit
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
@@ -826,7 +858,7 @@ class AndroidScreenRtcEngine(
             }
         })
 
-        session = PeerSession(clientId, sid, pc, videoSender, dc)
+        session = PeerSession(clientId, sid, pc, videoSender, dc, serverIp = serverIp, remoteIp = remoteIp)
         sessions[clientId] = session
 
         val constraints = MediaConstraints().apply {
@@ -901,10 +933,33 @@ class AndroidScreenRtcEngine(
         }
     }
 
-    fun addRemoteCandidate(clientId: String, sessionId: Int, candidate: String, sdpMid: String?, sdpMLineIndex: Int) {
+    fun addRemoteCandidate(
+        clientId: String,
+        sessionId: Int,
+        candidate: String,
+        sdpMid: String?,
+        sdpMLineIndex: Int,
+        remoteIpOverride: String? = null
+    ) {
         val session = sessions[clientId] ?: return
         if (session.sessionId != sessionId) return
-        session.pc.addIceCandidate(IceCandidate(sdpMid ?: "0", sdpMLineIndex, candidate))
+        session.remoteCandCount += 1
+        val mid = sdpMid ?: "0"
+        session.pc.addIceCandidate(IceCandidate(mid, sdpMLineIndex, candidate))
+
+        // 车机 Chromium/TBS 浏览器常将本机 IP 隐藏为 xxxx.local mDNS 候选，
+        // 热点/双网卡下 Android libwebrtc 往往无法解析车机 .local，此处直接补发车机真实 IPv4 候选保证秒连！
+        val remoteIp = remoteIpOverride ?: session.remoteIp
+        if (!remoteIp.isNullOrBlank()) {
+            val patched = NetworkUtils.patchMdnsCandidate(candidate, remoteIp)
+            if (patched != null) {
+                session.pc.addIceCandidate(IceCandidate(mid, sdpMLineIndex, patched))
+                if (!session.patchedRemoteMdns) {
+                    session.patchedRemoteMdns = true
+                    LogBook.i("RTC", "Patched car mDNS ICE candidate -> $remoteIp (sid=$sessionId)")
+                }
+            }
+        }
     }
 
     fun closeSession(clientId: String) {
@@ -967,15 +1022,21 @@ class AndroidScreenRtcEngine(
         }
     }
 
-    private fun emitCandidate(clientId: String, sid: Int, candidate: IceCandidate) {
+    private fun emitCandidate(clientId: String, sid: Int, candidate: IceCandidate, preferredServerIp: String? = null) {
         val mid = candidate.sdpMid ?: "0"
         val base = """{"type":"rtc_ice","sessionId":$sid,"candidate":{"candidate":${jsonString(candidate.sdp)},"sdpMid":${jsonString(mid)},"sdpMLineIndex":${candidate.sdpMLineIndex}}}"""
         onSendJson(clientId, base)
 
-        val lanIP = NetworkUtils.localIPv4Addresses().firstOrNull() ?: return
-        val patched = NetworkUtils.patchMdnsCandidate(candidate.sdp, lanIP) ?: return
-        val patchedMsg = """{"type":"rtc_ice","sessionId":$sid,"candidate":{"candidate":${jsonString(patched)},"sdpMid":${jsonString(mid)},"sdpMLineIndex":${candidate.sdpMLineIndex}}}"""
-        onSendJson(clientId, patchedMsg)
+        // 双网卡/热点场景下，将 mDNS .local 候选按「当前接入网卡 IP 优先 + 全部本机局域网 IPv4」依次补发，
+        // 避免只取 localIPv4Addresses().firstOrNull() 误发不可达网段导致车机黑屏卡死！
+        val candidateIps = linkedSetOf<String>()
+        if (!preferredServerIp.isNullOrBlank()) candidateIps += preferredServerIp
+        candidateIps += NetworkUtils.localIPv4Addresses()
+        for (lanIP in candidateIps) {
+            val patched = NetworkUtils.patchMdnsCandidate(candidate.sdp, lanIP) ?: continue
+            val patchedMsg = """{"type":"rtc_ice","sessionId":$sid,"candidate":{"candidate":${jsonString(patched)},"sdpMid":${jsonString(mid)},"sdpMLineIndex":${candidate.sdpMLineIndex}}}"""
+            onSendJson(clientId, patchedMsg)
+        }
     }
 
     private fun jsonString(raw: String): String {
