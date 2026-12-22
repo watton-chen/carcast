@@ -1150,7 +1150,7 @@ private fun LuminousHomeDashboard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(palette.surfaceSoft)
+                    .background(palette.cardSubtle)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Row(
