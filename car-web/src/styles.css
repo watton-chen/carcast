@@ -753,8 +753,6 @@ body.light .cos-edge-vignette {
   display: block;
   object-fit: contain;
   background: #000;
-  transform: translateZ(0);
-  will-change: transform;
 }
 
 .cast-video.cover {

@@ -54,6 +54,9 @@ export class CastView {
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
   private activeSessionId = 0;
+  private remoteDescReady = false;
+  private pendingIceCandidates: RTCIceCandidateInit[] = [];
+  private lastJoinSentAtMs = 0;
 
   private videoEl!: HTMLVideoElement;
   private placeholderEl!: HTMLElement;
@@ -178,7 +181,6 @@ export class CastView {
     this.bindEvents();
     this.syncHostCapabilities(this.opts.getInfo());
     this.applyDockedPosition(false);
-    this.joinIfReady();
   }
 
   private currentBarLong(): number {
@@ -659,6 +661,7 @@ export class CastView {
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
     this.unsubState = this.opts.ws.onState((connected) => {
       if (connected) {
+        this.lastViewportKey = '';
         this.scheduleViewportReport(true);
         if (!this.preemptedByPeer) this.joinIfReady();
       }
@@ -668,7 +671,9 @@ export class CastView {
     this.healthTimer = window.setInterval(() => { void this.pollStreamHealth(); }, 500);
     this.setHudOpen(false);
     this.scheduleDockIdleDim();
-    this.scheduleViewportReport(true);
+    if (!this.opts.ws.isConnected()) {
+      this.refreshViewportLabel();
+    }
   }
 
   private syncAudioButtons(): void {
@@ -683,22 +688,26 @@ export class CastView {
     }
   }
 
+  private refreshViewportLabel(): { physW: number; physH: number; cssW: number; cssH: number; dpr: number } {
+    const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
+    const cssW = Math.max(320, Math.round(window.innerWidth));
+    const cssH = Math.max(240, Math.round(window.innerHeight));
+    const physW = Math.round((cssW * dpr) / 2) * 2;
+    const physH = Math.round((cssH * dpr) / 2) * 2;
+    this.hudViewportLabelEl.textContent = `${physW}×${physH}`;
+    return { physW, physH, cssW, cssH, dpr };
+  }
+
   private scheduleViewportReport(immediate = false): void {
     if (this.viewportTimer !== null) {
       window.clearTimeout(this.viewportTimer);
       this.viewportTimer = null;
     }
     const emit = () => {
-      const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
-      const cssW = Math.max(320, Math.round(window.innerWidth));
-      const cssH = Math.max(240, Math.round(window.innerHeight));
-      const physW = Math.round((cssW * dpr) / 2) * 2;
-      const physH = Math.round((cssH * dpr) / 2) * 2;
-      this.hudViewportLabelEl.textContent = `${physW}×${physH}`;
+      const { physW, physH, cssW, cssH, dpr } = this.refreshViewportLabel();
       const key = `${physW}x${physH}@${dpr.toFixed(2)}`;
       if (!immediate && key === this.lastViewportKey) return;
-      this.lastViewportKey = key;
-      this.opts.ws.sendJson({
+      const sent = this.opts.ws.sendJson({
         type: 'client_viewport',
         width: physW,
         height: physH,
@@ -706,6 +715,9 @@ export class CastView {
         cssHeight: cssH,
         dpr
       });
+      if (sent) {
+        this.lastViewportKey = key;
+      }
     };
     if (immediate) emit();
     else this.viewportTimer = window.setTimeout(emit, 250);
@@ -1037,13 +1049,17 @@ export class CastView {
   }
 
   private joinIfReady(forceTakeover = false): void {
-    if (this.opts.ws.isConnected()) {
-      this.opts.ws.sendJson({
-        type: 'rtc_join',
-        wantAudio: carAudioBridge.getRoute() === 'car',
-        forceTakeover
-      });
+    if (!this.opts.ws.isConnected()) return;
+    const now = performance.now();
+    if (!forceTakeover && this.lastJoinSentAtMs > 0 && now - this.lastJoinSentAtMs < 350) {
+      return;
     }
+    this.lastJoinSentAtMs = now;
+    this.opts.ws.sendJson({
+      type: 'rtc_join',
+      wantAudio: carAudioBridge.getRoute() === 'car',
+      forceTakeover
+    });
   }
 
   private async handleWsMessage(msg: Record<string, unknown>): Promise<void> {
@@ -1085,8 +1101,12 @@ export class CastView {
     if (type === 'rtc_ice') {
       const sessionId = Number(msg.sessionId || 0);
       const cand = msg.candidate as RTCIceCandidateInit | undefined;
-      if (this.pc && sessionId === this.activeSessionId && cand) {
-        this.pc.addIceCandidate(cand).catch(() => {});
+      if (sessionId === this.activeSessionId && cand) {
+        if (this.pc && this.remoteDescReady) {
+          this.pc.addIceCandidate(cand).catch(() => {});
+        } else {
+          this.pendingIceCandidates.push(cand);
+        }
       }
       return;
     }
@@ -1099,8 +1119,12 @@ export class CastView {
   private async acceptOffer(sessionId: number, offerSdp: RTCSessionDescriptionInit): Promise<void> {
     this.closePeer();
     this.activeSessionId = sessionId;
+    this.remoteDescReady = false;
+    this.pendingIceCandidates = [];
     const pc = new RTCPeerConnection({ iceServers: [] });
     this.pc = pc;
+    let answerSent = false;
+    const localCandidateOutbox: RTCIceCandidate[] = [];
 
     pc.ondatachannel = (ev) => {
       if (ev.channel.label === 'control') this.dc = ev.channel;
@@ -1180,8 +1204,11 @@ export class CastView {
     };
 
     pc.onicecandidate = (ev) => {
-      if (ev.candidate) {
+      if (!ev.candidate) return;
+      if (answerSent) {
         this.opts.ws.sendJson({ type: 'rtc_ice', sessionId, candidate: ev.candidate });
+      } else {
+        localCandidateOutbox.push(ev.candidate);
       }
     };
 
@@ -1211,6 +1238,14 @@ export class CastView {
     pc.oniceconnectionstatechange = handleDrop;
 
     await pc.setRemoteDescription(offerSdp);
+    if (pc !== this.pc || this.activeSessionId !== sessionId) return;
+    this.remoteDescReady = true;
+    if (this.pendingIceCandidates.length > 0) {
+      const queued = this.pendingIceCandidates.splice(0, this.pendingIceCandidates.length);
+      for (const cand of queued) {
+        pc.addIceCandidate(cand).catch(() => {});
+      }
+    }
     try {
       const caps = RTCRtpReceiver.getCapabilities?.('video');
       if (caps?.codecs?.length) {
@@ -1227,10 +1262,18 @@ export class CastView {
     } catch { /* ignore */ }
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
+    if (pc !== this.pc || this.activeSessionId !== sessionId) return;
     this.opts.ws.sendJson({ type: 'rtc_answer', sessionId, sdp: pc.localDescription });
+    answerSent = true;
+    while (localCandidateOutbox.length > 0) {
+      const c = localCandidateOutbox.shift()!;
+      this.opts.ws.sendJson({ type: 'rtc_ice', sessionId, candidate: c });
+    }
   }
 
   private closePeer(): void {
+    this.remoteDescReady = false;
+    this.pendingIceCandidates = [];
     if (this.dc) {
       try { this.dc.close(); } catch { /* ignore */ }
       this.dc = null;

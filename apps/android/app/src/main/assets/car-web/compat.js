@@ -213,20 +213,25 @@
       if (xhr.readyState !== 4 || !audioEnabled) return;
       if (xhr.status === 200 && xhr.response && xhr.response.byteLength >= 12) {
         var dec = decodeJya1(xhr.response);
-        if (dec && audioCtx && audioCtx.state === 'running') {
-          var ab = audioCtx.createBuffer(2, dec.n, 48000);
-          ab.getChannelData(0).set(dec.L);
-          ab.getChannelData(1).set(dec.R);
-          var now = audioCtx.currentTime;
-          if (audioNextAt < now || audioNextAt - now > 0.28) audioNextAt = now + 0.05;
-          var src = audioCtx.createBufferSource();
-          src.buffer = ab;
-          src.connect(audioCtx.destination);
-          src.start(audioNextAt);
-          audioNextAt += ab.duration;
+        if (dec && audioCtx) {
+          if (audioCtx.state !== 'running' && audioCtx.resume) {
+            try { audioCtx.resume(); } catch (_) {}
+          }
+          if (audioCtx.state === 'running') {
+            var ab = audioCtx.createBuffer(2, dec.n, 48000);
+            ab.getChannelData(0).set(dec.L);
+            ab.getChannelData(1).set(dec.R);
+            var now = audioCtx.currentTime;
+            if (audioNextAt < now || audioNextAt - now > 0.28) audioNextAt = now + 0.05;
+            var src = audioCtx.createBufferSource();
+            src.buffer = ab;
+            src.connect(audioCtx.destination);
+            src.start(audioNextAt);
+            audioNextAt += ab.duration;
+          }
         }
       }
-      audioTimer = setTimeout(pullAudio, xhr.status === 200 ? 40 : 120);
+      audioTimer = setTimeout(pullAudio, xhr.status === 200 ? 22 : 110);
     };
     xhr.send();
   }
@@ -239,6 +244,7 @@
     if (audioEnabled) {
       audioEnabled = false;
       clearTimeout(audioTimer);
+      postJson('/api/audio/route', { route: 'phone' });
       soundBtn.className = 'btn';
       soundBtn.textContent = '开启车机声音';
       return;
@@ -250,7 +256,9 @@
       audioNextAt = 0;
       soundBtn.className = 'btn ok';
       soundBtn.textContent = '车机声音：已开启';
-      pullAudio();
+      postJson('/api/audio/route', { route: 'car' }, function () {
+        if (audioEnabled) pullAudio();
+      });
     } catch (_) {}
   };
 

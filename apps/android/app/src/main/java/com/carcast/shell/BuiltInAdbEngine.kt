@@ -434,13 +434,27 @@ object BuiltInAdbEngine {
             if (!connected && !pairingRequired) {
                 val mdnsPort = _state.value.discoveredConnectPort
                 if (mdnsPort in 1..65535) {
-                    _state.value = _state.value.copy(lastMessage = "正在连接已发现端口 :$mdnsPort ...")
-                    connected = runCatching { mgr.connect("127.0.0.1", mdnsPort) }
-                        .onFailure { e ->
-                            if (e is AdbPairingRequiredException) pairingRequired = true
-                            lastConnectErr = e.message ?: e.javaClass.simpleName
+                    val connectHosts = buildList {
+                        add("127.0.0.1")
+                        val mdnsHost = _state.value.discoveredConnectHost
+                        if (mdnsHost.isNotBlank() && mdnsHost != "127.0.0.1" && !mdnsHost.contains("%")) {
+                            add(mdnsHost)
                         }
-                        .getOrDefault(false)
+                    }
+                    for (host in connectHosts) {
+                        if (connected || pairingRequired) break
+                        _state.value = _state.value.copy(lastMessage = "正在连接已发现端口 $host:$mdnsPort ...")
+                        connected = runCatching { mgr.connect(host, mdnsPort) }
+                            .onFailure { e ->
+                                if (e is AdbPairingRequiredException) pairingRequired = true
+                                lastConnectErr = e.message ?: e.javaClass.simpleName
+                            }
+                            .getOrDefault(false)
+                    }
+                    if (!connected) {
+                        // 清空已失效的旧 mDNS 端口缓存（如关闭 Wi-Fi 切到个人热点后残留的旧端口）
+                        _state.value = _state.value.copy(discoveredConnectPort = 0, discoveredConnectHost = "")
+                    }
                 }
             }
 

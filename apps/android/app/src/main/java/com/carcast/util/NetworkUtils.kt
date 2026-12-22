@@ -6,7 +6,63 @@ import java.net.NetworkInterface
 
 object NetworkUtils {
     /**
-     * 枚举本机局域网 IPv4 地址：优先手机个人热点网卡 (ap0/swlan0/rndis0) 与 Wi-Fi (wlan0)。
+     * 判断网卡名称是否属于移动数据蜂窝网、VPN 隧道或虚拟回环接口（此类接口绝不应用于局域网/热点投屏）。
+     * 注意：绝不按 10.x.x.x IP 段过滤，因为 Android 12+ 个人热点（ap0/swlan0/wlan1）常随机分配 10.x.x.0/24！
+     */
+    fun isExcludedInterfaceName(rawName: String): Boolean {
+        val name = rawName.trim().lowercase()
+        if (name.isEmpty()) return true
+        val excludedPrefixes = listOf(
+            "rmnet", "ccmni", "tun", "tap", "ppp", "dummy", "clat", "v4-", "epdg", "ipsec", "lo", "sit", "ip6tnl"
+        )
+        return excludedPrefixes.any { name.startsWith(it) }
+    }
+
+    fun isPlainIpv4(raw: String?): Boolean {
+        val cleaned = raw?.trim()?.removePrefix("::ffff:")?.substringBefore('%') ?: return false
+        val parts = cleaned.split('.')
+        if (parts.size != 4) return false
+        val nums = parts.map { it.toIntOrNull() ?: return false }
+        if (nums.any { it !in 0..255 }) return false
+        return cleaned != "127.0.0.1" && cleaned != "0.0.0.0"
+    }
+
+    fun sameIpv4Prefix24(a: String?, b: String?): Boolean {
+        if (!isPlainIpv4(a) || !isPlainIpv4(b)) return false
+        val pa = a!!.trim().removePrefix("::ffff:").substringBefore('%').split('.')
+        val pb = b!!.trim().removePrefix("::ffff:").substringBefore('%').split('.')
+        return pa.size == 4 && pb.size == 4 && pa[0] == pb[0] && pa[1] == pb[1] && pa[2] == pb[2]
+    }
+
+    /**
+     * 从 WebRTC candidate SDP 行（支持带或不带 "a=" 前缀）提取主机地址字段。
+     */
+    fun extractCandidateHost(candidateSdp: String): String? {
+        val normalized = candidateSdp.trim().removePrefix("a=")
+        if (!normalized.startsWith("candidate:", ignoreCase = true)) return null
+        val tokens = normalized.split(Regex("\\s+"))
+        return tokens.getOrNull(4)?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * 提取紧凑可读的候选摘要（例如 `10.119.57.177:51234/udp` 或 `10.119.57.177:43210/tcp-passive`），用于脱敏排障日志。
+     */
+    fun summarizeCandidate(candidateSdp: String): String? {
+        val normalized = candidateSdp.trim().removePrefix("a=")
+        if (!normalized.startsWith("candidate:", ignoreCase = true)) return null
+        val tokens = normalized.split(Regex("\\s+"))
+        if (tokens.size < 6) return null
+        val proto = tokens[2].lowercase()
+        val host = tokens[4]
+        val port = tokens[5]
+        val tcpIdx = tokens.indexOfFirst { it.equals("tcptype", ignoreCase = true) }
+        val tcpType = if (tcpIdx >= 0) tokens.getOrNull(tcpIdx + 1)?.lowercase() else null
+        val protoTag = if (proto == "tcp" && !tcpType.isNullOrBlank()) "tcp-$tcpType" else proto
+        return "$host:$port/$protoTag"
+    }
+
+    /**
+     * 枚举本机局域网 IPv4 地址：优先手机个人热点网卡 (ap0/swlan0/wlan1/rndis0) 与 Wi-Fi (wlan0)，剔除蜂窝网与 VPN 虚拟接口。
      */
     fun localIPv4Addresses(): List<String> {
         val scored = mutableListOf<Pair<Int, String>>()
@@ -14,10 +70,11 @@ object NetworkUtils {
         for (intf in interfaces) {
             if (!intf.isUp || intf.isLoopback) continue
             val name = intf.name.lowercase()
+            if (isExcludedInterfaceName(name)) continue
             val prio = when {
-                name.startsWith("ap") || name.startsWith("swlan") -> 0
+                name.startsWith("ap") || name.startsWith("swlan") || name == "wlan1" || name == "wlan2" -> 0
                 name.startsWith("wlan") -> 1
-                name.startsWith("eth") || name.startsWith("rndis") -> 2
+                name.startsWith("eth") || name.startsWith("rndis") || name.startsWith("bridge") -> 2
                 else -> 3
             }
             for (addr in intf.inetAddresses.toList()) {
@@ -45,6 +102,26 @@ object NetworkUtils {
         if (lanIP.isBlank()) return null
         val regex = Regex("[A-Za-z0-9-]+\\.local(?=\\s)")
         return if (regex.containsMatchIn(candidate)) regex.replace(candidate, lanIP) else null
+    }
+
+    /**
+     * 修补 Answer / Offer SDP 正文中内联的 `a=candidate:... xxx.local ...` 行：
+     * 保留原行并在紧邻下一行插入替换为真实局域网 IPv4 的候选，防止车机在 setLocalDescription 阶段直接把 .local 嵌进 SDP 而未走独立 trickle ICE。
+     */
+    fun patchMdnsInSdp(sdp: String, lanIP: String): String {
+        if (lanIP.isBlank() || !sdp.contains(".local")) return sdp
+        val lineSep = if (sdp.contains("\r\n")) "\r\n" else "\n"
+        val out = ArrayList<String>()
+        for (line in sdp.split(Regex("\\r?\\n"))) {
+            out += line
+            if (line.startsWith("a=candidate:", ignoreCase = true)) {
+                val patched = patchMdnsCandidate(line, lanIP)
+                if (patched != null && patched != line) {
+                    out += patched
+                }
+            }
+        }
+        return out.joinToString(lineSep)
     }
 
     /**

@@ -21,8 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,8 +41,10 @@ import com.carcast.model.AppPreferences
 import com.carcast.model.MediaRootConfig
 import com.carcast.model.PortalWidget
 import com.carcast.ui.JiyueColors
+import com.carcast.ui.JiyueHapticSwitch
 import com.carcast.ui.JiyueSurfaceCard
 import com.carcast.ui.LocalLuminousPalette
+import com.carcast.ui.rememberJyHaptics
 import java.io.File
 import java.util.UUID
 
@@ -67,6 +67,7 @@ internal fun WallpaperAndEffectsSheetDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val cfg = prefs.portalConfig
 
     AlertDialog(
@@ -102,6 +103,7 @@ internal fun WallpaperAndEffectsSheetDialog(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (selected) JiyueColors.Purple else palette.cardSubtle)
                                     .clickable {
+                                        if (!selected) haptics.tick()
                                         onUpdate(prefs.copy(portalConfig = cfg.copy(interactiveOverlay = id)))
                                     }
                                     .padding(vertical = 9.dp),
@@ -157,6 +159,7 @@ internal fun WallpaperAndEffectsSheetDialog(
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (selected) JiyueColors.Purple else palette.cardSubtle)
                                     .clickable {
+                                        if (!selected) haptics.tick()
                                         onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaper = id)))
                                     }
                                     .padding(vertical = 9.dp),
@@ -250,7 +253,10 @@ internal fun WallpaperAndEffectsSheetDialog(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(if (selected) JiyueColors.Purple else Color.Transparent)
-                                .clickable { onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperDim = dimVal))) }
+                                .clickable {
+                                    if (!selected) haptics.tick()
+                                    onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperDim = dimVal)))
+                                }
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -270,9 +276,8 @@ internal fun WallpaperAndEffectsSheetDialog(
                         Text("LTPO OLED 防烧屏保护", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                         Text("每分钟离散 ±6px 微移 + 峰值亮度柔和压制", fontSize = 11.sp, color = palette.textSecondary)
                     }
-                    Switch(
+                    JiyueHapticSwitch(
                         checked = cfg.wallpaperBurnInGuard,
-                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
                         onCheckedChange = {
                             onUpdate(prefs.copy(portalConfig = cfg.copy(wallpaperBurnInGuard = it)))
                         }
@@ -377,6 +382,7 @@ internal fun CustomSitesSheetDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val cfg = prefs.portalConfig
     var newTitle by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("https://") }
@@ -419,9 +425,8 @@ internal fun CustomSitesSheetDialog(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Switch(
+                            JiyueHapticSwitch(
                                 checked = widget.enabled,
-                                colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
                                 onCheckedChange = { checked ->
                                     val next = cfg.widgets.map { if (it.id == widget.id) it.copy(enabled = checked) else it }
                                     onUpdate(prefs.copy(portalConfig = cfg.copy(widgets = next)))
@@ -463,6 +468,7 @@ internal fun CustomSitesSheetDialog(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(palette.cardSubtle)
                                 .clickable {
+                                    haptics.tick()
                                     newTitle = presetName
                                     newUrl = presetUrl
                                 }

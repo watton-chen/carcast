@@ -522,16 +522,17 @@ export function applyWallpaperState(config: PortalConfig, isCastRoute: boolean):
   overlayLayer.dataset.overlay = hasOverlay ? config.interactiveOverlay : 'none';
   overlayLayer.dataset.musicStyle = hasOverlay && config.interactiveOverlay === 'music' ? interactiveWallpaperManager.getOptions().musicStyle : '';
 
-  // 1. 底层壁纸：进入 /cast 时仅暂停播放并隐藏层（保留已解码视频 src 与图片背景热缓存），切回座舱 0ms 零闪屏续播！
+  // 1. 底层壁纸：进入 /cast 时保留静态缩略海报背景热缓存（切回座舱 0ms 零闪屏），
+  // 但主动卸载后台视频壁纸 src，避免在硬解实例受限的车机 SoC 上与 60fps WebRTC H.264 争抢硬件解码器！
   if (!hasBase) {
     video.pause();
+    video.style.display = 'none';
+    if (currentVideoSrc) {
+      video.removeAttribute('src');
+      video.load();
+      currentVideoSrc = '';
+    }
     if (!isCastRoute) {
-      video.style.display = 'none';
-      if (currentVideoSrc) {
-        video.removeAttribute('src');
-        video.load();
-        currentVideoSrc = '';
-      }
       currentBgCss = '';
     }
     bg.classList.remove('live-motion');

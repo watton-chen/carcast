@@ -80,4 +80,40 @@ describe('CastRecoveryTracker 3-layer black-screen self-healing', () => {
     expect(res.status).toBe('autoplay_blocked');
     expect(res.action).toBe('none');
   });
+
+  it('keeps static phone screen ready without false IDR/compat recovery when stats poll trails rVFC', () => {
+    const tracker = new CastRecoveryTracker();
+    // Frame presented via requestVideoFrameCallback at t=1000ms, 500ms poll reads packets at t=1380ms
+    const first = tracker.evaluate({
+      nowMs: 1380,
+      casting: true,
+      pageVisible: true,
+      wsConnected: true,
+      packetsReceived: 95,
+      framesDecoded: 40,
+      lastPresentedAtMs: 1000,
+      videoReadyState: 4,
+      videoPaused: false,
+      autoplayBlocked: false
+    });
+    expect(first.status).toBe('ready');
+
+    // Phone stays completely static (map / lyrics) for 30 seconds: zero new packets, rVFC still 1000ms
+    for (const dt of [3000, 6000, 12000, 30000]) {
+      const tick = tracker.evaluate({
+        nowMs: 1380 + dt,
+        casting: true,
+        pageVisible: true,
+        wsConnected: true,
+        packetsReceived: 95,
+        framesDecoded: 40,
+        lastPresentedAtMs: 1000,
+        videoReadyState: 4,
+        videoPaused: false,
+        autoplayBlocked: false
+      });
+      expect(tick.status).toBe('ready');
+      expect(tick.action).toBe('none');
+    }
+  });
 });

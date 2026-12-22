@@ -23,6 +23,7 @@ import android.view.Surface
 import androidx.annotation.Keep
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 /**
@@ -35,6 +36,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
 
     private var appContext: Context? = null
     private var virtualDisplay: VirtualDisplay? = null
+    private val touchLock = Any()
     private var activeDownTime: Long = 0L
     private var virtualWidth: Int = 1600
     private var virtualHeight: Int = 800
@@ -201,19 +203,21 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun injectTouch(displayId: Int, action: Int, x: Float, y: Float): Boolean {
-        val now = SystemClock.uptimeMillis()
-        if (action == MotionEvent.ACTION_DOWN || activeDownTime == 0L) {
-            activeDownTime = now
+        synchronized(touchLock) {
+            val now = SystemClock.uptimeMillis()
+            if (action == MotionEvent.ACTION_DOWN || activeDownTime == 0L) {
+                activeDownTime = now
+            }
+            val event = MotionEvent.obtain(activeDownTime, now, action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            setEventDisplayId(event, displayId)
+            val ok = injectInputEvent(event)
+            event.recycle()
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                activeDownTime = 0L
+            }
+            return ok
         }
-        val event = MotionEvent.obtain(activeDownTime, now, action, x, y, 0)
-        event.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(event, displayId)
-        val ok = injectInputEvent(event)
-        event.recycle()
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            activeDownTime = 0L
-        }
-        return ok
     }
 
     override fun injectKey(displayId: Int, keyCode: Int): Boolean {
@@ -229,6 +233,15 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return ok1 && ok2
     }
 
+    private fun waitForBounded(proc: Process, timeoutSeconds: Long = 8L): Int {
+        return if (proc.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+            proc.exitValue()
+        } else {
+            runCatching { proc.destroyForcibly() }
+            -124
+        }
+    }
+
     override fun execShell(command: String): String {
         return try {
             val proc = ProcessBuilder("sh", "-c", command)
@@ -242,7 +255,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                     line = reader.readLine()
                 }
             }
-            proc.waitFor()
+            waitForBounded(proc, 8L)
             sb.toString()
         } catch (e: Exception) {
             "ERR: ${e.message}"
@@ -381,12 +394,12 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return runCatching {
             val proc = ProcessBuilder(args).redirectErrorStream(true).start()
             val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
-            val code = proc.waitFor()
+            val code = waitForBounded(proc, 8L)
             val failed = code != 0 ||
                 out.contains("Error:", ignoreCase = true) ||
                 out.contains("Exception", ignoreCase = true)
             if (failed) {
-                lastErrorMsg = out.take(240)
+                lastErrorMsg = if (code == -124) "shell command timed out" else out.take(240)
             }
             (!failed) to out
         }.onFailure {
@@ -446,7 +459,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return runCatching {
             val proc = ProcessBuilder(args).redirectErrorStream(true).start()
             val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
-            proc.waitFor()
+            waitForBounded(proc, 8L)
             out
         }.getOrDefault("")
     }
@@ -561,9 +574,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return runCatching {
             val proc = ProcessBuilder(args).redirectErrorStream(true).start()
             val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
-            val code = proc.waitFor()
+            val code = waitForBounded(proc, 8L)
             if (code != 0 || out.contains("Error:", ignoreCase = true)) {
-                lastErrorMsg = out.take(240)
+                lastErrorMsg = if (code == -124) "shell command timed out" else out.take(240)
                 false
             } else {
                 true

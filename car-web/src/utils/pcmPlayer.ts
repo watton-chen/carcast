@@ -11,6 +11,7 @@ export class PcmStreamPlayer {
   private enabled = false;
   private muted = false;
   private lastPacketAtMs = 0;
+  private stateChangeListener: ((running: boolean) => void) | null = null;
   private readonly sampleRate: number;
   private readonly channels: number;
 
@@ -19,17 +20,32 @@ export class PcmStreamPlayer {
     this.channels = channels;
   }
 
+  setStateChangeListener(fn: ((running: boolean) => void) | null): void {
+    this.stateChangeListener = fn;
+  }
+
   async enable(): Promise<boolean> {
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      this.ctx = new AudioCtx({ sampleRate: this.sampleRate, latencyHint: 'interactive' });
+      // 部分车机 Chromium / X5 WebView 传入显式 sampleRate 会抛 NotSupportedError，自动回退硬件默认采样率
+      try {
+        this.ctx = new AudioCtx({ sampleRate: this.sampleRate, latencyHint: 'interactive' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
+      this.ctx.onstatechange = () => {
+        if (this.enabled && this.ctx) {
+          this.stateChangeListener?.(this.ctx.state === 'running');
+        }
+      };
       this.gain = this.ctx.createGain();
       this.gain.gain.value = this.muted ? 0 : 1;
       this.gain.connect(this.ctx.destination);
     }
-    if (this.ctx.state === 'suspended') {
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
       await this.ctx.resume();
     }
     const running = this.ctx.state === 'running';

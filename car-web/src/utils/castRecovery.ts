@@ -123,11 +123,14 @@ export class CastRecoveryTracker {
       sample.lastPresentedAtMs !== null && nowMs - sample.lastPresentedAtMs < 2000;
     const decodedRecently =
       this.lastDecodedAtMs !== null && nowMs - this.lastDecodedAtMs < 2000;
+    // 静止干净画面保护：手机停在静态地图/歌词页时编码器停止发包属正常现象；
+    // 注意 500ms 统计轮询记录的 lastPacketAtMs 常比 rVFC 的 lastPresentedAtMs 晚 50~600ms，因此容忍 1500ms 采样步长抖动。
+    const lastRenderRef = Math.max(sample.lastPresentedAtMs ?? 0, this.lastDecodedAtMs ?? 0);
     const staticCleanFrame =
       sample.lastPresentedAtMs !== null &&
       this.lastPacketAtMs !== null &&
       nowMs - this.lastPacketAtMs >= 1500 &&
-      this.lastPacketAtMs <= sample.lastPresentedAtMs;
+      this.lastPacketAtMs - lastRenderRef <= 1500;
 
     const pictureHealthy =
       sample.videoReadyState >= 2 &&

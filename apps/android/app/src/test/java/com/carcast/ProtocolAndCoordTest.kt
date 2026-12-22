@@ -33,6 +33,40 @@ class ProtocolAndCoordTest {
     }
 
     @Test
+    fun multiNicFilteringExcludesCellularAndTunnelsButKeepsRandomizedHotspotSubnets() {
+        assertTrue(NetworkUtils.isExcludedInterfaceName("rmnet_data0"))
+        assertTrue(NetworkUtils.isExcludedInterfaceName("ccmni1"))
+        assertTrue(NetworkUtils.isExcludedInterfaceName("tun0"))
+        assertTrue(NetworkUtils.isExcludedInterfaceName("v4-rmnet_data2"))
+        assertTrue(NetworkUtils.isExcludedInterfaceName("clat4"))
+        assertFalse(NetworkUtils.isExcludedInterfaceName("ap0"))
+        assertFalse(NetworkUtils.isExcludedInterfaceName("swlan0"))
+        assertFalse(NetworkUtils.isExcludedInterfaceName("wlan0"))
+        assertFalse(NetworkUtils.isExcludedInterfaceName("wlan1"))
+        assertFalse(NetworkUtils.isExcludedInterfaceName("rndis0"))
+
+        assertTrue(NetworkUtils.sameIpv4Prefix24("10.119.57.177", "10.119.57.159"))
+        assertFalse(NetworkUtils.sameIpv4Prefix24("10.119.57.177", "10.119.58.159"))
+    }
+
+    @Test
+    fun patchMdnsInSdpAndCandidateExtractionHandleInlineAnswerCandidates() {
+        val answerSdp = listOf(
+            "v=0",
+            "m=video 9 UDP/TLS/RTP/SAVPF 102",
+            "a=candidate:4098 1 udp 2113937151 9b2f1c04-77a1.local 53120 typ host generation 0",
+            "a=end-of-candidates"
+        ).joinToString("\r\n")
+        val patchedSdp = NetworkUtils.patchMdnsInSdp(answerSdp, "10.119.57.159")
+        assertTrue(patchedSdp.contains("9b2f1c04-77a1.local 53120"))
+        assertTrue(patchedSdp.contains("a=candidate:4098 1 udp 2113937151 10.119.57.159 53120 typ host generation 0"))
+
+        val tcpPassive = "candidate:88 1 tcp 1518280447 10.119.57.177 41920 typ host tcptype passive generation 0"
+        assertEquals("10.119.57.177", NetworkUtils.extractCandidateHost(tcpPassive))
+        assertEquals("10.119.57.177:41920/tcp-passive", NetworkUtils.summarizeCandidate(tcpPassive))
+    }
+
+    @Test
     fun portalConfigSerializationRoundTrip() {
         val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
         val cfg = PortalConfig(portalMode = "custom_site", showClock = false)

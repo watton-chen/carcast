@@ -73,26 +73,30 @@ class CarCastAccessibilityService : AccessibilityService() {
         val px = (nx * w).toFloat()
         val py = (ny * h).toFloat()
 
-        when (payload.action) {
-            "down" -> {
-                strokePoints.clear()
-                strokePoints += PointF(px, py)
-                strokeStartTime = System.currentTimeMillis()
-            }
-            "move" -> {
-                val last = strokePoints.lastOrNull()
-                if (last == null || hypot((px - last.x).toDouble(), (py - last.y).toDouble()) >= 6.0) {
+        var pathSnapshot: List<PointF>? = null
+        var duration = 40L
+        synchronized(strokePoints) {
+            when (payload.action) {
+                "down" -> {
+                    strokePoints.clear()
                     strokePoints += PointF(px, py)
+                    strokeStartTime = System.currentTimeMillis()
+                }
+                "move" -> {
+                    val last = strokePoints.lastOrNull()
+                    if (last == null || hypot((px - last.x).toDouble(), (py - last.y).toDouble()) >= 6.0) {
+                        strokePoints += PointF(px, py)
+                    }
+                }
+                "up" -> {
+                    strokePoints += PointF(px, py)
+                    duration = (System.currentTimeMillis() - strokeStartTime).coerceIn(40L, 1200L)
+                    pathSnapshot = strokePoints.toList()
+                    strokePoints.clear()
                 }
             }
-            "up" -> {
-                if (strokePoints.isEmpty()) strokePoints += PointF(px, py)
-                else strokePoints += PointF(px, py)
-                val duration = (System.currentTimeMillis() - strokeStartTime).coerceIn(40L, 1200L)
-                dispatchRecordedPath(strokePoints.toList(), duration)
-                strokePoints.clear()
-            }
         }
+        pathSnapshot?.let { dispatchRecordedPath(it, duration) }
     }
 
     private fun dispatchRecordedPath(points: List<PointF>, durationMs: Long) {

@@ -76,6 +76,8 @@ import io.ktor.server.routing.put
 import io.ktor.server.routing.routing
 import io.ktor.server.websocket.DefaultWebSocketServerSession
 import io.ktor.server.websocket.WebSockets
+import io.ktor.server.websocket.pingPeriod
+import io.ktor.server.websocket.timeout
 import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
@@ -85,10 +87,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
@@ -98,6 +103,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLEncoder
+import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -204,7 +210,11 @@ class CarCastServerService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val audioSendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val controlDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val audioBroadcastChannel = Channel<ByteArray>(
+        capacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
     private val mainHandler = Handler(Looper.getMainLooper())
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var configStore: ConfigStore
@@ -212,7 +222,15 @@ class CarCastServerService : Service() {
     private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
     private val wsClients = ConcurrentHashMap<String, WsPeer>()
+    private val lastRtcJoinAtMs = ConcurrentHashMap<String, Long>()
     private val compatAudioQueue = ArrayDeque<ByteArray>(20)
+
+    @Volatile
+    private var lastCompatAudioRequestMs = 0L
+
+    private val compatAudioIdleRelease = Runnable {
+        syncAudioCaptureDemand()
+    }
 
     @Volatile
     private var activeRtcViewerId: String? = null
@@ -287,11 +305,29 @@ class CarCastServerService : Service() {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.registerDisplayListener(displayListener, mainHandler)
         }
+        // 有界背压音频广播协程（随 scope 在 onDestroy 自动销毁，单客户端阻塞超时隔离，零协程堆积与滞后）
+        scope.launch {
+            for (packet in audioBroadcastChannel) {
+                for (peer in wsClients.values) {
+                    if (peer.wantAudio) {
+                        runCatching {
+                            withTimeoutOrNull(1200L) {
+                                peer.session.send(Frame.Binary(true, packet))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         rtcEngine = AndroidScreenRtcEngine(
             context = applicationContext,
             onSendJson = { clientId, text ->
                 scope.launch {
-                    wsClients[clientId]?.session?.let { runCatching { it.send(Frame.Text(text)) } }
+                    wsClients[clientId]?.session?.let {
+                        runCatching {
+                            withTimeoutOrNull(1500L) { it.send(Frame.Text(text)) }
+                        }
+                    }
                 }
             },
             onAudioPcm = { packet ->
@@ -300,13 +336,7 @@ class CarCastServerService : Service() {
                     compatAudioQueue.addLast(packet)
                 }
                 if (wsClients.values.any { it.wantAudio }) {
-                    audioSendScope.launch {
-                        wsClients.values.forEach { peer ->
-                            if (peer.wantAudio) {
-                                runCatching { peer.session.send(Frame.Binary(true, packet)) }
-                            }
-                        }
-                    }
+                    audioBroadcastChannel.trySend(packet)
                 }
             },
             onControlPayload = { payload ->
@@ -322,6 +352,9 @@ class CarCastServerService : Service() {
                     LogBook.w("CAST", "Capture stopped: $reason")
                 }
                 updateNotification()
+                broadcastStatus()
+            },
+            onAudioStateChanged = {
                 broadcastStatus()
             }
         )
@@ -527,12 +560,15 @@ class CarCastServerService : Service() {
 
         val shizukuAllowed = ShizukuManager.isReady()
         if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0 && shizukuAllowed) {
-            scope.launch {
+            val dispId = rtcEngine.activeDisplayId
+            val vw = rtcEngine.currentWidth
+            val vh = rtcEngine.currentHeight
+            scope.launch(controlDispatcher) {
                 ShizukuManager.handleControl(
                     payload = payload,
-                    displayId = rtcEngine.activeDisplayId,
-                    width = rtcEngine.currentWidth,
-                    height = rtcEngine.currentHeight
+                    displayId = dispId,
+                    width = vw,
+                    height = vh
                 )
             }
             return
@@ -542,7 +578,9 @@ class CarCastServerService : Service() {
         if (isMediaKey) {
             if (shizukuAllowed) {
                 val dm = resources.displayMetrics
-                scope.launch { ShizukuManager.handleControl(payload, 0, dm.widthPixels, dm.heightPixels) }
+                val dw = dm.widthPixels
+                val dh = dm.heightPixels
+                scope.launch(controlDispatcher) { ShizukuManager.handleControl(payload, 0, dw, dh) }
             } else {
                 handleStandardMediaKey(payload.code)
             }
@@ -552,7 +590,7 @@ class CarCastServerService : Service() {
         // 主屏模式：高级模式且 Shizuku 就绪时优先走硬件注入，否则走标准无障碍服务
         if (shizukuAllowed) {
             val (dw, dh) = currentDefaultDisplayBounds()
-            scope.launch {
+            scope.launch(controlDispatcher) {
                 ShizukuManager.handleControl(payload, 0, dw, dh)
             }
         } else {
@@ -616,12 +654,14 @@ class CarCastServerService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(pendingDisplayResize)
+        mainHandler.removeCallbacks(compatAudioIdleRelease)
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.unregisterDisplayListener(displayListener)
         }
         stopCastingInternal()
         stopHttpServer()
+        audioBroadcastChannel.close()
         scope.cancel()
         super.onDestroy()
     }
@@ -631,7 +671,10 @@ class CarCastServerService : Service() {
         val port = configStore.load().port
 
         ktorServer = embeddedServer(CIO, port = port, host = "0.0.0.0") {
-            install(WebSockets)
+            install(WebSockets) {
+                pingPeriod = Duration.ofSeconds(15)
+                timeout = Duration.ofSeconds(30)
+            }
             install(AutoHeadResponse)
             install(PartialContent)
 
@@ -768,6 +811,10 @@ class CarCastServerService : Service() {
 
                 get("/api/compat/audio") {
                     if (!ensureAuthorized(call)) return@get
+                    lastCompatAudioRequestMs = System.currentTimeMillis()
+                    syncAudioCaptureDemand()
+                    mainHandler.removeCallbacks(compatAudioIdleRelease)
+                    mainHandler.postDelayed(compatAudioIdleRelease, 4500L)
                     val pkt = synchronized(compatAudioQueue) {
                         if (compatAudioQueue.isEmpty()) null else compatAudioQueue.removeFirst()
                     }
@@ -1149,6 +1196,7 @@ class CarCastServerService : Service() {
                         lastVirtualDpi = safeDpi
                         if (targetDisplay > 0) {
                             ok = ShizukuManager.setVirtualDisplayDensity(targetDisplay, safeDpi) && ok
+                            rtcEngine.updateOrientation(rtcEngine.currentWidth, rtcEngine.currentHeight, lastFps, safeDpi)
                         }
                     }
                     obj?.get("forceLandscape")?.jsonPrimitive?.booleanOrNull?.let { fl ->
@@ -1220,6 +1268,8 @@ class CarCastServerService : Service() {
                         }
                     } finally {
                         wsClients.remove(clientId)
+                        lastRtcJoinAtMs.remove(clientId)
+                        if (activeRtcViewerId == clientId) activeRtcViewerId = null
                         rtcEngine.closeSession(clientId)
                         _clientCount.value = wsClients.size
                         syncAudioCaptureDemand()
@@ -1377,7 +1427,23 @@ class CarCastServerService : Service() {
     private fun handleWsMessage(clientId: String, text: String) {
         val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         when (obj["type"]?.jsonPrimitive?.content) {
+            "ping" -> {
+                scope.launch {
+                    wsClients[clientId]?.session?.let {
+                        runCatching {
+                            withTimeoutOrNull(1000L) { it.send(Frame.Text("""{"type":"pong"}""")) }
+                        }
+                    }
+                }
+            }
             "rtc_join" -> {
+                val forceTakeover = obj["forceTakeover"]?.jsonPrimitive?.booleanOrNull == true
+                val now = System.currentTimeMillis()
+                val prevJoin = lastRtcJoinAtMs[clientId] ?: 0L
+                if (!forceTakeover && activeRtcViewerId == clientId && now - prevJoin < 400L) {
+                    return
+                }
+                lastRtcJoinAtMs[clientId] = now
                 wsClients[clientId]?.wantAudio = (preferredAudioRoute == "car")
                 syncAudioCaptureDemand()
                 val prev = activeRtcViewerId
@@ -1386,7 +1452,9 @@ class CarCastServerService : Service() {
                     rtcEngine.closeSession(prev)
                     scope.launch {
                         wsClients[prev]?.session?.let {
-                            runCatching { it.send(Frame.Text("""{"type":"rtc_preempted"}""")) }
+                            runCatching {
+                                withTimeoutOrNull(1200L) { it.send(Frame.Text("""{"type":"rtc_preempted"}""")) }
+                            }
                         }
                     }
                     LogBook.i("WS", "Viewer $clientId took over stream from $prev")
@@ -1407,13 +1475,17 @@ class CarCastServerService : Service() {
                 val vw = obj["width"]?.jsonPrimitive?.intOrNull ?: 0
                 val vh = obj["height"]?.jsonPrimitive?.intOrNull ?: 0
                 if (vw >= 320 && vh >= 240) {
-                    lastClientViewport = vw to vh
-                    _detectedCarViewport.value = vw to vh
-                    LogBook.i("VIEWPORT", "Car viewport reported: ${vw}x${vh}")
+                    val nextVp = vw to vh
+                    val changed = lastClientViewport != nextVp
+                    lastClientViewport = nextVp
+                    _detectedCarViewport.value = nextVp
+                    if (changed) {
+                        LogBook.i("VIEWPORT", "Car viewport reported: ${vw}x${vh}")
+                    }
                     if (autoViewportMatch && rtcEngine.isCasting && rtcEngine.isVirtualMode) {
                         val (targetW, targetH) = ViewportScaler.computeAdaptiveVirtualSize(vw, vh)
                         if (targetW != rtcEngine.currentWidth || targetH != rtcEngine.currentHeight) {
-                            rtcEngine.updateOrientation(targetW, targetH, lastFps)
+                            rtcEngine.updateOrientation(targetW, targetH, lastFps, lastVirtualDpi)
                         }
                     }
                 }
@@ -1507,8 +1579,10 @@ class CarCastServerService : Service() {
     }
 
     private fun syncAudioCaptureDemand() {
-        val wantCarAudio = preferredAudioRoute == "car" && wsClients.isNotEmpty()
-        wsClients.values.forEach { it.wantAudio = wantCarAudio }
+        val compatActive = System.currentTimeMillis() - lastCompatAudioRequestMs < 4200L
+        val wsWantAudio = preferredAudioRoute == "car" && wsClients.isNotEmpty()
+        wsClients.values.forEach { it.wantAudio = wsWantAudio }
+        val wantCarAudio = preferredAudioRoute == "car" && (wsClients.isNotEmpty() || compatActive)
         rtcEngine.setClientWantsAudio(wantCarAudio)
     }
 
@@ -1516,8 +1590,14 @@ class CarCastServerService : Service() {
         if (rtcEngine.isCasting && rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
             return rtcEngine.activeDisplayId to false
         }
+        val (initW, initH) = if (autoViewportMatch && lastClientViewport != null) {
+            val vp = lastClientViewport!!
+            ViewportScaler.computeAdaptiveVirtualSize(vp.first, vp.second)
+        } else {
+            1600 to 800
+        }
         val displayId = runCatching {
-            startVirtualDisplayInternal(1600, 800, lastVirtualDpi, 60)
+            startVirtualDisplayInternal(initW, initH, lastVirtualDpi, 60)
         }.onFailure { err ->
             stopCastingInternal()
             _lastError.value = "自动启动独立副屏失败：${err.message}"
@@ -1582,6 +1662,7 @@ class CarCastServerService : Service() {
             ShizukuManager.setPhysicalScreenPower(true)
         }
         rtcEngine.stopCapture()
+        activeRtcViewerId = null
         _casting.value = false
         _virtualMode.value = false
         _syntheticMode.value = false
@@ -1830,7 +1911,11 @@ class CarCastServerService : Service() {
     private fun broadcastStatus() {
         val msg = """{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""
         scope.launch {
-            wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
+            wsClients.values.forEach {
+                runCatching {
+                    withTimeoutOrNull(1200L) { it.session.send(Frame.Text(msg)) }
+                }
+            }
         }
     }
 
@@ -1839,14 +1924,22 @@ class CarCastServerService : Service() {
         val album = configStore.existingWallpaperAlbum(prefs)
         val msg = """{"type":"config_updated","config":${json.encodeToString(prefs.portalConfig)},"album":${json.encodeToString(album)}}"""
         scope.launch {
-            wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
+            wsClients.values.forEach {
+                runCatching {
+                    withTimeoutOrNull(1200L) { it.session.send(Frame.Text(msg)) }
+                }
+            }
         }
     }
 
     private fun broadcastPhotoFrameCommand(action: String) {
         val msg = """{"type":"photo_frame_cmd","action":"$action"}"""
         scope.launch {
-            wsClients.values.forEach { runCatching { it.session.send(Frame.Text(msg)) } }
+            wsClients.values.forEach {
+                runCatching {
+                    withTimeoutOrNull(1200L) { it.session.send(Frame.Text(msg)) }
+                }
+            }
         }
     }
 

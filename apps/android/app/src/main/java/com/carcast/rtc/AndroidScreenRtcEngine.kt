@@ -60,7 +60,8 @@ class AndroidScreenRtcEngine(
     private val onSendJson: (clientId: String, jsonText: String) -> Unit,
     private val onAudioPcm: (ByteArray) -> Unit,
     private val onControlPayload: (ControlPayload) -> Unit,
-    private val onCaptureStopped: (reason: String?) -> Unit
+    private val onCaptureStopped: (reason: String?) -> Unit,
+    private val onAudioStateChanged: (capturing: Boolean) -> Unit = {}
 ) {
     companion object {
         private val webrtcInitialized = AtomicBoolean(false)
@@ -150,6 +151,10 @@ class AndroidScreenRtcEngine(
     var currentFps: Int = 60
         private set
 
+    @Volatile
+    var currentVirtualDpi: Int = 200
+        private set
+
     private data class PeerSession(
         val clientId: String,
         val sessionId: Int,
@@ -158,6 +163,12 @@ class AndroidScreenRtcEngine(
         var dc: DataChannel? = null,
         val serverIp: String? = null,
         val remoteIp: String? = null,
+        val createdAtMs: Long = System.currentTimeMillis(),
+        @Volatile var remoteDescSet: Boolean = false,
+        val pendingRemoteCandidates: MutableList<IceCandidate> = mutableListOf(),
+        val localCandSummaries: MutableList<String> = mutableListOf(),
+        val remoteCandSummaries: MutableList<String> = mutableListOf(),
+        @Volatile var loggedCandSummary: Boolean = false,
         @Volatile var localCandCount: Int = 0,
         @Volatile var remoteCandCount: Int = 0,
         @Volatile var patchedRemoteMdns: Boolean = false,
@@ -165,6 +176,27 @@ class AndroidScreenRtcEngine(
     )
 
     private val sessions = ConcurrentHashMap<String, PeerSession>()
+
+    /**
+     * 构建局域网 / 个人热点专用的 PeerConnectionFactory：
+     * 关键：必须设置 `disableNetworkMonitor = true` + `networkIgnoreMask = 0`！
+     * 否则 Android libwebrtc 默认启用的 `AndroidNetworkMonitor` 会向 `ConnectivityManager` 校验接口，
+     * 导致手机个人热点接口（ap0/swlan0/wlan1，不在 ConnectivityManager 网络列表中）或无外网车机 Wi-Fi 绑定失败，
+     * 仅收集到 5G 蜂窝网 rmnet 候选并永远卡在 `ICE state=CHECKING`！
+     */
+    private fun buildLanPeerConnectionFactory(egl: EglBase): PeerConnectionFactory {
+        val options = PeerConnectionFactory.Options().apply {
+            disableNetworkMonitor = true
+            networkIgnoreMask = 0
+        }
+        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
+        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
+        return PeerConnectionFactory.builder()
+            .setOptions(options)
+            .setVideoEncoderFactory(encoderFactory)
+            .setVideoDecoderFactory(decoderFactory)
+            .createPeerConnectionFactory()
+    }
 
     fun startCapture(
         resultCode: Int,
@@ -207,12 +239,7 @@ class AndroidScreenRtcEngine(
         val egl = EglBase.create()
         eglBase = egl
 
-        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
-        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
-        val pcf = PeerConnectionFactory.builder()
-            .setVideoEncoderFactory(encoderFactory)
-            .setVideoDecoderFactory(decoderFactory)
-            .createPeerConnectionFactory()
+        val pcf = buildLanPeerConnectionFactory(egl)
         factory = pcf
 
         val helper = SurfaceTextureHelper.create("CarCastCaptureThread", egl.eglBaseContext)
@@ -254,15 +281,6 @@ class AndroidScreenRtcEngine(
 
         // 音频捕获优先级：UID 2000 就绪时优先走 REMOTE_SUBMIX 独占采集（手机自动静音零双响），未就绪再降级 MediaProjection 内录
         activeAudioCapturing = false
-        if (captureAudio || clientWantsAudio) {
-            if (ShizukuManager.isReady()) {
-                startShellAudioCapture()
-            }
-            if (!activeAudioCapturing) {
-                startSystemAudioCapture(projection)
-            }
-        }
-
         isCasting = true
         isVirtualMode = false
         isSyntheticMode = false
@@ -270,6 +288,13 @@ class AndroidScreenRtcEngine(
         currentWidth = width
         currentHeight = height
         currentFps = safeFps
+        if (captureAudio || clientWantsAudio) {
+            if (ShizukuManager.isReady()) {
+                startShellAudioCapture()
+            } else {
+                startSystemAudioCapture(projection)
+            }
+        }
         LogBook.i("RTC", "Main screen mirror started ${width}x${height}@${safeFps}fps audio=$activeAudioCapturing")
     }
 
@@ -303,12 +328,7 @@ class AndroidScreenRtcEngine(
         val egl = EglBase.create()
         eglBase = egl
 
-        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
-        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
-        val pcf = PeerConnectionFactory.builder()
-            .setVideoEncoderFactory(encoderFactory)
-            .setVideoDecoderFactory(decoderFactory)
-            .createPeerConnectionFactory()
+        val pcf = buildLanPeerConnectionFactory(egl)
         factory = pcf
 
         val helper = SurfaceTextureHelper.create("CarCastVirtualThread", egl.eglBaseContext)
@@ -325,11 +345,13 @@ class AndroidScreenRtcEngine(
         val surface = Surface(helper.surfaceTexture)
         virtualSurface = surface
 
+        val safeDpi = dpi.coerceIn(140, 420)
+        currentVirtualDpi = safeDpi
         val displayId = ShizukuManager.createVirtualDisplay(
             name = "CarCastVirtualCar",
             width = width,
             height = height,
-            dpi = dpi.coerceIn(140, 420),
+            dpi = safeDpi,
             surface = surface
         )
         if (displayId <= 0) {
@@ -383,12 +405,7 @@ class AndroidScreenRtcEngine(
 
         val egl = EglBase.create()
         eglBase = egl
-        val encoderFactory = DefaultVideoEncoderFactory(egl.eglBaseContext, true, true)
-        val decoderFactory = DefaultVideoDecoderFactory(egl.eglBaseContext)
-        val pcf = PeerConnectionFactory.builder()
-            .setVideoEncoderFactory(encoderFactory)
-            .setVideoDecoderFactory(decoderFactory)
-            .createPeerConnectionFactory()
+        val pcf = buildLanPeerConnectionFactory(egl)
         factory = pcf
 
         val helper = SurfaceTextureHelper.create("CarCastDiagThread", egl.eglBaseContext)
@@ -530,6 +547,15 @@ class AndroidScreenRtcEngine(
         }
         val effectiveServerIp = serverIp ?: session.serverIp
         val effectiveRemoteIp = remoteIp ?: session.remoteIp
+        val ageMs = System.currentTimeMillis() - session.createdAtMs
+        // 关键保护：ICE 仍在握手中（NEW/CHECKING）且未满 8.5 秒时，绝不提前关闭重建 PeerConnection，避免掐断正在收敛的 UDP / ICE-TCP 握手！
+        if ((iceState == PeerConnection.IceConnectionState.NEW ||
+                iceState == PeerConnection.IceConnectionState.CHECKING) &&
+            ageMs < 8500L
+        ) {
+            LogBook.i("RTC", "ICE handshake still in progress (${ageMs}ms, sid=${session.sessionId}), skipping premature offer reset")
+            return
+        }
         val isBroken =
             pcState == PeerConnection.PeerConnectionState.FAILED ||
                 pcState == PeerConnection.PeerConnectionState.CLOSED ||
@@ -613,23 +639,27 @@ class AndroidScreenRtcEngine(
     }
 
     /**
-     * 投屏期间响应手机横竖屏切换或画质/帧率实时切换：动态调整采集与编码输出参数，无需断流重连。
+     * 投屏期间响应手机横竖屏切换、车机视口自适应或画质/帧率实时切换：动态调整采集与编码输出参数，无需断流重连。
+     * 注意：独立虚拟副屏模式必须保留用户设定的 `currentVirtualDpi`（默认 200 DPI），严禁误刷成手机主屏的 480+ DPI！
      */
-    fun updateOrientation(rawWidth: Int, rawHeight: Int, fps: Int) {
+    fun updateOrientation(rawWidth: Int, rawHeight: Int, fps: Int, dpiOverride: Int? = null) {
         if (!isCasting) return
         val newW = align16(rawWidth)
         val newH = align16(rawHeight)
         val safeFps = fps.coerceIn(24, 60)
-        if (newW == currentWidth && newH == currentHeight && safeFps == currentFps) return
+        val targetVirtualDpi = (dpiOverride ?: currentVirtualDpi).coerceIn(140, 420)
+        val dpiChanged = isVirtualMode && dpiOverride != null && targetVirtualDpi != currentVirtualDpi
+        if (newW == currentWidth && newH == currentHeight && safeFps == currentFps && !dpiChanged) return
 
-        val dpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
         runCatching {
-            if (newW != currentWidth || newH != currentHeight) {
+            if (newW != currentWidth || newH != currentHeight || dpiChanged) {
                 surfaceHelper?.setTextureSize(newW, newH)
                 if (isVirtualMode) {
-                    ShizukuManager.resizeVirtualDisplay(newW, newH, dpi)
+                    currentVirtualDpi = targetVirtualDpi
+                    ShizukuManager.resizeVirtualDisplay(newW, newH, targetVirtualDpi)
                 } else {
-                    virtualDisplay?.resize(newW, newH, dpi)
+                    val mirrorDpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+                    virtualDisplay?.resize(newW, newH, mirrorDpi)
                 }
             }
             videoSource?.adaptOutputFormat(newW, newH, safeFps)
@@ -651,19 +681,16 @@ class AndroidScreenRtcEngine(
         clientWantsAudio = want
         if (!isCasting || isSyntheticMode) return
         if (want) {
-            if (activeAudioCapturing) return
+            if (activeAudioCapturing || audioRunning) return
             if (ShizukuManager.isReady()) {
                 startShellAudioCapture()
-            }
-            if (!activeAudioCapturing && !isVirtualMode) {
-                val proj = mediaProjection
-                if (proj != null) {
-                    startSystemAudioCapture(proj)
-                }
+            } else if (!isVirtualMode) {
+                mediaProjection?.let { startSystemAudioCapture(it) }
             }
         } else {
-            if (activeAudioCapturing || shellAudioPfd != null || audioRecord != null) {
+            if (activeAudioCapturing || audioRunning || shellAudioPfd != null || audioRecord != null) {
                 stopAudioCaptureOnly()
+                onAudioStateChanged(false)
                 LogBook.i("AUDIO", "Released audio capture (returned to phone/BT)")
             }
         }
@@ -692,19 +719,40 @@ class AndroidScreenRtcEngine(
         }
         stopAudioCaptureOnly()
         audioRunning = true
-        activeAudioCapturing = true
 
         val thread = Thread({
             var pfd: ParcelFileDescriptor? = null
+            var opened = false
             try {
                 val pipeRead = ShizukuManager.openAudioStream()
                 if (pipeRead == null) {
                     val detail = ShizukuManager.getLastBridgeError()
                     LogBook.w("AUDIO", "UID 2000 Binder audio pipe failed: $detail")
+                    activeAudioCapturing = false
+                    audioRunning = false
+                    // 主屏镜像模式下若 UID 2000 管道被 ROM 拒绝，自动平滑降级 MediaProjection 系统内录
+                    if (!isVirtualMode && isCasting && clientWantsAudio) {
+                        mediaProjection?.let { proj ->
+                            mainHandler.post {
+                                if (isCasting && !isVirtualMode && clientWantsAudio && !activeAudioCapturing) {
+                                    startSystemAudioCapture(proj)
+                                }
+                            }
+                        }
+                    }
+                    onAudioStateChanged(false)
                     return@Thread
                 }
+                if (!audioRunning || !clientWantsAudio || !isCasting) {
+                    runCatching { pipeRead.close() }
+                    ShizukuManager.stopAudioStream()
+                    return@Thread
+                }
+                opened = true
                 pfd = pipeRead
                 shellAudioPfd = pipeRead
+                activeAudioCapturing = true
+                onAudioStateChanged(true)
                 LogBook.i("AUDIO", "UID 2000 REMOTE_SUBMIX Binder audio pipe active (48kHz stereo -> IMA-ADPCM)")
 
                 val ins = ParcelFileDescriptor.AutoCloseInputStream(pipeRead)
@@ -728,12 +776,14 @@ class AndroidScreenRtcEngine(
                     LogBook.w("AUDIO", "UID 2000 audio pipe ended: ${t.javaClass.simpleName}: ${t.message}")
                 }
             } finally {
-                if (shellAudioPfd === pfd) {
+                val ownedPipe = opened && pfd != null && shellAudioPfd === pfd
+                if (ownedPipe) {
                     shellAudioPfd = null
                     activeAudioCapturing = false
+                    ShizukuManager.stopAudioStream()
+                    onAudioStateChanged(false)
                 }
                 runCatching { pfd?.close() }
-                ShizukuManager.stopAudioStream()
             }
         }, "CarCastShellAudio")
         thread.isDaemon = true
@@ -784,6 +834,7 @@ class AndroidScreenRtcEngine(
             audioRunning = true
             activeAudioCapturing = true
             record.startRecording()
+            onAudioStateChanged(true)
             LogBook.i("AUDIO", "MediaProjection AudioPlaybackCapture active (48kHz stereo)")
 
             // 每 20ms 采集 3840B 立体声 PCM 并实时 4:1 IMA-ADPCM 压缩为 971B（省 75% 带宽）
@@ -816,19 +867,32 @@ class AndroidScreenRtcEngine(
         val sid = sessionCounter.getAndIncrement()
         val rtcConfig = PeerConnection.RTCConfiguration(emptyList()).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            tcpCandidatePolicy = PeerConnection.TcpCandidatePolicy.ENABLED
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
 
         val pc = pcf.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
-                sessions[clientId]?.takeIf { it.sessionId == sid }?.let { it.localCandCount += 1 }
                 emitCandidate(clientId, sid, candidate, serverIp)
             }
             override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
             override fun onIceConnectionChange(newState: PeerConnection.IceConnectionState?) {
-                LogBook.i("RTC", "ICE state=$newState sid=$sid (serverIp=${serverIp ?: "-"}, remoteIp=${remoteIp ?: "-"})")
+                val sess = sessions[clientId]?.takeIf { it.sessionId == sid }
+                LogBook.i(
+                    "RTC",
+                    "ICE state=$newState sid=$sid (serverIp=${serverIp ?: "-"}, remoteIp=${remoteIp ?: "-"}, localCands=${sess?.localCandCount ?: 0}, remoteCands=${sess?.remoteCandCount ?: 0})"
+                )
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-            override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) = Unit
+            override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {
+                if (newState == PeerConnection.IceGatheringState.COMPLETE) {
+                    sessions[clientId]?.takeIf { it.sessionId == sid && !it.loggedCandSummary }?.let { sess ->
+                        sess.loggedCandSummary = true
+                        val locals = synchronized(sess) { sess.localCandSummaries.joinToString(", ") }
+                        LogBook.i("RTC", "Local ICE gathered sid=$sid: [$locals]")
+                    }
+                }
+            }
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) = Unit
             override fun onAddStream(stream: MediaStream?) = Unit
             override fun onRemoveStream(stream: MediaStream?) = Unit
@@ -880,11 +944,15 @@ class AndroidScreenRtcEngine(
                     }
                     override fun onCreateSuccess(p0: SessionDescription?) = Unit
                     override fun onCreateFailure(p0: String?) = Unit
-                    override fun onSetFailure(p0: String?) = Unit
+                    override fun onSetFailure(p0: String?) {
+                        LogBook.w("RTC", "setLocalDescription failed sid=$sid: $p0")
+                    }
                 }, optimizedDesc)
             }
             override fun onSetSuccess() = Unit
-            override fun onCreateFailure(error: String?) = Unit
+            override fun onCreateFailure(error: String?) {
+                LogBook.w("RTC", "createOffer failed sid=$sid: $error")
+            }
             override fun onSetFailure(error: String?) = Unit
         }, constraints)
     }
@@ -892,14 +960,31 @@ class AndroidScreenRtcEngine(
     fun applyAnswer(clientId: String, sessionId: Int, sdpType: String, sdp: String) {
         val session = sessions[clientId] ?: return
         if (session.sessionId != sessionId) return
-        val desc = SessionDescription(SessionDescription.Type.fromCanonicalForm(sdpType), sdp)
+        val effectiveSdp = if (!session.remoteIp.isNullOrBlank()) {
+            NetworkUtils.patchMdnsInSdp(sdp, session.remoteIp)
+        } else {
+            sdp
+        }
+        val desc = SessionDescription(SessionDescription.Type.fromCanonicalForm(sdpType), effectiveSdp)
         session.pc.setRemoteDescription(object : SdpObserver {
             override fun onCreateSuccess(p0: SessionDescription?) = Unit
             override fun onSetSuccess() {
+                val queued = synchronized(session) {
+                    session.remoteDescSet = true
+                    session.pendingRemoteCandidates.toList().also { session.pendingRemoteCandidates.clear() }
+                }
+                for (cand in queued) {
+                    session.pc.addIceCandidate(cand)
+                }
+                if (queued.isNotEmpty()) {
+                    LogBook.i("RTC", "Flushed ${queued.size} queued car ICE candidates after setRemoteDescription (sid=$sessionId)")
+                }
                 applySenderEncodingParams(session.videoSender)
             }
             override fun onCreateFailure(p0: String?) = Unit
-            override fun onSetFailure(p0: String?) = Unit
+            override fun onSetFailure(p0: String?) {
+                LogBook.w("RTC", "setRemoteDescription(answer) failed sid=$sessionId: $p0")
+            }
         }, desc)
     }
 
@@ -940,9 +1025,9 @@ class AndroidScreenRtcEngine(
     ) {
         val session = sessions[clientId] ?: return
         if (session.sessionId != sessionId) return
-        session.remoteCandCount += 1
         val mid = sdpMid ?: "0"
-        session.pc.addIceCandidate(IceCandidate(mid, sdpMLineIndex, candidate))
+        val toAdd = ArrayList<IceCandidate>(2)
+        toAdd += IceCandidate(mid, sdpMLineIndex, candidate)
 
         // 车机 Chromium/TBS 浏览器常将本机 IP 隐藏为 xxxx.local mDNS 候选，
         // 热点/双网卡下 Android libwebrtc 往往无法解析车机 .local，此处直接补发车机真实 IPv4 候选保证秒连！
@@ -950,11 +1035,33 @@ class AndroidScreenRtcEngine(
         if (!remoteIp.isNullOrBlank()) {
             val patched = NetworkUtils.patchMdnsCandidate(candidate, remoteIp)
             if (patched != null) {
-                session.pc.addIceCandidate(IceCandidate(mid, sdpMLineIndex, patched))
+                toAdd += IceCandidate(mid, sdpMLineIndex, patched)
                 if (!session.patchedRemoteMdns) {
                     session.patchedRemoteMdns = true
                     LogBook.i("RTC", "Patched car mDNS ICE candidate -> $remoteIp (sid=$sessionId)")
                 }
+            }
+        }
+
+        // 关键时序保护：车机浏览器在 await setLocalDescription(answer) 期间会先于 rtc_answer 发送 rtc_ice！
+        // 若此时 setRemoteDescription 尚未完成，必须暂存进队列并在 onSetSuccess 后一次性 flush，否则 libwebrtc C++ 层会直接丢弃该候选！
+        val applyNow = synchronized(session) {
+            session.remoteCandCount += toAdd.size
+            for (c in toAdd) {
+                if (session.remoteCandSummaries.size < 6) {
+                    NetworkUtils.summarizeCandidate(c.sdp)?.let { session.remoteCandSummaries += it }
+                }
+            }
+            if (!session.remoteDescSet) {
+                session.pendingRemoteCandidates += toAdd
+                false
+            } else {
+                true
+            }
+        }
+        if (applyNow) {
+            for (c in toAdd) {
+                session.pc.addIceCandidate(c)
             }
         }
     }
@@ -1021,15 +1128,43 @@ class AndroidScreenRtcEngine(
 
     private fun emitCandidate(clientId: String, sid: Int, candidate: IceCandidate, preferredServerIp: String? = null) {
         val mid = candidate.sdpMid ?: "0"
+        val host = NetworkUtils.extractCandidateHost(candidate.sdp)
+        val lanIps = linkedSetOf<String>().apply {
+            if (NetworkUtils.isPlainIpv4(preferredServerIp)) add(preferredServerIp!!)
+            addAll(NetworkUtils.localIPv4Addresses())
+        }
+
+        // 剔除回环、链路本地 IPv6 (fe80:) 以及不属于局域网/热点网卡的 5G 蜂窝网候选，防止车机向不可达公网/内网蜂窝地址盲目发 STUN 拖垮连接
+        if (!host.isNullOrBlank()) {
+            val lowHost = host.lowercase()
+            if (lowHost.startsWith("127.") || lowHost == "::1" || lowHost.startsWith("fe80:")) {
+                return
+            }
+            if (lanIps.isNotEmpty()) {
+                if (NetworkUtils.isPlainIpv4(host) && host !in lanIps) {
+                    return
+                }
+                if (host.contains(':') && NetworkUtils.isPlainIpv4(preferredServerIp)) {
+                    return
+                }
+            }
+        }
+
+        val session = sessions[clientId]?.takeIf { it.sessionId == sid }
+        session?.let { sess ->
+            sess.localCandCount += 1
+            synchronized(sess) {
+                if (sess.localCandSummaries.size < 8) {
+                    NetworkUtils.summarizeCandidate(candidate.sdp)?.let { sess.localCandSummaries += it }
+                }
+            }
+        }
+
         val base = """{"type":"rtc_ice","sessionId":$sid,"candidate":{"candidate":${jsonString(candidate.sdp)},"sdpMid":${jsonString(mid)},"sdpMLineIndex":${candidate.sdpMLineIndex}}}"""
         onSendJson(clientId, base)
 
-        // 双网卡/热点场景下，将 mDNS .local 候选按「当前接入网卡 IP 优先 + 全部本机局域网 IPv4」依次补发，
-        // 避免只取 localIPv4Addresses().firstOrNull() 误发不可达网段导致车机黑屏卡死！
-        val candidateIps = linkedSetOf<String>()
-        if (!preferredServerIp.isNullOrBlank()) candidateIps += preferredServerIp
-        candidateIps += NetworkUtils.localIPv4Addresses()
-        for (lanIP in candidateIps) {
+        // 双网卡/热点场景下，将 mDNS .local 候选按「当前接入网卡 IP 优先 + 全部本机局域网 IPv4」依次补发
+        for (lanIP in lanIps) {
             val patched = NetworkUtils.patchMdnsCandidate(candidate.sdp, lanIP) ?: continue
             val patchedMsg = """{"type":"rtc_ice","sessionId":$sid,"candidate":{"candidate":${jsonString(patched)},"sdpMid":${jsonString(mid)},"sdpMLineIndex":${candidate.sdpMLineIndex}}}"""
             onSendJson(clientId, patchedMsg)

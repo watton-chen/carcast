@@ -18,6 +18,7 @@ export class CarAudioBridge {
   private readonly player = new PcmStreamPlayer(48000, 2);
   private ws: CarCastWsClient | null = null;
   private unsubBin: (() => void) | null = null;
+  private unsubWsState: (() => void) | null = null;
   private unsubStore: (() => void) | null = null;
   private unlockPill: HTMLButtonElement | null = null;
   private gestureHooked = false;
@@ -36,6 +37,25 @@ export class CarAudioBridge {
     this.unsubBin = ws.onBinary((buf) => {
       if (cockpitStore.getState().audioRoute === 'car') {
         this.player.pushPacket(buf);
+      }
+    });
+
+    // WS 断线重连后（如手机重启服务或切热点恢复），主动同步本地车机音频路由意向
+    this.unsubWsState = ws.onState((connected) => {
+      if (connected && cockpitStore.getState().audioRoute === 'car') {
+        ws.sendJson({ type: 'audio_route', route: 'car' });
+      }
+    });
+
+    // 车机语音助手（如 SIMO）/ 蓝牙通话打断结束后，自动尝试恢复 AudioContext 或展示一键恢复胶囊
+    this.player.setStateChangeListener((running) => {
+      const st = cockpitStore.getState();
+      if (st.audioRoute !== 'car' || !st.info?.casting) return;
+      if (running) {
+        cockpitStore.setAudioState({ audioBlocked: false });
+        this.syncUnlockPill();
+      } else {
+        void this.tryUnlockPlayer();
       }
     });
 
@@ -161,7 +181,9 @@ export class CarAudioBridge {
 
   destroy(): void {
     this.unsubBin?.();
+    this.unsubWsState?.();
     this.unsubStore?.();
+    this.player.setStateChangeListener(null);
     this.player.destroy();
     this.unlockPill?.remove();
     this.unlockPill = null;

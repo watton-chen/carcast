@@ -21,15 +21,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +47,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,8 +60,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -89,11 +83,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -127,12 +119,14 @@ import com.carcast.ui.LuminousLightFieldCanvas
 import com.carcast.ui.LuminousListRow
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
+import com.carcast.ui.JiyueHapticSwitch
 import com.carcast.ui.JiyueLineIcon
 import com.carcast.ui.JiyueLogoBadge
 import com.carcast.ui.JiyueSurfaceCard
 import com.carcast.ui.LocalLuminousPalette
 import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.rememberAnimatedLuminousPalette
+import com.carcast.ui.rememberJyHaptics
 import com.carcast.util.LogBook
 import com.carcast.util.NetworkUtils
 import kotlinx.coroutines.Dispatchers
@@ -213,8 +207,33 @@ private fun CarCastMainScreen(
     onPrefsChanged: (AppPreferences) -> Unit
 ) {
     val ctx = LocalContext.current
+    val haptics = rememberJyHaptics()
     var ips by remember { mutableStateOf(NetworkUtils.localIPv4Addresses()) }
-    var tab by remember { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val pagerScope = rememberCoroutineScope()
+    var lastSettledTab by remember { mutableIntStateOf(0) }
+    var programmaticTabTarget by remember { mutableIntStateOf(-1) }
+
+    fun selectTab(target: Int) {
+        val clamped = target.coerceIn(0, 2)
+        if (clamped == pagerState.currentPage && pagerState.currentPageOffsetFraction == 0f) return
+        programmaticTabTarget = clamped
+        pagerScope.launch {
+            pagerState.animateScrollToPage(clamped)
+        }
+    }
+
+    LaunchedEffect(pagerState.settledPage) {
+        val settled = pagerState.settledPage
+        if (settled != lastSettledTab) {
+            val fromTap = (settled == programmaticTabTarget)
+            lastSettledTab = settled
+            programmaticTabTarget = -1
+            if (!fromTap) {
+                haptics.tick()
+            }
+        }
+    }
 
     val running by CarCastServerService.running.collectAsState()
     val casting by CarCastServerService.casting.collectAsState()
@@ -629,7 +648,12 @@ private fun CarCastMainScreen(
         containerColor = Color.Transparent,
         bottomBar = {
             if (!isExpanded) {
-                LuminousFloatingNavBar(currentTab = tab, onSelect = { tab = it })
+                LuminousFloatingNavBar(
+                    currentTab = pagerState.targetPage,
+                    currentTabPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                    isDragging = pagerState.isScrollInProgress,
+                    onSelect = { selectTab(it) }
+                )
             }
         }
     ) { innerPadding ->
@@ -648,28 +672,16 @@ private fun CarCastMainScreen(
         Row(modifier = Modifier.fillMaxSize()) {
             if (isExpanded) {
                 LuminousFoldableNavRail(
-                    currentTab = tab,
+                    currentTab = pagerState.targetPage,
                     running = running,
                     casting = casting,
-                    onSelect = { tab = it }
+                    onSelect = { selectTab(it) }
                 )
             }
 
-            AnimatedContent(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                targetState = tab,
-                transitionSpec = {
-                    val forward = targetState >= initialState
-                    val enterOffset: (Int) -> Int = { if (forward) it / 16 else -it / 16 }
-                    val exitOffset: (Int) -> Int = { if (forward) -it / 24 else it / 24 }
-                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(tween(250, easing = FastOutSlowInEasing), enterOffset))
-                        .togetherWith(
-                            fadeOut(tween(150)) +
-                                slideOutHorizontally(tween(180, easing = FastOutSlowInEasing), exitOffset)
-                        )
-                },
-                label = "tabTransition"
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.weight(1f).fillMaxHeight()
             ) { activeTab ->
                 when (activeTab) {
                     0 -> LuminousHomeDashboard(
@@ -748,7 +760,7 @@ private fun CarCastMainScreen(
                             }
                             Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
                         },
-                        onJumpSettings = { tab = 2 }
+                        onJumpSettings = { selectTab(2) }
                     )
 
                     1 -> PortalEditorTab(
@@ -1039,6 +1051,7 @@ private fun LuminousHomeDashboard(
     onJumpSettings: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val shizukuReady = shizukuStatus == ShizukuStatus.READY
     val primaryUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
     val presetShort = when (virtualPreset) {
@@ -1128,7 +1141,10 @@ private fun LuminousHomeDashboard(
                         .weight(1.35f)
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (shizukuReady) palette.emeraldSoft else palette.accentSoft)
-                        .clickable { onShizukuAction() }
+                        .clickable {
+                            haptics.tick()
+                            onShizukuAction()
+                        }
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1153,7 +1169,10 @@ private fun LuminousHomeDashboard(
                         .weight(0.85f)
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.cardSubtle)
-                        .clickable { onJumpSettings() }
+                        .clickable {
+                            haptics.tick()
+                            onJumpSettings()
+                        }
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1218,10 +1237,22 @@ private fun LuminousHomeDashboard(
                     Quadruple(JiyueGlyph.PORTAL, "相框", "一键切", false)
                 )
                 val quickClicks = listOf(
-                    onCycleQuality,
-                    onToggleAudioAndControl,
-                    onTogglePhysicalScreen,
-                    onTriggerPhotoFrame
+                    {
+                        haptics.tick()
+                        onCycleQuality()
+                    },
+                    {
+                        haptics.toggle(!audioEnabled)
+                        onToggleAudioAndControl()
+                    },
+                    {
+                        haptics.toggle(!physicalScreenOff)
+                        onTogglePhysicalScreen()
+                    },
+                    {
+                        haptics.toggle(true)
+                        onTriggerPhotoFrame()
+                    }
                 )
                 quickItems.forEachIndexed { idx, (glyph, title, value, isActive) ->
                     Column(
@@ -1361,6 +1392,7 @@ private fun PortalEditorTab(
     onPhotoFrameCommand: (String) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val cfg = prefs.portalConfig
     var showWallpaperSheet by remember { mutableStateOf(false) }
     var showMediaSheet by remember { mutableStateOf(false) }
@@ -1427,6 +1459,7 @@ private fun PortalEditorTab(
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(if (selected) JiyueColors.Purple else Color.Transparent)
                                         .clickable {
+                                            if (!selected) haptics.tick()
                                             onUpdate(
                                                 prefs.copy(
                                                     appTheme = key,
@@ -1457,15 +1490,15 @@ private fun PortalEditorTab(
                     }
                     TextButton(
                         onClick = {
+                            haptics.toggle(cfg.portalMode == "dashboard")
                             val nextMode = if (cfg.portalMode == "dashboard") "custom_site" else "dashboard"
                             onUpdate(prefs.copy(portalConfig = cfg.copy(portalMode = nextMode)))
                         }
                     ) {
                         Text(if (cfg.portalMode == "dashboard") "切 HTML" else "切座舱", fontSize = 12.sp)
                     }
-                    Switch(
+                    JiyueHapticSwitch(
                         checked = cfg.showClock,
-                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
                         onCheckedChange = { onUpdate(prefs.copy(portalConfig = cfg.copy(showClock = it))) }
                     )
                 }
@@ -1496,18 +1529,27 @@ private fun PortalEditorTab(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = { onPhotoFrameCommand("enter") },
+                        onClick = {
+                            haptics.toggle(true)
+                            onPhotoFrameCommand("enter")
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(1.2f)
                     ) { Text("开启息屏相框", fontSize = 12.sp) }
                     OutlinedButton(
-                        onClick = { onPhotoFrameCommand("next") },
+                        onClick = {
+                            haptics.tick()
+                            onPhotoFrameCommand("next")
+                        },
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(0.9f)
                     ) { Text("下一张", fontSize = 12.sp) }
                     OutlinedButton(
-                        onClick = { onPhotoFrameCommand("exit") },
+                        onClick = {
+                            haptics.toggle(false)
+                            onPhotoFrameCommand("exit")
+                        },
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(0.9f)
                     ) { Text("退出", fontSize = 12.sp) }
@@ -1656,6 +1698,7 @@ private fun SecurityAndAboutTab(
     onOpenDoc: (String, String) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val baseUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:${prefs.port}"
     val pinUrl = "$baseUrl/?pin=${prefs.accessPin}"
     val shizukuReady = shizukuStatus == ShizukuStatus.READY
@@ -1689,9 +1732,8 @@ private fun SecurityAndAboutTab(
                         Text("6 位局域网访问安全码", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                         Text("公共 Wi-Fi 下强烈建议开启，输错 5 次锁定 30 秒", fontSize = 11.5.sp, color = palette.textSecondary)
                     }
-                    Switch(
+                    JiyueHapticSwitch(
                         checked = prefs.pinEnabled,
-                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
                         onCheckedChange = { enabled ->
                             val pin = prefs.accessPin.ifBlank { SecurityGuard.generatePin(6) }
                             onUpdatePrefs(prefs.copy(pinEnabled = enabled, accessPin = pin))
@@ -1721,11 +1763,17 @@ private fun SecurityAndAboutTab(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
-                                onClick = { onUpdatePrefs(prefs.copy(accessPin = SecurityGuard.generatePin(6))) },
+                                onClick = {
+                                    haptics.tick()
+                                    onUpdatePrefs(prefs.copy(accessPin = SecurityGuard.generatePin(6)))
+                                },
                                 shape = RoundedCornerShape(999.dp)
                             ) { Text("换码", fontSize = 12.sp) }
                             Button(
-                                onClick = { onCopyText(pinUrl, "已复制免输直连安全链接") },
+                                onClick = {
+                                    haptics.tick()
+                                    onCopyText(pinUrl, "已复制免输直连安全链接")
+                                },
                                 colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
                                 shape = RoundedCornerShape(999.dp)
                             ) { Text("复制直连", fontSize = 12.sp) }
@@ -1738,9 +1786,8 @@ private fun SecurityAndAboutTab(
                         Text("允许车机大屏触控手机", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                         Text("关闭后车机只能观看画面，无法点击操作手机", fontSize = 11.5.sp, color = palette.textSecondary)
                     }
-                    Switch(
+                    JiyueHapticSwitch(
                         checked = prefs.allowRemoteControl,
-                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
                         onCheckedChange = { onUpdatePrefs(prefs.copy(allowRemoteControl = it)) }
                     )
                 }
@@ -1750,9 +1797,8 @@ private fun SecurityAndAboutTab(
                         Text("投屏与服务在线时保持屏幕常亮", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                         Text("仅 App 前台运行且连接活跃时生效，退出或断开自动恢复系统锁屏", fontSize = 11.5.sp, color = palette.textSecondary)
                     }
-                    Switch(
+                    JiyueHapticSwitch(
                         checked = prefs.keepScreenOn,
-                        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple),
                         onCheckedChange = { onUpdatePrefs(prefs.copy(keepScreenOn = it)) }
                     )
                 }
@@ -1875,7 +1921,10 @@ private fun SecurityAndAboutTab(
                                         .weight(1f)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(if (selected) JiyueColors.Purple else Color.Transparent)
-                                        .clickable { onSelectVirtualDpi(dpi) }
+                                        .clickable {
+                                            if (!selected) haptics.tick()
+                                            onSelectVirtualDpi(dpi)
+                                        }
                                         .padding(vertical = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -2061,95 +2110,108 @@ private fun TutorialReaderDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val chapters = remember(includeAdvanced) { LegalDocs.tutorialChapters(includeAdvanced) }
-    var selectedIdx by remember { mutableIntStateOf(0) }
-    val active = chapters[selectedIdx.coerceIn(0, chapters.lastIndex)]
-    val bodyScroll = rememberScrollState()
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { chapters.size })
+    val pagerScope = rememberCoroutineScope()
+    val selectedIdx = pagerState.targetPage.coerceIn(0, chapters.lastIndex)
 
-    LaunchedEffect(selectedIdx) {
-        bodyScroll.scrollTo(0)
+    fun selectChapter(target: Int) {
+        val clamped = target.coerceIn(0, chapters.lastIndex)
+        haptics.tick()
+        pagerScope.launch {
+            pagerState.animateScrollToPage(clamped)
+        }
     }
 
-    val chapterContentBlock: @Composable (Modifier) -> Unit = { contentMod ->
-        Column(
-            modifier = contentMod.verticalScroll(bodyScroll),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                active.title,
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
-            Text(
-                active.summary,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-                color = palette.textSecondary
-            )
-            active.steps.forEachIndexed { idx, step ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(palette.cardSubtle)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val chapterPagerBlock: @Composable (Modifier) -> Unit = { contentMod ->
+        HorizontalPager(
+            state = pagerState,
+            modifier = contentMod
+        ) { pageIdx ->
+            val active = chapters[pageIdx.coerceIn(0, chapters.lastIndex)]
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    active.title,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    active.summary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = palette.textSecondary
+                )
+                active.steps.forEachIndexed { idx, step ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.cardSubtle)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(JiyueColors.Purple),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(JiyueColors.Purple),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "${idx + 1}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
                             Text(
-                                "${idx + 1}",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                step.title,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
                             )
                         }
                         Text(
-                            step.title,
-                            fontSize = 13.5.sp,
+                            step.detail,
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+                if (!active.tip.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.accentSoft)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            "💡 小贴士",
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
+                            color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                        )
+                        Text(
+                            active.tip,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
                             color = palette.textPrimary
                         )
                     }
-                    Text(
-                        step.detail,
-                        fontSize = 12.5.sp,
-                        lineHeight = 19.sp,
-                        color = palette.textSecondary
-                    )
-                }
-            }
-            if (!active.tip.isNullOrBlank()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.accentSoft)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        "💡 小贴士",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
-                    )
-                    Text(
-                        active.tip,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp,
-                        color = palette.textPrimary
-                    )
                 }
             }
         }
@@ -2162,7 +2224,7 @@ private fun TutorialReaderDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "JY Cast 详细使用教程",
+                    "JY Cast 详细使用教程（支持左右横划）",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
@@ -2180,7 +2242,7 @@ private fun TutorialReaderDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (isSel) JiyueColors.Purple else palette.cardSubtle)
-                                    .clickable { selectedIdx = idx }
+                                    .clickable { selectChapter(idx) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(
@@ -2217,7 +2279,7 @@ private fun TutorialReaderDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (isSel) JiyueColors.Purple else palette.cardSubtle)
-                                    .clickable { selectedIdx = idx }
+                                    .clickable { selectChapter(idx) }
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Text(
@@ -2231,19 +2293,19 @@ private fun TutorialReaderDialog(
                             }
                         }
                     }
-                    chapterContentBlock(Modifier.weight(1f).fillMaxHeight())
+                    chapterPagerBlock(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
-                chapterContentBlock(Modifier.fillMaxWidth().height(430.dp))
+                chapterPagerBlock(Modifier.fillMaxWidth().height(430.dp))
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (selectedIdx > 0) {
-                    TextButton(onClick = { selectedIdx -= 1 }) { Text("上一章") }
+                    TextButton(onClick = { selectChapter(selectedIdx - 1) }) { Text("上一章") }
                 }
                 if (selectedIdx < chapters.lastIndex) {
-                    TextButton(onClick = { selectedIdx += 1 }) { Text("下一章") }
+                    TextButton(onClick = { selectChapter(selectedIdx + 1) }) { Text("下一章") }
                 }
             }
         },
@@ -2267,7 +2329,7 @@ internal fun WallpaperThumbTile(
     onRemove: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJyHaptics()
     val thumb by produceState<ImageBitmap?>(initialValue = null, key1 = item.id, key2 = version) {
         value = withContext(Dispatchers.IO) {
             if (file == null || !file.exists() || !file.isFile) return@withContext null
@@ -2300,7 +2362,7 @@ internal fun WallpaperThumbTile(
                 shape = RoundedCornerShape(14.dp)
             )
             .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tick()
                 onSelect()
             }
     ) {

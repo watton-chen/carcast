@@ -4,12 +4,17 @@ export type WsJsonListener = (msg: Record<string, unknown>) => void;
 export type WsBinaryListener = (buf: ArrayBuffer) => void;
 export type WsStateListener = (connected: boolean) => void;
 
+export const WS_HEARTBEAT_INTERVAL_MS = 8000;
+export const WS_WATCHDOG_TIMEOUT_MS = 18000;
+
 export class CarCastWsClient {
   private ws: WebSocket | null = null;
   private jsonListeners = new Set<WsJsonListener>();
   private binaryListeners = new Set<WsBinaryListener>();
   private stateListeners = new Set<WsStateListener>();
   private reconnectTimer: number | null = null;
+  private heartbeatTimer: number | null = null;
+  private lastRxAtMs = 0;
   private closedByUser = false;
   private connected = false;
 
@@ -20,17 +25,19 @@ export class CarCastWsClient {
 
   disconnect(): void {
     this.closedByUser = true;
+    this.stopHeartbeat();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    if (this.ws) {
+    const active = this.ws;
+    this.ws = null;
+    if (active) {
       try {
-        this.ws.close();
+        active.close();
       } catch {
         // ignore
       }
-      this.ws = null;
     }
     this.setConnected(false);
   }
@@ -71,6 +78,12 @@ export class CarCastWsClient {
 
   private openSocket(): void {
     if (this.closedByUser) return;
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = appendPinQuery(`${proto}//${window.location.host}/ws`);
 
@@ -80,13 +93,19 @@ export class CarCastWsClient {
       this.ws = ws;
 
       ws.onopen = () => {
+        if (this.ws !== ws) return;
+        this.lastRxAtMs = Date.now();
+        this.startHeartbeat(ws);
         this.setConnected(true);
       };
 
       ws.onmessage = (ev) => {
+        if (this.ws !== ws) return;
+        this.lastRxAtMs = Date.now();
         if (typeof ev.data === 'string') {
           try {
             const parsed = JSON.parse(ev.data) as Record<string, unknown>;
+            if (parsed.type === 'pong') return;
             this.jsonListeners.forEach((fn) => fn(parsed));
           } catch {
             // ignore malformed JSON
@@ -97,12 +116,15 @@ export class CarCastWsClient {
       };
 
       ws.onclose = () => {
+        if (this.ws !== ws) return;
+        this.stopHeartbeat();
         this.ws = null;
         this.setConnected(false);
         this.scheduleReconnect();
       };
 
       ws.onerror = () => {
+        if (this.ws !== ws) return;
         try {
           ws.close();
         } catch {
@@ -111,6 +133,34 @@ export class CarCastWsClient {
       };
     } catch {
       this.scheduleReconnect();
+    }
+  }
+
+  private startHeartbeat(ws: WebSocket): void {
+    this.stopHeartbeat();
+    this.heartbeatTimer = window.setInterval(() => {
+      if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - this.lastRxAtMs > WS_WATCHDOG_TIMEOUT_MS) {
+        // 半开假在线连接（热点切换 / 息屏漫游）：主动断开触发快速重连
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+        return;
+      }
+      try {
+        ws.send('{"type":"ping"}');
+      } catch {
+        // ignore
+      }
+    }, WS_HEARTBEAT_INTERVAL_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer !== null) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
     }
   }
 

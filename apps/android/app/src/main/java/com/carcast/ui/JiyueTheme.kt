@@ -1,5 +1,12 @@
 package com.carcast.ui
 
+import android.content.Context
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -38,6 +45,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -60,8 +69,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -580,6 +589,92 @@ private fun Modifier.drawSpecularTopEdge(palette: LuminousPalette, horizontalIns
 }
 
 /**
+ * 原生 X 轴线性马达清脆触觉引擎：
+ * - 优先走系统 View HapticFeedbackConstants（忽略单个 View 静音标志），
+ * - 若 OEM ROM（如 ColorOS / OneUI）关闭了系统级触摸提示反馈导致返回 false，自动无缝回退 VibrationEffect 预定义短促脉冲，
+ *   确保每一个开关（Switch）、快捷快关与横划落页都有干脆利落的机械确认手感。
+ */
+class JyHaptics(
+    private val view: View,
+    context: Context
+) {
+    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    } else {
+        @Suppress("DEPRECATION")
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+
+    private fun perform(viewConst: Int, fallbackPredefinedEffect: Int) {
+        val ok = runCatching {
+            @Suppress("DEPRECATION")
+            view.performHapticFeedback(viewConst, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)
+        }.getOrDefault(false)
+        if (!ok) {
+            runCatching {
+                if (vibrator?.hasVibrator() == true) {
+                    vibrator.vibrate(VibrationEffect.createPredefined(fallbackPredefinedEffect))
+                }
+            }
+        }
+    }
+
+    /** 清脆轻点：用于分段胶囊切换、列表点击、横划翻页落定 */
+    fun tick() {
+        perform(HapticFeedbackConstants.CLOCK_TICK, VibrationEffect.EFFECT_TICK)
+    }
+
+    /** 开关切换：开启时清脆确认脉冲，关闭时轻快收起脉冲 */
+    fun toggle(checked: Boolean) {
+        if (checked) {
+            val confirmConst = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.CONTEXT_CLICK
+            }
+            perform(confirmConst, VibrationEffect.EFFECT_CLICK)
+        } else {
+            perform(HapticFeedbackConstants.CLOCK_TICK, VibrationEffect.EFFECT_TICK)
+        }
+    }
+
+    /** 重操作脉冲：用于启动/停止互联服务总电源、主屏镜像/专属副屏大开关 */
+    fun heavy() {
+        perform(HapticFeedbackConstants.LONG_PRESS, VibrationEffect.EFFECT_HEAVY_CLICK)
+    }
+}
+
+@Composable
+fun rememberJyHaptics(): JyHaptics {
+    val view = LocalView.current
+    val appCtx = LocalContext.current.applicationContext
+    return remember(view, appCtx) { JyHaptics(view, appCtx) }
+}
+
+/**
+ * 全局带清脆震动反馈的极越紫开关组件（统一替代裸 Switch）。
+ */
+@Composable
+fun JiyueHapticSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val haptics = rememberJyHaptics()
+    Switch(
+        checked = checked,
+        onCheckedChange = { next ->
+            haptics.toggle(next)
+            onCheckedChange(next)
+        },
+        modifier = modifier,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(checkedTrackColor = JiyueColors.Purple)
+    )
+}
+
+/**
  * 光场流体 顶部「流体云 Fluid Cloud」胶囊（带同源 Lottie LIVE 脉冲 + 弹性按压 + 触觉反馈）
  */
 @Composable
@@ -592,7 +687,7 @@ fun LuminousFluidBanner(
     onToggleServer: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJyHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -611,7 +706,7 @@ fun LuminousFluidBanner(
             .fillMaxWidth()
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tick()
                 onCopyUrl()
             },
         shape = RoundedCornerShape(30.dp),
@@ -672,7 +767,7 @@ fun LuminousFluidBanner(
                     .clip(CircleShape)
                     .background(if (running) JiyueColors.Purple else Color.White.copy(alpha = 0.13f))
                     .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        haptics.heavy()
                         onToggleServer()
                     },
                 contentAlignment = Alignment.Center
@@ -852,7 +947,7 @@ fun LuminousControlTile(
     onClick: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJyHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -871,7 +966,7 @@ fun LuminousControlTile(
             .height(if (tall) 124.dp else 84.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.toggle(!active)
                 onClick()
             },
         shape = RoundedCornerShape(26.dp),
@@ -1034,6 +1129,7 @@ fun LuminousListRow(
     onClick: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1047,7 +1143,10 @@ fun LuminousListRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+                .clickable(interactionSource = interactionSource, indication = null) {
+                    haptics.tick()
+                    onClick()
+                }
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1118,7 +1217,7 @@ fun LuminousCircleIconButton(
     tint: Color? = null
 ) {
     val palette = LocalLuminousPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJyHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1131,7 +1230,7 @@ fun LuminousCircleIconButton(
             .size(40.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interactionSource, indication = null) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptics.tick()
                 onClick()
             },
         shape = CircleShape,
@@ -1146,15 +1245,17 @@ fun LuminousCircleIconButton(
 }
 
 /**
- * 光场流体 底部悬浮凝光药丸导航栏（弹簧滑动指示药丸 + 细腻触觉反馈 + 深/浅模式平滑过渡）
+ * 光场流体 底部悬浮凝光药丸导航栏（支持 HorizontalPager 1:1 实时跟手位移 + 弹簧落位 + 细腻触觉反馈）
  */
 @Composable
 fun LuminousFloatingNavBar(
     currentTab: Int,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    currentTabPosition: Float = currentTab.toFloat(),
+    isDragging: Boolean = false
 ) {
     val palette = LocalLuminousPalette.current
-    val haptic = LocalHapticFeedback.current
+    val haptics = rememberJyHaptics()
     val items = listOf(
         Triple(0, "连接", JiyueGlyph.MIRROR_CAST),
         Triple(1, "座舱", JiyueGlyph.PORTAL),
@@ -1181,11 +1282,14 @@ fun LuminousFloatingNavBar(
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
                 val itemWidth = maxWidth / items.size
-                val indicatorOffset by animateDpAsState(
-                    targetValue = itemWidth * currentTab.coerceIn(0, items.lastIndex),
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                val clampedPos = currentTabPosition.coerceIn(0f, items.lastIndex.toFloat())
+                val targetDp = itemWidth * clampedPos
+                val springOffset by animateDpAsState(
+                    targetValue = targetDp,
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 520f),
                     label = "navSlideIndicator"
                 )
+                val indicatorOffset = if (isDragging) targetDp else springOffset
                 Box(
                     modifier = Modifier
                         .offset(x = indicatorOffset)
@@ -1222,7 +1326,7 @@ fun LuminousFloatingNavBar(
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable(interactionSource = interactionSource, indication = null) {
                                     if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptics.tick()
                                         onSelect(idx)
                                     }
                                 },
@@ -1257,6 +1361,7 @@ fun LuminousFoldableNavRail(
     onSelect: (Int) -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     val items = listOf(
         Triple(0, "连接", JiyueGlyph.MIRROR_CAST),
         Triple(1, "座舱", JiyueGlyph.PORTAL),
@@ -1350,7 +1455,12 @@ fun LuminousFoldableNavRail(
                                 .graphicsLayer { scaleX = scale; scaleY = scale }
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(pillBg)
-                                .clickable(interactionSource = interactionSource, indication = null) { onSelect(idx) }
+                                .clickable(interactionSource = interactionSource, indication = null) {
+                                    if (!selected) {
+                                        haptics.tick()
+                                        onSelect(idx)
+                                    }
+                                }
                                 .padding(vertical = 11.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
