@@ -22,15 +22,19 @@ describe('floatingSnap 4-edge magnetic snapping & auto-orientation', () => {
     expect(bottom.edge).toBe('bottom');
     expect(bottom.width).toBe(404);
     expect(bottom.height).toBe(72);
+    expect(bottom.y).toBe(960 - 72 - 44);
   });
 
-  it('round-trips dock ratio cleanly on resize', () => {
+  it('round-trips dock ratio cleanly on resize and preserves bottom safe clearance', () => {
     const snapped = snapFabToNearestEdge(1950, 480, 2032, 960, 72, 404);
     expect(snapped.edge).toBe('right');
     const pos = resolveFabPosition({ edge: snapped.edge, ratio: snapped.ratio }, 1280, 720, 72, 404);
     expect(pos.x).toBe(1280 - 72 - 10);
     expect(pos.y).toBeGreaterThan(80);
     expect(pos.y).toBeLessThan(320);
+
+    const bottomPos = resolveFabPosition({ edge: 'bottom', ratio: 0.5 }, 2032, 960, 72, 404);
+    expect(bottomPos.y).toBe(960 - 72 - 44);
   });
 
   it('keeps popover strictly inside viewport bounds and never overlapping bottom/top dock bars', () => {

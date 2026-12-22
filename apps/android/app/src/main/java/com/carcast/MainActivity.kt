@@ -117,12 +117,13 @@ import com.carcast.ui.LuminousFluidBanner
 import com.carcast.ui.LuminousFoldableNavRail
 import com.carcast.ui.LuminousLightFieldCanvas
 import com.carcast.ui.LuminousListRow
+import com.carcast.ui.LuminousSwitchRow
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
-import com.carcast.ui.JiyueHapticSwitch
 import com.carcast.ui.JiyueLineIcon
 import com.carcast.ui.JiyueLogoBadge
 import com.carcast.ui.JiyueSurfaceCard
+import com.carcast.ui.JiyueTipBox
 import com.carcast.ui.LocalLuminousPalette
 import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.rememberAnimatedLuminousPalette
@@ -1136,17 +1137,18 @@ private fun LuminousHomeDashboard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
+                JiyueTipBox(
+                    title = "内置 UID 2000 无线调试引擎",
+                    tip = "原生内置无线调试守护进程，免装 Shizuku 等第三方管理器。激活后关闭无线调试与断网依然可用，支持独立虚拟副屏、48kHz 零回音内录与真·物理熄屏。",
+                    onClick = {
+                        haptics.tick()
+                        onShizukuAction()
+                    },
                     modifier = Modifier
                         .weight(1.35f)
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (shizukuReady) palette.emeraldSoft else palette.accentSoft)
-                        .clickable {
-                            haptics.tick()
-                            onShizukuAction()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 12.dp, vertical = 9.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         JiyueLineIcon(
@@ -1164,17 +1166,18 @@ private fun LuminousHomeDashboard(
                         )
                     }
                 }
-                Box(
+                JiyueTipBox(
+                    title = if (pinEnabled) "局域网安全码保护中" else "局域网直连模式",
+                    tip = if (pinEnabled) "已开启 6 位访问安全码保护，车机端需输入安全码或扫描直连链接方可连接。点击前往「设置」管理。" else "当前为免密局域网直连模式，适合车内个人热点。若在公共 Wi-Fi 下使用，建议前往「设置」开启 6 位安全码。",
+                    onClick = {
+                        haptics.tick()
+                        onJumpSettings()
+                    },
                     modifier = Modifier
                         .weight(0.85f)
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.cardSubtle)
-                        .clickable {
-                            haptics.tick()
-                            onJumpSettings()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
                 ) {
                     Text(
                         text = if (pinEnabled) "安全码已开" else "直连模式",
@@ -1201,6 +1204,7 @@ private fun LuminousHomeDashboard(
                 badge = if (casting && !virtualMode) "LIVE" else "60fps",
                 activeGradient = listOf(JiyueColors.PurpleLight, JiyueColors.Purple),
                 tall = true,
+                tip = "将手机当前屏幕 60fps 硬件 H.264 实时同步至车机大屏；配合无障碍或 UID 2000 引擎可直接从车机大屏反控手机。",
                 modifier = Modifier.weight(1f),
                 onClick = onToggleMirrorCast
             )
@@ -1216,6 +1220,7 @@ private fun LuminousHomeDashboard(
                 badge = if (casting && virtualMode) "LIVE" else "UID 2000",
                 activeGradient = listOf(JiyueColors.Purple, JiyueColors.Indigo),
                 tall = true,
+                tip = "借助内置 UID 2000 引擎创建车机专属横屏虚拟副屏：车机全屏运行高德/汽水等车载应用时，手机主屏可完全独立使用或物理熄屏互不干扰。",
                 modifier = Modifier.weight(1f),
                 onClick = onToggleVirtualCast
             )
@@ -1236,6 +1241,12 @@ private fun LuminousHomeDashboard(
                     Quadruple(JiyueGlyph.MOON, "熄屏", if (physicalScreenOff) "已熄屏" else "防烧屏", physicalScreenOff),
                     Quadruple(JiyueGlyph.PORTAL, "相框", "一键切", false)
                 )
+                val quickTips = listOf(
+                    "一键循环切换投屏清晰度与码率档位（流畅 / 均衡 / 超清），立即生效无需重连。",
+                    "切换投屏声音输出通道：车机出声（经局域网实时串流至车机音响）或手机/蓝牙出声（推荐已连车载蓝牙时使用，延迟更低）。",
+                    "投屏期间关闭手机物理屏幕供电以省电防烧屏，车机画面与触控反控完全不受影响；按电源键或停止投屏自动亮屏。",
+                    "远程控制车机座舱一键进入息屏相框模式，展示全屏壁纸、时钟、音乐卡片与交互灯效。"
+                )
                 val quickClicks = listOf(
                     {
                         haptics.tick()
@@ -1255,34 +1266,39 @@ private fun LuminousHomeDashboard(
                     }
                 )
                 quickItems.forEachIndexed { idx, (glyph, title, value, isActive) ->
-                    Column(
+                    JiyueTipBox(
+                        title = "快捷开关 · $title",
+                        tip = quickTips[idx],
+                        onClick = { quickClicks[idx]() },
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(16.dp))
                             .background(if (isActive) palette.accentSoft else Color.Transparent)
-                            .clickable { quickClicks[idx]() }
-                            .padding(vertical = 10.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(vertical = 10.dp, horizontal = 4.dp)
                     ) {
-                        JiyueLineIcon(
-                            glyph = glyph,
-                            tint = if (isActive) JiyueColors.PurpleLight else palette.iconPrimary,
-                            size = 20.dp
-                        )
-                        Text(
-                            text = title,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = value,
-                            fontSize = 10.5.sp,
-                            color = if (isActive) JiyueColors.PurpleLight else palette.textSecondary,
-                            maxLines = 1
-                        )
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            JiyueLineIcon(
+                                glyph = glyph,
+                                tint = if (isActive) JiyueColors.PurpleLight else palette.iconPrimary,
+                                size = 20.dp
+                            )
+                            Text(
+                                text = title,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = value,
+                                fontSize = 10.5.sp,
+                                color = if (isActive) JiyueColors.PurpleLight else palette.textSecondary,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -1483,25 +1499,24 @@ private fun PortalEditorTab(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("车机首页展示大号时钟", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        Text("展示模式：${if (cfg.portalMode == "dashboard") "JY Cast 座舱" else "自定义 HTML 站点"}", fontSize = 11.sp, color = palette.textSecondary)
-                    }
-                    TextButton(
-                        onClick = {
-                            haptics.toggle(cfg.portalMode == "dashboard")
-                            val nextMode = if (cfg.portalMode == "dashboard") "custom_site" else "dashboard"
-                            onUpdate(prefs.copy(portalConfig = cfg.copy(portalMode = nextMode)))
+                LuminousSwitchRow(
+                    title = "车机首页展示大号时钟",
+                    subtitle = "当前：${if (cfg.portalMode == "dashboard") "JY Cast 座舱" else "自定义 HTML 站点"}",
+                    checked = cfg.showClock,
+                    onCheckedChange = { onUpdate(prefs.copy(portalConfig = cfg.copy(showClock = it))) },
+                    tip = "控制车机座舱主页是否展示大号数字时钟；点击右侧按钮可在「JY Cast 座舱」与「自托管自定义 HTML 站点」之间切换。",
+                    trailingExtra = {
+                        TextButton(
+                            onClick = {
+                                haptics.toggle(cfg.portalMode == "dashboard")
+                                val nextMode = if (cfg.portalMode == "dashboard") "custom_site" else "dashboard"
+                                onUpdate(prefs.copy(portalConfig = cfg.copy(portalMode = nextMode)))
+                            }
+                        ) {
+                            Text(if (cfg.portalMode == "dashboard") "切 HTML" else "切座舱", fontSize = 12.sp)
                         }
-                    ) {
-                        Text(if (cfg.portalMode == "dashboard") "切 HTML" else "切座舱", fontSize = 12.sp)
                     }
-                    JiyueHapticSwitch(
-                        checked = cfg.showClock,
-                        onCheckedChange = { onUpdate(prefs.copy(portalConfig = cfg.copy(showClock = it))) }
-                    )
-                }
+                )
             }
         }
     }
@@ -1563,11 +1578,12 @@ private fun PortalEditorTab(
             LuminousListRow(
                 glyph = JiyueGlyph.MEDIA,
                 title = "本地影音库（电影 / 无损音乐）",
-                subtitle = if (roots.isEmpty()) "点击授权手机文件夹，车机 60fps 硬解原画直放" else "已授权 ${roots.size} 个本地目录 · 点击添加或管理",
+                subtitle = if (roots.isEmpty()) "手机目录 60fps 硬解原画直放" else "已授权 ${roots.size} 个目录 · 点击管理",
                 iconBg = palette.emeraldSoft,
                 iconTint = JiyueColors.Emerald,
                 statusPill = if (roots.isEmpty()) "添加目录" else "${roots.size} 个目录",
                 statusActive = roots.isNotEmpty(),
+                tip = "授权手机本地影音目录后，车机浏览器可通过局域网 Range 断点直连播放高清电影与 FLAC/WAV 无损音乐，零压缩、不消耗流量。",
                 onClick = { showMediaSheet = true }
             )
         }
@@ -1578,10 +1594,11 @@ private fun PortalEditorTab(
             LuminousListRow(
                 glyph = JiyueGlyph.PORTAL,
                 title = "自定义网站卡片与静态 HTML 站点",
-                subtitle = "已启用 $enabledWidgetCount 张车机卡片" + if (prefs.customSiteConfigured) " · 已托管自定义 HTML" else " · 支持 Emby / Jellyfin / AList",
+                subtitle = if (prefs.customSiteConfigured) "已启 $enabledWidgetCount 张卡 · 已托管 HTML" else "已启 $enabledWidgetCount 张卡 · 支持 Emby/AList",
                 iconBg = palette.accentSoft,
                 iconTint = JiyueColors.PurpleLight,
                 statusPill = "管理站点",
+                tip = "管理车机主页快捷网站卡片（支持 Emby、Jellyfin、AList、网页音乐等），也可导入本地静态 HTML 站点直接托管到车机首页。",
                 onClick = { showSitesSheet = true }
             )
         }
@@ -1704,10 +1721,16 @@ private fun SecurityAndAboutTab(
     val shizukuReady = shizukuStatus == ShizukuStatus.READY
 
     val shizukuSub = when (shizukuStatus) {
-        ShizukuStatus.READY -> "UID 2000 守护已就绪（关闭无线调试与断网仍可用）"
-        ShizukuStatus.CONNECTING -> "正在握手激活内置 UID 2000 守护引擎..."
-        ShizukuStatus.NOT_RUNNING -> "已配对 · 点此一键无线激活或离线重连"
-        ShizukuStatus.NOT_PAIRED -> "原生内置免装 Shizuku · 点此通过系统无线调试配对"
+        ShizukuStatus.READY -> "UID 2000 已就绪 · 断网可用"
+        ShizukuStatus.CONNECTING -> "正在握手激活守护引擎..."
+        ShizukuStatus.NOT_RUNNING -> "已配对 · 点击激活或重连"
+        ShizukuStatus.NOT_PAIRED -> "免装 Shizuku · 无线调试配对"
+    }
+    val shizukuTip = when (shizukuStatus) {
+        ShizukuStatus.READY -> "内置 UID 2000 守护进程已就绪（关闭无线调试与断网依然可用），支持独立虚拟副屏、48kHz 零回音内录、Display 级触控注入与真·物理熄屏。"
+        ShizukuStatus.CONNECTING -> "正在通过本地无线调试端口握手拉起内置 UID 2000 守护引擎，请稍候片刻。"
+        ShizukuStatus.NOT_RUNNING -> "本机已完成无线调试配对，点击可一键激活或离线重连后台守护进程，免装 Shizuku 等任何第三方管理器。"
+        ShizukuStatus.NOT_PAIRED -> "原生内置无线调试引擎，无需安装 Shizuku。点击按引导在「开发者选项 → 无线调试」完成一次配对即可使用全部高阶功能。"
     }
     val shizukuPill = when (shizukuStatus) {
         ShizukuStatus.READY -> "已就绪"
@@ -1720,26 +1743,23 @@ private fun SecurityAndAboutTab(
         Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
             Text("设置与引擎", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
             Spacer(Modifier.height(2.dp))
-            Text("高阶投屏引擎 · 权限安全 · 连接诊断与指南", fontSize = 12.sp, color = palette.textSecondary)
+            Text("高阶引擎 · 权限安全 · 长按任意项看完整说明", fontSize = 12.sp, color = palette.textSecondary)
         }
     }
 
     val securityCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("6 位局域网访问安全码", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                        Text("公共 Wi-Fi 下强烈建议开启，输错 5 次锁定 30 秒", fontSize = 11.5.sp, color = palette.textSecondary)
-                    }
-                    JiyueHapticSwitch(
-                        checked = prefs.pinEnabled,
-                        onCheckedChange = { enabled ->
-                            val pin = prefs.accessPin.ifBlank { SecurityGuard.generatePin(6) }
-                            onUpdatePrefs(prefs.copy(pinEnabled = enabled, accessPin = pin))
-                        }
-                    )
-                }
+                LuminousSwitchRow(
+                    title = "6 位局域网访问安全码",
+                    subtitle = "公共 Wi-Fi 防误连保护",
+                    checked = prefs.pinEnabled,
+                    onCheckedChange = { enabled ->
+                        val pin = prefs.accessPin.ifBlank { SecurityGuard.generatePin(6) }
+                        onUpdatePrefs(prefs.copy(pinEnabled = enabled, accessPin = pin))
+                    },
+                    tip = "开启后车机端必须输入 6 位安全码或通过直连链接方可访问，连续输错 5 次自动锁定 30 秒。公共 Wi-Fi 下强烈建议开启。"
+                )
 
                 if (prefs.pinEnabled) {
                     Row(
@@ -1781,66 +1801,64 @@ private fun SecurityAndAboutTab(
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("允许车机大屏触控手机", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        Text("关闭后车机只能观看画面，无法点击操作手机", fontSize = 11.5.sp, color = palette.textSecondary)
-                    }
-                    JiyueHapticSwitch(
-                        checked = prefs.allowRemoteControl,
-                        onCheckedChange = { onUpdatePrefs(prefs.copy(allowRemoteControl = it)) }
-                    )
-                }
+                LuminousSwitchRow(
+                    title = "允许车机大屏触控手机",
+                    subtitle = "关闭后车机仅观看画面",
+                    checked = prefs.allowRemoteControl,
+                    onCheckedChange = { onUpdatePrefs(prefs.copy(allowRemoteControl = it)) },
+                    tip = "控制车机是否可反控操作手机；关闭后来自车机的点击、滑动与导航键指令会被本地拦截，仅保留单向画面观看。"
+                )
 
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("投屏与服务在线时保持屏幕常亮", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
-                        Text("仅 App 前台运行且连接活跃时生效，退出或断开自动恢复系统锁屏", fontSize = 11.5.sp, color = palette.textSecondary)
-                    }
-                    JiyueHapticSwitch(
-                        checked = prefs.keepScreenOn,
-                        onCheckedChange = { onUpdatePrefs(prefs.copy(keepScreenOn = it)) }
-                    )
-                }
+                LuminousSwitchRow(
+                    title = "投屏与服务在线时保持常亮",
+                    subtitle = "仅前台活跃连接时生效",
+                    checked = prefs.keepScreenOn,
+                    onCheckedChange = { onUpdatePrefs(prefs.copy(keepScreenOn = it)) },
+                    tip = "仅在 App 处于前台运行且互联服务或投屏活跃时阻止系统自动息屏，切回后台或断开连接后自动恢复系统锁屏策略。"
+                )
             }
         }
     }
 
     val diagCard: @Composable () -> Unit = {
-        val vpDesc = detectedCarViewport?.let { "已探测车机视口 ${it.first}×${it.second}" } ?: "车机连入投屏页后自动探测真实分辨率"
+        val vpShort = detectedCarViewport?.let { "视口 ${it.first}×${it.second}" } ?: "未探测视口"
+        val vpFull = detectedCarViewport?.let { "已探测车机视口 ${it.first}×${it.second}" } ?: "车机连入投屏页后将自动探测真实分辨率"
+        val compatUrl = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$baseUrl/compat?pin=${prefs.accessPin}" else "$baseUrl/compat"
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("车机连接诊断与脱敏日志", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = palette.textSecondary, modifier = Modifier.padding(start = 6.dp))
             JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                 LuminousListRow(
                     glyph = JiyueGlyph.QUALITY,
                     title = "发送 60fps 合成诊断画面",
-                    subtitle = if (syntheticMode) "正在推送自检测试图 · 可在车机校验帧率与触控落点" else "免录屏授权与无线调试，一键验证车机硬解流畅度与零黑边",
+                    subtitle = if (syntheticMode) "测试推流中 · 可校验帧率触控" else "免授权自检帧率与触控",
                     iconBg = if (syntheticMode) palette.emeraldSoft else palette.cyanSoft,
                     iconTint = if (syntheticMode) JiyueColors.Emerald else JiyueColors.Cyan,
                     statusPill = if (syntheticMode) "停止测试" else "开始测试",
                     statusActive = syntheticMode,
                     showDivider = true,
+                    tip = if (syntheticMode) "正在推送 60fps 合成自检画面，可在车机端直观校验硬件解码帧率、全屏零黑边与触控落点精度。" else "无需录屏授权与无线调试，一键推送 60fps 合成测试画面，快速验证车机 H.264 硬解流畅度与零黑边适配。",
                     onClick = onToggleSyntheticDiag
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.TUNE,
                     title = "查看与导出脱敏诊断日志",
-                    subtitle = "$vpDesc · 当前缓冲 ${LogBook.size()} 条（已自动屏蔽安全码）",
+                    subtitle = "$vpShort · 缓冲 ${LogBook.size()} 条",
                     iconBg = palette.accentSoft,
                     iconTint = JiyueColors.PurpleLight,
                     statusPill = "导出日志",
                     showDivider = true,
+                    tip = "$vpFull · 当前缓冲 ${LogBook.size()} 条诊断记录。导出日志时会自动屏蔽访问安全码等敏感信息，便于排查连线、音视频与引擎状态。",
                     onClick = onShareDiagLog
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.PORTAL,
                     title = "老旧车机兼容模式直达地址",
-                    subtitle = "$baseUrl/compat（无 WebRTC / 老旧车机浏览器自动降级入口）",
+                    subtitle = "无 WebRTC 旧车机降级入口",
                     iconBg = palette.cardSubtle,
                     iconTint = palette.iconPrimary,
                     statusPill = "复制地址",
+                    tip = "完整直达地址：$compatUrl\n适用于不支持 WebRTC 或硬件解码的老旧车机浏览器，自动降级为高兼容帧流模式。",
                     onClick = {
-                        val compatUrl = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$baseUrl/compat?pin=${prefs.accessPin}" else "$baseUrl/compat"
                         onCopyText(compatUrl, "已复制兼容模式直达地址")
                     }
                 )
@@ -1871,28 +1889,31 @@ private fun SecurityAndAboutTab(
                         statusPill = shizukuPill,
                         statusActive = shizukuReady,
                         showDivider = true,
+                        tip = shizukuTip,
                         onClick = onShizukuAction
                     )
                     LuminousListRow(
                         glyph = JiyueGlyph.MOON,
                         title = "真·物理熄屏防烧屏",
-                        subtitle = if (physicalScreenOff) "已关闭物理屏幕供电（按电源键或停止投屏自动唤醒）" else "投屏时关闭手机屏幕供电省电，画面与反控不受影响",
+                        subtitle = if (physicalScreenOff) "已关物理供电 · 电源键唤醒" else "投屏时关屏省电防烧屏",
                         iconBg = palette.accentSoft,
                         iconTint = JiyueColors.PurpleLight,
                         statusPill = if (physicalScreenOff) "点击唤醒" else "点击熄屏",
                         statusActive = physicalScreenOff,
                         showDivider = true,
+                        tip = if (physicalScreenOff) "当前已关闭手机物理屏幕供电，大幅降低发热与 OLED 烧屏风险；按手机电源键或停止投屏即可自动恢复亮屏。" else "投屏期间关闭手机物理屏幕供电省电防烧屏，车机画面与触控反控完全不受影响；按电源键或停止投屏自动唤醒。",
                         onClick = onTogglePhysicalScreen
                     )
                     LuminousListRow(
                         glyph = JiyueGlyph.SHIELD,
                         title = "免重复确认录屏授权",
-                        subtitle = "开启后主屏镜像不再每次弹出系统录屏确认框",
+                        subtitle = "跳过每次系统录屏弹窗",
                         iconBg = palette.cyanSoft,
                         iconTint = JiyueColors.Cyan,
                         statusPill = "一键授权",
                         statusActive = false,
                         showDivider = true,
+                        tip = "通过内置 UID 2000 一次性授予 PROJECT_MEDIA 权限，开启后使用主屏镜像不再每次弹出系统「开始录制或投射」确认框。",
                         onClick = onGrantProjectMedia
                     )
                     Column(
@@ -1955,33 +1976,36 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.SPEAKER,
                     title = "投屏媒体声音权限",
-                    subtitle = "仅用于投屏时向车机传声，绝不录制麦克风通话",
+                    subtitle = "投屏向车机传声 · 不录通话",
                     iconBg = palette.accentSoft,
                     iconTint = JiyueColors.PurpleLight,
                     statusPill = if (audioPermGranted) "已授权" else "去授权",
                     statusActive = audioPermGranted,
                     showDivider = true,
+                    tip = "仅用于在投屏期间采集手机媒体音频传至车机扬声器，绝不录制麦克风语音或通话内容。",
                     onClick = onRequestOrManageAudioPerm
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.KEY,
                     title = "无障碍触摸反控权限",
-                    subtitle = "仅注入点击与滑动坐标，不读取屏幕文字与密码",
+                    subtitle = "注入点击与滑动坐标",
                     iconBg = palette.emeraldSoft,
                     iconTint = JiyueColors.Emerald,
                     statusPill = if (accessibilityReady) "已开启" else "去设置",
                     statusActive = accessibilityReady,
                     showDivider = true,
+                    tip = "仅用于将车机大屏上的点击、滑动与返回坐标转发至手机，绝不读取屏幕文字、通知或密码。",
                     onClick = onOpenAccessibility
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.PORTAL,
                     title = "悬浮窗 / 后台弹出界面权限",
-                    subtitle = "免激活增强引擎也能从车机主屏拉起汽水车载版、高德车机版等应用",
+                    subtitle = "后台拉起车载版应用",
                     iconBg = palette.cyanSoft,
                     iconTint = JiyueColors.Cyan,
                     statusPill = if (overlayPermGranted) "已授权" else "去开启",
                     statusActive = overlayPermGranted,
+                    tip = "开启后无需激活高阶引擎，也能从车机主屏直接拉起汽水车载版、高德车机版等车载应用。",
                     onClick = onOpenOverlayPerm
                 )
             }
@@ -1995,37 +2019,41 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.PORTAL,
                     title = "详细使用教程与常见问题",
-                    subtitle = "7 大章节：连车机、音乐网页、投屏、FAQ 与高阶玩法",
+                    subtitle = "7 大章节 · 连接与 FAQ",
                     iconBg = palette.cyanSoft,
                     iconTint = JiyueColors.Cyan,
                     statusPill = "查看教程",
                     showDivider = true,
+                    tip = "内含 7 大图文指南章节：极速连车机、音乐网页听歌、专属副屏、息屏相框、交互壁纸、常见问题排查与高阶玩法。",
                     onClick = onOpenTutorial
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.SHIELD,
                     title = "隐私政策",
-                    subtitle = "100% 本地局域网直连 · 零云端上传 · 版本 ${AppMeta.POLICY_VERSION}",
+                    subtitle = "纯本地局域网 · 版本 ${AppMeta.POLICY_VERSION}",
                     iconBg = palette.accentSoft,
                     iconTint = JiyueColors.PurpleLight,
                     showDivider = true,
+                    tip = "100% 本地局域网点对点直连，零云端服务器上传、零账号追踪、零广告；当前隐私政策版本 ${AppMeta.POLICY_VERSION}。",
                     onClick = { onOpenDoc("JY Cast 隐私政策", LegalDocs.PRIVACY_POLICY) }
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.TUNE,
                     title = "用户服务协议与行车安全须知",
-                    subtitle = "驻车使用规范、网络安全提醒与免责条款",
+                    subtitle = "驻车规范与免责条款",
                     iconBg = palette.emeraldSoft,
                     iconTint = JiyueColors.Emerald,
                     showDivider = true,
+                    tip = "包含驻车使用规范、行车安全提示、局域网安全建议与开源免责条款。",
                     onClick = { onOpenDoc("用户服务协议与行车安全", LegalDocs.TERMS_OF_SERVICE) }
                 )
                 LuminousListRow(
                     glyph = JiyueGlyph.FOLDER,
                     title = "第三方开源软件许可",
-                    subtitle = "WebRTC · Ktor · LibADB · Conscrypt · Jetpack Compose",
+                    subtitle = "WebRTC · Ktor · LibADB 等",
                     iconBg = palette.cardSubtle,
                     iconTint = palette.iconPrimary,
+                    tip = "列出本应用使用的全部开源组件与许可证声明：WebRTC、Ktor、LibADB、Conscrypt、BouncyCastle、Lottie 与 Jetpack Compose。",
                     onClick = { onOpenDoc("第三方开源软件许可", LegalDocs.OPEN_SOURCE_NOTICES) }
                 )
             }

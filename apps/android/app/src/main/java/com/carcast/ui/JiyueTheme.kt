@@ -19,8 +19,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -52,8 +55,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,13 +76,22 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import kotlinx.coroutines.delay
 
 /**
  * 光场流体 光场品牌常量色（保留极越紫 #6B21D9，与车机 Web 座舱 100% 统一）
@@ -675,6 +690,270 @@ fun JiyueHapticSwitch(
 }
 
 /**
+ * 智能上下避让浮动气泡定位器：优先贴于触发控件上方，若靠近顶栏则自动下翻，水平方向严格约束在屏内。
+ */
+private class SmartTipPositionProvider(
+    private val gapPx: Int,
+    private val edgeMarginPx: Int
+) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+        val x = (anchorBounds.left + (anchorBounds.width - popupContentSize.width) / 2)
+            .coerceIn(edgeMarginPx, maxX)
+        val aboveY = anchorBounds.top - popupContentSize.height - gapPx
+        val maxY = (windowSize.height - popupContentSize.height - edgeMarginPx).coerceAtLeast(edgeMarginPx)
+        val y = if (aboveY >= edgeMarginPx) {
+            aboveY
+        } else {
+            (anchorBounds.bottom + gapPx).coerceIn(edgeMarginPx, maxY)
+        }
+        return IntOffset(x, y)
+    }
+}
+
+/**
+ * 手机端长按浮动 Tips 气泡（松手保持可读，轻触任意处关闭或 6 秒自动淡出）
+ */
+@Composable
+fun JiyueTipPopup(
+    visible: Boolean,
+    title: String,
+    tip: String,
+    onDismiss: () -> Unit
+) {
+    if (!visible || tip.isBlank()) return
+    val palette = LocalLuminousPalette.current
+    val density = LocalDensity.current
+    val gapPx = remember(density) { with(density) { 8.dp.roundToPx() } }
+    val edgeMarginPx = remember(density) { with(density) { 16.dp.roundToPx() } }
+    val positionProvider = remember(gapPx, edgeMarginPx) { SmartTipPositionProvider(gapPx, edgeMarginPx) }
+
+    var entered by remember(title, tip) { mutableStateOf(false) }
+    LaunchedEffect(title, tip) {
+        entered = true
+        delay(6000L)
+        onDismiss()
+    }
+    val scale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f),
+        label = "tipScale"
+    )
+    val alpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(160),
+        label = "tipAlpha"
+    )
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(
+            focusable = true,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(min = 216.dp, max = 332.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            shape = RoundedCornerShape(18.dp),
+            color = when {
+                palette.isAmoled -> Color(0xF810121C)
+                palette.isDark -> Color(0xF7161B2E)
+                else -> Color(0xFCFFFFFF)
+            },
+            shadowElevation = 14.dp,
+            border = BorderStroke(
+                width = 0.9.dp,
+                color = if (palette.isDark) JiyueColors.PurpleLight.copy(alpha = 0.56f) else JiyueColors.Purple.copy(alpha = 0.28f)
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .drawSpecularTopEdge(palette, horizontalInset = 14.dp)
+                    .padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(JiyueColors.PurpleLight)
+                    )
+                    Text(
+                        text = title,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.accentSoft)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "Tips",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple
+                        )
+                    }
+                }
+                Text(
+                    text = tip,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.5.sp,
+                    color = palette.textSecondary
+                )
+                Text(
+                    text = "轻触任意处关闭",
+                    fontSize = 10.5.sp,
+                    color = palette.textSecondary.copy(alpha = 0.62f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 通用长按弹出 Tips 包装盒（用于快捷按钮、状态胶囊等自定义交互控件）
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun JiyueTipBox(
+    title: String,
+    tip: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable () -> Unit
+) {
+    val haptics = rememberJyHaptics()
+    var showTip by remember { mutableStateOf(false) }
+    Box(
+        modifier = modifier.combinedClickable(
+            onClick = onClick,
+            onLongClick = if (tip.isNotBlank()) {
+                {
+                    haptics.heavy()
+                    showTip = true
+                }
+            } else null
+        ),
+        contentAlignment = contentAlignment
+    ) {
+        content()
+        JiyueTipPopup(
+            visible = showTip,
+            title = title,
+            tip = tip,
+            onDismiss = { showTip = false }
+        )
+    }
+}
+
+/**
+ * 统一开关行（单行清爽短提示 + 整行轻点切换 + 长按弹出完整 Tips 说明）
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun LuminousSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tip: String? = null,
+    modifier: Modifier = Modifier,
+    trailingExtra: (@Composable () -> Unit)? = null
+) {
+    val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
+    var showTip by remember { mutableStateOf(false) }
+    val effectiveTip = tip?.takeIf { it.isNotBlank() } ?: subtitle.takeIf { it.length > 14 }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        val next = !checked
+                        haptics.toggle(next)
+                        onCheckedChange(next)
+                    },
+                    onLongClick = if (effectiveTip != null) {
+                        {
+                            haptics.heavy()
+                            showTip = true
+                        }
+                    } else null
+                )
+                .padding(vertical = 2.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 11.5.sp,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (trailingExtra != null) {
+                trailingExtra()
+            }
+            Spacer(Modifier.width(8.dp))
+            JiyueHapticSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+        JiyueTipPopup(
+            visible = showTip,
+            title = title,
+            tip = effectiveTip.orEmpty(),
+            onDismiss = { showTip = false }
+        )
+    }
+}
+
+/**
  * 光场流体 顶部「流体云 Fluid Cloud」胶囊（带同源 Lottie LIVE 脉冲 + 弹性按压 + 触觉反馈）
  */
 @Composable
@@ -932,8 +1211,9 @@ fun LuminousHeroStageCard(
 }
 
 /**
- * 光场流体 控制中心大圆角光场磁贴（支持深/浅双色 + 弹簧按压缩放 + 激活态光场渐变）
+ * 光场流体 控制中心大圆角光场磁贴（支持深/浅双色 + 弹簧按压缩放 + 激活态光场渐变 + 长按 Tips）
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LuminousControlTile(
     glyph: JiyueGlyph,
@@ -943,11 +1223,13 @@ fun LuminousControlTile(
     badge: String? = null,
     activeGradient: List<Color> = listOf(JiyueColors.PurpleLight, JiyueColors.Purple),
     tall: Boolean = true,
+    tip: String? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
+    var showTip by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -961,19 +1243,31 @@ fun LuminousControlTile(
         label = "tileBorder"
     )
 
-    Surface(
-        modifier = modifier
-            .height(if (tall) 124.dp else 84.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clickable(interactionSource = interactionSource, indication = null) {
-                haptics.toggle(!active)
-                onClick()
-            },
-        shape = RoundedCornerShape(26.dp),
-        color = if (active) Color.Transparent else palette.card,
-        shadowElevation = if (active) 8.dp else if (palette.isDark) 0.dp else 2.dp,
-        border = BorderStroke(0.6.dp, borderColor)
-    ) {
+    Box(modifier = modifier) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (tall) 124.dp else 84.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = {
+                        haptics.toggle(!active)
+                        onClick()
+                    },
+                    onLongClick = if (!tip.isNullOrBlank()) {
+                        {
+                            haptics.heavy()
+                            showTip = true
+                        }
+                    } else null
+                ),
+            shape = RoundedCornerShape(26.dp),
+            color = if (active) Color.Transparent else palette.card,
+            shadowElevation = if (active) 8.dp else if (palette.isDark) 0.dp else 2.dp,
+            border = BorderStroke(0.6.dp, borderColor)
+        ) {
         val bgMod = if (active) {
             Modifier
                 .fillMaxSize()
@@ -1082,6 +1376,13 @@ fun LuminousControlTile(
                 }
             }
         }
+        }
+        JiyueTipPopup(
+            visible = showTip,
+            title = title,
+            tip = tip.orEmpty(),
+            onDismiss = { showTip = false }
+        )
     }
 }
 
@@ -1114,8 +1415,9 @@ fun JiyueSurfaceCard(
 }
 
 /**
- * 光场流体 分组列表行项（弹性按压 + 自动深浅适配）
+ * 光场流体 分组列表行项（弹性按压 + 自动深浅适配 + 长按浮动 Tips 完整说明）
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LuminousListRow(
     glyph: JiyueGlyph,
@@ -1126,10 +1428,13 @@ fun LuminousListRow(
     statusPill: String? = null,
     statusActive: Boolean = false,
     showDivider: Boolean = false,
+    tip: String? = null,
     onClick: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
+    var showTip by remember { mutableStateOf(false) }
+    val effectiveTip = tip?.takeIf { it.isNotBlank() } ?: subtitle.takeIf { it.length > 14 }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1138,72 +1443,90 @@ fun LuminousListRow(
         label = "rowScale"
     )
 
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clickable(interactionSource = interactionSource, indication = null) {
-                    haptics.tick()
-                    onClick()
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Row(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(iconBg),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .graphicsLayer { scaleX = scale; scaleY = scale }
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            haptics.tick()
+                            onClick()
+                        },
+                        onLongClick = if (effectiveTip != null) {
+                            {
+                                haptics.heavy()
+                                showTip = true
+                            }
+                        } else null
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                JiyueLineIcon(glyph = glyph, tint = iconTint, size = 20.dp)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
-                    color = palette.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (!statusPill.isNullOrBlank()) {
-                Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (statusActive) palette.accentSoft else palette.cardSubtle)
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(iconBg),
+                    contentAlignment = Alignment.Center
                 ) {
+                    JiyueLineIcon(glyph = glyph, tint = iconTint, size = 20.dp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = statusPill,
-                        fontSize = 11.sp,
+                        text = title,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (statusActive) (if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple) else palette.textSecondary
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        fontSize = 12.sp,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                if (!statusPill.isNullOrBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (statusActive) palette.accentSoft else palette.cardSubtle)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = statusPill,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (statusActive) (if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.Purple) else palette.textSecondary
+                        )
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                JiyueLineIcon(JiyueGlyph.CHEVRON_RIGHT, tint = palette.textSecondary.copy(alpha = 0.6f), size = 16.dp)
             }
-            Spacer(Modifier.width(6.dp))
-            JiyueLineIcon(JiyueGlyph.CHEVRON_RIGHT, tint = palette.textSecondary.copy(alpha = 0.6f), size = 16.dp)
+            if (showDivider) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+                    thickness = 0.5.dp,
+                    color = palette.divider
+                )
+            }
         }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                thickness = 0.5.dp,
-                color = palette.divider
-            )
-        }
+        JiyueTipPopup(
+            visible = showTip,
+            title = title,
+            tip = effectiveTip.orEmpty(),
+            onDismiss = { showTip = false }
+        )
     }
 }
 

@@ -51,10 +51,12 @@ export function snapFabToNearestEdge(
   shortSide: number,
   longSide: number = shortSide,
   edgeInset = 10,
-  axisMargin = 20
+  axisMargin = 20,
+  bottomInset = 44
 ): SnapResult {
   const safeVw = Math.max(vw, longSide + axisMargin * 2);
   const safeVh = Math.max(vh, longSide + axisMargin * 2);
+  const effBottomInset = Math.max(edgeInset, bottomInset);
 
   const distLeft = Math.max(0, cx);
   const distRight = Math.max(0, safeVw - cx);
@@ -88,7 +90,7 @@ export function snapFabToNearestEdge(
     ratio = maxX > minX ? (x - minX) / (maxX - minX) : 0.5;
   } else if (edge === 'bottom') {
     x = clamp(cx - width / 2, minX, maxX);
-    y = safeVh - height - edgeInset;
+    y = safeVh - height - effBottomInset;
     ratio = maxX > minX ? (x - minX) / (maxX - minX) : 0.5;
   }
 
@@ -105,10 +107,12 @@ export function resolveFabPosition(
   shortSide: number,
   longSide: number = shortSide,
   edgeInset = 10,
-  axisMargin = 20
+  axisMargin = 20,
+  bottomInset = 44
 ): BarRect {
   const safeVw = Math.max(vw, longSide + axisMargin * 2);
   const safeVh = Math.max(vh, longSide + axisMargin * 2);
+  const effBottomInset = Math.max(edgeInset, bottomInset);
   const { width, height } = barSizeForEdge(dock.edge, shortSide, longSide);
   const minX = axisMargin;
   const maxX = Math.max(minX, safeVw - width - axisMargin);
@@ -124,7 +128,7 @@ export function resolveFabPosition(
     case 'top':
       return { x: minX + r * (maxX - minX), y: edgeInset, width, height };
     case 'bottom':
-      return { x: minX + r * (maxX - minX), y: safeVh - height - edgeInset, width, height };
+      return { x: minX + r * (maxX - minX), y: safeVh - height - effBottomInset, width, height };
   }
 }
 
