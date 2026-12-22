@@ -7,19 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v1.16.1; defaults to VERSION file)'
+        description: 'Release tag (e.g. v1.17.0; defaults to VERSION file)'
         required: false
         default: ''
 
 jobs:
-  publish-release:
-    name: Build APKs & Publish GitHub Release
+  build-android:
+    name: Build Android APKs
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
       release_tag: ${{ steps.meta.outputs.release_tag }}
       pkg_version: ${{ steps.meta.outputs.pkg_version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -92,18 +91,109 @@ jobs:
           CARCAST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon
 
-      - name: Stage release artifacts & generate SHA256SUMS
+      - name: Stage Android APKs
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
-          PKG_VER: ${{ steps.meta.outputs.pkg_version }}
-          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
-          mkdir -p release-assets
+          mkdir -p staged-android
           REL_APK=$(ls apps/android/app/build/outputs/apk/release/*.apk | head -n 1)
           DBG_APK=apps/android/app/build/outputs/apk/debug/app-debug.apk
-          cp "$REL_APK" "release-assets/JYCast-${RELEASE_TAG}-release.apk"
-          cp "$DBG_APK" "release-assets/JYCast-${RELEASE_TAG}-debug.apk"
-          (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
+          cp "$REL_APK" "staged-android/JYCast-${RELEASE_TAG}-release.apk"
+          cp "$DBG_APK" "staged-android/JYCast-${RELEASE_TAG}-debug.apk"
+          ls -lh staged-android/
+
+      - name: Upload staged Android APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: staged-android/*.apk
+          retention-days: 1
+
+  build-ios:
+    name: Build iOS IPA
+    needs: build-android
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build & sync car-web for iOS
+        working-directory: car-web
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm build
+          bash scripts/sync-assets.sh
+
+      - name: Build JYCast iOS arm64 Release (App + ReplayKit Broadcast Extension)
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project JYCast.xcodeproj \
+            -scheme JYCast \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned sideloadable IPA
+        working-directory: apps/ios
+        env:
+          RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/JYCast.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns/JYCastBroadcast.appex"
+          test -f "$APP_PATH/car-web/index.html"
+          rm -rf build/Payload build/out
+          mkdir -p build/Payload build/out
+          cp -R "$APP_PATH" build/Payload/JYCast.app
+          (cd build && zip -qr "out/JYCast-${RELEASE_TAG}-ios-unsigned.ipa" Payload)
+          ls -lh build/out/
+
+      - name: Upload staged iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: apps/ios/build/out/*.ipa
+          retention-days: 1
+
+  publish-release:
+    name: Publish Dual-Platform GitHub Release
+    needs: [ build-android, build-ios ]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download staged Android & iOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS & extract Release Notes
+        env:
+          RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
+          PKG_VER: ${{ needs.build-android.outputs.pkg_version }}
+          VERSION_CODE: ${{ needs.build-android.outputs.version_code }}
+        run: |
+          (cd release-assets && sha256sum *.apk *.ipa > SHA256SUMS.txt)
           ls -lh release-assets/
           cat release-assets/SHA256SUMS.txt
           node scripts/extract-release-notes.mjs release-assets/RELEASE_NOTES.md
@@ -111,11 +201,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.release_tag }}
-          name: JY Cast ${{ steps.meta.outputs.release_tag }}
+          tag_name: ${{ needs.build-android.outputs.release_tag }}
+          name: JY Cast ${{ needs.build-android.outputs.release_tag }}
           body_path: release-assets/RELEASE_NOTES.md
           files: |
             release-assets/*.apk
+            release-assets/*.ipa
             release-assets/SHA256SUMS.txt
           draft: false
           prerelease: false
@@ -147,7 +238,7 @@ jobs:
       - name: Build @watton-chen/carcast-sdk package
         working-directory: car-web
         env:
-          SDK_VERSION: ${{ needs.publish-release.outputs.pkg_version }}
+          SDK_VERSION: ${{ needs.build-android.outputs.pkg_version }}
         run: |
           pnpm install --no-frozen-lockfile
           pnpm run build:sdk-pkg

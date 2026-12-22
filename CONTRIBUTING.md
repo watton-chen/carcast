@@ -62,10 +62,10 @@ pnpm dev              # 本地开发预览
 pnpm test             # 运行全部 Vitest 单元测试
 pnpm build            # TypeScript 校验 + 生产构建 + SDK 构建
 pnpm build:sdk-pkg    # 构建 @watton-chen/carcast-sdk 发布包（ESM + IIFE + .d.ts）
-pnpm sync             # 同步 dist 到 apps/android/app/src/main/assets/car-web
+pnpm sync             # 同时同步 dist 到 Android 与 iOS 静态资源目录
 ```
 
-> **重要**：只要修改了 `car-web/src/`，提交 PR 前必须执行 `pnpm sync`，PR CI 会校验 `apps/android/app/src/main/assets/car-web` 与源码完全一致。
+> **重要**：只要修改了 `car-web/src/`，提交 PR 前必须执行 `pnpm sync`，PR CI 会校验 `apps/android/app/src/main/assets/car-web` 与 `apps/ios/JYCast/Resources/car-web` 与源码完全一致。
 
 ### Android 端开发与构建
 - **本地有 Android SDK**：
@@ -104,9 +104,11 @@ pnpm sync             # 同步 dist 到 apps/android/app/src/main/assets/car-web
    - `car-web/src/utils/auth.ts`（`WEB_APP_VERSION`）
    - `apps/android/app/build.gradle.kts`（`versionCode` / `versionName`）
    - `apps/android/app/src/main/java/com/carcast/model/Models.kt`（`HostInfo.version`）
+   - `apps/ios/JYCast/Core/Models.swift`（`AppMeta.versionName` / `versionCode`）
+   - `apps/ios/JYCast/Info.plist`、`apps/ios/JYCastBroadcast/Info.plist` 与 `apps/ios/JYCast.xcodeproj/project.pbxproj`
 2. 运行 `cd car-web && pnpm test && pnpm build && pnpm sync` 并更新 `CHANGELOG.md`。
-3. 合入 `main` 且 CI 全绿后，推送语义化 Tag 触发自动化发版（GitHub Release + GitHub Packages）：
+3. 合入 `main` 且 CI 全绿后，推送语义化 Tag 触发双端自动化发版（GitHub Release APK+IPA + GitHub Packages）：
    ```bash
-   git tag -a v1.16.1 -m "Release v1.16.1"
-   git push origin v1.16.1
+   git tag -a v1.17.0 -m "Release v1.17.0"
+   git push origin v1.17.0
    ```

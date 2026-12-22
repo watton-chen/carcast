@@ -12,6 +12,7 @@ if [ ! -d "$DIST_DIR" ]; then
 fi
 
 ANDROID_TARGET="$ROOT_DIR/apps/android/app/src/main/assets/car-web"
+IOS_TARGET="$ROOT_DIR/apps/ios/JYCast/Resources/car-web"
 
 mkdir -p "$ANDROID_TARGET"
 rm -rf "$ANDROID_TARGET"/*
@@ -19,3 +20,10 @@ cp -R "$DIST_DIR"/* "$ANDROID_TARGET"/
 
 echo "Synced car-web dist ->"
 echo "  Android: $ANDROID_TARGET"
+
+if [ -d "$ROOT_DIR/apps/ios/JYCast/Resources" ]; then
+  mkdir -p "$IOS_TARGET"
+  rm -rf "$IOS_TARGET"/*
+  cp -R "$DIST_DIR"/* "$IOS_TARGET"/
+  echo "  iOS:     $IOS_TARGET"
+fi

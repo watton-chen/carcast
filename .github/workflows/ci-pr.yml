@@ -35,11 +35,11 @@ jobs:
           pnpm run build:sdk-pkg
           bash scripts/sync-assets.sh
 
-      - name: Verify synced Android car-web assets are up to date
+      - name: Verify synced Android & iOS car-web assets are up to date
         run: |
-          if ! git diff --quiet -- apps/android/app/src/main/assets/car-web; then
-            echo "::error::car-web assets are out of sync with apps/android/app/src/main/assets/car-web. Run 'cd car-web && pnpm build && pnpm sync' and commit the synced files."
-            git status -s -- apps/android/app/src/main/assets/car-web
+          if ! git diff --quiet -- apps/android/app/src/main/assets/car-web apps/ios/JYCast/Resources/car-web; then
+            echo "::error::car-web assets are out of sync with Android/iOS bundles. Run 'cd car-web && pnpm build && pnpm sync' and commit the synced files."
+            git status -s -- apps/android/app/src/main/assets/car-web apps/ios/JYCast/Resources/car-web
             exit 1
           fi
 
@@ -57,3 +57,25 @@ jobs:
       - name: Run Android unit tests & assemble Debug APK
         working-directory: apps/android
         run: gradle testDebugUnitTest assembleDebug --no-daemon
+
+  verify-ios:
+    name: Verify iOS Build
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build JYCast iOS arm64 Release (unsigned check)
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project JYCast.xcodeproj \
+            -scheme JYCast \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build

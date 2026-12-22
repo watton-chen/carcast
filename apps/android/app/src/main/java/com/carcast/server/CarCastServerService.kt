@@ -18,6 +18,9 @@ import android.graphics.Canvas
 import android.graphics.Point
 import android.hardware.display.DisplayManager
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -46,6 +49,7 @@ import com.carcast.security.PinCheckResult
 import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.LogBook
+import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
 import com.carcast.util.ViewportScaler
 import io.ktor.http.ContentType
@@ -163,6 +167,9 @@ class CarCastServerService : Service() {
         private val _audioRoute = MutableStateFlow("phone")
         val audioRoute: StateFlow<String> = _audioRoute
 
+        private val _localIps = MutableStateFlow<List<String>>(emptyList())
+        val localIps: StateFlow<List<String>> = _localIps
+
         /**
          * 折叠屏自适应投屏分辨率计算（兼容外屏窄竖屏、展开内屏近正方形如 Z Fold、普通宽横屏）：
          * 保证 60fps 硬编像素预算稳定不卡顿，同时保持画面原始纵横比。
@@ -219,6 +226,8 @@ class CarCastServerService : Service() {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private lateinit var configStore: ConfigStore
     private lateinit var rtcEngine: AndroidScreenRtcEngine
+    private lateinit var mdnsResponder: MdnsResponder
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
     private val wsClients = ConcurrentHashMap<String, WsPeer>()
@@ -293,9 +302,25 @@ class CarCastServerService : Service() {
         }
     }
 
+    private val pendingNetworkRefresh = Runnable {
+        val fresh = NetworkUtils.localIPv4Addresses()
+        val changed = fresh != _localIps.value
+        _localIps.value = fresh
+        if (::mdnsResponder.isInitialized && _running.value) {
+            mdnsResponder.announceNow()
+        }
+        if (changed && _running.value) {
+            LogBook.i("NET", "Network changed -> local IPs=${fresh.joinToString(",")}")
+            broadcastStatus()
+            updateNotification()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         configStore = ConfigStore(applicationContext)
+        mdnsResponder = MdnsResponder(applicationContext)
+        _localIps.value = NetworkUtils.localIPv4Addresses()
         val initRoute = normalizeAudioRoute(configStore.load().castAudioRoute)
         preferredAudioRoute = initRoute
         audioEnabled = initRoute == "car"
@@ -304,6 +329,27 @@ class CarCastServerService : Service() {
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.registerDisplayListener(displayListener, mainHandler)
+        }
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    mainHandler.removeCallbacks(pendingNetworkRefresh)
+                    mainHandler.postDelayed(pendingNetworkRefresh, 500L)
+                }
+
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                    mainHandler.removeCallbacks(pendingNetworkRefresh)
+                    mainHandler.postDelayed(pendingNetworkRefresh, 500L)
+                }
+
+                override fun onLost(network: Network) {
+                    mainHandler.removeCallbacks(pendingNetworkRefresh)
+                    mainHandler.postDelayed(pendingNetworkRefresh, 500L)
+                }
+            }
+            cm.registerDefaultNetworkCallback(cb)
+            networkCallback = cb
         }
         // 有界背压音频广播协程（随 scope 在 onDestroy 自动销毁，单客户端阻塞超时隔离，零协程堆积与滞后）
         scope.launch {
@@ -655,6 +701,12 @@ class CarCastServerService : Service() {
     override fun onDestroy() {
         mainHandler.removeCallbacks(pendingDisplayResize)
         mainHandler.removeCallbacks(compatAudioIdleRelease)
+        mainHandler.removeCallbacks(pendingNetworkRefresh)
+        runCatching {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            networkCallback?.let { cm.unregisterNetworkCallback(it) }
+            networkCallback = null
+        }
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.unregisterDisplayListener(displayListener)
@@ -1336,6 +1388,8 @@ class CarCastServerService : Service() {
         }.start(wait = false)
 
         _running.value = true
+        _localIps.value = NetworkUtils.localIPv4Addresses()
+        mdnsResponder.start(port)
         updateNotification()
     }
 
@@ -1671,6 +1725,9 @@ class CarCastServerService : Service() {
     }
 
     private fun stopHttpServer() {
+        if (::mdnsResponder.isInitialized) {
+            mdnsResponder.stop()
+        }
         ktorServer?.stop(300, 1000)
         ktorServer = null
         wsClients.clear()
@@ -1869,12 +1926,16 @@ class CarCastServerService : Service() {
         val prefs = configStore.load()
         val shizukuActive = ShizukuManager.isReady()
         val albumCount = configStore.existingWallpaperAlbum(prefs).size
+        val currentIps = NetworkUtils.localIPv4Addresses()
         return HostInfo(
             platform = "android",
             deviceName = "${Build.MANUFACTURER} ${Build.MODEL}",
             version = AppMeta.VERSION_NAME,
             port = prefs.port,
-            ips = NetworkUtils.localIPv4Addresses(),
+            ips = currentIps,
+            fixedUrl = "http://${MdnsResponder.MDNS_HOST}:${prefs.port}",
+            mdnsHost = MdnsResponder.MDNS_HOST,
+            hotspotActive = NetworkUtils.isHotspotInterfaceActive(),
             casting = rtcEngine.isCasting,
             audioEnabled = rtcEngine.activeAudioCapturing,
             audioRoute = preferredAudioRoute,

@@ -1,0 +1,90 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main, master, ios ]
+    paths:
+      - 'apps/ios/**'
+      - 'car-web/**'
+      - 'VERSION'
+      - '.github/workflows/ios-ipa.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read version metadata
+        id: ver
+        run: |
+          VERSION_NAME=$(grep '^VERSION_NAME=' VERSION | cut -d= -f2 | tr -d '\r')
+          VERSION_CODE=$(grep '^VERSION_CODE=' VERSION | cut -d= -f2 | tr -d '\r')
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test, build and sync car-web assets
+        working-directory: car-web
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm test
+          pnpm build
+          bash scripts/sync-assets.sh
+
+      - name: Print Xcode & SDK info
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Build JYCast iOS arm64 Release (App + ReplayKit Broadcast Extension)
+        working-directory: apps/ios
+        run: |
+          xcodebuild \
+            -project JYCast.xcodeproj \
+            -scheme JYCast \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned sideloadable IPA (AltStore / SideStore / TrollStore / Xcode)
+        working-directory: apps/ios
+        env:
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/JYCast.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/PlugIns/JYCastBroadcast.appex"
+          test -f "$APP_PATH/car-web/index.html"
+          rm -rf build/Payload build/out
+          mkdir -p build/Payload build/out
+          cp -R "$APP_PATH" build/Payload/JYCast.app
+          IPA_NAME="JYCast-v${VERSION_NAME}-ios-unsigned.ipa"
+          (cd build && zip -qr "out/${IPA_NAME}" Payload)
+          echo "### JY Cast iOS Build Summary (v${VERSION_NAME} / Build ${VERSION_CODE})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Embedded Extension: **JYCastBroadcast.appex (ReplayKit 60fps H.264 fMP4)**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Fixed URL Engine: **Personal Hotspot 172.20.10.1 + Official Bonjour _http._tcp (.local)**" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh build/out/*.ipa | awk '{print "- `" $9 "` : **" $5 "**"}' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JYCast-ios-unsigned-ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: JYCast-ios-unsigned-ipa
+          path: apps/ios/build/out/*.ipa

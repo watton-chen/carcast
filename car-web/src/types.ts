@@ -77,12 +77,16 @@ export interface PortalConfig {
 }
 
 export interface HostInfo {
-  platform: 'android' | 'mock';
+  platform: 'android' | 'ios' | 'mock';
   deviceName: string;
   version: string;
   port: number;
   ips: string[];
+  fixedUrl?: string;
+  mdnsHost?: string;
+  hotspotActive?: boolean;
   casting: boolean;
+  videoMode?: 'webrtc' | 'ws_fmp4';
   audioEnabled: boolean;
   audioRoute?: AudioRoute;
   audioMode: 'webrtc' | 'ws_pcm';

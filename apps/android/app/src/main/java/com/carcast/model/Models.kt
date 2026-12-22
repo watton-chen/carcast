@@ -84,9 +84,12 @@ data class AppPreferences(
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "1.16.1",
+    val version: String = "1.17.0",
     val port: Int,
     val ips: List<String>,
+    val fixedUrl: String = "",
+    val mdnsHost: String = "jycast.local",
+    val hotspotActive: Boolean = false,
     val casting: Boolean,
     val audioEnabled: Boolean,
     val audioRoute: String = "phone", // "car" | "phone"

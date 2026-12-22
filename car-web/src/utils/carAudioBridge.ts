@@ -1,6 +1,7 @@
 import { cockpitStore } from '../store/cockpitStore';
 import type { AudioRoute } from '../types';
 import { authFetch } from './auth';
+import { isFmp4Packet } from './fmp4Player';
 import { jyIcon } from './icons';
 import { PcmStreamPlayer } from './pcmPlayer';
 import { safeLocalStorage } from './storage';
@@ -35,6 +36,8 @@ export class CarAudioBridge {
     }
 
     this.unsubBin = ws.onBinary((buf) => {
+      // iOS 投屏共用同一条 WebSocket 传输 JYF4 fMP4 视频帧，必须过滤防止误交给音频解码器
+      if (isFmp4Packet(buf)) return;
       if (cockpitStore.getState().audioRoute === 'car') {
         this.player.pushPacket(buf);
       }

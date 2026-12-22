@@ -2,6 +2,19 @@
 
 本项目遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)。
 
+## [1.17.0] - 2026-12-22（Build 1170 · 双端纯局域网固定网址 + iOS 合入主仓全面对齐）
+
+### 双端纯局域网固定访问网址（告别每次重输 IP）
+- **Android 原生 mDNS 固定域名（`http://jycast.local:8889`）**：新增纯 Kotlin 轻量级 RFC 6762 mDNS 应答器（`MdnsResponder`）与 `NsdManager` `_http._tcp` 服务广播，跨手机个人热点与车机 Wi-Fi 多网卡自动响应 `jycast.local` 查询并优先匹配同网段 IPv4；配合 `ConnectivityManager.NetworkCallback` 切网自动刷新与免费公告，车机收藏一次不再改变。
+- **iOS 热点恒定网关置顶 + 官方 Bonjour 固定域名**：重构 `NetworkUtils.swift` 网卡排序，个人热点活跃时置顶系统恒定网关 **`http://172.20.10.1:8889`**（永不变动）；同局域网 Wi-Fi 下开启官方 `NWListener.Service(_http._tcp)` Bonjour 广播，暴露固定域名 `http://<设备名>.local:8889`（零受限权限，免费证书与侧载均可用），接入 `NWPathMonitor` 切网自动更新。
+- **手机与车机固定网址指引**：Android/iOS 连接页主显永久固定网址并下方附一键复制直连 IP 兜底，车机座舱关于/连接面板同步展示推荐收藏的固定地址。
+
+### iOS 版本合入 `main` 主仓并全面对齐 v1.17.0
+- **共享 `car-web` 双端统一**：将 iOS 专用 `Fmp4StreamPlayer` (`ws_fmp4`) 无缝合入主仓 `car-web`，在 `CarAudioBridge` 精准隔离 `JYF4` 视频帧与音频流，`sync-assets.sh` 自动同步至 Android 与 iOS 双端。
+- **iOS 协议 100% 补齐**：新增 WebSocket `ping/pong` 心跳（适配 18s 看门狗防误断）、`/api/audio/route` & `audio_route` 双向音频路由切换、`/compat` 兼容路由，补全 `.wasm` / `.glb` / `.gltf` / `.webp` MIME 类型（完整支持 3D 极越车模展厅）。
+- **iOS 3-Tab 交互重构**：升级为与 Android 一致的 **3-Tab（连接 / 座舱 / 设置）**，支持原生左右横划切页、全局触感震动、单行清爽副标题与长按浮动 Tips，并将本地影音库收敛至座舱页。
+- **双端自动化 Release**：打 Tag 自动并行构建并发布 Android Release/Debug APK、iOS Unsigned IPA、统一 `SHA256SUMS.txt` 及 `@watton-chen/carcast-sdk`。
+
 ## [1.16.1] - 2026-12-22（Build 1161 · 首个正式稳定版：车机底部安全区避让 + 手机端长按浮动 Tips）
 
 ### 车机 Web 底部安全区全面避让原生控制白条

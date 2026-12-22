@@ -1663,6 +1663,12 @@ export class PortalView {
     overlay.id = 'carcastAboutModal';
     overlay.className = 'cos-modal-backdrop';
     const secStatus = info?.pinRequired ? '已开启 6 位局域网访问安全码' : '局域网直连（可在手机端开启安全码）';
+    const fixedUrlLine = info?.fixedUrl
+      ? `<p><strong>固定收藏地址：</strong><code>${escapeHtml(info.fixedUrl)}</code>${info.hotspotActive ? '（个人热点固定网关，永不变化）' : '（mDNS 局域网固定域名，收藏一次即可复用）'}</p>`
+      : '';
+    const ipFallbackLine = info?.ips?.length
+      ? `<p><strong>当前直连 IP：</strong><code>http://${escapeHtml(info.ips[0])}:${info.port}</code></p>`
+      : '';
     overlay.innerHTML = `
       <div class="cos-modal-card">
         <div class="cos-modal-head">
@@ -1673,6 +1679,8 @@ export class PortalView {
           <button class="cast-pop-close" id="aboutCloseBtn" aria-label="关闭">✕</button>
         </div>
         <div class="cos-modal-body">
+          ${fixedUrlLine}
+          ${ipFallbackLine}
           <p><strong>连接安全：</strong>${escapeHtml(secStatus)}</p>
           <p><strong>使用提示：</strong>日常影音、音乐与快捷导航可直接在座舱主屏使用；投屏页的悬浮条支持自由拖动并自动吸附屏幕四边。</p>
           <p><strong>行车安全须知：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频，请仅在安全驻车或由副驾/后排操作。</p>
@@ -1712,7 +1720,7 @@ export class PortalView {
     if (route === 'car') {
       if (blocked) {
         this.showToast('已切到车机出声，请再轻点屏幕以解锁浏览器音频');
-      } else if (!this.isProReady() && info?.casting && !info?.virtualMode) {
+      } else if (info?.platform !== 'ios' && !this.isProReady() && info?.casting && !info?.virtualMode) {
         this.showToast('已切到车机出声（未开 UID 2000 时如手机同时出声，建议开启 UID 2000 或走蓝牙）');
       } else {
         this.showToast('已切换：车机网页出声（跨主页/相框持续保活）');

@@ -22,6 +22,7 @@ import {
   type FabDockState
 } from '../utils/floatingSnap';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { Fmp4StreamPlayer, isFmp4Packet } from '../utils/fmp4Player';
 import { jyIcon } from '../utils/icons';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
 import { safeLocalStorage } from '../utils/storage';
@@ -139,9 +140,11 @@ export class CastView {
   private dragRafId: number | null = null;
 
   private unsubJson: (() => void) | null = null;
+  private unsubBinary: (() => void) | null = null;
   private unsubState: (() => void) | null = null;
   private unsubFs: (() => void) | null = null;
   private unsubAudioStore: (() => void) | null = null;
+  private readonly fmp4Player = new Fmp4StreamPlayer();
   private resizeObserver: ResizeObserver | null = null;
   private readonly handleResizeBound = () => {
     this.cachedVideoRect = null;
@@ -155,7 +158,7 @@ export class CastView {
     const info = this.opts.getInfo();
     if (!info?.casting) return;
     const state = this.pc?.connectionState;
-    if (!this.pc || state === 'failed' || state === 'disconnected' || state === 'closed') {
+    if (!this.fmp4Player.isActive() && (!this.pc || state === 'failed' || state === 'disconnected' || state === 'closed')) {
       this.joinIfReady();
     } else if (this.videoEl.paused) {
       this.videoEl.play().catch(() => {});
@@ -659,6 +662,19 @@ export class CastView {
     this.unsubAudioStore = cockpitStore.subscribe('audio', () => this.syncAudioButtons());
 
     this.unsubJson = this.opts.ws.onJson((msg) => this.handleWsMessage(msg));
+    this.unsubBinary = this.opts.ws.onBinary((buf) => {
+      if (!isFmp4Packet(buf)) return;
+      if (!this.fmp4Player.isActive()) {
+        this.attachFmp4Player();
+      }
+      if (this.fmp4Player.pushPacket(buf)) {
+        this.lastPacketsReceived += 1;
+        if (this.videoEl.readyState >= 2) {
+          this.lastPresentedAtMs = performance.now();
+          this.lastFramesDecoded += 1;
+        }
+      }
+    });
     this.unsubState = this.opts.ws.onState((connected) => {
       if (connected) {
         this.lastViewportKey = '';
@@ -1067,13 +1083,22 @@ export class CastView {
     if (type === 'status') {
       const info = msg.info as HostInfo | undefined;
       this.syncHostCapabilities(info ?? null);
-      if (info?.casting && !this.pc && !this.preemptedByPeer) {
+      if (info?.casting && !this.pc && !this.fmp4Player.isActive() && !this.preemptedByPeer) {
         this.joinIfReady();
       } else if (info && !info.casting) {
         this.preemptedByPeer = false;
         this.takeoverBtn.style.display = 'none';
         this.closePeer();
       }
+      return;
+    }
+
+    if (type === 'fmp4_init') {
+      this.preemptedByPeer = false;
+      this.takeoverBtn.style.display = 'none';
+      this.compatFallbackBtn.style.display = 'none';
+      const codec = typeof msg.codec === 'string' ? msg.codec : undefined;
+      this.attachFmp4Player(codec);
       return;
     }
 
@@ -1271,9 +1296,33 @@ export class CastView {
     }
   }
 
+  private attachFmp4Player(codec?: string): void {
+    this.closePeer();
+    this.activeCodec = 'H264·MSE';
+    this.fmp4Player.attach(
+      this.videoEl,
+      {
+        onFirstFrame: () => {
+          this.lastPresentedAtMs = performance.now();
+          this.autoplayBlocked = false;
+          this.playOverlayBtn.style.display = 'none';
+          this.compatFallbackBtn.style.display = 'none';
+          this.placeholderEl.style.display = 'none';
+        },
+        onError: (msg) => {
+          this.showToast(msg);
+          this.compatFallbackBtn.style.display = 'inline-flex';
+        }
+      },
+      codec
+    );
+    this.setHudOpen(false);
+  }
+
   private closePeer(): void {
     this.remoteDescReady = false;
     this.pendingIceCandidates = [];
+    this.fmp4Player.destroy();
     if (this.dc) {
       try { this.dc.close(); } catch { /* ignore */ }
       this.dc = null;
@@ -1283,6 +1332,10 @@ export class CastView {
       this.pc = null;
     }
     this.videoEl.srcObject = null;
+    if (this.videoEl.getAttribute('src')) {
+      this.videoEl.removeAttribute('src');
+      this.videoEl.load();
+    }
     this.rvfcActiveSession = 0;
     this.lastPresentedAtMs = null;
     this.lastPacketsReceived = 0;
@@ -1355,7 +1408,16 @@ export class CastView {
       dropStr = `${q.droppedVideoFrames}/${q.totalVideoFrames}`;
     }
 
-    if (this.pc) {
+    if (this.fmp4Player.isActive()) {
+      const fmp4Bytes = this.fmp4Player.consumeBytesCount();
+      const dtB = (now - this.lastBytesTs) / 1000;
+      if (dtB > 0.2) {
+        const mbps = (fmp4Bytes * 8) / (dtB * 1_000_000);
+        this.activeBitrateMbps = `${mbps.toFixed(1)}Mbps`;
+        this.lastBytesTs = now;
+      }
+      this.activeCodec = 'H264·MSE';
+    } else if (this.pc) {
       try {
         const report = await this.pc.getStats();
         const codecs = new Map<string, string>();
@@ -1385,21 +1447,23 @@ export class CastView {
     }
 
     const res = this.videoEl.videoWidth ? `${this.videoEl.videoWidth}x${this.videoEl.videoHeight}` : '--';
-    const dcState = this.dc?.readyState === 'open' ? 'DC就绪' : 'WS反控';
+    const dcState = this.fmp4Player.isActive() ? 'iOS直推' : this.dc?.readyState === 'open' ? 'DC就绪' : 'WS反控';
     const parts = [this.activeCodec, res, `${fps} FPS`, this.activeBitrateMbps, `丢帧 ${dropStr}`, dcState].filter(Boolean);
     this.statsEl.textContent = parts.join(' · ');
   }
 
   private syncHostCapabilities(info: HostInfo | null): void {
     const isAndroid = Boolean(info && (info.platform === 'android' || info.appsAvailable));
+    const isIos = info?.platform === 'ios';
     const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
     const isVirtual = Boolean(proReady && info?.virtualMode);
-    const nextMirrorNavMode = Boolean(info?.casting && !info?.virtualMode);
+    const nextMirrorNavMode = Boolean(info?.casting && !info?.virtualMode && !isIos);
     if (nextMirrorNavMode !== this.isMirrorNavMode || this.barEl.dataset.mode !== (nextMirrorNavMode ? 'mirror' : 'compact')) {
       this.isMirrorNavMode = nextMirrorNavMode;
       this.barEl.dataset.mode = nextMirrorNavMode ? 'mirror' : 'compact';
       this.applyDockedPosition(false);
     }
+    this.controlBtn.style.display = isIos ? 'none' : 'flex';
     // 媒体切歌、音量控制与车机/HD 应用抽屉对所有 Android 手机直接开放（免 Shizuku！）
     this.proSectionEl.style.display = isAndroid ? 'flex' : 'none';
     this.textBtn.style.display = proReady ? 'inline-flex' : 'none';
@@ -1676,6 +1740,7 @@ export class CastView {
     if (this.viewportTimer !== null) window.clearTimeout(this.viewportTimer);
     if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
     this.unsubJson?.();
+    this.unsubBinary?.();
     this.unsubState?.();
   }
 }

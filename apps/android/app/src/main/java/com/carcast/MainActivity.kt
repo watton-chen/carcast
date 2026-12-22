@@ -129,6 +129,7 @@ import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.rememberAnimatedLuminousPalette
 import com.carcast.ui.rememberJyHaptics
 import com.carcast.util.LogBook
+import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -237,7 +238,13 @@ private fun CarCastMainScreen(
     }
 
     val running by CarCastServerService.running.collectAsState()
+    val serviceIps by CarCastServerService.localIps.collectAsState()
     val casting by CarCastServerService.casting.collectAsState()
+    LaunchedEffect(serviceIps) {
+        if (serviceIps.isNotEmpty()) {
+            ips = serviceIps
+        }
+    }
     val virtualMode by CarCastServerService.virtualMode.collectAsState()
     val syntheticMode by CarCastServerService.syntheticMode.collectAsState()
     val detectedCarViewport by CarCastServerService.detectedCarViewport.collectAsState()
@@ -1054,7 +1061,8 @@ private fun LuminousHomeDashboard(
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
     val shizukuReady = shizukuStatus == ShizukuStatus.READY
-    val primaryUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
+    val fixedUrl = "http://${MdnsResponder.MDNS_HOST}:$port"
+    val directIpUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
     val presetShort = when (virtualPreset) {
         0 -> "自适应"
         1 -> "流畅"
@@ -1063,9 +1071,9 @@ private fun LuminousHomeDashboard(
         else -> "1080P"
     }
     val fluidStatus = when {
-        casting && virtualMode -> "专属副屏运行中 · 已连 $clientCount 台（点此复制网址）"
-        casting -> "主屏镜像中 · 已连 $clientCount 台（点此复制网址）"
-        running -> "服务在线 · 已连 $clientCount 台（点此复制网址）"
+        casting && virtualMode -> "专属副屏运行中 · 已连 $clientCount 台（固定网址）"
+        casting -> "主屏镜像中 · 已连 $clientCount 台（固定网址）"
+        running -> "固定域名在线 · 收藏一次不再变（已连 $clientCount 台）"
         else -> "服务未开启 · 点右侧电源启动互联"
     }
     val themeTag = when (appTheme) {
@@ -1127,11 +1135,46 @@ private fun LuminousHomeDashboard(
             LuminousFluidBanner(
                 running = running,
                 casting = casting,
-                url = primaryUrl,
+                url = fixedUrl,
                 statusLabel = fluidStatus,
-                onCopyUrl = { onCopyUrl(primaryUrl) },
+                onCopyUrl = { onCopyUrl(fixedUrl) },
                 onToggleServer = onToggleServer
             )
+            JiyueTipBox(
+                title = "固定网址 vs 局域网直连 IP",
+                tip = "车机浏览器建议收藏上方固定域名 $fixedUrl（mDNS 纯局域网解析，切热点或重连车机 Wi-Fi 后无需改网址）。若老旧车机浏览器暂不支持 .local 解析，可轻触此处复制当前直连 IP：$directIpUrl。",
+                onClick = {
+                    haptics.tick()
+                    onCopyUrl(directIpUrl)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.surfaceSoft)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "备选直连 IP：$directIpUrl",
+                        fontSize = 11.5.sp,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "复制 IP",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = JiyueColors.PurpleLight
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

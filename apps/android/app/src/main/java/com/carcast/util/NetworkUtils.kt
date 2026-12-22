@@ -90,6 +90,19 @@ object NetworkUtils {
         return scored.sortedBy { it.first }.map { it.second }
     }
 
+    /**
+     * 判断当前是否存在活跃的个人热点网卡（ap0 / swlan0 / wlan1 / wlan2）。
+     */
+    fun isHotspotInterfaceActive(): Boolean {
+        val interfaces = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
+        return interfaces.any { intf ->
+            if (!intf.isUp || intf.isLoopback) return@any false
+            val name = intf.name.lowercase()
+            (name.startsWith("ap") || name.startsWith("swlan") || name == "wlan1" || name == "wlan2") &&
+                intf.inetAddresses.toList().any { it is Inet4Address && !it.isLoopbackAddress }
+        }
+    }
+
     fun resolveSafeFile(root: File, relativePath: String): File? {
         val rootCanonical = root.canonicalFile
         val cleaned = relativePath.trimStart('/')

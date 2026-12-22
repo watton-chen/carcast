@@ -8,11 +8,12 @@
 
 [![Release](https://img.shields.io/github/v/release/watton-chen/carcast?color=6B21D9&label=Release)](https://github.com/watton-chen/carcast/releases/latest)
 [![Build Android APK](https://github.com/watton-chen/carcast/actions/workflows/android-apk.yml/badge.svg)](https://github.com/watton-chen/carcast/actions/workflows/android-apk.yml)
+[![Build iOS IPA](https://github.com/watton-chen/carcast/actions/workflows/ios-ipa.yml/badge.svg)](https://github.com/watton-chen/carcast/actions/workflows/ios-ipa.yml)
 [![SDK Package](https://img.shields.io/badge/GitHub%20Packages-@watton--chen%2Fcarcast--sdk-8B46F7)](https://github.com/watton-chen/carcast/packages)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20%7C%20Car%20Web-38BDF8.svg)](#快速上手)
+[![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20%7C%20iOS%2016%2B%20%7C%20Car%20Web-38BDF8.svg)](#快速上手)
 
-[下载最新 Release APK](https://github.com/watton-chen/carcast/releases/latest) · [核心特性](#核心特性) · [架构概览](#架构概览) · [快速上手](#快速上手) · [参与协作](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
+[下载最新 Release (APK / IPA)](https://github.com/watton-chen/carcast/releases/latest) · [核心特性](#核心特性) · [架构概览](#架构概览) · [快速上手](#快速上手) · [参与协作](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
 </div>
 
@@ -34,9 +35,13 @@
 
 ---
 
-## 核心特性（v1.16.1）
+## 核心特性（v1.17.0）
 
-### 1. 60fps 硬件级低延迟投屏 + 双向触摸反控
+### 0. 纯局域网固定访问网址（Android + iOS 收藏一次不再变）
+- **Android 端**：内置轻量级纯 Kotlin mDNS 应答器（`jycast.local`），切热点或重连车机 Wi-Fi 自动刷新，车机浏览器永久收藏 **`http://jycast.local:8889`**。
+- **iOS 端**：个人热点自动置顶系统恒定网关 **`http://172.20.10.1:8889`**（永不变化）；同 Wi-Fi 下通过官方 Bonjour 广播固定域名 `http://<设备名>.local:8889`。
+
+### 1. 60fps 硬件级低延迟投屏（Android WebRTC + iOS ReplayKit fMP4 MSE）
 - **无 B 帧硬件 H.264 WebRTC**：优先 Baseline `42e0`，支持 2.5–12 Mbps 局域网高码率与 `playoutDelayHint = 0` 零缓冲直出，全面修复手机热点 + 蜂窝双栈多网卡 ICE 握手竞态。
 - **4:1 IMA-ADPCM 极低延迟音频**：自研纯代码 `JYA1` 立体声 4:1 音频编码（带宽下降 75%、`<0.2ms` 延迟），支持一键切换「车机出声 / 手机蓝牙」。
 - **老旧车机兜底**：内置零 ES6 / 零 WebRTC 依赖的纯 ES5 `/compat` 兼容入口，自动降级保障可用性。
@@ -95,9 +100,13 @@ flowchart LR
 ## 快速上手
 
 ### 终端用户（3 步开用）
-1. 前往 **[Releases](https://github.com/watton-chen/carcast/releases/latest)** 下载 `JYCast-v1.16.1-release.apk` 并安装到 Android 手机（Android 10+，`arm64-v8a`）。
-2. 手机开启 **5GHz 个人热点**，车机连接该热点（或手机与车机连入同一 Wi-Fi）。
-3. 打开 **JY Cast** 点击顶部电源按钮启动服务，在车机浏览器地址栏输入屏幕上显示的局域网地址（如 `http://192.168.43.1:8889`）即可进入座舱。
+1. 前往 **[Releases](https://github.com/watton-chen/carcast/releases/latest)** 下载对应安装包：
+   - **Android（Android 10+，`arm64-v8a`）**：直接安装 `JYCast-v1.17.0-release.apk`。
+   - **iOS（iOS 16+）**：下载 `JYCast-v1.17.0-ios-unsigned.ipa`，通过 AltStore / SideStore / TrollStore / Xcode 签名安装。
+2. 手机开启 **个人热点** 让车机连接（或手机与车机连入同一 Wi-Fi）。
+3. 打开 **JY Cast** 启动服务，在车机浏览器收藏固定地址即可永久复用：
+   - **Android**：`http://jycast.local:8889`（老车机若不支持 `.local` 可用手机端显示的直连 IP）。
+   - **iOS 热点**：`http://172.20.10.1:8889`（恒定不变）；同 Wi-Fi 可用 `http://<设备名>.local:8889`。
 
 ### 使用 CarCast SDK（GitHub Packages）
 如果你正在开发自托管车机 HTML 站点或自定义交互活壁纸，可通过 **GitHub Packages** 安装官方 TypeScript SDK：
