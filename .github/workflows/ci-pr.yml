@@ -60,7 +60,7 @@ jobs:
 
   verify-ios:
     name: Verify iOS Build
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -70,11 +70,11 @@ jobs:
         run: |
           xcodebuild \
             -project JYCast.xcodeproj \
-            -scheme JYCast \
+            -target JYCast \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
+            SYMROOT=build/Products \
+            OBJROOT=build/Intermediates \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \

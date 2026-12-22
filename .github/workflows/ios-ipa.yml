@@ -12,7 +12,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,11 +53,11 @@ jobs:
         run: |
           xcodebuild \
             -project JYCast.xcodeproj \
-            -scheme JYCast \
+            -target JYCast \
             -configuration Release \
             -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
+            SYMROOT=build/Products \
+            OBJROOT=build/Intermediates \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -69,7 +69,7 @@ jobs:
           VERSION_NAME: ${{ steps.ver.outputs.name }}
           VERSION_CODE: ${{ steps.ver.outputs.code }}
         run: |
-          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/JYCast.app"
+          APP_PATH="build/Products/Release-iphoneos/JYCast.app"
           test -d "$APP_PATH"
           test -d "$APP_PATH/PlugIns/JYCastBroadcast.appex"
           test -f "$APP_PATH/car-web/index.html"
