@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 贡献指南 (CONTRIBUTING)
+    url: https://github.com/watton-chen/carcast/blob/main/CONTRIBUTING.md
+    about: 参与代码共建前请先阅读分支规范、验证流程与工程红线
+  - name: 安全漏洞披露 (SECURITY)
+    url: https://github.com/watton-chen/carcast/blob/main/SECURITY.md
+    about: 发现安全问题请按 SECURITY.md 指引私密报告

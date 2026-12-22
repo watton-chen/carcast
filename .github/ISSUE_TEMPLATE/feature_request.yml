@@ -1,0 +1,25 @@
+name: 功能建议 (Feature Request)
+description: 提出车机座舱、投屏、壁纸、音乐或手机端的新功能想法
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景与痛点
+      placeholder: "描述你在车内遇到什么场景，希望解决什么问题..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的实现方式
+      placeholder: "描述你期望的交互、界面或能力..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: 协作意愿
+      options:
+        - label: 我愿意尝试提交 PR 一起实现这个功能

@@ -1,0 +1,3 @@
+# Generated build artifacts (rebuild via `node build-25d.mjs` or `node build.mjs`)
+*.glb
+*.html

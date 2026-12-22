@@ -7,6 +7,7 @@
     "dev": "vite",
     "test": "vitest run",
     "build": "tsc --noEmit && vite build && vite build --config vite.sdk.config.ts",
+    "build:sdk-pkg": "vite build --config vite.sdk.pkg.config.ts && tsc -p tsconfig.sdk.json && node scripts/build-sdk-package.mjs",
     "sync": "bash scripts/sync-assets.sh"
   },
   "devDependencies": {

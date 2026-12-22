@@ -1,6 +1,7 @@
 # Node / car-web
 node_modules/
 car-web/dist/
+car-web/sdk-pkg/
 
 # Brand export artifacts
 assets/brand/*.png

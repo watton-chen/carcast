@@ -1,0 +1,51 @@
+name: Bug 反馈 (Bug Report)
+description: 反馈投屏、声音、触控、壁纸或车机兼容问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！建议直接在手机端 **设置 → 查看与导出脱敏诊断日志** 导出日志（已自动屏蔽安全码）并粘贴在下方，便于快速定位。
+  - type: input
+    id: version
+    attributes:
+      label: JY Cast 版本号
+      placeholder: "例如：v1.16.1 (Build 1161)"
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: 手机型号 / Android 版本 / 车机型号
+      placeholder: "例如：Android 15 手机 + 极越车机浏览器（2032×960）"
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: 连接方式
+      options:
+        - 手机 5GHz 个人热点
+        - 同一局域网 Wi-Fi
+        - 老旧车机兼容模式 (/compat)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述与复现步骤
+      placeholder: |
+        1. 点击...
+        2. 预期现象：...
+        3. 实际现象：...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏诊断日志（强烈推荐）
+      render: text
+      placeholder: "粘贴 App 导出的脱敏日志..."
+    validations:
+      required: false
