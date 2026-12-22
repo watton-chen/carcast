@@ -818,12 +818,9 @@ class AndroidScreenRtcEngine(
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }
 
-        lateinit var session: PeerSession
         val pc = pcf.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
-                if (::session.isInitialized) {
-                    session.localCandCount += 1
-                }
+                sessions[clientId]?.takeIf { it.sessionId == sid }?.let { it.localCandCount += 1 }
                 emitCandidate(clientId, sid, candidate, serverIp)
             }
             override fun onSignalingChange(newState: PeerConnection.SignalingState?) = Unit
@@ -858,7 +855,7 @@ class AndroidScreenRtcEngine(
             }
         })
 
-        session = PeerSession(clientId, sid, pc, videoSender, dc, serverIp = serverIp, remoteIp = remoteIp)
+        val session = PeerSession(clientId, sid, pc, videoSender, dc, serverIp = serverIp, remoteIp = remoteIp)
         sessions[clientId] = session
 
         val constraints = MediaConstraints().apply {
