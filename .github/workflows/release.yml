@@ -111,11 +111,25 @@ jobs:
 
   build-ios:
     name: Build iOS IPA
-    needs: build-android
-    runs-on: macos-15
+    runs-on: macos-14
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          VERSION_NAME=$(grep '^VERSION_NAME=' VERSION | cut -d= -f2 | tr -d '\r')
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="v${VERSION_NAME}"
+          fi
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -152,7 +166,7 @@ jobs:
       - name: Package unsigned sideloadable IPA
         working-directory: apps/ios
         env:
-          RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
         run: |
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/JYCast.app"
           test -d "$APP_PATH"
@@ -174,6 +188,7 @@ jobs:
   publish-release:
     name: Publish Dual-Platform GitHub Release
     needs: [ build-android, build-ios ]
+    if: always() && needs.build-android.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -193,6 +208,7 @@ jobs:
           PKG_VER: ${{ needs.build-android.outputs.pkg_version }}
           VERSION_CODE: ${{ needs.build-android.outputs.version_code }}
         run: |
+          shopt -s nullglob
           (cd release-assets && sha256sum *.apk *.ipa > SHA256SUMS.txt)
           ls -lh release-assets/
           cat release-assets/SHA256SUMS.txt
@@ -214,7 +230,7 @@ jobs:
 
   publish-sdk-package:
     name: Publish @watton-chen/carcast-sdk to GitHub Packages
-    needs: publish-release
+    needs: [ build-android, publish-release ]
     runs-on: ubuntu-latest
     permissions:
       contents: read
