@@ -44,6 +44,10 @@ curl -fsSL "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBED
 tar -xjf "$WORK_DIR/mbedtls.tar.bz2" -C "$WORK_DIR"
 MBEDTLS_SRC="$WORK_DIR/mbedtls-${MBEDTLS_VER}"
 
+# Enable DTLS-SRTP in Mbed TLS 3.6.5 (required by libdatachannel NO_MEDIA=OFF!)
+sed -i 's|//#define MBEDTLS_SSL_DTLS_SRTP|#define MBEDTLS_SSL_DTLS_SRTP|' "$MBEDTLS_SRC/include/mbedtls/mbedtls_config.h"
+grep -q "^#define MBEDTLS_SSL_DTLS_SRTP" "$MBEDTLS_SRC/include/mbedtls/mbedtls_config.h"
+
 echo "[libdatachannel] Building Mbed TLS ${MBEDTLS_VER} (${ABI})..."
 cmake -S "$MBEDTLS_SRC" -B "$WORK_DIR/mbedtls-build" \
   -G Ninja \
