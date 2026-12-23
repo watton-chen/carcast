@@ -105,6 +105,48 @@ class CarLinkPcmMixer {
         const val BLOCK_FRAMES = 960 // 20ms @ 48kHz
         const val BLOCK_BYTES = BLOCK_FRAMES * TARGET_CHANNELS * 2 // 3840 bytes
         private const val MAX_QUEUED_BLOCKS = 12 // 240ms hard cap to prevent drift/crackling
+
+        fun normalizeTo48kStereo(pcm: ByteArray, fmt: CarLinkAudioFormat): ByteArray {
+            val bytesPerSample = 2
+            val inChannels = if (fmt.channels <= 1) 1 else 2
+            val frameSize = inChannels * bytesPerSample
+            val inFrames = pcm.size / frameSize
+            if (inFrames <= 0) return ByteArray(0)
+            if (fmt.sampleRate == TARGET_SAMPLE_RATE && inChannels == 2) {
+                return if (pcm.size == inFrames * frameSize) pcm else pcm.copyOf(inFrames * frameSize)
+            }
+            val inBuf = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+            val outFrames = ((inFrames.toLong() * TARGET_SAMPLE_RATE) / fmt.sampleRate.coerceAtLeast(8000)).toInt()
+            if (outFrames <= 0) return ByteArray(0)
+            val out = ByteArray(outFrames * 4)
+            val outBuf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
+            val ratio = fmt.sampleRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
+            for (o in 0 until outFrames) {
+                val srcPos = o * ratio
+                val idx0 = srcPos.toInt().coerceIn(0, inFrames - 1)
+                val idx1 = (idx0 + 1).coerceAtMost(inFrames - 1)
+                val frac = srcPos - idx0
+                val l0: Int
+                val r0: Int
+                val l1: Int
+                val r1: Int
+                if (inChannels == 1) {
+                    val s0 = inBuf.getShort(idx0 * 2).toInt()
+                    val s1 = inBuf.getShort(idx1 * 2).toInt()
+                    l0 = s0; r0 = s0; l1 = s1; r1 = s1
+                } else {
+                    l0 = inBuf.getShort(idx0 * 4).toInt()
+                    r0 = inBuf.getShort(idx0 * 4 + 2).toInt()
+                    l1 = inBuf.getShort(idx1 * 4).toInt()
+                    r1 = inBuf.getShort(idx1 * 4 + 2).toInt()
+                }
+                val l = (l0 + (l1 - l0) * frac).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                val r = (r0 + (r1 - r0) * frac).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                outBuf.putShort(o * 4, l.toShort())
+                outBuf.putShort(o * 4 + 2, r.toShort())
+            }
+            return out
+        }
     }
 
     private class StreamQueue(var format: CarLinkAudioFormat) {
@@ -225,49 +267,5 @@ class CarLinkPcmMixer {
     fun clear() = synchronized(lock) {
         mediaQueue.clear()
         ttsQueue.clear()
-    }
-
-    companion object {
-        fun normalizeTo48kStereo(pcm: ByteArray, fmt: CarLinkAudioFormat): ByteArray {
-            val bytesPerSample = 2
-            val inChannels = if (fmt.channels <= 1) 1 else 2
-            val frameSize = inChannels * bytesPerSample
-            val inFrames = pcm.size / frameSize
-            if (inFrames <= 0) return ByteArray(0)
-            if (fmt.sampleRate == TARGET_SAMPLE_RATE && inChannels == 2) {
-                return if (pcm.size == inFrames * frameSize) pcm else pcm.copyOf(inFrames * frameSize)
-            }
-            val inBuf = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
-            val outFrames = ((inFrames.toLong() * TARGET_SAMPLE_RATE) / fmt.sampleRate.coerceAtLeast(8000)).toInt()
-            if (outFrames <= 0) return ByteArray(0)
-            val out = ByteArray(outFrames * 4)
-            val outBuf = ByteBuffer.wrap(out).order(ByteOrder.LITTLE_ENDIAN)
-            val ratio = fmt.sampleRate.toDouble() / TARGET_SAMPLE_RATE.toDouble()
-            for (o in 0 until outFrames) {
-                val srcPos = o * ratio
-                val idx0 = srcPos.toInt().coerceIn(0, inFrames - 1)
-                val idx1 = (idx0 + 1).coerceAtMost(inFrames - 1)
-                val frac = srcPos - idx0
-                val l0: Int
-                val r0: Int
-                val l1: Int
-                val r1: Int
-                if (inChannels == 1) {
-                    val s0 = inBuf.getShort(idx0 * 2).toInt()
-                    val s1 = inBuf.getShort(idx1 * 2).toInt()
-                    l0 = s0; r0 = s0; l1 = s1; r1 = s1
-                } else {
-                    l0 = inBuf.getShort(idx0 * 4).toInt()
-                    r0 = inBuf.getShort(idx0 * 4 + 2).toInt()
-                    l1 = inBuf.getShort(idx1 * 4).toInt()
-                    r1 = inBuf.getShort(idx1 * 4 + 2).toInt()
-                }
-                val l = (l0 + (l1 - l0) * frac).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                val r = (r0 + (r1 - r0) * frac).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                outBuf.putShort(o * 4, l.toShort())
-                outBuf.putShort(o * 4 + 2, r.toShort())
-            }
-            return out
-        }
     }
 }

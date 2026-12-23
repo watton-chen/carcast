@@ -41,9 +41,9 @@ jobs:
         with:
           gradle-version: 8.11.1
 
-      - name: Cache media-enabled libdatachannel-java (arm64-v8a)
+      - name: Restore cached media-enabled libdatachannel-java (arm64-v8a)
         id: cache-ldc
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: apps/android/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so
           key: libdatachannel-java-0.24.1.1-media-mbedtls365-arm64-v1-${{ hashFiles('scripts/build-libdatachannel-android.sh') }}
@@ -60,6 +60,13 @@ jobs:
             echo "::error title=libdatachannel-ndk-build-failed::${ERR_SUMMARY}"
             exit "$RC"
           fi
+
+      - name: Save media-enabled libdatachannel-java cache (arm64-v8a)
+        if: steps.cache-ldc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apps/android/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so
+          key: libdatachannel-java-0.24.1.1-media-mbedtls365-arm64-v1-${{ hashFiles('scripts/build-libdatachannel-android.sh') }}
 
       - name: Decode Release Keystore (optional)
         env:

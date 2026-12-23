@@ -256,6 +256,7 @@ private fun CarCastMainScreen(
     val detectedCarViewport by CarCastServerService.detectedCarViewport.collectAsState()
     val virtualDisplayId by CarCastServerService.virtualDisplayId.collectAsState()
     val carLinkState by CarCastServerService.carLinkState.collectAsState()
+    val resumeTick by MainActivity.resumeTick.collectAsState()
     val localDetectedCarLink = remember(prefs.carLinkSource, resumeTick) {
         OemBootstraps.detectPreferred(ctx, com.carcast.carlink.CarLinkSourceProfile.fromId(prefs.carLinkSource))
     }
@@ -273,7 +274,6 @@ private fun CarCastMainScreen(
     val lastError by CarCastServerService.lastError.collectAsState()
     val shizukuStatus by ShizukuManager.status.collectAsState()
     val physicalScreenOff by ShizukuManager.physicalScreenOff.collectAsState()
-    val resumeTick by MainActivity.resumeTick.collectAsState()
     val effectiveShizukuReady = shizukuStatus == ShizukuStatus.READY
     var permRefreshKey by remember { mutableIntStateOf(0) }
     val audioPermGranted = remember(resumeTick, permRefreshKey) {
