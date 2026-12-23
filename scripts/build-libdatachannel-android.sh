@@ -37,7 +37,7 @@ TOOLCHAIN="$NDK_DIR/build/cmake/android.toolchain.cmake"
 PREFIX="$WORK_DIR/prefix"
 mkdir -p "$PREFIX"
 
-# 1. Download pre-generated Mbed TLS 3.6.5 release tarball (no Python jinja2/jsonschema codegen needed!)
+# 1. Download pre-generated Mbed TLS 3.6.5 release tarball (zero Python codegen dependencies)
 echo "[libdatachannel] Downloading Mbed TLS ${MBEDTLS_VER} release tarball..."
 curl -fsSL "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBEDTLS_VER}/mbedtls-${MBEDTLS_VER}.tar.bz2" \
   -o "$WORK_DIR/mbedtls.tar.bz2"
@@ -67,18 +67,27 @@ test -f "$PREFIX/lib/libmbedtls.a"
 test -f "$PREFIX/lib/libmbedcrypto.a"
 test -f "$PREFIX/lib/libmbedx509.a"
 
-# 2. Clone pschichtel/libdatachannel-java v0.24.1.1 + submodules (libdatachannel, libsrtp, usrsctp, libjuice, plog)
+# 2. Clone pschichtel/libdatachannel-java v0.24.1.1 + full submodules
 echo "[libdatachannel] Cloning libdatachannel-java ${LDC_JAVA_TAG}..."
-git clone --depth=1 --branch "$LDC_JAVA_TAG" --recurse-submodules --shallow-submodules \
+git clone --depth=1 --branch "$LDC_JAVA_TAG" \
   https://github.com/pschichtel/libdatachannel-java.git "$WORK_DIR/ldc-java"
+(cd "$WORK_DIR/ldc-java" && git submodule update --init --recursive)
+
+# Align compileJava toolchain to JDK 17 (avoids JDK 11 foojay download failures on runner)
+sed -i 's/JavaLanguageVersion.of(11)/JavaLanguageVersion.of(17)/g' \
+  "$WORK_DIR/ldc-java/conventions/src/main/kotlin/tel.schich.libdatachannel.convention.common.gradle.kts"
 
 # Generate JNI C headers + jni-c-to-java.c via Gradle annotation processor
 echo "[libdatachannel] Generating JNI glue via :compileJava..."
 (cd "$WORK_DIR/ldc-java" && ./gradlew :compileJava --no-daemon)
 test -f "$WORK_DIR/ldc-java/jni/generated/jni-c-to-java.c"
 
-# Patch jni/CMakeLists.txt: enable media (NO_MEDIA OFF) and relax -Werror for NDK Clang
-sed -i 's/set(NO_MEDIA ON/set(NO_MEDIA OFF/g; s/-Werror //g' "$WORK_DIR/ldc-java/jni/CMakeLists.txt"
+# Patch jni/CMakeLists.txt: enable media (NO_MEDIA OFF), relax -Werror, disable IPO/LTO for NDK static linking
+sed -i \
+  -e 's/set(NO_MEDIA ON/set(NO_MEDIA OFF/g' \
+  -e 's/-Werror //g' \
+  -e 's/set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)/set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE FALSE)/g' \
+  "$WORK_DIR/ldc-java/jni/CMakeLists.txt"
 
 # 3. Compile libdatachannel-java.so with NO_MEDIA=OFF (enables SRTP video/audio tracks!) + USE_MBEDTLS=ON
 echo "[libdatachannel] Building libdatachannel-java.so (NO_MEDIA=OFF, USE_MBEDTLS=ON, ${ABI})..."
@@ -92,6 +101,9 @@ cmake -S "$WORK_DIR/ldc-java/jni" -B "$WORK_DIR/ldc-build" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
   -DCMAKE_FIND_ROOT_PATH="$PREFIX" \
+  -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH \
+  -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
+  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH \
   -DCMAKE_PREFIX_PATH="$PREFIX" \
   -DMbedTLS_INCLUDE_DIR="$PREFIX/include" \
   -DMbedTLS_LIBRARY="$PREFIX/lib/libmbedtls.a" \
@@ -109,6 +121,7 @@ cmake -S "$WORK_DIR/ldc-java/jni" -B "$WORK_DIR/ldc-build" \
   -DUSE_NICE=OFF \
   -DPREFER_SYSTEM_LIB=OFF \
   -DENABLE_MBEDTLS=ON \
+  -DCRYPTO_LIBRARY=mbedtls \
   -DBUILD_WITH_WARNINGS=OFF
 cmake --build "$WORK_DIR/ldc-build" --target datachannel-java -j "$JOBS"
 
