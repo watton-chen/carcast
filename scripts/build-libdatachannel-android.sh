@@ -139,8 +139,9 @@ if [ -x "$LLVM_STRIP" ]; then
   "$LLVM_STRIP" --strip-unneeded "$BUILT_SO"
 fi
 if [ -x "$LLVM_NM" ]; then
-  "$LLVM_NM" -D "$BUILT_SO" | grep -q "Java_tel_schich_libdatachannel_LibDataChannelNative_rtcAddTrack"
-  "$LLVM_NM" -D "$BUILT_SO" | grep -q "Java_tel_schich_libdatachannel_LibDataChannelNative_rtcSendMessage"
+  NM_OUT="$("$LLVM_NM" -D "$BUILT_SO")"
+  grep -q "Java_tel_schich_libdatachannel_LibDataChannelNative_rtcAddTrack" <<< "$NM_OUT"
+  grep -q "Java_tel_schich_libdatachannel_LibDataChannelNative_rtcSendMessage" <<< "$NM_OUT"
   echo "[libdatachannel] Verified rtcAddTrack & rtcSendMessage JNI exports!"
 fi
 
