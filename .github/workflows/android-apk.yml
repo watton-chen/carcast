@@ -52,7 +52,14 @@ jobs:
         if: steps.cache-ldc.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build cmake
-          bash scripts/build-libdatachannel-android.sh apps/android/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so
+          set +e
+          bash scripts/build-libdatachannel-android.sh apps/android/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so 2>&1 | tee /tmp/ldc-build.log
+          RC=${PIPESTATUS[0]}
+          if [ "$RC" -ne 0 ]; then
+            ERR_SUMMARY=$(tail -n 30 /tmp/ldc-build.log | tr '\n' ' ' | sed 's/%/%25/g')
+            echo "::error title=libdatachannel-ndk-build-failed::${ERR_SUMMARY}"
+            exit "$RC"
+          fi
 
       - name: Decode Release Keystore (optional)
         env:
@@ -71,7 +78,16 @@ jobs:
           CARCAST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           CARCAST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           CARCAST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon
+        run: |
+          set +e
+          gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log
+          RC=${PIPESTATUS[0]}
+          if [ "$RC" -ne 0 ]; then
+            ERR_SUMMARY=$(grep -E "e: |FAILURE:|> Task .* FAILED|error:|Exception" /tmp/gradle-build.log | tail -n 20 | tr '\n' ' ' | sed 's/%/%25/g')
+            [ -z "$ERR_SUMMARY" ] && ERR_SUMMARY=$(tail -n 20 /tmp/gradle-build.log | tr '\n' ' ' | sed 's/%/%25/g')
+            echo "::error title=android-gradle-failed::${ERR_SUMMARY}"
+            exit "$RC"
+          fi
 
       - name: Report APK sizes
         run: |
