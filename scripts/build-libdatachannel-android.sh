@@ -8,7 +8,7 @@ OUT_SO="${1:-apps/android/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so}
 ABI="arm64-v8a"
 ANDROID_API="24"
 LDC_JAVA_TAG="v0.24.1.1"
-MBEDTLS_TAG="v3.6.5"
+MBEDTLS_VER="3.6.5"
 
 if [ -f "$OUT_SO" ] && [ -s "$OUT_SO" ]; then
   echo "[libdatachannel] Using cached $OUT_SO ($(ls -lh "$OUT_SO" | awk '{print $5}'))"
@@ -37,13 +37,15 @@ TOOLCHAIN="$NDK_DIR/build/cmake/android.toolchain.cmake"
 PREFIX="$WORK_DIR/prefix"
 mkdir -p "$PREFIX"
 
-# 1. Build Mbed TLS 3.6.5 statically (Apache-2.0)
-echo "[libdatachannel] Cloning Mbed TLS ${MBEDTLS_TAG}..."
-git clone --depth=1 --branch "$MBEDTLS_TAG" --recurse-submodules --shallow-submodules \
-  https://github.com/Mbed-TLS/mbedtls.git "$WORK_DIR/mbedtls"
+# 1. Download pre-generated Mbed TLS 3.6.5 release tarball (no Python jinja2/jsonschema codegen needed!)
+echo "[libdatachannel] Downloading Mbed TLS ${MBEDTLS_VER} release tarball..."
+curl -fsSL "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBEDTLS_VER}/mbedtls-${MBEDTLS_VER}.tar.bz2" \
+  -o "$WORK_DIR/mbedtls.tar.bz2"
+tar -xjf "$WORK_DIR/mbedtls.tar.bz2" -C "$WORK_DIR"
+MBEDTLS_SRC="$WORK_DIR/mbedtls-${MBEDTLS_VER}"
 
-echo "[libdatachannel] Building Mbed TLS ${MBEDTLS_TAG} (${ABI})..."
-cmake -S "$WORK_DIR/mbedtls" -B "$WORK_DIR/mbedtls-build" \
+echo "[libdatachannel] Building Mbed TLS ${MBEDTLS_VER} (${ABI})..."
+cmake -S "$MBEDTLS_SRC" -B "$WORK_DIR/mbedtls-build" \
   -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
   -DANDROID_ABI="$ABI" \
@@ -59,6 +61,12 @@ cmake -S "$WORK_DIR/mbedtls" -B "$WORK_DIR/mbedtls-build" \
 cmake --build "$WORK_DIR/mbedtls-build" -j "$JOBS"
 cmake --install "$WORK_DIR/mbedtls-build"
 
+# Remove MbedTLSConfig.cmake so libdatachannel & libsrtp cleanly use FindMbedTLS.cmake (defines MbedTLS::MbedTLS!)
+rm -rf "$PREFIX/lib/cmake"
+test -f "$PREFIX/lib/libmbedtls.a"
+test -f "$PREFIX/lib/libmbedcrypto.a"
+test -f "$PREFIX/lib/libmbedx509.a"
+
 # 2. Clone pschichtel/libdatachannel-java v0.24.1.1 + submodules (libdatachannel, libsrtp, usrsctp, libjuice, plog)
 echo "[libdatachannel] Cloning libdatachannel-java ${LDC_JAVA_TAG}..."
 git clone --depth=1 --branch "$LDC_JAVA_TAG" --recurse-submodules --shallow-submodules \
@@ -69,8 +77,8 @@ echo "[libdatachannel] Generating JNI glue via :compileJava..."
 (cd "$WORK_DIR/ldc-java" && ./gradlew :compileJava --no-daemon)
 test -f "$WORK_DIR/ldc-java/jni/generated/jni-c-to-java.c"
 
-# Relax -Werror in jni/CMakeLists.txt so newer NDK Clang warnings don't abort CI builds
-sed -i 's/-Werror //g' "$WORK_DIR/ldc-java/jni/CMakeLists.txt"
+# Patch jni/CMakeLists.txt: enable media (NO_MEDIA OFF) and relax -Werror for NDK Clang
+sed -i 's/set(NO_MEDIA ON/set(NO_MEDIA OFF/g; s/-Werror //g' "$WORK_DIR/ldc-java/jni/CMakeLists.txt"
 
 # 3. Compile libdatachannel-java.so with NO_MEDIA=OFF (enables SRTP video/audio tracks!) + USE_MBEDTLS=ON
 echo "[libdatachannel] Building libdatachannel-java.so (NO_MEDIA=OFF, USE_MBEDTLS=ON, ${ABI})..."
@@ -83,8 +91,14 @@ cmake -S "$WORK_DIR/ldc-java/jni" -B "$WORK_DIR/ldc-build" \
   -DANDROID_STL=c++_static \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+  -DCMAKE_FIND_ROOT_PATH="$PREFIX" \
   -DCMAKE_PREFIX_PATH="$PREFIX" \
-  -DMbedTLS_DIR="$PREFIX/lib/cmake/MbedTLS" \
+  -DMbedTLS_INCLUDE_DIR="$PREFIX/include" \
+  -DMbedTLS_LIBRARY="$PREFIX/lib/libmbedtls.a" \
+  -DMbedCrypto_LIBRARY="$PREFIX/lib/libmbedcrypto.a" \
+  -DMbedX509_LIBRARY="$PREFIX/lib/libmbedx509.a" \
+  -DMBEDTLS_INCLUDE_DIRS="$PREFIX/include" \
+  -DMBEDTLS_LIBRARIES="$PREFIX/lib/libmbedtls.a;$PREFIX/lib/libmbedx509.a;$PREFIX/lib/libmbedcrypto.a" \
   -DPROJECT_VERSION="0.24.1.1" \
   -DNO_WEBSOCKET=ON \
   -DNO_MEDIA=OFF \
@@ -94,7 +108,8 @@ cmake -S "$WORK_DIR/ldc-java/jni" -B "$WORK_DIR/ldc-build" \
   -DUSE_GNUTLS=OFF \
   -DUSE_NICE=OFF \
   -DPREFER_SYSTEM_LIB=OFF \
-  -DENABLE_MBEDTLS=ON
+  -DENABLE_MBEDTLS=ON \
+  -DBUILD_WITH_WARNINGS=OFF
 cmake --build "$WORK_DIR/ldc-build" --target datachannel-java -j "$JOBS"
 
 BUILT_SO="$WORK_DIR/ldc-build/libdatachannel-java.so"
