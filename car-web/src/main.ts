@@ -1,4 +1,5 @@
 import './styles.css';
+import { CarLinkView } from './carlink';
 import { CastView } from './cast';
 import { MediaView } from './media';
 import { PortalView } from './portal';
@@ -39,6 +40,7 @@ let currentRoute: CockpitRoute = normalizeRoute(window.location.pathname);
 let currentMediaFilter: 'all' | 'video' | 'audio' = parseMediaFilter(window.location.search);
 
 function normalizeRoute(pathname: string): CockpitRoute {
+  if (pathname.startsWith('/carlink')) return '/carlink';
   if (pathname.startsWith('/cast')) return '/cast';
   if (pathname.startsWith('/media')) return '/media';
   return '/portal';
@@ -78,7 +80,7 @@ function updateHostTheme(next: WebTheme): void {
   applyWebTheme(next, true);
   const changed = cockpitStore.setConfig({ theme: next });
   if (changed.length > 0) {
-    applyWallpaperState(cockpitStore.getState().config, currentRoute === '/cast');
+    applyWallpaperState(cockpitStore.getState().config, currentRoute === '/cast' || currentRoute === '/carlink');
     persistConfigToHost(cockpitStore.getState().config);
   }
 }
@@ -88,7 +90,7 @@ function updateHostWallpaper(
 ): void {
   const changed = cockpitStore.setConfig(partial);
   if (changed.length > 0) {
-    applyWallpaperState(cockpitStore.getState().config, currentRoute === '/cast');
+    applyWallpaperState(cockpitStore.getState().config, currentRoute === '/cast' || currentRoute === '/carlink');
     persistConfigToHost(cockpitStore.getState().config);
   }
 }
@@ -117,12 +119,12 @@ function playViewFadeIn(hostEl: HTMLElement): void {
 }
 
 function mountRoute(): void {
-  const isCast = currentRoute === '/cast';
+  const isVideoSurface = currentRoute === '/cast' || currentRoute === '/carlink';
   const cfg = cockpitStore.getState().config;
 
-  // 关键防闪时序：离开 /cast 切回 /portal 或 /media 时，必须先恢复壁纸层与 body.has-wallpaper，
+  // 关键防闪时序：离开 /cast 或 /carlink 切回 /portal 或 /media 时，必须先恢复壁纸层与 body.has-wallpaper，
   // 再显示座舱 DOM，彻底杜绝首帧闪出默认纯色主题！
-  if (!isCast) {
+  if (!isVideoSurface) {
     applyWallpaperState(cfg, false);
     syncEdgeVignette(false);
   }
@@ -142,14 +144,22 @@ function mountRoute(): void {
     return;
   }
 
-  // 切去 /cast 或 /media：保活 portalHost DOM（仅隐藏并暂停轮询），切回 0ms 瞬时显露
+  // 切去 /cast、/carlink 或 /media：保活 portalHost DOM（仅隐藏并暂停轮询），切回 0ms 瞬时显露
   if (portalView) {
     portalView.setActive(false);
   }
   portalHost.style.display = 'none';
   routeHost.style.display = 'block';
 
-  if (isCast) {
+  if (currentRoute === '/carlink') {
+    applyWallpaperState(cfg, true);
+    syncEdgeVignette(true);
+    transientView = new CarLinkView({
+      container: routeHost,
+      getInfo: () => cockpitStore.getState().info,
+      navigate
+    });
+  } else if (currentRoute === '/cast') {
     applyWallpaperState(cfg, true);
     syncEdgeVignette(true);
     transientView = new CastView({

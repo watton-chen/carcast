@@ -1,7 +1,7 @@
 import type { AmbientOverlayId, AudioRoute, HostInfo, InteractiveOverlayId, PortalConfig, WallpaperPresetId } from '../types';
 import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from '../utils/config';
 
-export type CockpitRoute = '/portal' | '/cast' | '/media';
+export type CockpitRoute = '/portal' | '/cast' | '/media' | '/carlink';
 
 export type StoreSlice = 'theme' | 'wallpaper' | 'status' | 'audio' | 'album' | 'widgets';
 

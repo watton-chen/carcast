@@ -25,6 +25,11 @@
 -keep class org.webrtc.** { *; }
 -dontwarn org.webrtc.**
 
+# libdatachannel-java Native JNI 与回调必须完整保留（手车互联零转码 WebRTC）
+-keep class tel.schich.libdatachannel.** { *; }
+-dontwarn tel.schich.libdatachannel.**
+-dontwarn org.eclipse.jdt.annotation.**
+
 # kotlinx.serialization 数据模型
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt

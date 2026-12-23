@@ -1,0 +1,44 @@
+package com.carcast.carlink
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CarLinkAudioProfileTest {
+
+    @Test
+    fun mapsAllFiveOemsToExpectedAudioProfiles() {
+        assertEquals(CarLinkAudioProfile.OPPO_8_6_8_260, CarLinkAudioProfile.select(CarLinkSourceProfile.OPPO))
+        assertEquals(CarLinkAudioProfile.VIVO_8_8_4_273, CarLinkAudioProfile.select(CarLinkSourceProfile.VIVO))
+        assertEquals(CarLinkAudioProfile.XIAOMI_PCM_V1, CarLinkAudioProfile.select(CarLinkSourceProfile.XIAOMI))
+        assertEquals(CarLinkAudioProfile.HONOR_8_8_5_274, CarLinkAudioProfile.select(CarLinkSourceProfile.HONOR))
+        assertEquals(CarLinkAudioProfile.PCM_V1_COMPATIBILITY, CarLinkAudioProfile.select(CarLinkSourceProfile.SAMSUNG))
+    }
+
+    @Test
+    fun parsesMediaInitAndResamplesMono16kTo48kStereo20msBlock() {
+        val initBody = CarLifeProtocol.fields(1 to 16000L, 2 to 1L, 3 to 16L)
+        val initEvent = CarLinkAudioProtocol.parse(
+            profile = CarLinkAudioProfile.OPPO_8_6_8_260,
+            isTts = true,
+            msgId = CarLifeProtocol.MSG_TTS_INIT,
+            rawBody = initBody,
+            decrypt = { it },
+        )
+        assertTrue(initEvent is CarLinkAudioEvent.Init)
+        val fmt = (initEvent as CarLinkAudioEvent.Init).format
+        assertEquals(16000, fmt.sampleRate)
+        assertEquals(1, fmt.channels)
+
+        val mixer = CarLinkPcmMixer()
+        mixer.accept(initEvent)
+        // Push 25ms of 16kHz mono PCM = 400 samples = 800 bytes -> resamples to 1200 frames = 4800 bytes (>= 3840B)
+        val pcmMono = ByteArray(800) { if (it % 2 == 0) 0x20 else 0x01 }
+        mixer.accept(CarLinkAudioEvent.Pcm(isTts = true, data = pcmMono))
+
+        val block = mixer.pollBlock(muteTts = false)
+        assertNotNull(block)
+        assertEquals(CarLinkPcmMixer.BLOCK_BYTES, block!!.size)
+    }
+}

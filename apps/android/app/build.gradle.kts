@@ -13,8 +13,8 @@ android {
         applicationId = "com.carcast.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2001
-        versionName = "2.0.1"
+        versionCode = 2100
+        versionName = "2.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resourceConfigurations += listOf("zh", "en")
         ndk {
@@ -101,8 +101,12 @@ dependencies {
     implementation("io.ktor:ktor-server-partial-content:$ktorVersion")
     implementation("io.ktor:ktor-server-auto-head-response:$ktorVersion")
 
-    // 硬件 H.264 WebRTC
+    // 硬件 H.264 WebRTC（主屏/独立副屏投屏）
     implementation("io.getstream:stream-webrtc-android:1.3.4")
+
+    // 零转码 H.264 + Opus RED WebRTC 引擎（手车互联模块，MPL-2.0；配合 CI 源码编译的 NO_MEDIA=OFF arm64-v8a libdatachannel-java.so）
+    implementation("tel.schich:libdatachannel-java:0.24.1.1")
+    implementation("org.slf4j:slf4j-nop:2.0.17")
 
     // 内置无线调试引擎 (Android 11+ mDNS + SPAKE2 + TLS 1.3，免装 Shizuku 等任何第三方管理器)
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")

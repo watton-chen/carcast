@@ -327,8 +327,8 @@ public struct MediaListDTO: Codable, Sendable {
 
 public enum AppMeta {
     public static let appName = "JY Cast"
-    public static let versionName = "2.0.1"
-    public static let versionCode = 2001
+    public static let versionName = "2.1.0"
+    public static let versionCode = 2100
     public static let policyVersion = "2026.12"
     public static var broadcastBundleId: String {
         (Bundle.main.bundleIdentifier ?? "com.carcast.ios") + ".broadcast"

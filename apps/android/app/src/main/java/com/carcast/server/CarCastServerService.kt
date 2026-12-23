@@ -33,6 +33,9 @@ import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import com.carcast.MainActivity
+import com.carcast.carlink.CarLinkController
+import com.carcast.carlink.CarLinkSourceProfile
+import com.carcast.carlink.CarLinkUiState
 import com.carcast.control.CarCastAccessibilityService
 import com.carcast.data.ConfigStore
 import com.carcast.model.ControlPayload
@@ -124,6 +127,9 @@ class CarCastServerService : Service() {
         const val ACTION_RELOAD_CONFIG = "com.carcast.RELOAD_CONFIG"
         const val ACTION_PHOTO_FRAME_CMD = "com.carcast.PHOTO_FRAME_CMD"
         const val ACTION_SET_AUDIO_ROUTE = "com.carcast.SET_AUDIO_ROUTE"
+        const val ACTION_START_CARLINK = "com.carcast.START_CARLINK"
+        const val ACTION_STOP_CARLINK = "com.carcast.STOP_CARLINK"
+        const val ACTION_UPDATE_CARLINK_PREFS = "com.carcast.UPDATE_CARLINK_PREFS"
         const val EXTRA_PHOTO_FRAME_ACTION = "photoFrameAction"
         const val EXTRA_AUDIO_ROUTE = "audioRoute"
         const val EXTRA_AUTO_VIEWPORT = "autoViewport"
@@ -169,6 +175,9 @@ class CarCastServerService : Service() {
 
         private val _localIps = MutableStateFlow<List<String>>(emptyList())
         val localIps: StateFlow<List<String>> = _localIps
+
+        private val _carLinkState = MutableStateFlow(CarLinkUiState())
+        val carLinkState: StateFlow<CarLinkUiState> = _carLinkState
 
         /**
          * 折叠屏自适应投屏分辨率计算（兼容外屏窄竖屏、展开内屏近正方形如 Z Fold、普通宽横屏）：
@@ -227,6 +236,7 @@ class CarCastServerService : Service() {
     private lateinit var configStore: ConfigStore
     private lateinit var rtcEngine: AndroidScreenRtcEngine
     private lateinit var mdnsResponder: MdnsResponder
+    private lateinit var carLinkController: CarLinkController
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
@@ -405,6 +415,35 @@ class CarCastServerService : Service() {
             }
         )
         ensureNotificationChannel()
+        carLinkController = CarLinkController(
+            context = applicationContext,
+            onStopNormalCast = { stopCastingInternal() }
+        )
+        syncCarLinkPrefsFromStore()
+        scope.launch {
+            carLinkController.state.collect { st ->
+                val prevActive = _carLinkState.value.active
+                _carLinkState.value = st
+                if (prevActive != st.active && _running.value) {
+                    updateNotification()
+                    broadcastStatus()
+                }
+            }
+        }
+    }
+
+    private fun syncCarLinkPrefsFromStore() {
+        if (!::carLinkController.isInitialized) return
+        val p = configStore.load()
+        carLinkController.updatePreferences(
+            source = CarLinkSourceProfile.fromId(p.carLinkSource),
+            width = p.carLinkWidth,
+            height = p.carLinkHeight,
+            fps = p.carLinkFps,
+            defaultBrowserAudio = p.carLinkBrowserAudio,
+            enableEasyConn = p.carLinkEasyConnEnabled,
+            ecHost = p.carLinkEasyConnHost,
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -414,13 +453,39 @@ class CarCastServerService : Service() {
                 startHttpServer()
             }
             ACTION_STOP_SERVER -> {
+                if (::carLinkController.isInitialized) carLinkController.stop()
                 stopCastingInternal()
                 stopHttpServer()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
+            ACTION_START_CARLINK -> {
+                _lastError.value = null
+                promoteForeground(includeMediaProjection = false)
+                if (ktorServer == null) startHttpServer()
+                syncCarLinkPrefsFromStore()
+                val vp = lastClientViewport
+                val out = carLinkController.start(vp?.first ?: 0, vp?.second ?: 0, launchOemApp = true)
+                if (!out.launched) {
+                    _lastError.value = out.summary
+                }
+                updateNotification()
+                broadcastStatus()
+            }
+            ACTION_STOP_CARLINK -> {
+                if (::carLinkController.isInitialized) carLinkController.stop()
+                updateNotification()
+                broadcastStatus()
+            }
+            ACTION_UPDATE_CARLINK_PREFS -> {
+                syncCarLinkPrefsFromStore()
+                broadcastStatus()
+            }
             ACTION_START_CAST -> {
                 _lastError.value = null
+                if (::carLinkController.isInitialized && _carLinkState.value.active) {
+                    carLinkController.stop()
+                }
                 runCatching {
                     promoteForeground(includeMediaProjection = true)
                     if (ktorServer == null) startHttpServer()
@@ -463,6 +528,9 @@ class CarCastServerService : Service() {
             }
             ACTION_START_VIRTUAL_CAST -> {
                 _lastError.value = null
+                if (::carLinkController.isInitialized && _carLinkState.value.active) {
+                    carLinkController.stop()
+                }
                 runCatching {
                     promoteForeground(includeMediaProjection = false)
                     if (ktorServer == null) startHttpServer()
@@ -546,6 +614,7 @@ class CarCastServerService : Service() {
                 if (savedRoute != preferredAudioRoute) {
                     applyAudioRoute(savedRoute, persist = false)
                 }
+                syncCarLinkPrefsFromStore()
                 broadcastConfig()
                 broadcastStatus()
             }
@@ -710,6 +779,9 @@ class CarCastServerService : Service() {
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.unregisterDisplayListener(displayListener)
+        }
+        if (::carLinkController.isInitialized) {
+            carLinkController.stop()
         }
         stopCastingInternal()
         stopHttpServer()
@@ -902,6 +974,150 @@ class CarCastServerService : Service() {
                         """{"ok":true,"audioRoute":"$nextRoute","audioEnabled":${rtcEngine.activeAudioCapturing}}""",
                         ContentType.Application.Json
                     )
+                }
+
+                // ===== 原厂手车互联（CarLife 4.0 + libdatachannel 零转码 H.264 + Opus RED）=====
+                post("/api/carlink/claim") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val existing = runCatching {
+                        json.parseToJsonElement(body).jsonObject["token"]?.jsonPrimitive?.content
+                    }.getOrNull()
+                    val token = carLinkController.claimBrowserSession(existing)
+                    call.respondText("""{"ok":true,"token":"$token"}""", ContentType.Application.Json)
+                }
+
+                get("/api/carlink/state") {
+                    if (!ensureAuthorized(call)) return@get
+                    call.respondText(json.encodeToString(carLinkController.state.value), ContentType.Application.Json)
+                }
+
+                post("/api/carlink/start") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val vw = obj?.get("viewportWidth")?.jsonPrimitive?.intOrNull ?: lastClientViewport?.first ?: 0
+                    val vh = obj?.get("viewportHeight")?.jsonPrimitive?.intOrNull ?: lastClientViewport?.second ?: 0
+                    if (vw > 0 && vh > 0) {
+                        lastClientViewport = vw to vh
+                        _detectedCarViewport.value = vw to vh
+                    }
+                    syncCarLinkPrefsFromStore()
+                    val outcome = carLinkController.start(vw, vh, launchOemApp = true)
+                    call.respondText(
+                        """{"ok":${outcome.launched},"summary":${json.encodeToString(outcome.summary)},"state":${json.encodeToString(carLinkController.state.value)}}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/carlink/disconnect") {
+                    if (!ensureAuthorized(call)) return@post
+                    carLinkController.stop()
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
+                post("/api/carlink/offer") {
+                    if (!ensureAuthorized(call)) return@post
+                    runCatching {
+                        if (!carLinkController.state.value.active) {
+                            val vp = lastClientViewport
+                            syncCarLinkPrefsFromStore()
+                            carLinkController.start(vp?.first ?: 0, vp?.second ?: 0, launchOemApp = false)
+                        }
+                        val (peerId, offerSdp) = carLinkController.createBrowserOffer()
+                        call.respondText(
+                            """{"ok":true,"peerId":${json.encodeToString(peerId)},"sdp":${json.encodeToString(offerSdp)}}""",
+                            ContentType.Application.Json
+                        )
+                    }.onFailure { err ->
+                        LogBook.e("CARLINK-RTC", "Create offer failed: ${err.message}", err)
+                        call.respondText(
+                            """{"ok":false,"error":${json.encodeToString(err.message ?: "offer_failed")}}""",
+                            ContentType.Application.Json,
+                            HttpStatusCode.ServiceUnavailable
+                        )
+                    }
+                }
+
+                post("/api/carlink/answer") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val peerId = obj?.get("peerId")?.jsonPrimitive?.content.orEmpty()
+                    val sdp = obj?.get("sdp")?.jsonPrimitive?.content.orEmpty()
+                    if (peerId.isBlank() || sdp.isBlank()) {
+                        call.respondText("""{"ok":false,"error":"invalid_answer"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val ok = runCatching { carLinkController.applyBrowserAnswer(peerId, sdp) }.getOrDefault(false)
+                    call.respondText("""{"ok":$ok}""", ContentType.Application.Json)
+                }
+
+                post("/api/carlink/release") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val peerId = runCatching {
+                        json.parseToJsonElement(body).jsonObject["peerId"]?.jsonPrimitive?.content
+                    }.getOrNull()
+                    carLinkController.releaseBrowserPeer(peerId)
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
+                post("/api/carlink/audio-mode") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val enabled = runCatching {
+                        json.parseToJsonElement(body).jsonObject["browserAudio"]?.jsonPrimitive?.booleanOrNull
+                    }.getOrNull() ?: true
+                    carLinkController.setBrowserAudio(enabled)
+                    call.respondText("""{"ok":true,"browserAudio":$enabled}""", ContentType.Application.Json)
+                }
+
+                post("/api/carlink/recover-video") {
+                    if (!ensureAuthorized(call)) return@post
+                    carLinkController.requestKeyFrame()
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
+                post("/api/carlink/media-status") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    LogBook.i("CARLINK-WEB", "Browser media-status: ${body.take(180)}")
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
+                }
+
+                get("/api/carlink/compat/frame") {
+                    if (!ensureAuthorized(call)) return@get
+                    val (seq, jpg) = carLinkController.getCompatJpeg()
+                    if (jpg == null) {
+                        call.respond(HttpStatusCode.NoContent)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.response.header("X-Frame-Seq", seq.toString())
+                    call.respondBytes(jpg, ContentType.Image.JPEG)
+                }
+
+                get("/api/carlink/compat/audio") {
+                    if (!ensureAuthorized(call)) return@get
+                    val pcm = carLinkController.drainCompatPcm()
+                    if (pcm.isEmpty()) {
+                        call.respond(HttpStatusCode.NoContent)
+                        return@get
+                    }
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.respondBytes(pcm, ContentType.Application.OctetStream)
+                }
+
+                post("/api/carlink/compat/touch") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val action = obj?.get("action")?.jsonPrimitive?.content ?: "move"
+                    val x = obj?.get("x")?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f
+                    val y = obj?.get("y")?.jsonPrimitive?.content?.toFloatOrNull() ?: 0f
+                    carLinkController.sendCompatTouch(action, x, y)
+                    call.respondText("""{"ok":true}""", ContentType.Application.Json)
                 }
 
                 get("/api/media/roots") {
@@ -1965,7 +2181,10 @@ class CarCastServerService : Service() {
             virtualDisplayId = rtcEngine.activeDisplayId,
             virtualDpi = lastVirtualDpi,
             forceLandscape = forceLandscapeEnabled,
-            screenOff = ShizukuManager.physicalScreenOff.value
+            screenOff = ShizukuManager.physicalScreenOff.value,
+            supportsCarLink = true,
+            carLinkActive = _carLinkState.value.active,
+            carLinkSourceName = _carLinkState.value.detectedSourceName
         )
     }
 
@@ -2040,7 +2259,13 @@ class CarCastServerService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentTitle(if (_casting.value) "JY Cast 正在投屏到车机" else "JY Cast 局域网服务在线")
+            .setContentTitle(
+                when {
+                    _carLinkState.value.active -> "JY Cast 原厂手车互联在线"
+                    _casting.value -> "JY Cast 正在投屏到车机"
+                    else -> "JY Cast 局域网服务在线"
+                }
+            )
             .setContentText("车机浏览器访问：http://$ip:$port")
             .setContentIntent(pi)
             .setOngoing(true)

@@ -7081,3 +7081,189 @@ body.light .cos-welcome-point {
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
+
+
+/* ===== JY Cast v2.1.0 原厂手车互联视图（严守 Android 12L WebView 零黑屏红线：无 backdrop-filter / 无动画） ===== */
+.carlink-shell {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 20;
+}
+
+.carlink-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000000;
+  touch-action: none;
+}
+
+.carlink-video {
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  display: block;
+  pointer-events: none;
+}
+
+.carlink-video.fit-contain {
+  object-fit: contain;
+}
+
+.carlink-video.fit-cover {
+  object-fit: cover;
+}
+
+.carlink-status-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0d14;
+  z-index: 24;
+  padding: 24px 24px calc(24px + var(--car-bottom-safe, 36px));
+}
+
+.carlink-status-card {
+  width: min(560px, 92vw);
+  border-radius: 28px;
+  padding: 32px 30px;
+  background: #141824;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  color: #f8fafc;
+}
+
+.carlink-status-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #8b46f7, #6b21d9);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.carlink-status-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.carlink-status-sub {
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: rgba(226, 232, 240, 0.76);
+}
+
+.carlink-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.carlink-primary-btn,
+.carlink-ghost-btn {
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  transition: transform 0.14s ease, opacity 0.16s ease;
+}
+
+.carlink-primary-btn {
+  background: linear-gradient(145deg, #8b46f7, #6b21d9);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.carlink-ghost-btn {
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+}
+
+.carlink-primary-btn:active,
+.carlink-ghost-btn:active {
+  transform: scale(0.95);
+}
+
+.carlink-float-bar {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 24px;
+  background: rgba(15, 18, 28, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  transition: opacity 0.25s ease;
+  touch-action: none;
+}
+
+.carlink-float-bar.edge-left,
+.carlink-float-bar.edge-right {
+  flex-direction: column;
+}
+
+.carlink-float-bar.edge-top,
+.carlink-float-bar.edge-bottom {
+  flex-direction: row;
+}
+
+.carlink-float-bar.dimmed {
+  opacity: 0.42;
+}
+
+.carlink-float-bar:hover,
+.carlink-float-bar:active {
+  opacity: 1;
+}
+
+.cl-bar-btn {
+  min-width: 54px;
+  min-height: 50px;
+  padding: 6px 8px;
+  border-radius: 16px;
+  border: none;
+  background: transparent;
+  color: #f1f5f9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cl-bar-btn.active {
+  background: rgba(139, 70, 247, 0.34);
+  color: #ffffff;
+}
+
+.cl-bar-btn.danger {
+  color: #fda4af;
+}
+
+.cl-bar-btn:active {
+  transform: scale(0.92);
+}

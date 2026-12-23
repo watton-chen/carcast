@@ -1,22 +1,22 @@
-# 第三方开源软件许可声明 (THIRD-PARTY NOTICES)
+# JY Cast Third-Party Open Source Notices
 
-JY Cast 在开发与构建过程中使用了以下优秀的开源项目，特此致谢并遵守各项目许可证要求：
+JY Cast is distributed under the MIT License. The Android app includes the following third-party open-source components:
 
-| 组件名称 | 适用平台 | 许可证 | 项目地址 |
-| :--- | :--- | :--- | :--- |
-| **WebRTC (stream-webrtc-android)** | Android | BSD-3-Clause | https://webrtc.org |
-| **Ktor Server (CIO / WebSockets / PartialContent)** | Android | Apache-2.0 | https://ktor.io |
-| **Kotlin & kotlinx.coroutines / kotlinx.serialization** | Android | Apache-2.0 | https://kotlinlang.org |
-| **AndroidX / Jetpack Compose / Material3 / DocumentFile** | Android | Apache-2.0 | https://developer.android.com/jetpack |
-| **Shizuku API & Provider** | Android | Apache-2.0 | https://github.com/RikkaApps/Shizuku-API |
-| **Vite** | Car Web | MIT | https://vitejs.dev |
-| **TypeScript** | Car Web | Apache-2.0 | https://www.typescriptlang.org |
-| **Vitest** | Car Web (Dev/Test) | MIT | https://vitest.dev |
+## 1. libdatachannel-java 0.24.1.1 / libdatachannel 0.24.1 / libjuice — MPL-2.0
+- Upstream: https://github.com/pschichtel/libdatachannel-java
+- Upstream: https://github.com/paullouisageneau/libdatachannel
+- License: Mozilla Public License Version 2.0 (https://www.mozilla.org/en-US/MPL/2.0/)
+- Build Note: The Android `arm64-v8a` `libdatachannel-java.so` binary is built from upstream source in CI (`scripts/build-libdatachannel-android.sh`) with media transport enabled (`NO_MEDIA=OFF`) and Mbed TLS (`USE_MBEDTLS=ON`).
 
----
+## 2. Mbed TLS 3.6.5 — Apache-2.0 (elected under Apache-2.0 OR GPL-2.0-or-later)
+- Upstream: https://github.com/Mbed-TLS/mbedtls
+- License: Apache License, Version 2.0
 
-## 许可证摘要说明
+## 3. libsrtp 2.7.0 & usrsctp — BSD-3-Clause
+- Bundled statically via libdatachannel submodules for SRTP media encryption and SCTP DataChannel transport.
 
-- **Apache License 2.0**：允许自由使用、修改与分发，需保留版权与许可声明，软件按「现状」提供，不附带明示或暗示担保。
-- **BSD 3-Clause License**：允许源代码及二进制形式再分发与使用，需保留上述版权声明、条件列表与免责声明。
-- **MIT License**：允许无限制使用、复制、修改、合并、发布与分发，需在副本中包含版权声明与许可声明。
+## 4. plog & SLF4J NOP 2.0.17 — MIT
+- Logging facade and C++ header-only logging library.
+
+## 5. Ktor, Jetpack Compose, Stream WebRTC, libadb-android, Conscrypt, Lottie — Apache-2.0 / MIT
+- Core Android UI, embedded HTTP/WebSocket server, wireless ADB engine, and animation runtime.

@@ -2,6 +2,14 @@
 
 本项目遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)。
 
+## [2.1.0] - 2026-12-24（Build 2100 · 原厂手车互联模块：5 大品牌直连 + 零转码 H.264 + Opus RED 零爆音）
+
+### 全新「原厂手车互联」模块（Android 宿主机 + 车机 Web `/carlink`）
+- **5 大手机原厂车联自动识别与直启**：全面支持 OPPO / 一加 / 真我 `Car+ 车联`、三星 / 百度 `CarLife+`、小米 `CarWith`、vivo / iQOO `Jovi InCar` 与荣耀 `CarLink`，通过 7 通道本机回环会话（`PeerProof` 校验 + RSA-2048 + AES-128）免盒子一键对接。
+- **零转码 H.264 RTP 直通（60fps 丝滑）**：集成由 GitHub Actions NDK 源码编译的媒体启用版 `libdatachannel-java`（`NO_MEDIA=OFF` · MPL-2.0），将原厂车联原始 H.264 NALU 经 RFC 6184 FU-A 分片、512 包 NACK 重传缓存、RTCP PLI 关键帧恢复与 `RtpPacer` 平滑发送直推车机，零二次编码与零 GPU 拷贝。
+- **5 厂音频解包 + 原生 WebRTC Opus RED 零爆音**：精准解包各品牌媒体与导航播报音频流并混音重采样至 48kHz 立体声 20ms，经 Android 系统原生 `MediaCodec("audio/opus")` 编码并封装 RFC 2198 RED 冗余送入浏览器原生 WebRTC `<audio>` 轨道（享受 Chromium C++ NetEQ 抗抖动），彻底根治爆音与破音；支持「车机出声 ↔ 手机蓝牙」一键切换。
+- **车机稳定性增强与兜底**：内置 Answer SDP `a=setup:active` → `a=setup:passive` DTLS 握手修复、4.5 秒无出画自动恢复、`requestVideoFrameCallback` 首帧监测、老旧车机 `/compat` 兼容兜底及可选纯 Kotlin 亿连输出；车机座舱「手车互联」卡片按平台条件展示（iOS 端保持纯净自动隐藏）。
+
 ## [2.0.1] - 2026-12-23（Build 2001 · 官方棚拍 HDRI、`Jidu Sans` 品牌字体、透视极越 07 壁纸与像素显影欢迎卡）
 
 ### 3D 展厅真实棚拍环境光与自定义 GLB 原厂材质联动（极致轻量化包体）

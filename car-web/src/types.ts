@@ -113,6 +113,27 @@ export interface HostInfo {
   virtualDpi?: number;
   forceLandscape?: boolean;
   screenOff?: boolean;
+  supportsCarLink?: boolean;
+  carLinkActive?: boolean;
+  carLinkSourceName?: string;
+}
+
+export interface CarLinkStateDTO {
+  active: boolean;
+  stage: string;
+  statusText: string;
+  sourceId: string;
+  detectedSourceName: string;
+  detectedSourceAvailable: boolean;
+  width: number;
+  height: number;
+  fps: number;
+  browserConnected: boolean;
+  browserAudioEnabled: boolean;
+  opusRedActive: boolean;
+  videoFrames: number;
+  audioFrames: number;
+  lastError?: string | null;
 }
 
 export interface LaunchableApp {

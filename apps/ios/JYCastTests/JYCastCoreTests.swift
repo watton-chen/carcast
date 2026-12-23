@@ -120,7 +120,7 @@ final class JYCastCoreTests: XCTestCase {
         let legacyJson = #"{"port":8889,"audioEnabled":true}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(AppPreferences.self, from: legacyJson)
         XCTAssertEqual(decoded.castAudioRoute, "car")
-        XCTAssertEqual(AppMeta.versionName, "2.0.1")
+        XCTAssertEqual(AppMeta.versionName, "2.1.0")
         XCTAssertEqual(AppMeta.versionCode, 2000)
     }
 }

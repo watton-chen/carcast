@@ -97,6 +97,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.documentfile.provider.DocumentFile
+import com.carcast.carlink.CarLinkUiState
+import com.carcast.carlink.OemBootstraps
 import com.carcast.control.CarCastAccessibilityService
 import com.carcast.data.ConfigStore
 import com.carcast.model.AppPreferences
@@ -120,6 +122,7 @@ import com.carcast.ui.LuminousLightFieldCanvas
 import com.carcast.ui.LuminousListRow
 import com.carcast.ui.LuminousSwitchRow
 import com.carcast.ui.JiduSansFontFamily
+import com.carcast.ui.CarLinkSettingsDialog
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
 import com.carcast.ui.JiyueLineIcon
@@ -252,6 +255,10 @@ private fun CarCastMainScreen(
     val syntheticMode by CarCastServerService.syntheticMode.collectAsState()
     val detectedCarViewport by CarCastServerService.detectedCarViewport.collectAsState()
     val virtualDisplayId by CarCastServerService.virtualDisplayId.collectAsState()
+    val carLinkState by CarCastServerService.carLinkState.collectAsState()
+    val localDetectedCarLink = remember(prefs.carLinkSource, resumeTick) {
+        OemBootstraps.detectPreferred(ctx, com.carcast.carlink.CarLinkSourceProfile.fromId(prefs.carLinkSource))
+    }
 
     // 投屏期智能防息屏租约：服务/投屏活跃且开关开启时保持窗口常亮，退出或断开立即自动释放
     SideEffect {
@@ -296,6 +303,7 @@ private fun CarCastMainScreen(
     var showTutorial by remember { mutableStateOf(false) }
     var showOnboardingReplay by remember { mutableStateOf(false) }
     var showWirelessEngineDialog by remember { mutableStateOf(false) }
+    var showCarLinkSettings by remember { mutableStateOf(false) }
 
     val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
 
@@ -594,6 +602,22 @@ private fun CarCastMainScreen(
         )
     }
 
+    fun toggleCarLink() {
+        if (carLinkState.active) {
+            ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                action = CarCastServerService.ACTION_STOP_CARLINK
+            })
+            Toast.makeText(ctx, "已断开原厂手车互联", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ContextCompat.startForegroundService(
+            ctx,
+            Intent(ctx, CarCastServerService::class.java).apply {
+                action = CarCastServerService.ACTION_START_CARLINK
+            }
+        )
+    }
+
     fun toggleVirtualCast() {
         if (casting && virtualMode) {
             ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
@@ -726,6 +750,11 @@ private fun CarCastMainScreen(
                         onToggleServer = { toggleServer() },
                         onToggleVirtualCast = { toggleVirtualCast() },
                         onToggleMirrorCast = { toggleMirrorCast() },
+                        carLinkState = carLinkState,
+                        detectedCarLinkLabel = localDetectedCarLink.profile.displayName,
+                        detectedCarLinkAvailable = localDetectedCarLink.available,
+                        onToggleCarLink = { toggleCarLink() },
+                        onOpenCarLinkSettings = { showCarLinkSettings = true },
                         onCopyUrl = { url ->
                             val effective = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$url/?pin=${prefs.accessPin}" else url
                             copyToClipboard(effective, if (prefs.pinEnabled) "已复制含安全码直连地址" else "已复制车机访问地址：$url")
@@ -967,6 +996,24 @@ private fun CarCastMainScreen(
         )
     }
 
+    // 原厂手车互联二级设置弹层
+    if (showCarLinkSettings) {
+        CarLinkSettingsDialog(
+            prefs = prefs,
+            onDismiss = { showCarLinkSettings = false },
+            onSave = { updated ->
+                saveAndNotify(updated)
+                if (running) {
+                    ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                        action = CarCastServerService.ACTION_UPDATE_CARLINK_PREFS
+                    })
+                }
+                showCarLinkSettings = false
+                Toast.makeText(ctx, "已更新原厂手车互联设置", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
+
     // 嵌入式分章详细使用教程弹窗
     if (showTutorial) {
         TutorialReaderDialog(
@@ -1048,6 +1095,11 @@ private fun LuminousHomeDashboard(
     onToggleServer: () -> Unit,
     onToggleVirtualCast: () -> Unit,
     onToggleMirrorCast: () -> Unit,
+    carLinkState: CarLinkUiState,
+    detectedCarLinkLabel: String,
+    detectedCarLinkAvailable: Boolean,
+    onToggleCarLink: () -> Unit,
+    onOpenCarLinkSettings: () -> Unit,
     onCopyUrl: (String) -> Unit,
     onShizukuAction: () -> Unit,
     onTogglePhysicalScreen: () -> Unit,
@@ -1267,6 +1319,97 @@ private fun LuminousHomeDashboard(
         }
     }
 
+    val carLinkBlock: @Composable () -> Unit = {
+        val active = carLinkState.active
+        val sub = when {
+            active && carLinkState.browserConnected -> "车机画面同步中 · 点此断开"
+            active -> carLinkState.statusText
+            detectedCarLinkAvailable -> "已识别 $detectedCarLinkLabel · 一键互联"
+            else -> "支持 OPPO / 三星 / 小米 / vivo / 荣耀原厂车联"
+        }
+        JiyueSurfaceCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    haptics.toggle(!active)
+                    onToggleCarLink()
+                },
+            cornerRadius = 22.dp,
+            borderColor = if (active) JiyueColors.PurpleLight.copy(alpha = 0.7f) else palette.border
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) JiyueColors.Purple else palette.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    JiyueLineIcon(
+                        glyph = JiyueGlyph.CAR,
+                        tint = if (active) Color.White else JiyueColors.PurpleLight,
+                        size = 21.dp
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "原厂手车互联",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                        if (active) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(palette.emeraldSoft)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (carLinkState.browserConnected) "已上屏" else "互联中",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = JiyueColors.Emerald
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = sub,
+                        fontSize = 12.sp,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.cardSubtle)
+                        .clickable {
+                            haptics.tick()
+                            onOpenCarLinkSettings()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "设置",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary
+                    )
+                }
+            }
+        }
+    }
+
     val quickActionStrip: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
             Row(
@@ -1407,6 +1550,7 @@ private fun LuminousHomeDashboard(
             ) {
                 Spacer(Modifier.height(12.dp))
                 heroCastBlock()
+                carLinkBlock()
                 quickActionStrip()
                 Spacer(Modifier.height(14.dp))
             }
@@ -1419,6 +1563,7 @@ private fun LuminousHomeDashboard(
             item { headerBlock() }
             item { connectHubBlock() }
             item { heroCastBlock() }
+            item { carLinkBlock() }
             item { quickActionStrip() }
             item { contextTipBlock() }
             item { Spacer(Modifier.height(10.dp)) }

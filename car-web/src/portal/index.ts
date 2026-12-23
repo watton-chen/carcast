@@ -1129,6 +1129,21 @@ export class PortalView {
 
     const webGrid = document.createElement('div');
     webGrid.className = 'cos-web-cards-grid';
+    if (info?.supportsCarLink || info?.platform === 'android' || info?.platform === 'mock') {
+      webGrid.appendChild(
+        this.buildNativeWebCard({
+          icon: 'car',
+          color: '#6b21d9',
+          tag: info?.carLinkActive ? '互联中' : '原厂互联',
+          tagLive: Boolean(info?.carLinkActive),
+          title: '手车互联',
+          subtitle: info?.carLinkActive
+            ? `${info.carLinkSourceName || '原厂车联'}运行中 · 点此进入`
+            : '直连手机原厂车联与高德导航',
+          onClick: () => this.opts.navigate('/carlink')
+        })
+      );
+    }
     webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[1])); // 网易云音乐
     webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[2])); // QQ音乐
     webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[3])); // Apple Music

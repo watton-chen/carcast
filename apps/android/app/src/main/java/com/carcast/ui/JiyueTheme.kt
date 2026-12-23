@@ -351,7 +351,8 @@ enum class JiyueGlyph {
     SUN,
     MOON,
     SHIELD,
-    SPEAKER
+    SPEAKER,
+    CAR
 }
 
 @Composable
@@ -530,6 +531,24 @@ fun JiyueLineIcon(
                 drawPath(cone, tint, style = stroke)
                 drawArc(tint, -42f, 84f, false, Offset(w * 0.50f, h * 0.34f), Size(w * 0.24f, h * 0.32f), style = stroke)
                 drawArc(tint, -48f, 96f, false, Offset(w * 0.56f, h * 0.22f), Size(w * 0.30f, h * 0.56f), style = stroke)
+            }
+            JiyueGlyph.CAR -> {
+                val roof = Path().apply {
+                    moveTo(w * 0.18f, h * 0.52f)
+                    lineTo(w * 0.28f, h * 0.30f)
+                    lineTo(w * 0.72f, h * 0.30f)
+                    lineTo(w * 0.82f, h * 0.52f)
+                }
+                drawPath(roof, tint, style = stroke)
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.14f, h * 0.50f),
+                    size = Size(w * 0.72f, h * 0.24f),
+                    cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                    style = stroke
+                )
+                drawCircle(tint, radius = w * 0.055f, center = Offset(w * 0.29f, h * 0.62f))
+                drawCircle(tint, radius = w * 0.055f, center = Offset(w * 0.71f, h * 0.62f))
             }
         }
     }

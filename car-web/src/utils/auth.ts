@@ -2,7 +2,7 @@ import { safeSessionStorage } from './storage';
 
 const PIN_STORAGE_KEY = 'carcast_session_pin_v1';
 
-export const WEB_APP_VERSION = '2.0.1';
+export const WEB_APP_VERSION = '2.1.0';
 
 export function absorbPinFromUrl(): string | null {
   try {

@@ -10,6 +10,7 @@ assets/brand/*.png
 apps/android/.gradle/
 apps/android/build/
 apps/android/app/build/
+apps/android/app/src/main/jniLibs/arm64-v8a/libdatachannel-java.so
 apps/android/local.properties
 *.jks
 *.iml

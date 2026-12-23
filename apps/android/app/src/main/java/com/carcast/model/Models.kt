@@ -77,14 +77,21 @@ data class AppPreferences(
     val customCarModelName: String = "",
     val customCarModelVersion: Long = 0L,
     val mediaRoots: List<MediaRootConfig> = emptyList(),
-    val portalConfig: PortalConfig = PortalConfig()
+    val portalConfig: PortalConfig = PortalConfig(),
+    val carLinkSource: String = "auto",
+    val carLinkWidth: Int = 1600,
+    val carLinkHeight: Int = 800,
+    val carLinkFps: Int = 60,
+    val carLinkBrowserAudio: Boolean = true,
+    val carLinkEasyConnEnabled: Boolean = false,
+    val carLinkEasyConnHost: String = ""
 )
 
 @Serializable
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "2.0.1",
+    val version: String = "2.1.0",
     val port: Int,
     val ips: List<String>,
     val fixedUrl: String = "",
@@ -115,7 +122,10 @@ data class HostInfo(
     val virtualDisplayId: Int = -1,
     val virtualDpi: Int = 200,
     val forceLandscape: Boolean = true,
-    val screenOff: Boolean = false
+    val screenOff: Boolean = false,
+    val supportsCarLink: Boolean = true,
+    val carLinkActive: Boolean = false,
+    val carLinkSourceName: String = ""
 )
 
 @Serializable
