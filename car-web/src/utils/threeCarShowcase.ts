@@ -30,16 +30,6 @@ interface LoadedGlbBundle {
   triCount: number;
 }
 
-const BUILTIN_OFFICIAL_GLB_URLS: Record<'jiyue_07' | 'jiyue_01', string> = {
-  jiyue_07: '/models/jiyue07.glb',
-  jiyue_01: '/models/jiyue01.glb'
-};
-
-const BUILTIN_POSTER_URLS: Record<'jiyue_07' | 'jiyue_01', string> = {
-  jiyue_07: '/assets/jiyue/jiyue_07.webp',
-  jiyue_01: '/assets/jiyue/jiyue_01.webp'
-};
-
 export interface StudioLightingSpec {
   id: CarStudioLighting;
   label: string;
@@ -624,7 +614,7 @@ export class ThreeCarShowcase {
       this.windGroup = this.buildWindTunnelLines();
       this.rootGroup.add(this.windGroup);
 
-      this.activateOfficialGlb('jiyue_07');
+      this.rebuildBuiltInModel('jiyue_07');
       this.resize(initW, initH);
       this.mounted = true;
       return true;
@@ -731,23 +721,28 @@ export class ThreeCarShowcase {
       if (this.studioFloorMesh) this.studioFloorMesh.visible = false;
     }
 
-    // 切换车型（官方极越 07 / 官方极越 01 / 自定义 GLB）
+    // 切换车型（内置轻量极越 07 / 极越 01 / 自定义导入 GLB）
     const targetModel: JiyueCarModelId =
       opts.carModel === 'custom_glb' && customGlbConfigured ? 'custom_glb' : opts.carModel === 'jiyue_01' ? 'jiyue_01' : 'jiyue_07';
 
     if (targetModel === 'custom_glb') {
       this.hidePoster();
-      this.hideAllCachedGlbs('custom_glb');
       if (this.builtInGroup) this.builtInGroup.visible = false;
       if (this.customGlbGroup) this.customGlbGroup.visible = true;
       if (this.loadedGlbVersion !== customGlbVersion) {
         this.loadCustomGlb(customGlbVersion);
       }
     } else {
+      this.hidePoster();
       if (this.customGlbGroup) this.customGlbGroup.visible = false;
-      if (this.activeModelId !== targetModel || this.activeGlbKey !== targetModel) {
-        this.activateOfficialGlb(targetModel);
+      this.activeGlbBundle = null;
+      this.activeGlbKey = null;
+      if (this.activeModelId !== targetModel || !this.builtInGroup) {
+        this.rebuildBuiltInModel(targetModel);
+        this.modelPopScale = 0.92;
+        this.fitContactShadow(4.95, 2.02);
       }
+      if (this.builtInGroup) this.builtInGroup.visible = true;
     }
 
     // 更新车漆、运动卡钳与真实车灯（同时覆盖官方 GLB 与兜底程序化车模）
@@ -1260,24 +1255,8 @@ export class ThreeCarShowcase {
     );
   }
 
-  private showPoster(modelId: 'jiyue_07' | 'jiyue_01'): void {
-    if (!this.posterEl) return;
-    const targetSrc = appendPinQuery(BUILTIN_POSTER_URLS[modelId]);
-    if (this.posterEl.dataset.src !== targetSrc) {
-      this.posterEl.dataset.src = targetSrc;
-      this.posterEl.src = targetSrc;
-    }
-    this.posterEl.classList.remove('hidden');
-  }
-
   private hidePoster(): void {
     this.posterEl?.classList.add('hidden');
-  }
-
-  private hideAllCachedGlbs(exceptKey?: string): void {
-    for (const [key, bundle] of this.glbCache.entries()) {
-      bundle.group.visible = key === exceptKey;
-    }
   }
 
   private createConfiguredGltfLoader(): GLTFLoader {
@@ -1447,72 +1426,6 @@ export class ThreeCarShowcase {
     };
   }
 
-  private activateOfficialGlb(modelId: 'jiyue_07' | 'jiyue_01'): void {
-    this.activeModelId = modelId;
-    this.activeGlbKey = modelId;
-    if (this.builtInGroup) this.builtInGroup.visible = false;
-
-    const cached = this.glbCache.get(modelId);
-    if (cached) {
-      this.hidePoster();
-      this.hideAllCachedGlbs(modelId);
-      this.activeGlbBundle = cached;
-      this.modelPopScale = 0.94;
-      this.fitContactShadow(cached.scaledX, Math.max(1.78, cached.scaledZ));
-      if (this.lastSyncedOpts) this.applyAppearanceToActiveModel(this.lastSyncedOpts);
-      const label = modelId === 'jiyue_01' ? '极越 01' : '极越 07';
-      this.onModelStatus?.({ state: 'ready', progress: 100, detail: `${label} 原厂展厅已就绪` });
-      return;
-    }
-
-    this.hideAllCachedGlbs();
-    this.activeGlbBundle = null;
-    this.showPoster(modelId);
-
-    if (this.glbLoadingKeys.has(modelId)) return;
-    this.glbLoadingKeys.add(modelId);
-    const label = modelId === 'jiyue_01' ? '极越 01' : '极越 07';
-    this.onModelStatus?.({ state: 'loading', progress: 0, detail: `正在载入 ${label} 实车模型...` });
-
-    const loader = this.createConfiguredGltfLoader();
-    loader.load(
-      appendPinQuery(BUILTIN_OFFICIAL_GLB_URLS[modelId]),
-      (gltf) => {
-        this.glbLoadingKeys.delete(modelId);
-        if (!this.mounted || !this.rootGroup) return;
-        const bundle = this.prepareGlbBundle(gltf.scene);
-        this.glbCache.set(modelId, bundle);
-        this.rootGroup.add(bundle.group);
-        if (this.activeGlbKey === modelId) {
-          this.hidePoster();
-          this.hideAllCachedGlbs(modelId);
-          this.activeGlbBundle = bundle;
-          this.modelPopScale = 0.93;
-          this.fitContactShadow(bundle.scaledX, Math.max(1.78, bundle.scaledZ));
-          if (this.lastSyncedOpts) this.applyAppearanceToActiveModel(this.lastSyncedOpts);
-          this.onModelStatus?.({ state: 'ready', progress: 100, detail: `${label} 原厂展厅已就绪` });
-        } else {
-          bundle.group.visible = false;
-        }
-      },
-      (evt) => {
-        if (this.activeGlbKey === modelId && evt.total > 0) {
-          const pct = Math.min(99, Math.round((evt.loaded / evt.total) * 100));
-          this.onModelStatus?.({ state: 'loading', progress: pct, detail: `正在载入 ${label} ${pct}%` });
-        }
-      },
-      () => {
-        this.glbLoadingKeys.delete(modelId);
-        if (!this.mounted || this.activeGlbKey !== modelId) return;
-        this.hidePoster();
-        this.rebuildBuiltInModel(modelId);
-        if (this.builtInGroup) this.builtInGroup.visible = true;
-        if (this.lastSyncedOpts) this.applyAppearanceToActiveModel(this.lastSyncedOpts);
-        this.onModelStatus?.({ state: 'ready', progress: 100, detail: `${label} 轻量展厅已就绪` });
-      }
-    );
-  }
-
   private loadCustomGlb(version: number): void {
     this.loadedGlbVersion = version;
     this.activeGlbKey = 'custom_glb';
@@ -1544,8 +1457,12 @@ export class ThreeCarShowcase {
         }
       },
       () => {
-        this.activateOfficialGlb('jiyue_07');
-        this.onModelStatus?.({ state: 'error', detail: '自定义车模无法解析，已切换回极越 07' });
+        this.activeGlbBundle = null;
+        this.activeGlbKey = null;
+        if (!this.builtInGroup) this.rebuildBuiltInModel('jiyue_07');
+        if (this.builtInGroup) this.builtInGroup.visible = true;
+        if (this.lastSyncedOpts) this.applyAppearanceToActiveModel(this.lastSyncedOpts);
+        this.onModelStatus?.({ state: 'error', detail: '自定义车模无法解析，已切换回内置车模' });
       }
     );
   }

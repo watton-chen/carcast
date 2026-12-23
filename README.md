@@ -23,14 +23,14 @@
 
 ## 实景界面预览（`2032×960` 车机宽屏实测 · v2.0.1）
 
-| 极越 07 原厂 3D 展厅（`studio.hdr` 反射） | 冰透凝霜 · 透视极越 07 壁纸与 `Jidu Sans` 时钟 |
+| 曜夜光场 · 扁平化透明舞台 | 冰透凝霜 · 透视极越 07 壁纸与 `Jidu Sans` 时钟 |
 | :---: | :---: |
-| ![极越 07 原厂 3D 展厅](docs/screenshots/3d-jiyue07.png) | ![浅色冰透凝霜座舱](docs/screenshots/portal-light.png) |
+| ![深色座舱](docs/screenshots/portal-dark.png) | ![浅色冰透凝霜座舱](docs/screenshots/portal-light.png) |
 
 <div align="center">
-  <img src="docs/screenshots/3d-jiyue01.png" alt="极越 01 原厂 3D 展厅" width="82%" />
+  <img src="docs/screenshots/photoframe-controls.png" alt="息屏相框与底部控制栏" width="82%" />
   <br />
-  <sub>极越 01 原厂 3D 展厅（内置极越 07 / 01 双车模型、实时改色、Brembo 卡钳与 `Jidu Sans` 时钟）</sub>
+  <sub>息屏相框与自定义 3D 车模展厅（`studio.hdr` 真实环境光 + 底部控制栏主动避让车机原生白条）</sub>
 </div>
 
 ---

@@ -2,11 +2,11 @@
 
 本项目遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)。
 
-## [2.0.1] - 2026-12-23（Build 2001 · 官方极越 07 / 01 原厂 3D 车模、棚拍 HDRI、`Jidu Sans` 品牌字体与透视壁纸）
+## [2.0.1] - 2026-12-23（Build 2001 · 官方棚拍 HDRI、`Jidu Sans` 品牌字体、透视极越 07 壁纸与像素显影欢迎卡）
 
-### 原厂级 3D 极越 07 / 极越 01 展厅（开箱即享，零手动导入）
-- **内置双车压缩官方 GLB 车模**：基于极越官方三维模型清理异常坏顶点、合并极越 01 车身/轮毂/Brembo 卡钳为统一坐标系，经 Meshopt 量化与 WebP 贴图瘦身（`jiyue07.glb` `2.2 MB` + `jiyue01.glb` `1.9 MB`），在车机 WebGL 上流畅输出原厂级外观与内饰细节，并仍支持用户上传自定义 `.glb` 覆盖。
-- **真实 `studio.hdr` 棚拍环境光与材质联动**：引入 Three.js `RGBELoader` + `PMREMGenerator` 渲染官方 `studio.hdr` 金属清漆与天幕玻璃反射；直接绑定原厂 `car paint` 车漆实时换色、Brembo 卡钳配色、贯穿灯/AI 像素灯开关与四轮中心轴原地旋转，并新增官方 2D 透明实车过渡封面消除加载空白感。
+### 3D 展厅真实棚拍环境光与自定义 GLB 原厂材质联动（极致轻量化包体）
+- **真实 `studio.hdr` 棚拍环境光**：引入 Three.js `RGBELoader` + `PMREMGenerator` 渲染官方 `studio.hdr`（98 KB）真实金属清漆与天幕玻璃反射；默认保持轻量内置车模以严格控制安装包体积（不内嵌大体积 `.glb`）。
+- **自定义 `.glb` 导入全面增强**：当用户在手机端导入官方或自定义 `.glb` 车模时，自动完成轮轴方向纠偏与中心轴包装，并直接绑定原厂 `car paint` 车漆实时换色、Brembo 卡钳配色、贯穿灯/AI 像素灯开关与四轮原地旋转。
 
 ### 三端 `Jidu Sans` 品牌字体与实车视觉升级
 - **三端统一品牌数字字体**：车机 Web、Android 与 iOS 全面接入轻量 `Jidu Sans`（Light / Regular / Bold），用于大号时钟、`JY Cast` 字标与关键数字读数。
