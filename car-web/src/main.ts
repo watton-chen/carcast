@@ -278,8 +278,9 @@ function ensureDrivingSafetyNotice(): void {
   overlay.className = 'cos-modal-backdrop';
   overlay.innerHTML = `
     <div class="cos-modal-card cos-welcome-card">
-      <div class="cos-welcome-badge">
-        <svg viewBox="0 0 1024 1024" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>
+      <div class="cos-welcome-car-stage" aria-hidden="true">
+        <div class="cos-welcome-car-sprite"></div>
+        <img class="cos-welcome-car-hero" src="/assets/jiyue/jiyue_07.webp" alt="" />
       </div>
       <div class="cos-welcome-title">欢迎来到 JY Cast</div>
       <div class="cos-welcome-lead">把手机，自然融进车机大屏</div>

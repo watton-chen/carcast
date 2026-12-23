@@ -21,21 +21,21 @@
 
 > **隐私承诺**：100% 本地局域网点对点直连，**零云端服务器、零账号体系、零第三方统计 SDK、零数据外传**。
 
-## 实景界面预览（`2032×960` 车机宽屏实测 · v2.0.0）
+## 实景界面预览（`2032×960` 车机宽屏实测 · v2.0.1）
 
-| 曜夜光场 · 扁平化透明舞台 | 冰透凝霜 · 浅色座舱模式 |
+| 极越 07 原厂 3D 展厅（`studio.hdr` 反射） | 冰透凝霜 · 透视极越 07 壁纸与 `Jidu Sans` 时钟 |
 | :---: | :---: |
-| ![深色座舱](docs/screenshots/portal-dark.png) | ![浅色冰透凝霜座舱](docs/screenshots/portal-light.png) |
+| ![极越 07 原厂 3D 展厅](docs/screenshots/3d-jiyue07.png) | ![浅色冰透凝霜座舱](docs/screenshots/portal-light.png) |
 
 <div align="center">
-  <img src="docs/screenshots/photoframe-controls.png" alt="息屏相框与底部控制栏" width="82%" />
+  <img src="docs/screenshots/3d-jiyue01.png" alt="极越 01 原厂 3D 展厅" width="82%" />
   <br />
-  <sub>息屏相框模式（纯净防烧屏微移 + 底部控制栏主动避让车机原生白条）</sub>
+  <sub>极越 01 原厂 3D 展厅（内置极越 07 / 01 双车模型、实时改色、Brembo 卡钳与 `Jidu Sans` 时钟）</sub>
 </div>
 
 ---
 
-## 核心特性（v2.0.0）
+## 核心特性（v2.0.1）
 
 ### 0. 纯局域网固定访问网址（Android + iOS 收藏一次不再变）
 - **Android 端**：内置轻量级纯 Kotlin mDNS 应答器（`jycast.local`），切热点或重连车机 Wi-Fi 自动刷新，车机浏览器永久收藏 **`http://jycast.local:8889`**。
@@ -101,8 +101,8 @@ flowchart LR
 
 ### 终端用户（3 步开用）
 1. 前往 **[Releases](https://github.com/watton-chen/carcast/releases/latest)** 下载对应安装包：
-   - **Android（Android 10+，`arm64-v8a`）**：直接安装 `JYCast-v2.0.0-release.apk`。
-   - **iOS（iOS 16+）**：下载 `JYCast-v2.0.0-ios-unsigned.ipa`，通过 AltStore / SideStore / TrollStore / Xcode 签名安装。
+   - **Android（Android 10+，`arm64-v8a`）**：直接安装 `JYCast-v2.0.1-release.apk`。
+   - **iOS（iOS 16+）**：下载 `JYCast-v2.0.1-ios-unsigned.ipa`，通过 AltStore / SideStore / TrollStore / Xcode 签名安装。
 2. 手机开启 **个人热点** 让车机连接（或手机与车机连入同一 Wi-Fi）。
 3. 打开 **JY Cast** 启动服务，在车机浏览器收藏固定地址即可永久复用：
    - **Android**：`http://jycast.local:8889`（老车机若不支持 `.local` 可用手机端显示的直连 IP）。

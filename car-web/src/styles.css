@@ -5252,9 +5252,9 @@ body.light .vinyl-prog-track {
 }
 
 .vinyl-title {
-  font-size: 22px;
+  font-size: 18px;
   font-weight: 700;
-  line-height: 1.22;
+  line-height: 1.24;
   letter-spacing: -0.02em;
   color: var(--cos-text);
   overflow: hidden;
@@ -6959,4 +6959,125 @@ body.light .cos-welcome-point {
   border-radius: 16px !important;
   font-size: 15.5px !important;
   font-weight: 600 !important;
+}
+
+/* ===== JY Cast v2.0.1：官方 Jidu Sans 字体 + 3D 展厅过渡封面 + 欢迎卡像素显影 ===== */
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-light.otf') format('opentype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-regular.otf') format('opentype');
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-bold.otf') format('opentype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+.flux-time,
+.pf-clock-time,
+.pf-aod-time,
+.cos-welcome-title,
+.cos-brand-wordmark,
+.cos-about-ver,
+.pin-key {
+  font-family: 'JiduSans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', sans-serif !important;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3D 车模加载瞬间官方 2D 透明实车过渡封面（零空白加载态） */
+.cos-car-3d-poster {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(64%, 820px);
+  max-height: 62%;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0.92;
+  transform: translate3d(0, 12px, 0) scale(0.98);
+  filter: drop-shadow(0 28px 44px rgba(0, 0, 0, 0.55));
+  transition: opacity 0.36s ease, transform 0.42s var(--cos-ease-spring);
+  z-index: 1;
+}
+
+.cos-car-3d-poster.hidden {
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(1.02);
+}
+
+/* 车机首屏欢迎卡：极越 07 紫色像素显影 6×3 帧 → 定格高清实车 */
+.cos-welcome-car-stage {
+  position: relative;
+  width: 100%;
+  max-width: 380px;
+  height: 152px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: -6px 0 4px;
+  overflow: hidden;
+}
+
+.cos-welcome-car-sprite {
+  position: absolute;
+  width: 360px;
+  height: 136px;
+  background-image: url('/assets/jiyue/intro_07_sheet.webp');
+  background-size: 600% 300%;
+  background-repeat: no-repeat;
+  background-position: 0% 0%;
+  opacity: 0;
+  pointer-events: none;
+  animation: jiyueMaterializeRow 1.05s steps(1, end) forwards;
+}
+
+.cos-welcome-car-hero {
+  position: relative;
+  width: 316px;
+  height: auto;
+  object-fit: contain;
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.96);
+  filter: drop-shadow(0 18px 28px rgba(107, 33, 217, 0.30));
+  animation: jiyueHeroSettle 0.52s var(--cos-ease-spring) 0.72s forwards;
+}
+
+@keyframes jiyueMaterializeRow {
+  0%    { opacity: 0.95; background-position: 0% 0%; }
+  6%    { background-position: 20% 0%; }
+  12%   { background-position: 40% 0%; }
+  18%   { background-position: 60% 0%; }
+  24%   { background-position: 80% 0%; }
+  30%   { background-position: 100% 0%; }
+  36%   { background-position: 0% 50%; }
+  42%   { background-position: 20% 50%; }
+  48%   { background-position: 40% 50%; }
+  54%   { background-position: 60% 50%; }
+  60%   { background-position: 80% 50%; }
+  66%   { background-position: 100% 50%; }
+  72%   { background-position: 0% 100%; }
+  78%   { background-position: 20% 100%; }
+  84%   { opacity: 0.65; background-position: 40% 100%; }
+  92%   { opacity: 0.25; background-position: 60% 100%; }
+  100%  { opacity: 0; background-position: 100% 100%; }
+}
+
+@keyframes jiyueHeroSettle {
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }

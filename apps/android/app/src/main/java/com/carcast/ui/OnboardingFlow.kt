@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,11 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.carcast.R
 import com.carcast.model.AppPreferences
 import com.carcast.security.LegalDocs
 import com.carcast.util.MdnsResponder
@@ -154,11 +158,19 @@ fun JyOnboardingOverlay(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        JiyueLogoBadge(size = 78.dp)
-                        Spacer(Modifier.height(26.dp))
+                        Image(
+                            painter = painterResource(id = R.drawable.jiyue_07_hero),
+                            contentDescription = "极越 07",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth(0.86f)
+                                .height(136.dp)
+                        )
+                        Spacer(Modifier.height(14.dp))
                         Text(
                             text = "欢迎来到 JY Cast",
                             fontSize = 28.sp,
+                            fontFamily = JiduSansFontFamily,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.5).sp,
                             color = palette.textPrimary
@@ -304,7 +316,13 @@ fun JyOnboardingOverlay(
                                     modifier = Modifier.fillMaxWidth().weight(0.45f).clip(RoundedCornerShape(14.dp)).background(previewCard).padding(10.dp),
                                     contentAlignment = Alignment.CenterStart
                                 ) {
-                                    Text("20:36", fontSize = 20.sp, fontWeight = FontWeight.Light, color = previewInk)
+                                    Text(
+                                        "20:36",
+                                        fontSize = 22.sp,
+                                        fontFamily = JiduSansFontFamily,
+                                        fontWeight = FontWeight.Light,
+                                        color = previewInk
+                                    )
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth().weight(0.55f).clip(RoundedCornerShape(14.dp)).background(previewCard).padding(10.dp),

@@ -119,6 +119,7 @@ import com.carcast.ui.LuminousFoldableNavRail
 import com.carcast.ui.LuminousLightFieldCanvas
 import com.carcast.ui.LuminousListRow
 import com.carcast.ui.LuminousSwitchRow
+import com.carcast.ui.JiduSansFontFamily
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
 import com.carcast.ui.JiyueLineIcon
@@ -1097,7 +1098,8 @@ private fun LuminousHomeDashboard(
                 Text(
                     text = "JY Cast",
                     fontSize = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = JiduSansFontFamily,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
                     color = palette.textPrimary
                 )

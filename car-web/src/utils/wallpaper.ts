@@ -117,10 +117,30 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
       'radial-gradient(circle at 74% 24%, rgba(59,130,246,0.44), transparent 58%), radial-gradient(circle at 22% 78%, rgba(6,182,212,0.34), transparent 56%), linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%)'
   },
   {
+    id: 'xray_07',
+    name: '透视极越 07',
+    desc: '原厂透明底盘透视 · 深邃星紫光场',
+    ltpoBadge: '官方实车',
+    backgroundCss: [
+      'url("/assets/jiyue/xray_07.webp") center 54% / min(84vw, 1380px) auto no-repeat',
+      'radial-gradient(ellipse 68% 54% at 50% 56%, rgba(107, 33, 217, 0.34) 0%, rgba(7, 10, 20, 0) 70%)',
+      'linear-gradient(155deg, #050711 0%, #0d0a1f 52%, #050812 100%)'
+    ].join(', '),
+    previewCss:
+      'url("/assets/jiyue/xray_07.webp") center / 92% auto no-repeat, radial-gradient(circle at 50% 55%, rgba(139,70,247,0.45), #070a16 74%)',
+    lightBackgroundCss: [
+      'url("/assets/jiyue/xray_07.webp") center 54% / min(84vw, 1380px) auto no-repeat',
+      'radial-gradient(ellipse 68% 54% at 50% 56%, rgba(139, 70, 247, 0.16) 0%, rgba(242, 245, 252, 0) 72%)',
+      'linear-gradient(155deg, #eef2fb 0%, #e4eaf8 54%, #f4f6fc 100%)'
+    ].join(', '),
+    lightPreviewCss:
+      'url("/assets/jiyue/xray_07.webp") center / 92% auto no-repeat, linear-gradient(145deg, #eef2fb 0%, #dfe7f6 100%)'
+  },
+  {
     id: 'ltpo_stars',
-    name: '纯黑星点 LTPO',
-    desc: '95%+ 纯黑省电像素 · 极致 OLED 防烧屏',
-    ltpoBadge: '最强护屏',
+    name: '纯黑星点',
+    desc: '95%+ 纯黑省电像素 · 深度防烧屏',
+    ltpoBadge: '极简省电',
     backgroundCss: [
       'radial-gradient(1.5px 1.5px at 14% 22%, rgba(226, 232, 248, 0.58) 0%, transparent 100%)',
       'radial-gradient(1.5px 1.5px at 31% 68%, rgba(196, 181, 253, 0.50) 0%, transparent 100%)',
@@ -147,6 +167,7 @@ export const AUTO_ROTATE_PRESETS: ReadonlyArray<Exclude<WallpaperPresetId, 'none
   'aurora',
   'sunset',
   'ocean',
+  'xray_07',
   'ltpo_stars'
 ];
 

@@ -264,18 +264,26 @@ private struct JYOnboardingView: View {
             Spacer()
             ZStack {
                 Circle()
-                    .fill(JYPalette.brandPurple.opacity(0.22))
-                    .frame(width: 126, height: 126)
-                    .blur(radius: 18)
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(JYPalette.brandGradient)
-                    .frame(width: 84, height: 84)
-                BrandWingMark(size: 50)
+                    .fill(JYPalette.brandPurple.opacity(0.24))
+                    .frame(width: 156, height: 156)
+                    .blur(radius: 24)
+                if let hero = JYBrandAssets.jiyue07HeroImage() {
+                    Image(uiImage: hero)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 290, maxHeight: 136)
+                        .shadow(color: JYPalette.brandPurple.opacity(0.32), radius: 18, y: 10)
+                } else {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(JYPalette.brandGradient)
+                        .frame(width: 84, height: 84)
+                    BrandWingMark(size: 50)
+                }
             }
 
             VStack(spacing: 10) {
                 Text("欢迎来到 JY Cast")
-                    .font(.system(size: 28, weight: .bold))
+                    .font(JYBrandAssets.jiduFont(size: 28, weight: .bold))
                     .foregroundColor(palette.textPrimary)
                 Text("把手机，自然融进车机大屏")
                     .font(.system(size: 15.5))
@@ -393,7 +401,7 @@ private struct JYOnboardingView: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("09:41")
-                            .font(.system(size: 28, weight: .light, design: .rounded))
+                            .font(JYBrandAssets.jiduFont(size: 30, weight: .light))
                             .foregroundColor(currentTheme.4 ? .white : Color(red: 0.08, green: 0.09, blue: 0.12))
                         Text("12月23日 · 星期三")
                             .font(.system(size: 10.5))

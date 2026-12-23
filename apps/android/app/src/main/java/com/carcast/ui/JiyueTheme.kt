@@ -79,7 +79,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import com.carcast.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -96,6 +99,14 @@ import kotlinx.coroutines.delay
 /**
  * 光场流体 光场品牌常量色（保留极越紫 #6B21D9，与车机 Web 座舱 100% 统一）
  */
+val JiduSansFontFamily = FontFamily(
+    Font(R.font.jidu_sans_light, FontWeight.Light),
+    Font(R.font.jidu_sans_regular, FontWeight.Normal),
+    Font(R.font.jidu_sans_regular, FontWeight.Medium),
+    Font(R.font.jidu_sans_bold, FontWeight.SemiBold),
+    Font(R.font.jidu_sans_bold, FontWeight.Bold)
+)
+
 object JiyueColors {
     val Purple = Color(0xFF6B21D9)
     val PurpleLight = Color(0xFF8B46F7)

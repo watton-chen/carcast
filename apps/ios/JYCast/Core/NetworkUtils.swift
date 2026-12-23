@@ -176,6 +176,9 @@ public enum NetworkUtils {
         case "m4a", "aac": return "audio/mp4"
         case "ogg": return "audio/ogg"
         case "woff2": return "font/woff2"
+        case "otf": return "font/otf"
+        case "ttf": return "font/ttf"
+        case "hdr": return "application/octet-stream"
         default: return "application/octet-stream"
         }
     }

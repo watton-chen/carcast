@@ -6,6 +6,7 @@ const VALID_WALLPAPERS = new Set<WallpaperPresetId>([
   'aurora',
   'sunset',
   'ocean',
+  'xray_07',
   'ltpo_stars',
   'custom'
 ]);

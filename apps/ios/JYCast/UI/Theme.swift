@@ -1,4 +1,42 @@
+import CoreText
 import SwiftUI
+import UIKit
+
+public enum JYBrandAssets {
+    private static var fontsRegistered = false
+
+    public static func registerFontsIfNeeded() {
+        guard !fontsRegistered else { return }
+        fontsRegistered = true
+        let files = ["jidu-sans-light", "jidu-sans-regular", "jidu-sans-bold"]
+        for name in files {
+            if let url = Bundle.main.url(forResource: name, withExtension: "otf", subdirectory: "car-web/fonts") {
+                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            }
+        }
+    }
+
+    public static func jiduFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        registerFontsIfNeeded()
+        let psName: String
+        switch weight {
+        case .ultraLight, .thin, .light:
+            psName = "JiduSansCN4.0-Light"
+        case .semibold, .bold, .heavy, .black:
+            psName = "JiduSansCN3.0-Bold"
+        default:
+            psName = "JiduSansCN3.0-Regular"
+        }
+        return Font.custom(psName, size: size)
+    }
+
+    public static func jiyue07HeroImage() -> UIImage? {
+        guard let url = Bundle.main.url(forResource: "jiyue_07", withExtension: "webp", subdirectory: "car-web/assets/jiyue") else {
+            return nil
+        }
+        return UIImage(contentsOfFile: url.path)
+    }
+}
 
 public struct JYPalette {
     public let isDark: Bool

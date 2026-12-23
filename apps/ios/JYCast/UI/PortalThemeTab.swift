@@ -158,7 +158,8 @@ public struct PortalThemeTab: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(palette.textSecondary)
                         presetRow([("none", "默认光场"), ("nebula", "极越星云"), ("aurora", "极地极光")])
-                        presetRow([("sunset", "落日熔金"), ("ocean", "深海静谧"), ("ltpo_stars", "纯黑星点")])
+                        presetRow([("sunset", "落日熔金"), ("ocean", "深海静谧"), ("xray_07", "透视极越 07")])
+                        presetRow([("ltpo_stars", "纯黑星点")])
 
                         if !appState.prefs.wallpaperAlbum.isEmpty {
                             HStack {

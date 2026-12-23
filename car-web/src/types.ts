@@ -27,6 +27,7 @@ export type WallpaperPresetId =
   | 'aurora'
   | 'sunset'
   | 'ocean'
+  | 'xray_07'
   | 'ltpo_stars'
   | 'custom';
 

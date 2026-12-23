@@ -143,7 +143,7 @@ export const DEFAULT_INTERACTIVE_OPTIONS: InteractiveWallpaperOptions = {
   carAiPulse: true,
   carSpoilerUp: true,
   carWindTunnel: false,
-  carBackdrop: 'transparent'
+  carBackdrop: 'studio'
 };
 
 export function isInteractiveOverlayActive(id: string | null | undefined): id is Exclude<InteractiveOverlayId, 'none'> {

@@ -147,7 +147,8 @@ internal fun WallpaperAndEffectsSheetDialog(
                 Text("经典光场底图", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 val wpRows = listOf(
                     listOf("none" to "默认光场", "nebula" to "极越星云", "aurora" to "极地极光"),
-                    listOf("sunset" to "落日熔金", "ocean" to "深海静谧", "ltpo_stars" to "纯黑星点")
+                    listOf("sunset" to "落日熔金", "ocean" to "深海静谧", "xray_07" to "透视极越 07"),
+                    listOf("ltpo_stars" to "纯黑星点")
                 )
                 wpRows.forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

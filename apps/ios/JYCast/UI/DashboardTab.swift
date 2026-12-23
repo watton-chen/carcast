@@ -50,7 +50,7 @@ public struct DashboardTab: View {
         HStack {
             HStack(spacing: 9) {
                 Text("JY Cast")
-                    .font(.system(size: 27, weight: .bold))
+                    .font(JYBrandAssets.jiduFont(size: 27, weight: .bold))
                     .foregroundColor(palette.textPrimary)
                 Circle()
                     .fill(appState.isCasting ? palette.accentBright : appState.isRunning ? palette.emerald : palette.border)
@@ -195,7 +195,7 @@ public struct DashboardTab: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(nowText)
-                        .font(.system(size: 46, weight: .light, design: .rounded))
+                        .font(JYBrandAssets.jiduFont(size: 48, weight: .light))
                         .monospacedDigit()
                         .foregroundColor(palette.textPrimary)
                     Text(dateText)
@@ -218,7 +218,7 @@ public struct DashboardTab: View {
                         .font(.system(size: 11.5))
                         .foregroundColor(palette.textSecondary)
                     Text("\(appState.clientCount)")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .font(JYBrandAssets.jiduFont(size: 28, weight: .bold))
                         .foregroundColor(palette.accentBright)
                 }
                 .padding(.horizontal, 14)

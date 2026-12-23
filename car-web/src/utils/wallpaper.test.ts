@@ -22,6 +22,7 @@ describe('wallpaper utils & LTPO burn-in guards', () => {
       'aurora',
       'sunset',
       'ocean',
+      'xray_07',
       'ltpo_stars'
     ]);
   });
