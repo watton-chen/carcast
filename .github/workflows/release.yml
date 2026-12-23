@@ -231,6 +231,7 @@ jobs:
   publish-sdk-package:
     name: Publish @watton-chen/carcast-sdk to GitHub Packages
     needs: [ build-android, publish-release ]
+    if: always() && needs.build-android.result == 'success' && needs.publish-release.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
