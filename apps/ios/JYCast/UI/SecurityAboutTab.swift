@@ -4,31 +4,35 @@ public struct SecurityAboutTab: View {
     @EnvironmentObject private var appState: AppState
     public let palette: JYPalette
     public let onShowTutorial: () -> Void
+    public let onReplayOnboarding: () -> Void
 
-    public init(palette: JYPalette, onShowTutorial: @escaping () -> Void) {
+    @State private var showAdvancedSheet: Bool = false
+
+    public init(
+        palette: JYPalette,
+        onShowTutorial: @escaping () -> Void,
+        onReplayOnboarding: @escaping () -> Void = {}
+    ) {
         self.palette = palette
         self.onShowTutorial = onShowTutorial
+        self.onReplayOnboarding = onReplayOnboarding
     }
 
     public var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("安全与设置")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundColor(palette.textPrimary)
-                    Text("长按任意功能可查看完整说明与 Tips")
-                        .font(.system(size: 12))
-                        .foregroundColor(palette.textSecondary)
-                }
+                Text("设置")
+                    .font(.system(size: 27, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
 
-                // 1. 局域网安全与连接选项
+                // 1. 常用设置
+                sectionLabel("常用设置")
                 JYCard(palette: palette) {
                     VStack(alignment: .leading, spacing: 14) {
                         JYSwitchRow(
-                            title: "局域网 6 位访问安全码",
-                            subtitle: "防公共 Wi-Fi 误连",
-                            tip: "开启后，车机浏览器访问 JY Cast 时必须输入 6 位安全码（或复制带 ?pin= 参数的一键链接）才能进入，防公共 Wi-Fi 环境下他人误连。",
+                            title: "访问安全码",
+                            subtitle: "防止公共网络下他人误连",
+                            tip: "开启后，车机访问时需要输入 6 位安全码，或使用复制的一键链接自动验证。",
                             palette: palette,
                             isOn: Binding(
                                 get: { appState.prefs.pinEnabled },
@@ -49,18 +53,18 @@ public struct SecurityAboutTab: View {
                                     .foregroundColor(palette.accentBright)
                                 Spacer()
                                 Button("复制") {
-                                    appState.copyToClipboard(appState.prefs.accessPin, tip: "已复制 6 位安全码")
+                                    appState.copyToClipboard(appState.prefs.accessPin, tip: "已复制安全码")
                                 }
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(Capsule().fill(palette.cardSubtle))
-                                Button("重置") {
+                                Button("换一个") {
                                     JYHaptics.confirm()
                                     var next = appState.prefs
                                     next.accessPin = SecurityGuard.generatePin(digits: 6)
                                     appState.updatePrefs(next)
-                                    appState.showToast("已重新生成 6 位安全码")
+                                    appState.showToast("已更换安全码")
                                 }
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .padding(.horizontal, 12)
@@ -69,12 +73,12 @@ public struct SecurityAboutTab: View {
                             }
                         }
 
-                        Divider().opacity(0.25)
+                        Divider().opacity(0.22)
 
                         JYSwitchRow(
-                            title: "服务运行时保持屏幕常亮",
-                            subtitle: "投屏与听歌防锁屏",
-                            tip: "仅在 App 处于前台且局域网服务在线时防止 iPhone 自动熄屏中断连接，退出或停止服务后自动恢复系统锁屏策略。",
+                            title: "投屏时保持常亮",
+                            subtitle: "防止手机息屏中断连接",
+                            tip: "仅在服务运行且 App 位于前台时保持常亮，退出后自动恢复系统锁屏。",
                             palette: palette,
                             isOn: Binding(
                                 get: { appState.prefs.keepScreenOn },
@@ -86,84 +90,177 @@ public struct SecurityAboutTab: View {
                             ),
                             onShowTip: { appState.showTip(title: $0, body: $1) }
                         )
-
-                        Divider().opacity(0.25)
-
-                        // 老旧车机兼容模式直达地址
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("老旧车机兼容模式地址")
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundColor(palette.textPrimary)
-                                Text("纯 ES5 极速兜底 · 零 MSE 依赖")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(palette.textSecondary)
-                                    .lineLimit(1)
-                            }
-                            .contentShape(Rectangle())
-                            .onLongPressGesture(minimumDuration: 0.42) {
-                                JYHaptics.heavy()
-                                appState.showTip(
-                                    title: "老旧车机兼容模式 (/compat)",
-                                    body: "完整地址：\(appState.compatURL)\n若极少数老款车机浏览器不支持现代 MSE 硬件解码或黑屏，打开此纯 ES5 地址可自动降级为高兼容性低延迟画面直连。"
-                                )
-                            }
-                            Spacer()
-                            Button("复制地址") {
-                                appState.copyCarURL(appState.compatURL, label: "兼容模式地址")
-                            }
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(palette.accentBright)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(palette.cardSubtle))
-                            .buttonStyle(.plain)
-                        }
                     }
                     .padding(16)
                 }
 
-                // 2. 关于、能力透明清单与上手教程
+                // 2. 高级与问题排查（按需展开）
+                sectionLabel("高级与排查")
                 JYCard(palette: palette) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("JY Cast for iOS")
-                                .font(.system(size: 15.5, weight: .bold))
-                                .foregroundColor(palette.textPrimary)
+                    Button {
+                        JYHaptics.tick()
+                        showAdvancedSheet = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "wrench.and.screwdriver.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(palette.accentBright)
+                                .frame(width: 34, height: 34)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.accent.opacity(0.14)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("画面异常兜底")
+                                    .font(.system(size: 14.5, weight: .semibold))
+                                    .foregroundColor(palette.textPrimary)
+                                Text("老款车机黑屏时的兼容模式地址")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                                    .lineLimit(1)
+                            }
                             Spacer()
-                            Text("v\(AppMeta.versionName) (\(AppMeta.versionCode))")
-                                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(palette.textSecondary)
                         }
-                        Text("• 投屏引擎：Apple 原生 ReplayKit + VideoToolbox 60fps 硬件 H.264 fMP4 MSE 低延迟流 + 48kHz 立体声内录")
-                        Text("• 固定网址机制：iPhone 个人热点恒定 http://172.20.10.1:\(appState.prefs.port)；同 Wi-Fi 下自动开启官方 Bonjour 广播（http://\(appState.network.bonjourHost):\(appState.prefs.port)），免受限权限即可长期复用。")
-                        Text("• iOS 能力透明清单：完整支持 60fps 镜像投屏、四套座舱主题、照片/视频/GIF/WebP 壁纸、3D 车模与息屏相框、本地影音库及 Apple Music 唱片联动；受 iOS 系统沙盒限制，无法向其他 App 注入系统级触摸反控。")
-                        Text("• 行车安全红线：车辆行驶期间驾驶员严禁操作投屏或观看视频，请仅在安全驻车或由副驾操作。")
-                            .foregroundColor(palette.accentBright)
-
-                        Button {
-                            JYHaptics.tick()
-                            onShowTutorial()
-                        } label: {
-                            Text("查看固定网址与上手教程")
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .foregroundColor(palette.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(Capsule().fill(palette.cardSubtle))
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
+                        .padding(14)
+                        .contentShape(Rectangle())
                     }
-                    .font(.system(size: 12))
-                    .foregroundColor(palette.textSecondary)
-                    .lineSpacing(3)
-                    .padding(16)
+                    .buttonStyle(.plain)
+                }
+
+                // 3. 帮助与关于
+                sectionLabel("帮助与关于")
+                JYCard(palette: palette) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        actionRow(icon: "book.pages", color: Color.orange, title: "使用指南", subtitle: "固定网址与投屏步骤") {
+                            onShowTutorial()
+                        }
+                        Divider().opacity(0.22).padding(.leading, 56)
+                        actionRow(icon: "sparkles", color: palette.accentBright, title: "重温新手引导", subtitle: "重新查看连接与主题引导") {
+                            onReplayOnboarding()
+                        }
+                        Divider().opacity(0.22)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("JY Cast")
+                                    .font(.system(size: 14.5, weight: .bold))
+                                    .foregroundColor(palette.textPrimary)
+                                Spacer()
+                                Text("v\(AppMeta.versionName) (\(AppMeta.versionCode))")
+                                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(palette.textSecondary)
+                            }
+                            Text("所有画面、照片与本地文件仅在手机和车机之间本地直连，不上传任何云端服务器。")
+                            Text("受 iOS 系统安全限制，暂不支持在车机上反向触控手机其他应用。")
+                            Text("行车期间请勿操作投屏或观看视频，请仅在安全驻车或由副驾使用。")
+                                .foregroundColor(palette.accentBright)
+                        }
+                        .font(.system(size: 12))
+                        .foregroundColor(palette.textSecondary)
+                        .lineSpacing(3)
+                        .padding(14)
+                    }
                 }
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 18)
+        }
+        .sheet(isPresented: $showAdvancedSheet) {
+            CompatAdvancedSheet(palette: palette)
+                .environmentObject(appState)
+        }
+    }
+
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundColor(palette.textSecondary)
+            .padding(.horizontal, 4)
+            .padding(.top, 2)
+    }
+
+    private func actionRow(icon: String, color: Color, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button {
+            JYHaptics.tick()
+            action()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(color)
+                    .frame(width: 34, height: 34)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .foregroundColor(palette.textPrimary)
+                    Text(subtitle)
+                        .font(.system(size: 12))
+                        .foregroundColor(palette.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(palette.textSecondary)
+            }
+            .padding(14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CompatAdvancedSheet: View {
+    @EnvironmentObject private var appState: AppState
+    @Environment(\.dismiss) private var dismiss
+    let palette: JYPalette
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                JYCard(palette: palette, cornerRadius: 20) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("兼容模式直达地址")
+                            .font(.system(size: 15.5, weight: .semibold))
+                            .foregroundColor(palette.textPrimary)
+                        Text("极少数老款车机浏览器可能无法播放常规投屏流。遇到黑屏时，在车机浏览器打开下方兼容地址即可稳定显示画面。")
+                            .font(.system(size: 13))
+                            .foregroundColor(palette.textSecondary)
+                            .lineSpacing(3)
+                        Text(appState.compatURL)
+                            .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(palette.accentBright)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.cardSubtle))
+
+                        Button {
+                            appState.copyCarURL(appState.compatURL, label: "兼容模式地址")
+                            dismiss()
+                        } label: {
+                            Text("复制兼容模式地址")
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Capsule().fill(JYPalette.brandGradient))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(16)
+                }
+                Spacer()
+            }
+            .padding(18)
+            .background(LinearGradient(colors: [palette.bgTop, palette.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+            .navigationTitle("画面异常兜底")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
         }
     }
 }
@@ -180,15 +277,15 @@ public struct TutorialSheetView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    stepCard("1", "推荐方式：用个人热点获得永久不变网址", "打开 iPhone「设置 → 个人热点」并让车机连接。苹果系统热点网关永远是 http://172.20.10.1:8889，车机浏览器收藏一次后，以后每次上车秒开，永不需要改地址。")
-                    stepCard("2", "同局域网 Wi-Fi 固定域名（Bonjour）", "如果手机和车机连在同一车机 Wi-Fi，可收藏 JY Cast 顶部显示的 http://<设备名>.local:8889。小技巧：把 iPhone「设置 → 通用 → 关于本机 → 名称」改为 jycast，即可统一使用 http://jycast.local:8889。")
-                    stepCard("3", "一键发起 60fps 全屏镜像投屏", "点击「连接」页的「全屏镜像投屏」卡片，在系统弹窗点击「开始直播」，即可将导航、音乐、视频画面 60fps 硬件低延迟同步至车机大屏，并随时双向切换车机网页出声或车载蓝牙。")
-                    stepCard("4", "座舱主题、双层壁纸与本地影音", "向左滑动进入「座舱」页：自由切换四套主题、批量导入照片/MP4/GIF/WebP 壁纸、叠加雨雾/RGB 音乐灯/极越 3D 车模 (.glb)，并授权本地电影音乐文件夹 60fps 直放。")
+                    stepCard("1", "用个人热点获得永久固定网址", "打开 iPhone 个人热点并让车机连接。访问地址永远是 http://172.20.10.1:8889，车机浏览器收藏一次后，以后每次上车一点即连。")
+                    stepCard("2", "同 Wi-Fi 下也可收藏固定名称", "如果手机和车机连在同一无线网，直接收藏顶部显示的 .local 网址即可。在手机「设置 → 通用 → 关于本机 → 名称」改为 jycast，就能使用 http://jycast.local:8889。")
+                    stepCard("3", "一键发起全屏投屏", "点击「连接」页的「全屏投屏」卡片，在系统弹窗点击「开始直播」，即可将画面流畅同步到车机大屏，并随时切换车机出声或车载蓝牙。")
+                    stepCard("4", "定制座舱与本地影音", "向左滑动进入「座舱」页：自由切换四套外观主题、上传照片和视频壁纸、开启交互特效，并添加手机里的电影和音乐文件夹在车机直接播放。")
                 }
                 .padding(18)
             }
             .background(LinearGradient(colors: [palette.bgTop, palette.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
-            .navigationTitle("JY Cast iOS 使用教程")
+            .navigationTitle("使用指南")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -206,7 +303,7 @@ public struct TutorialSheetView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                         .frame(width: 24, height: 24)
-                        .background(Circle().fill(Color(red: 0.22, green: 0.74, blue: 0.97)))
+                        .background(Circle().fill(JYPalette.brandGradient))
                     Text(title)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(palette.textPrimary)

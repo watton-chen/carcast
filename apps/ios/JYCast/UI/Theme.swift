@@ -15,6 +15,17 @@ public struct JYPalette {
     public let emerald: Color
     public let danger: Color
 
+    public static let brandPurple = Color(red: 0.420, green: 0.129, blue: 0.851)       // #6B21D9
+    public static let brandPurpleBright = Color(red: 0.545, green: 0.275, blue: 0.969) // #8B46F7
+
+    public static var brandGradient: LinearGradient {
+        LinearGradient(
+            colors: [brandPurpleBright, brandPurple],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
     public static func resolve(appTheme: String, systemScheme: ColorScheme) -> JYPalette {
         let isAmoled = appTheme == "amoled"
         let isLight = appTheme == "light" || (appTheme == "system" && systemScheme == .light)
@@ -24,15 +35,15 @@ public struct JYPalette {
             return JYPalette(
                 isDark: false,
                 isAmoled: false,
-                bgTop: Color(red: 0.906, green: 0.941, blue: 0.980),
-                bgBottom: Color(red: 0.812, green: 0.863, blue: 0.941),
-                cardBg: Color.white.opacity(0.76),
-                cardSubtle: Color(red: 0.082, green: 0.133, blue: 0.220).opacity(0.065),
-                border: Color.white.opacity(0.88),
-                textPrimary: Color(red: 0.082, green: 0.133, blue: 0.220),
-                textSecondary: Color(red: 0.082, green: 0.133, blue: 0.220).opacity(0.64),
-                accent: Color(red: 0.082, green: 0.133, blue: 0.220),
-                accentBright: Color(red: 0.055, green: 0.647, blue: 0.914),
+                bgTop: Color(red: 0.953, green: 0.961, blue: 0.992),
+                bgBottom: Color(red: 0.902, green: 0.918, blue: 0.969),
+                cardBg: Color.white.opacity(0.86),
+                cardSubtle: Color(red: 0.071, green: 0.082, blue: 0.110).opacity(0.055),
+                border: Color(red: 0.071, green: 0.082, blue: 0.110).opacity(0.08),
+                textPrimary: Color(red: 0.071, green: 0.082, blue: 0.110),
+                textSecondary: Color(red: 0.071, green: 0.082, blue: 0.110).opacity(0.60),
+                accent: brandPurple,
+                accentBright: brandPurpleBright,
                 emerald: Color(red: 0.063, green: 0.725, blue: 0.506),
                 danger: Color(red: 0.937, green: 0.267, blue: 0.267)
             )
@@ -44,13 +55,13 @@ public struct JYPalette {
                 isAmoled: true,
                 bgTop: .black,
                 bgBottom: .black,
-                cardBg: Color(red: 0.06, green: 0.08, blue: 0.12),
+                cardBg: Color(red: 0.06, green: 0.07, blue: 0.10),
                 cardSubtle: Color.white.opacity(0.06),
-                border: Color.white.opacity(0.14),
-                textPrimary: Color(red: 0.91, green: 0.93, blue: 0.97),
-                textSecondary: Color.white.opacity(0.60),
-                accent: Color(red: 0.220, green: 0.741, blue: 0.973),
-                accentBright: Color(red: 0.310, green: 0.275, blue: 0.898),
+                border: Color.white.opacity(0.11),
+                textPrimary: Color(red: 0.93, green: 0.94, blue: 0.98),
+                textSecondary: Color.white.opacity(0.58),
+                accent: brandPurple,
+                accentBright: brandPurpleBright,
                 emerald: Color(red: 0.204, green: 0.827, blue: 0.600),
                 danger: Color(red: 0.973, green: 0.443, blue: 0.443)
             )
@@ -60,15 +71,15 @@ public struct JYPalette {
             return JYPalette(
                 isDark: true,
                 isAmoled: false,
-                bgTop: Color(red: 0.055, green: 0.078, blue: 0.125),
-                bgBottom: Color(red: 0.082, green: 0.114, blue: 0.176),
+                bgTop: Color(red: 0.063, green: 0.059, blue: 0.125),
+                bgBottom: Color(red: 0.043, green: 0.059, blue: 0.106),
                 cardBg: Color.white.opacity(0.085),
                 cardSubtle: Color.white.opacity(0.065),
-                border: Color.white.opacity(0.18),
+                border: Color.white.opacity(0.16),
                 textPrimary: Color(red: 0.96, green: 0.97, blue: 1.0),
-                textSecondary: Color.white.opacity(0.68),
-                accent: Color(red: 0.94, green: 0.96, blue: 1.0),
-                accentBright: Color(red: 0.220, green: 0.741, blue: 0.973),
+                textSecondary: Color.white.opacity(0.65),
+                accent: brandPurple,
+                accentBright: brandPurpleBright,
                 emerald: Color(red: 0.204, green: 0.827, blue: 0.600),
                 danger: Color(red: 0.973, green: 0.443, blue: 0.443)
             )
@@ -77,15 +88,15 @@ public struct JYPalette {
         return JYPalette(
             isDark: true,
             isAmoled: false,
-            bgTop: Color(red: 0.031, green: 0.047, blue: 0.094),
-            bgBottom: Color(red: 0.063, green: 0.098, blue: 0.184),
-            cardBg: Color(red: 0.106, green: 0.157, blue: 0.255).opacity(0.72),
-            cardSubtle: Color.white.opacity(0.075),
-            border: Color(red: 0.77, green: 0.88, blue: 1.0).opacity(0.18),
+            bgTop: Color(red: 0.051, green: 0.043, blue: 0.114),
+            bgBottom: Color(red: 0.031, green: 0.043, blue: 0.078),
+            cardBg: Color.white.opacity(0.07),
+            cardSubtle: Color.white.opacity(0.06),
+            border: Color.white.opacity(0.12),
             textPrimary: Color(red: 0.96, green: 0.97, blue: 1.0),
-            textSecondary: Color(red: 0.86, green: 0.90, blue: 0.98).opacity(0.68),
-            accent: Color(red: 0.220, green: 0.741, blue: 0.973),
-            accentBright: Color(red: 0.310, green: 0.275, blue: 0.898),
+            textSecondary: Color(red: 0.86, green: 0.90, blue: 0.98).opacity(0.64),
+            accent: brandPurple,
+            accentBright: brandPurpleBright,
             emerald: Color(red: 0.204, green: 0.827, blue: 0.600),
             danger: Color(red: 0.973, green: 0.443, blue: 0.443)
         )
@@ -111,9 +122,9 @@ public struct JYCard<Content: View>: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(palette.border, lineWidth: 1.2)
+                    .strokeBorder(palette.border, lineWidth: 1.0)
             )
-            .shadow(color: Color.black.opacity(palette.isDark ? 0.28 : 0.08), radius: 14, y: 6)
+            .shadow(color: Color.black.opacity(palette.isDark ? 0.0 : 0.05), radius: 12, y: 4)
     }
 }
 

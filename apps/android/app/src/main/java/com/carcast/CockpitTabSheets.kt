@@ -273,7 +273,7 @@ internal fun WallpaperAndEffectsSheetDialog(
 
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("LTPO OLED 防烧屏保护", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
+                        Text("防烧屏保护", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = palette.textPrimary)
                         Text("每分钟离散 ±6px 微移 + 峰值亮度柔和压制", fontSize = 11.sp, color = palette.textSecondary)
                     }
                     JiyueHapticSwitch(

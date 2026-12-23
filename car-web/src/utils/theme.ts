@@ -10,10 +10,10 @@ export interface WebThemeMeta {
 }
 
 export const WEB_THEMES: ReadonlyArray<WebThemeMeta> = [
-  { id: 'frost', label: '雾影琉璃', shortDesc: '息屏相框同款高透烟熏毛玻璃 · 壁纸直透' },
-  { id: 'light', label: '冰透凝霜', shortDesc: '昼间冰蓝釉面双层玻璃 · 清透高对比' },
-  { id: 'dark', label: '曜夜光场', shortDesc: '夜间深海冰曜玻璃 · 低眩光护眼' },
-  { id: 'amoled', label: '纯黑 LTPO', shortDesc: '95%+ 纯黑省电像素 · 极致防烧屏' }
+  { id: 'frost', label: '雾影琉璃', shortDesc: '高透烟熏毛玻璃，壁纸自然透出' },
+  { id: 'light', label: '冰透凝霜', shortDesc: '昼间清透浅色玻璃，阳光下清晰' },
+  { id: 'dark', label: '曜夜光场', shortDesc: '夜间静谧深色玻璃，柔和不刺眼' },
+  { id: 'amoled', label: '纯黑省电', shortDesc: '纯粹深黑底色，夜间护眼省电' }
 ];
 
 const THEME_STORAGE_KEY = 'jycast_web_theme_v1';

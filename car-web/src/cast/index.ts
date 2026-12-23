@@ -201,13 +201,13 @@ export class CastView {
             <div class="cast-placeholder-lottie" id="castPlaceholderLottie" aria-hidden="true"></div>
             <div class="cast-placeholder-logo">${BRAND_WING_SVG}</div>
           </div>
-          <h2 id="castPlaceholderTitle">等待手机开始投屏</h2>
-          <p id="castPlaceholderDesc">请在手机 JY Cast 中开始投屏，或返回座舱主屏使用音乐与本地影院</p>
+          <h2 id="castPlaceholderTitle">等待手机投屏</h2>
+          <p id="castPlaceholderDesc">在手机打开 JY Cast 开始投屏，或返回座舱听歌看片</p>
           <div class="cast-placeholder-actions">
-            <button class="btn primary" id="castPlayOverlayBtn" style="display:none;">立即播放画面</button>
-            <button class="btn primary" id="castTakeoverBtn" style="display:none;">接管投屏到当前页</button>
-            <button class="btn warn" id="castCompatBtn" style="display:none;">切换老旧车机兼容模式</button>
-            <button class="btn primary" id="castBackHomeBtn">返回座舱桌面</button>
+            <button class="btn primary" id="castPlayOverlayBtn" style="display:none;">播放画面</button>
+            <button class="btn primary" id="castTakeoverBtn" style="display:none;">在此页观看</button>
+            <button class="btn warn" id="castCompatBtn" style="display:none;">切换兼容模式</button>
+            <button class="btn primary" id="castBackHomeBtn">返回座舱</button>
           </div>
         </div>
 
@@ -261,7 +261,7 @@ export class CastView {
           </div>
 
           <button class="cast-adv-toggle" id="hudAdvancedToggleBtn" type="button">
-            <span>进阶调节（熄屏 · 媒体 · 帧率 · DPI）</span>
+            <span>更多选项</span>
             <span class="cast-adv-arrow" id="hudAdvancedArrow">▾</span>
           </button>
 
@@ -280,19 +280,19 @@ export class CastView {
               <div class="cast-pro-grid">
                 <button class="cast-pro-btn" id="hudAppsBtn">${jyIcon('portal', 15)}<span>应用抽屉</span></button>
                 <button class="cast-pro-btn" id="hudTextBtn">${jyIcon('keyboard', 15)}<span>发文字</span></button>
-                <button class="cast-pro-btn" id="hudScreenBtn">${jyIcon('moon', 15)}<span>物理熄屏</span></button>
+                <button class="cast-pro-btn" id="hudScreenBtn">${jyIcon('moon', 15)}<span>熄灭手机屏</span></button>
               </div>
               <div class="cast-more-body" id="castVirtualRows" style="display:none;">
                 <div class="cast-sub-row">
-                  <span class="sub-label">副屏应用操作</span>
+                  <span class="sub-label">副屏操作</span>
                   <button class="cast-pill-btn" id="hudVirtualBackBtn">返回上一级</button>
                 </div>
                 <div class="cast-sub-row">
-                  <span class="sub-label">画面文字大小</span>
-                  <button class="cast-pill-btn" id="hudDpiBtn">推荐 200</button>
+                  <span class="sub-label">画面大小</span>
+                  <button class="cast-pill-btn" id="hudDpiBtn">标准</button>
                 </div>
                 <div class="cast-sub-row">
-                  <span class="sub-label">锁定横屏显示</span>
+                  <span class="sub-label">锁定横屏</span>
                   <button class="cast-pill-btn active" id="hudLandscapeBtn">已锁定</button>
                 </div>
               </div>
@@ -300,7 +300,7 @@ export class CastView {
 
             <div class="cast-quick-grid">
               <button class="cast-quick-btn" id="hudStatsBtn">
-                <span class="quick-lbl">帧率与码率</span>
+                <span class="quick-lbl">画面信息</span>
                 <strong class="quick-val">关闭</strong>
               </button>
               <button class="cast-quick-btn" id="hudResetDockBtn">
@@ -308,7 +308,7 @@ export class CastView {
                 <strong class="quick-val">回到左侧</strong>
               </button>
               <button class="cast-quick-btn" id="hudCompatModeBtn">
-                <span class="quick-lbl">老旧车机兜底</span>
+                <span class="quick-lbl">画面异常兜底</span>
                 <strong class="quick-val">兼容模式</strong>
               </button>
             </div>
@@ -342,10 +342,10 @@ export class CastView {
             <div class="cast-drawer-search-row">
               <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索应用（点右上角 ★ 可置顶到车机优选）..." autocomplete="off" />
               <div class="cast-dpi-quick" id="appsDpiBar" style="display:none;">
-                <span class="cast-dpi-label">布局:</span>
-                <button class="cast-dpi-chip" data-quick-dpi="180">平板 180</button>
-                <button class="cast-dpi-chip" data-quick-dpi="200">推荐 200</button>
-                <button class="cast-dpi-chip" data-quick-dpi="240">大字 240</button>
+                <span class="cast-dpi-label">缩放:</span>
+                <button class="cast-dpi-chip" data-quick-dpi="180">紧凑</button>
+                <button class="cast-dpi-chip" data-quick-dpi="200">标准</button>
+                <button class="cast-dpi-chip" data-quick-dpi="240">大字</button>
               </div>
             </div>
 
@@ -490,7 +490,7 @@ export class CastView {
         if (blocked) {
           this.showToast('已切到车机出声，请再轻点画面解锁音频');
         } else if (!info?.shizukuReady && !info?.virtualMode) {
-          this.showToast('已切到车机出声（未开 UID 2000 时主屏内录可能手机同步发声，建议开启 UID 2000 或走蓝牙）');
+          this.showToast('已切到车机出声（如手机同步发声，可开启独立副屏引擎或改走蓝牙）');
         } else {
           this.showToast('已切换：车机网页出声（切回主页不中断）');
         }
@@ -1474,13 +1474,14 @@ export class CastView {
 
     this.currentScreenOff = Boolean(info?.screenOff);
     this.screenBtn.innerHTML = this.currentScreenOff
-      ? `${jyIcon('sun', 15)}<span>唤醒手机</span>`
-      : `${jyIcon('moon', 15)}<span>物理熄屏</span>`;
+      ? `${jyIcon('sun', 15)}<span>点亮手机屏</span>`
+      : `${jyIcon('moon', 15)}<span>熄灭手机屏</span>`;
     this.screenBtn.classList.toggle('active', this.currentScreenOff);
 
     if (typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
       this.currentVirtualDpi = info.virtualDpi;
-      this.dpiBtn.textContent = `${this.currentVirtualDpi} DPI`;
+      this.dpiBtn.textContent =
+        this.currentVirtualDpi <= 185 ? '紧凑' : this.currentVirtualDpi >= 230 ? '大字' : '标准';
     }
     if (typeof info?.forceLandscape === 'boolean') {
       this.forceLandscapeOn = info.forceLandscape;

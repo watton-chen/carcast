@@ -29,7 +29,7 @@ describe('photoFrame utils', () => {
     savePhotoFramePrefs(custom);
     expect(loadPhotoFramePrefs()).toEqual(custom);
     expect(getLayoutLabel('gallery')).toBe('画廊双屏');
-    expect(getLayoutLabel('aod')).toBe('极暗 OLED');
+    expect(getLayoutLabel('aod')).toBe('极暗省电');
     expect(getIntervalLabel(60)).toBe('1分钟');
   });
 });

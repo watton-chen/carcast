@@ -180,8 +180,8 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
       <div class="cos-modal-card cos-pin-card">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title jy-inline-label">${jyIcon('lock', 20)}<span>局域网安全验证</span></div>
-            <div class="cos-modal-sub">对方手机已开启 6 位访问安全码保护，请输入手机上显示的安全码</div>
+            <div class="cos-modal-title jy-inline-label">${jyIcon('lock', 20)}<span>输入访问安全码</span></div>
+            <div class="cos-modal-sub">请输入手机上显示的 6 位数字</div>
           </div>
         </div>
         <div class="pin-dots" id="pinDots">
@@ -262,7 +262,7 @@ function promptPinUnlock(initialLockedSeconds = 0): Promise<void> {
 }
 
 /**
- * 车机端首次访问「行车安全须知」确认（同意后本地记住，不重复打扰）
+ * 车机端首次连接欢迎礼遇（极简克制 + 收藏固定网址提示 + 行车安全确认，同意后不再重复打扰）
  */
 function ensureDrivingSafetyNotice(): void {
   try {
@@ -270,17 +270,25 @@ function ensureDrivingSafetyNotice(): void {
   } catch {
     return;
   }
+  const info = cockpitStore.getState().info;
+  const fixedHint = info?.fixedUrl
+    ? `把 <code>${info.fixedUrl}</code> 加入浏览器收藏，下次上车直接点开。`
+    : '把当前网址加入浏览器收藏，下次上车直接点开。';
   const overlay = document.createElement('div');
   overlay.className = 'cos-modal-backdrop';
   overlay.innerHTML = `
-    <div class="cos-modal-card">
-      <div class="cos-modal-title jy-inline-label">${jyIcon('shield', 20)}<span>行车安全与隐私须知</span></div>
-      <div class="cos-modal-body">
-        <p><strong>安全驾驶红线：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频。请在<strong>安全驻车（P 挡）</strong>状态下，或由副驾驶/后排乘客操作。</p>
-        <p><strong>隐私保护声明：</strong>JY Cast v${WEB_APP_VERSION} 采用 100% 本地局域网点对点直连，零云端服务器、零个人数据上传。</p>
+    <div class="cos-modal-card cos-welcome-card">
+      <div class="cos-welcome-badge">
+        <svg viewBox="0 0 1024 1024" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>
       </div>
-      <div class="cos-modal-actions">
-        <button class="cos-primary-btn" id="safetyAckBtn" style="height:46px;padding:0 26px;font-size:15px;">我已了解并遵守安全规范</button>
+      <div class="cos-welcome-title">欢迎来到 JY Cast</div>
+      <div class="cos-welcome-lead">把手机，自然融进车机大屏</div>
+      <div class="cos-welcome-points">
+        <div class="cos-welcome-point">${jyIcon('sparkle', 16)}<span>${fixedHint}</span></div>
+        <div class="cos-welcome-point">${jyIcon('shield', 16)}<span>行车期间请勿操作屏幕，请由副驾或驻车时使用。</span></div>
+      </div>
+      <div class="cos-welcome-actions">
+        <button class="cos-primary-btn cos-welcome-cta" id="safetyAckBtn">进入座舱</button>
       </div>
     </div>
   `;

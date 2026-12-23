@@ -20,36 +20,31 @@ public struct PortalThemeTab: View {
         let cfg = appState.prefs.portalConfig
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("车机座舱与媒体")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundColor(palette.textPrimary)
-                    Text("主题、双层壁纸与本地影音实时同步车机")
-                        .font(.system(size: 12))
-                        .foregroundColor(palette.textSecondary)
-                }
+                Text("座舱")
+                    .font(.system(size: 27, weight: .bold))
+                    .foregroundColor(palette.textPrimary)
 
-                // 1. 座舱四套主题联动卡片
+                // 1. 座舱外观主题
                 JYCard(palette: palette) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("座舱外观主题（与车机实时同步）")
+                        Text("外观主题")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(palette.textPrimary)
 
                         themeRow(items: [
-                            ("frost", "雾影琉璃 · 毛玻璃", "frost"),
+                            ("frost", "雾影琉璃", "frost"),
                             ("light", "冰透凝霜", "light")
                         ])
                         themeRow(items: [
                             ("dark", "曜夜光场", "dark"),
-                            ("amoled", "纯黑 LTPO", "amoled"),
+                            ("amoled", "纯黑省电", "amoled"),
                             ("system", "跟随系统", systemScheme == .dark ? "dark" : "light")
                         ])
 
                         JYSwitchRow(
-                            title: "主屏显示大号时钟",
-                            subtitle: "左栏极简大号时钟",
-                            tip: "在车机座舱主屏左侧控制栏展示大号细体时钟与日期信息，关闭后腾出更多快捷组件空间。",
+                            title: "主屏大号时钟",
+                            subtitle: "显示车机左侧时钟",
+                            tip: "在车机座舱主屏左侧展示大号时钟与日期，关闭后腾出更多空间。",
                             palette: palette,
                             isOn: Binding(
                                 get: { cfg.showClock },
@@ -66,7 +61,7 @@ public struct PortalThemeTab: View {
                             Button {
                                 showHtmlPicker = true
                             } label: {
-                                Text("导入自定义 HTML")
+                                Text("导入自定义页面")
                                     .font(.system(size: 13, weight: .semibold))
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
@@ -77,7 +72,7 @@ public struct PortalThemeTab: View {
                                 Button {
                                     appState.clearCustomSite()
                                 } label: {
-                                    Text("清除站点")
+                                    Text("清除页面")
                                         .font(.system(size: 13, weight: .semibold))
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
@@ -90,27 +85,24 @@ public struct PortalThemeTab: View {
                     .padding(16)
                 }
 
-                // 2. 自定义壁纸（照片 / 视频 / GIF）+ 息屏相框一键遥控
+                // 2. 壁纸、交互特效与息屏相框
                 JYCard(palette: palette) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("自定义壁纸与息屏相框（支持视频 / GIF）")
+                        Text("壁纸与息屏相框")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(palette.textPrimary)
-                        Text("支持从 iPhone 相册多选照片、MP4/MOV 视频壁纸与 GIF 动态壁纸（最多 30 个），息屏相框保持独立经典毛玻璃风格")
-                            .font(.system(size: 11.5))
-                            .foregroundColor(palette.textSecondary)
 
-                        Text("可叠加交互特效层（独立叠在照片 / 视频 / 光场壁纸之上）")
+                        Text("叠加交互特效")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(palette.textPrimary)
-                        overlayRow([("none", "关闭叠加"), ("weather", "雨雾擦玻璃"), ("music", "RGB 音乐灯")])
+                            .foregroundColor(palette.textSecondary)
+                        overlayRow([("none", "关闭"), ("weather", "雨雾擦玻璃"), ("music", "RGB 音乐灯")])
                         overlayRow([("fluid", "流体丝绸"), ("car", "极越 3D 车模"), ("html", "HTML 活壁纸")])
 
                         HStack(spacing: 8) {
                             Button {
                                 showInteractiveHtmlPicker = true
                             } label: {
-                                Text(appState.prefs.interactiveHtmlConfigured ? "替换 HTML" : "导入 HTML 活壁纸")
+                                Text(appState.prefs.interactiveHtmlConfigured ? "替换 HTML" : "导入 HTML 壁纸")
                                     .font(.system(size: 12, weight: .semibold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
@@ -120,7 +112,7 @@ public struct PortalThemeTab: View {
                             Button {
                                 showCarGlbPicker = true
                             } label: {
-                                Text(appState.prefs.customCarModelConfigured ? "替换极越 GLB" : "导入 3D 车模 (.glb)")
+                                Text(appState.prefs.customCarModelConfigured ? "替换 3D 车模" : "导入 3D 车模")
                                     .font(.system(size: 12, weight: .semibold))
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 8)
@@ -146,7 +138,7 @@ public struct PortalThemeTab: View {
                                     Button {
                                         appState.clearCustomCarModel()
                                     } label: {
-                                        Text("清除 GLB 车模")
+                                        Text("恢复内置车模")
                                             .font(.system(size: 11.5, weight: .semibold))
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 7)
@@ -157,24 +149,24 @@ public struct PortalThemeTab: View {
                             }
                         }
                         if appState.prefs.customCarModelConfigured && !appState.prefs.customCarModelName.isEmpty {
-                            Text("已托管自定义 3D 车模：\(appState.prefs.customCarModelName)")
+                            Text("当前车模：\(appState.prefs.customCarModelName)")
                                 .font(.system(size: 11.5))
                                 .foregroundColor(palette.textSecondary)
                         }
 
-                        Text("经典光场壁纸")
+                        Text("经典光场")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(palette.textPrimary)
+                            .foregroundColor(palette.textSecondary)
                         presetRow([("none", "默认光场"), ("nebula", "极越星云"), ("aurora", "极地极光")])
                         presetRow([("sunset", "落日熔金"), ("ocean", "深海静谧"), ("ltpo_stars", "纯黑星点")])
 
                         if !appState.prefs.wallpaperAlbum.isEmpty {
                             HStack {
-                                Text("我的壁纸图集（\(appState.prefs.wallpaperAlbum.count) / 30）")
+                                Text("我的相册（\(appState.prefs.wallpaperAlbum.count) / 30）")
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundColor(palette.textPrimary)
                                 Spacer()
-                                Text("点击启用 · 右上删除")
+                                Text("点击启用")
                                     .font(.system(size: 11))
                                     .foregroundColor(palette.textSecondary)
                             }
@@ -214,7 +206,7 @@ public struct PortalThemeTab: View {
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)
-                                .background(Capsule().fill(LinearGradient(colors: [Color(red: 0.22, green: 0.74, blue: 0.97), Color(red: 0.31, green: 0.27, blue: 0.90)], startPoint: .leading, endPoint: .trailing)))
+                                .background(Capsule().fill(JYPalette.brandGradient))
                             }
                             .disabled(appState.isImportingWallpapers)
 
@@ -232,13 +224,13 @@ public struct PortalThemeTab: View {
                             }
                         }
 
-                        // 背景压暗蒙层
                         HStack(spacing: 6) {
                             ForEach([(30, "清透 30%"), (45, "适中 45%"), (65, "深邃 65%")], id: \.0) { dimVal, label in
                                 let sel = (dimVal == 30 && cfg.wallpaperDim <= 35)
                                     || (dimVal == 45 && cfg.wallpaperDim > 35 && cfg.wallpaperDim < 58)
                                     || (dimVal == 65 && cfg.wallpaperDim >= 58)
                                 Button {
+                                    JYHaptics.tick()
                                     var next = appState.prefs
                                     next.portalConfig.wallpaperDim = dimVal
                                     appState.updatePrefs(next)
@@ -248,16 +240,16 @@ public struct PortalThemeTab: View {
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 8)
                                         .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
-                                        .foregroundColor(sel ? activePillTextColor : palette.textSecondary)
+                                        .foregroundColor(sel ? .white : palette.textSecondary)
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
 
                         JYSwitchRow(
-                            title: "LTPO OLED 防烧屏保护",
-                            subtitle: "像素微移 + 峰值柔亮",
-                            tip: "每分钟对静态时钟与相框元素执行离散 ±6px 像素微移并柔和控制峰值亮度，保护车机 OLED 屏幕不残影。",
+                            title: "防烧屏保护",
+                            subtitle: "画面定期轻微位移",
+                            tip: "每分钟对静态时钟和相框文字轻微位移，保护车机屏幕避免残影。",
                             palette: palette,
                             isOn: Binding(
                                 get: { cfg.wallpaperBurnInGuard },
@@ -270,21 +262,21 @@ public struct PortalThemeTab: View {
                             onShowTip: { appState.showTip(title: $0, body: $1) }
                         )
 
-                        Divider().opacity(0.25)
+                        Divider().opacity(0.22)
 
-                        Text("车机「息屏相框」一键遥控")
+                        Text("息屏相框遥控")
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundColor(palette.textPrimary)
                         HStack(spacing: 8) {
                             Button {
                                 appState.sendPhotoFrameCommand("enter")
                             } label: {
-                                Text("开启息屏相框")
+                                Text("开启相框")
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundColor(.white)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 9)
-                                    .background(Capsule().fill(LinearGradient(colors: [Color(red: 0.22, green: 0.74, blue: 0.97), Color(red: 0.31, green: 0.27, blue: 0.90)], startPoint: .leading, endPoint: .trailing)))
+                                    .background(Capsule().fill(JYPalette.brandGradient))
                             }
                             Button {
                                 appState.sendPhotoFrameCommand("next")
@@ -299,7 +291,7 @@ public struct PortalThemeTab: View {
                             Button {
                                 appState.sendPhotoFrameCommand("exit")
                             } label: {
-                                Text("退出相框")
+                                Text("退出")
                                     .font(.system(size: 12.5, weight: .semibold))
                                     .foregroundColor(palette.textPrimary)
                                     .padding(.horizontal, 14)
@@ -311,16 +303,16 @@ public struct PortalThemeTab: View {
                     .padding(16)
                 }
 
-                // 3. 本地影音媒体库（收敛至座舱页，对齐 Android v1.14+ 3-Tab 架构）
+                // 3. 本地影音库
                 JYCard(palette: palette) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("本地影音媒体库（\(appState.prefs.mediaRoots.count)）")
+                                Text("本地影音库（\(appState.prefs.mediaRoots.count)）")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(palette.textPrimary)
-                                Text("车机 60fps 硬件直放 · 支持进度拖拽")
-                                    .font(.system(size: 11.5))
+                                Text("车机原画直放 · 支持拖动进度")
+                                    .font(.system(size: 12))
                                     .foregroundColor(palette.textSecondary)
                                     .lineLimit(1)
                             }
@@ -330,14 +322,14 @@ public struct PortalThemeTab: View {
                         .onLongPressGesture(minimumDuration: 0.42) {
                             JYHaptics.heavy()
                             appState.showTip(
-                                title: "本地影音媒体库",
-                                body: "授权 iPhone「文件」App 中的电影或无损音乐文件夹（MP4 / MOV / MKV / FLAC / MP3），车机大屏可直接通过 HTTP 206 字节范围流 60fps 原画直放与任意拖动进度。"
+                                title: "本地影音库",
+                                body: "添加手机「文件」里的电影或音乐文件夹，车机大屏可直接原画播放并自由拖动进度。"
                             )
                         }
 
                         if appState.prefs.mediaRoots.isEmpty {
-                            Text("暂未授权文件夹，点击下方添加「我的 iPhone」中的影视或音乐目录")
-                                .font(.system(size: 12))
+                            Text("暂未添加文件夹，点击下方选择手机里的电影或音乐目录")
+                                .font(.system(size: 12.5))
                                 .foregroundColor(palette.textSecondary)
                                 .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,13 +365,13 @@ public struct PortalThemeTab: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "plus.circle.fill")
-                                Text("添加本地电影 / 音乐文件夹")
+                                Text("添加本地影音文件夹")
                                     .font(.system(size: 13.5, weight: .semibold))
                             }
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(Capsule().fill(LinearGradient(colors: [Color(red: 0.22, green: 0.74, blue: 0.97), Color(red: 0.31, green: 0.27, blue: 0.90)], startPoint: .leading, endPoint: .trailing)))
+                            .background(Capsule().fill(JYPalette.brandGradient))
                         }
                         .buttonStyle(.plain)
                     }
@@ -417,15 +409,12 @@ public struct PortalThemeTab: View {
         }
     }
 
-    private var activePillTextColor: Color {
-        (palette.isDark && appState.prefs.appTheme == "frost") ? Color(red: 0.06, green: 0.09, blue: 0.16) : .white
-    }
-
     private func themeRow(items: [(String, String, String)]) -> some View {
         HStack(spacing: 6) {
             ForEach(items, id: \.0) { key, label, portalTheme in
                 let sel = appState.prefs.appTheme == key
                 Button {
+                    JYHaptics.tick()
                     var next = appState.prefs
                     next.appTheme = key
                     next.portalConfig.theme = portalTheme
@@ -437,7 +426,7 @@ public struct PortalThemeTab: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
-                        .foregroundColor(sel ? activePillTextColor : palette.textSecondary)
+                        .foregroundColor(sel ? .white : palette.textSecondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -449,6 +438,7 @@ public struct PortalThemeTab: View {
             ForEach(items, id: \.0) { id, label in
                 let sel = appState.prefs.portalConfig.interactiveOverlay == id
                 Button {
+                    JYHaptics.tick()
                     var next = appState.prefs
                     next.portalConfig.interactiveOverlay = id
                     appState.updatePrefs(next)
@@ -458,7 +448,7 @@ public struct PortalThemeTab: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
-                        .foregroundColor(sel ? activePillTextColor : palette.textPrimary)
+                        .foregroundColor(sel ? .white : palette.textPrimary)
                 }
                 .buttonStyle(.plain)
             }
@@ -470,6 +460,7 @@ public struct PortalThemeTab: View {
             ForEach(items, id: \.0) { id, label in
                 let sel = appState.prefs.portalConfig.wallpaper == id
                 Button {
+                    JYHaptics.tick()
                     var next = appState.prefs
                     next.portalConfig.wallpaper = id
                     appState.updatePrefs(next)
@@ -479,7 +470,7 @@ public struct PortalThemeTab: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
-                        .foregroundColor(sel ? activePillTextColor : palette.textPrimary)
+                        .foregroundColor(sel ? .white : palette.textPrimary)
                 }
                 .buttonStyle(.plain)
             }
@@ -518,7 +509,7 @@ private struct WallpaperThumbView: View {
                             .foregroundColor(.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
-                            .background(Capsule().fill(Color(red: 0.055, green: 0.647, blue: 0.914).opacity(0.92)))
+                            .background(Capsule().fill(palette.accent.opacity(0.92)))
                         Spacer()
                     }
                     Spacer()
@@ -557,7 +548,7 @@ private struct WallpaperThumbView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(selected ? Color(red: 0.22, green: 0.74, blue: 0.97) : palette.border, lineWidth: selected ? 2.2 : 1)
+                .strokeBorder(selected ? palette.accentBright : palette.border, lineWidth: selected ? 2.2 : 1)
         )
         .onTapGesture(perform: onSelect)
     }

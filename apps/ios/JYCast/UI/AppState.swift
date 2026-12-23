@@ -106,11 +106,11 @@ public final class AppState: ObservableObject {
         lastError = nil
         if isRunning {
             server.stop()
-            showToast("已停止车机局域网服务")
+            showToast("已停止互联服务")
         } else {
             refreshNetwork()
             server.start()
-            showToast("车机互联服务已启动")
+            showToast("互联服务已开启")
         }
     }
 
@@ -122,7 +122,7 @@ public final class AppState: ObservableObject {
         updated.audioEnabled = (next == "car")
         prefs = updated
         server.setAudioRoute(next)
-        showToast(next == "car" ? "已切换：车机网页出声（已同步车机）" : "已切换：手机 / 车载蓝牙输出")
+        showToast(next == "car" ? "已切换为车机出声" : "已切换为手机或蓝牙出声")
     }
 
     public func updatePrefs(_ updated: AppPreferences) {
@@ -152,15 +152,15 @@ public final class AppState: ObservableObject {
         let portalTheme: String
         switch prefs.appTheme {
         case "frost":
-            next = "light"; tip = "已切换：冰透凝霜（已同步车机）"; portalTheme = "light"
+            next = "light"; tip = "已切换：冰透凝霜"; portalTheme = "light"
         case "light":
-            next = "dark"; tip = "已切换：曜夜光场（已同步车机）"; portalTheme = "dark"
+            next = "dark"; tip = "已切换：曜夜光场"; portalTheme = "dark"
         case "dark":
-            next = "amoled"; tip = "已切换：纯黑 LTPO（已同步车机）"; portalTheme = "amoled"
+            next = "amoled"; tip = "已切换：纯黑省电"; portalTheme = "amoled"
         case "amoled":
-            next = "system"; tip = "已切换：跟随系统深浅色"; portalTheme = systemIsDark ? "dark" : "light"
+            next = "system"; tip = "已切换：跟随系统"; portalTheme = systemIsDark ? "dark" : "light"
         default:
-            next = "frost"; tip = "已切换：雾影琉璃·高透毛玻璃（已同步车机）"; portalTheme = "frost"
+            next = "frost"; tip = "已切换：雾影琉璃"; portalTheme = "frost"
         }
         var updated = prefs
         updated.appTheme = next
@@ -172,15 +172,15 @@ public final class AppState: ObservableObject {
     public func sendPhotoFrameCommand(_ action: String) {
         JYHaptics.tick()
         guard isRunning else {
-            showToast("请先在「连接」页开启车机互联服务")
+            showToast("请先开启互联服务")
             return
         }
         server.sendPhotoFrameCommand(action)
         let tip: String
         switch action {
-        case "enter": tip = "已指令车机进入息屏相框"
-        case "next": tip = "已切换车机相框下一张"
-        default: tip = "已指令车机退出息屏相框"
+        case "enter": tip = "车机已进入息屏相框"
+        case "next": tip = "已切换下一张"
+        default: tip = "已退出息屏相框"
         }
         showToast(tip)
     }

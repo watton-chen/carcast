@@ -56,7 +56,7 @@ export const PHOTO_FRAME_LAYOUTS: ReadonlyArray<{ id: PhotoFrameLayout; label: s
   { id: 'gallery', label: '画廊双屏', desc: '左时钟 + 右无裁切相框（超宽屏首选）' },
   { id: 'full', label: '沉浸满屏', desc: '高清大图跨屏淡入淡出 + 底部微光时钟' },
   { id: 'pure', label: '极简纯图', desc: '零遮挡纯赏照片 + 右下角精致小时钟' },
-  { id: 'aod', label: '极暗 OLED', desc: '纯黑 LTPO 省电息屏 + 防烧屏漂移画窗' }
+  { id: 'aod', label: '极暗省电', desc: '纯黑省电息屏 + 防烧屏漂移画窗' }
 ];
 
 export const PHOTO_FRAME_INTERVALS: ReadonlyArray<{ sec: PhotoFrameIntervalSec; label: string }> = [
@@ -258,8 +258,8 @@ export class PhotoFrameController {
             <div class="pf-card-preset" id="pfCardPreset"></div>
             <div class="pf-card-empty" id="pfCardEmpty" style="display:none;">
               <span>${jyIcon('camera', 34)}</span>
-              <strong>在手机 JY Cast「座舱」批量导入照片或视频壁纸</strong>
-              <small>支持最多 30 个照片 / MP4 视频 / GIF 动态壁纸 · 竖图智能不裁切</small>
+              <strong>在手机 JY Cast「座舱」添加照片或视频</strong>
+              <small>最多支持 30 张照片与视频，竖图自动适配不裁切</small>
             </div>
           </div>
         </div>
@@ -273,7 +273,6 @@ export class PhotoFrameController {
             <div class="pf-date" id="pfDate">${formatDateLongCN()}</div>
             <div class="pf-meta-row">
               <span class="pf-meta-badge" id="pfCountBadge"></span>
-              <span class="pf-meta-badge pf-ltpo-badge">${jyIcon('shield', 14)}<span>LTPO 防烧屏</span></span>
             </div>
           </div>
 

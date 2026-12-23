@@ -29,7 +29,7 @@ public struct MediaLibraryTab: View {
                                 Text("已授权影音目录（\(appState.prefs.mediaRoots.count)）")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(palette.textPrimary)
-                                Text("支持 MP4 / MOV / MKV / FLAC / MP3 原画直放与 HTTP 206 拖拽进度")
+                                Text("支持 MP4 / MOV / MKV / FLAC / MP3 原画直放与拖拽进度")
                                     .font(.system(size: 11.5))
                                     .foregroundColor(palette.textSecondary)
                             }
@@ -87,7 +87,7 @@ public struct MediaLibraryTab: View {
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
-                            .background(Capsule().fill(LinearGradient(colors: [Color(red: 0.22, green: 0.74, blue: 0.97), Color(red: 0.31, green: 0.27, blue: 0.90)], startPoint: .leading, endPoint: .trailing)))
+                            .background(Capsule().fill(JYPalette.brandGradient))
                         }
                         .buttonStyle(.plain)
                     }

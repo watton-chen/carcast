@@ -67,8 +67,6 @@ const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" 
   <circle cx="512" cy="456" r="28" fill="#FFFFFF"/>
 </svg>`;
 
-const ARROW_SVG = jyIcon('arrowUpRight', 15);
-
 export class PortalView {
   private readonly opts: PortalViewOptions;
   private isActive = true;
@@ -490,10 +488,10 @@ export class PortalView {
       const topBar = document.createElement('div');
       topBar.className = 'cos-topbar';
       const hostLabel = info
-        ? `${info.deviceName} · ${info.casting ? (info.sourceName || '投屏运行中') : proReady ? '独立副屏与直达就绪' : '座舱互联在线'}`
+        ? `${info.deviceName} · ${info.casting ? '投屏中' : '已连接'}`
         : wsOk
-          ? '设备已连接'
-          : '正在连接手机...';
+          ? '已连接'
+          : '等待连接';
       const themeIcon =
         activeTheme === 'frost'
           ? jyIcon('sparkle', 16)
@@ -612,42 +610,34 @@ export class PortalView {
     const col = document.createElement('section');
     col.className = 'cos-left-pillar';
 
-    // 1) Flux 紧凑大时钟 + 宿主信息卡
+    // 1) 极简大时钟卡（去重复设备名小字与装饰旋转光球，保持呼吸感）
     const clockCard = document.createElement('div');
     clockCard.className = 'cos-flux-card';
-    const hostSub = info
-      ? `${info.deviceName} · ${proReady ? '内置 UID 2000 副屏直达' : androidAppsReady ? '原生车机直达就绪' : '60fps 纯局域网互联'}`
-      : '请保持车机与手机处于同一局域网';
     clockCard.innerHTML = `
       <div class="flux-row">
         <div class="flux-left">
           ${config.showClock ? `<div class="flux-time" id="heroFluxClock">${formatNow()}</div>` : ''}
           <div class="flux-date" id="heroFluxDate">${formatDateLongCN()}</div>
-          <div class="flux-host">${escapeHtml(hostSub)}</div>
-        </div>
-        <div class="flux-mini-orb">
-          <div class="flux-orb-ring"></div>
-          <div class="flux-orb-core">${BRAND_WING_SVG}</div>
         </div>
       </div>
     `;
     col.appendChild(clockCard);
 
     if (androidAppsReady) {
-      // 2) Android 端（免 Shizuku 可用！）：🧭 一键直达原生导航（高德 / 百度 DeepLink）
+      // 2) Android 端：快捷导航（回家 / 去公司 + 目的地搜索）
       const navCard = document.createElement('div');
       navCard.className = 'cos-nav-card';
-      const homeLabel = this.navShortcuts.home ? truncate(this.navShortcuts.home, 10) : '点此设置家的地址';
-      const workLabel = this.navShortcuts.work ? truncate(this.navShortcuts.work, 10) : '点此设置公司地址';
+      const homeLabel = this.navShortcuts.home ? truncate(this.navShortcuts.home, 10) : '未设置';
+      const workLabel = this.navShortcuts.work ? truncate(this.navShortcuts.work, 10) : '未设置';
       navCard.innerHTML = `
         <div class="pillar-card-head">
-          <span class="pillar-card-title">${jyIcon('compass', 17)}<span>原生车机导航</span></span>
-          <button class="pillar-ghost-btn" id="portalNavSettingsBtn">${jyIcon('tune', 15)}<span>地址</span></button>
+          <span class="pillar-card-title">${jyIcon('compass', 17)}<span>快捷导航</span></span>
+          <button class="pillar-ghost-btn" id="portalNavSettingsBtn">${jyIcon('tune', 15)}<span>设置</span></button>
         </div>
         <div class="nav-quick-grid">
           <button class="nav-shortcut-btn" id="portalNavHomeBtn">
             <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('home', 19)}</span>
-            <span class="nav-meta"><strong>导航回家</strong><small>${escapeHtml(homeLabel)}</small></span>
+            <span class="nav-meta"><strong>回家</strong><small>${escapeHtml(homeLabel)}</small></span>
           </button>
           <button class="nav-shortcut-btn" id="portalNavWorkBtn">
             <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#0284c7')}">${jyIcon('building', 19)}</span>
@@ -655,8 +645,8 @@ export class PortalView {
           </button>
         </div>
         <div class="nav-search-row">
-          <input class="nav-search-input" id="portalNavInput" type="text" placeholder="输入目的地，直接拉起高德/百度原生导航..." autocomplete="off" />
-          <button class="nav-go-btn" id="portalNavGoBtn">出发 →</button>
+          <input class="nav-search-input" id="portalNavInput" type="text" placeholder="搜索目的地..." autocomplete="off" />
+          <button class="nav-go-btn" id="portalNavGoBtn">出发</button>
         </div>
       `;
       col.appendChild(navCard);
@@ -680,7 +670,7 @@ export class PortalView {
       const submitNav = () => {
         const dest = navInput.value.trim();
         if (!dest) {
-          this.showToast('请输入目的地名称');
+          this.showToast('请输入目的地');
           return;
         }
         void this.triggerNativeNavigation(dest);
@@ -692,15 +682,15 @@ export class PortalView {
           submitNav();
         }
       });
+    }
 
-      // 3) Android 端（免 Shizuku 可用！）：高保真「黑胶唱臂」音乐空间卡片
-      // 4 态完整还原：01 未播放 / 02 暂无封面（黑胶旋转+唱臂入轨）/ 03 正在播放（封面+光环+唱臂）/ 04 已暂停（唱臂离轨）
-      const npCard = document.createElement('div');
-      npCard.id = 'portalVinylCard';
-      npCard.className = 'cos-now-card vinyl-card';
-      npCard.dataset.vinylState = 'idle';
-      npCard.dataset.hasCover = '0';
-      npCard.innerHTML = `
+    // 3) 统一高保真「黑胶唱臂」音乐卡片（Android 与 iOS 均展示，消除重复影院白卡）
+    const npCard = document.createElement('div');
+    npCard.id = 'portalVinylCard';
+    npCard.className = 'cos-now-card vinyl-card';
+    npCard.dataset.vinylState = 'idle';
+    npCard.dataset.hasCover = '0';
+    npCard.innerHTML = `
         <div class="vinyl-deck" aria-hidden="true">
           <svg class="vinyl-progress-svg" viewBox="0 0 136 136">
             <defs>
@@ -776,7 +766,7 @@ export class PortalView {
               <div class="vinyl-artist" id="portalNpArtist" style="display:none;"></div>
             </div>
             <div class="vinyl-vol-mini">
-              <button class="vinyl-audio-route-btn" id="portalVinylAudioBtn" title="切换车机出声 / 手机蓝牙">${jyIcon('volMute', 14)}<span>手机·蓝牙</span></button>
+              <button class="vinyl-audio-route-btn" id="portalVinylAudioBtn" title="切换车机出声 / 蓝牙">${jyIcon('volMute', 14)}<span>手机·蓝牙</span></button>
               <button class="vinyl-vol-btn" data-np-key="VOL_DOWN" title="音量减">${jyIcon('volDown', 15)}</button>
               <button class="vinyl-vol-btn" data-np-key="VOL_UP" title="音量加">${jyIcon('volUp', 15)}</button>
             </div>
@@ -789,44 +779,20 @@ export class PortalView {
           </div>
         </div>
       `;
-      col.appendChild(npCard);
+    col.appendChild(npCard);
 
-      npCard.querySelectorAll<HTMLButtonElement>('[data-np-key]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const code = btn.dataset.npKey as PhotoFrameMediaKey | undefined;
-          if (!code) return;
-          this.dispatchMediaKey(code);
-        });
+    npCard.querySelectorAll<HTMLButtonElement>('[data-np-key]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.npKey as PhotoFrameMediaKey | undefined;
+        if (!code) return;
+        this.dispatchMediaKey(code);
       });
-      npCard.querySelector('#portalVinylAudioBtn')?.addEventListener('click', () => {
-        void this.handleQuickAudioRouteToggle();
-      });
-    } else {
-      // 标准模式：突出原生 60fps 本地影院与无损音乐台（无需投屏！）
-      const cinemaCard = document.createElement('div');
-      cinemaCard.className = 'cos-media-hero cos-media-pillar';
-      cinemaCard.innerHTML = `
-        <div class="card-head">
-          <div class="card-icon-squircle jy-tinted-box" style="${buildIconSquircleStyle('#10b981')}">${jyIcon('media', 26)}</div>
-          <span class="card-tag">60fps 硬件直解</span>
-        </div>
-        <div class="media-hero-mid">
-          <div class="card-title">本地车机影院 & 音乐台</div>
-          <div class="card-sub">原画直放 · 断点续播 · 倍速切换 · 大封面无损连播</div>
-        </div>
-        <div class="media-hero-foot">
-          <div class="hero-specs">
-            <span class="spec-pill">MP4 / MKV</span>
-            <span class="spec-pill">FLAC / MP3</span>
-          </div>
-          <span class="cos-soft-btn">进入影音 →</span>
-        </div>
-      `;
-      cinemaCard.addEventListener('click', () => this.opts.navigate('/media'));
-      col.appendChild(cinemaCard);
-    }
+    });
+    npCard.querySelector('#portalVinylAudioBtn')?.addEventListener('click', () => {
+      void this.handleQuickAudioRouteToggle();
+    });
 
-    // 4) 常驻挂载但按需显隐的「正在投屏」控制条（空闲时 display:none，开始/停止投屏原地显隐零重建！）
+    // 4) 常驻挂载但按需显隐的「正在投屏」控制条
     const isLive = Boolean(info?.casting);
     const castMini = document.createElement('div');
     castMini.id = 'portalCastMiniCard';
@@ -836,14 +802,14 @@ export class PortalView {
       <div class="cast-mini-left" id="portalEnterCastArea">
         <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
         <div class="cast-mini-text">
-          <div class="cast-mini-title" id="portalCastMiniTitle">LIVE · ${escapeHtml(info?.sourceName || '投屏运行中')}</div>
-          <div class="cast-mini-sub" id="portalCastMiniSub">点击立即切入 60fps 画面</div>
+          <div class="cast-mini-title" id="portalCastMiniTitle">${escapeHtml(info?.sourceName || '正在投屏')}</div>
+          <div class="cast-mini-sub" id="portalCastMiniSub">点击返回投屏画面</div>
         </div>
       </div>
       <div class="cast-mini-actions">
-        <button class="cast-mini-audio" id="portalCastAudioBtn" title="一键切换车机出声 / 蓝牙">${jyIcon('volMute', 15)}</button>
-        <button class="cast-mini-stop" id="portalStopVirtualBtn" style="display:${info?.virtualMode && proReady ? 'inline-flex' : 'none'};" title="关闭后台虚拟副屏省电">${jyIcon('stop', 16)}</button>
-        <button class="cast-mini-go" id="portalEnterCastBtn">观看 →</button>
+        <button class="cast-mini-audio" id="portalCastAudioBtn" title="切换车机出声 / 蓝牙">${jyIcon('volMute', 15)}</button>
+        <button class="cast-mini-stop" id="portalStopVirtualBtn" style="display:${info?.virtualMode && proReady ? 'inline-flex' : 'none'};" title="关闭副屏">${jyIcon('stop', 16)}</button>
+        <button class="cast-mini-go" id="portalEnterCastBtn">查看</button>
       </div>
     `;
     col.appendChild(castMini);
@@ -881,14 +847,14 @@ export class PortalView {
       <div class="stage-head">
         <div class="stage-tabs" id="portalStageTabs">
           <span class="stage-tab-slider" id="portalStageTabSlider" aria-hidden="true"></span>
-          <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">${jyIcon('sparkle', 16)}<span>精选</span></button>
-          <button class="stage-tab ${this.stageTab === 'apps_music' ? 'active' : ''}" data-stage-tab="apps_music">${jyIcon('music', 16)}<span>原生与音乐</span></button>
-          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">${jyIcon('globe', 16)}<span>影院与站点</span></button>
+          <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">${jyIcon('sparkle', 16)}<span>常用</span></button>
+          <button class="stage-tab ${this.stageTab === 'apps_music' ? 'active' : ''}" data-stage-tab="apps_music">${jyIcon('music', 16)}<span>应用</span></button>
+          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">${jyIcon('globe', 16)}<span>影音</span></button>
         </div>
         <div class="stage-head-right" id="portalStageControls" style="display:${proReady && this.stageTab === 'apps_music' ? 'flex' : 'none'};">
           ${proReady ? `
-            <div class="stage-dpi-pills" title="虚拟副屏布局密度">
-              <button class="stage-dpi-btn ${dpiVal === 180 ? 'active' : ''}" data-portal-dpi="180">平板</button>
+            <div class="stage-dpi-pills" title="副屏画面大小">
+              <button class="stage-dpi-btn ${dpiVal === 180 ? 'active' : ''}" data-portal-dpi="180">紧凑</button>
               <button class="stage-dpi-btn ${dpiVal === 200 ? 'active' : ''}" data-portal-dpi="200">标准</button>
               <button class="stage-dpi-btn ${dpiVal === 240 ? 'active' : ''}" data-portal-dpi="240">大字</button>
             </div>
@@ -1150,8 +1116,8 @@ export class PortalView {
     const webHead = document.createElement('div');
     webHead.className = 'stage-sec-head';
     webHead.innerHTML = `
-      <span class="jy-inline-label">${jyIcon('music', 16)}<span>常用音乐与影院</span></span>
-      <button class="pillar-ghost-btn" id="portalSeeMusicHubBtn">更多 →</button>
+      <span class="jy-inline-label">${jyIcon('music', 16)}<span>音乐与影音</span></span>
+      <button class="pillar-ghost-btn" id="portalSeeMusicHubBtn">全部</button>
     `;
     webHead.querySelector('#portalSeeMusicHubBtn')?.addEventListener('click', () => {
       const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'apps_music');
@@ -1163,16 +1129,16 @@ export class PortalView {
 
     const webGrid = document.createElement('div');
     webGrid.className = 'cos-web-cards-grid';
-    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[1])); // 网易云音乐网页版
-    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[2])); // QQ音乐网页版
-    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[3])); // Apple Music 网页版
+    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[1])); // 网易云音乐
+    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[2])); // QQ音乐
+    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[3])); // Apple Music
     webGrid.appendChild(
       this.buildNativeWebCard({
         icon: 'film',
         color: '#10b981',
-        tag: '60fps 影院',
-        title: '本地车机影院',
-        subtitle: 'MP4/MKV 原画断点续播',
+        tag: '',
+        title: '本地影院',
+        subtitle: '手机视频直接播放',
         onClick: () => this.opts.navigate('/media?filter=video')
       })
     );
@@ -1237,10 +1203,10 @@ export class PortalView {
     return this.buildNativeWebCard({
       icon: m.icon,
       color: m.color,
-      tag: isRunningBg ? '后台播歌中' : m.embeddable ? '沉浸嵌入' : m.tag,
+      tag: isRunningBg ? '播放中' : '',
       tagLive: isRunningBg,
-      title: m.title,
-      subtitle: isRunningBg ? '点击秒回播放器（后台音频不中断）' : m.subtitle,
+      title: m.title.replace(/网页版$/, ''),
+      subtitle: isRunningBg ? '点此回到播放器' : m.subtitle,
       onClick: () => {
         if (m.embeddable) {
           this.openEmbeddedWebShell(m.id, m.title, m.url);
@@ -1260,18 +1226,18 @@ export class PortalView {
       <div class="cos-modal-card">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title jy-inline-label">${jyIcon('soda', 20)}<span>汽水音乐车机端使用方案</span></div>
-            <div class="cos-modal-sub">经 2032×960 实测：抖音汽水音乐官网目前仅为客户端下载页，暂未提供网页在线播放器</div>
+            <div class="cos-modal-title jy-inline-label">${jyIcon('soda', 20)}<span>汽水音乐收听方式</span></div>
+            <div class="cos-modal-sub">汽水音乐暂不支持网页直接播放，可通过以下方式收听</div>
           </div>
           <button class="cast-pop-close" id="sodaCloseBtn" aria-label="关闭">✕</button>
         </div>
         <div class="cos-modal-body">
-          <p><strong>推荐方案 1（最佳原生横屏体验）：</strong>在手机安装官方<strong>「汽水音乐车载版」</strong>（包名 <code>com.luna.music.car</code>，官网直接提供「车载版」下载），开启 JY Cast 高级模式后，主屏点击即可后台自动拉起原生横屏界面，且左侧音乐卡实时同步歌名与切歌！</p>
-          <p><strong>推荐方案 2（免安装零投屏听歌）：</strong>可直接使用已实测可用的<strong>网易云音乐网页版</strong>（带底部完整播控条）、<strong>QQ音乐网页版</strong>或内置<strong>本地无损音乐台</strong>。</p>
+          <p><strong>方式 1：</strong>在手机安装「汽水音乐车载版」，即可在车机直接打开横屏界面并在左侧切歌。</p>
+          <p><strong>方式 2：</strong>直接使用网易云音乐、QQ音乐或本地音乐台。</p>
         </div>
         <div class="cos-modal-actions" style="gap:10px;flex-wrap:wrap;">
-          <button class="btn" id="sodaGoNeteaseBtn">打开网易云网页版</button>
-          <button class="btn" id="sodaGoOfficialBtn">访问汽水音乐官网 ↗</button>
+          <button class="btn" id="sodaGoNeteaseBtn">打开网易云音乐</button>
+          <button class="btn" id="sodaGoOfficialBtn">前往汽水音乐官网</button>
           <button class="cos-primary-btn" id="sodaOkBtn" style="height:44px;padding:0 22px;font-size:14px;">知道了</button>
         </div>
       </div>
@@ -1343,7 +1309,7 @@ export class PortalView {
   private buildNativeWebCard(opts: {
     icon: JiyueIconName;
     color: string;
-    tag: string;
+    tag?: string;
     tagLive?: boolean;
     title: string;
     subtitle: string;
@@ -1351,17 +1317,20 @@ export class PortalView {
   }): HTMLElement {
     const card = document.createElement('div');
     card.className = 'cos-web-card';
+    // 仅在真正有实时状态（如「播放中」）时展示状态徽章，彻底消除装饰角标与冗余箭头
+    const liveBadge = opts.tagLive && opts.tag
+      ? `<span class="card-tag live">${escapeHtml(opts.tag)}</span>`
+      : '';
     card.innerHTML = `
       <div class="card-head">
         <div class="card-icon-squircle sm jy-tinted-box" style="${buildIconSquircleStyle(opts.color)}">${jyIcon(opts.icon, 23)}</div>
-        <span class="card-tag ${opts.tagLive ? 'live' : ''}">${escapeHtml(opts.tag)}</span>
+        ${liveBadge}
       </div>
       <div class="mini-card-foot">
         <div style="min-width:0;">
           <div class="web-card-title">${escapeHtml(opts.title)}</div>
           <div class="web-card-sub">${escapeHtml(opts.subtitle)}</div>
         </div>
-        <span class="mini-arrow">${ARROW_SVG}</span>
       </div>
     `;
     card.addEventListener('click', opts.onClick);
@@ -1662,29 +1631,27 @@ export class PortalView {
     const overlay = document.createElement('div');
     overlay.id = 'carcastAboutModal';
     overlay.className = 'cos-modal-backdrop';
-    const secStatus = info?.pinRequired ? '已开启 6 位局域网访问安全码' : '局域网直连（可在手机端开启安全码）';
+    const secStatus = info?.pinRequired ? '已开启 6 位访问安全码' : '本地直连';
     const fixedUrlLine = info?.fixedUrl
-      ? `<p><strong>固定收藏地址：</strong><code>${escapeHtml(info.fixedUrl)}</code>${info.hotspotActive ? '（个人热点固定网关，永不变化）' : '（mDNS 局域网固定域名，收藏一次即可复用）'}</p>`
+      ? `<p><strong>固定网址：</strong><code>${escapeHtml(info.fixedUrl)}</code>（加入收藏后无需重复输入）</p>`
       : '';
     const ipFallbackLine = info?.ips?.length
-      ? `<p><strong>当前直连 IP：</strong><code>http://${escapeHtml(info.ips[0])}:${info.port}</code></p>`
+      ? `<p><strong>当前地址：</strong><code>http://${escapeHtml(info.ips[0])}:${info.port}</code></p>`
       : '';
     overlay.innerHTML = `
       <div class="cos-modal-card">
         <div class="cos-modal-head">
           <div>
             <div class="cos-modal-title">JY Cast · v${escapeHtml(info?.version || WEB_APP_VERSION)}</div>
-            <div class="cos-modal-sub">车机互联座舱 · 纯局域网直连，不上传云端</div>
+            <div class="cos-modal-sub">全程本地直连，不上传云端</div>
           </div>
           <button class="cast-pop-close" id="aboutCloseBtn" aria-label="关闭">✕</button>
         </div>
         <div class="cos-modal-body">
           ${fixedUrlLine}
           ${ipFallbackLine}
-          <p><strong>连接安全：</strong>${escapeHtml(secStatus)}</p>
-          <p><strong>使用提示：</strong>日常影音、音乐与快捷导航可直接在座舱主屏使用；投屏页的悬浮条支持自由拖动并自动吸附屏幕四边。</p>
-          <p><strong>行车安全须知：</strong>车辆行驶期间，驾驶员严禁操作投屏、触摸反控、浏览网页或观看视频，请仅在安全驻车或由副驾/后排操作。</p>
-          <p><strong>隐私与开源声明：</strong>本软件零云端服务器、零第三方统计 SDK，遵循《隐私政策》《用户服务协议》及开源许可。</p>
+          <p><strong>连接保护：</strong>${escapeHtml(secStatus)}</p>
+          <p><strong>安全提示：</strong>行车期间请勿操作屏幕，请由副驾或驻车时使用。</p>
         </div>
         <div class="cos-modal-actions">
           <button class="cos-primary-btn" id="aboutOkBtn" style="height:44px;padding:0 24px;font-size:14px;">关闭</button>
@@ -1721,9 +1688,9 @@ export class PortalView {
       if (blocked) {
         this.showToast('已切到车机出声，请再轻点屏幕以解锁浏览器音频');
       } else if (info?.platform !== 'ios' && !this.isProReady() && info?.casting && !info?.virtualMode) {
-        this.showToast('已切到车机出声（未开 UID 2000 时如手机同时出声，建议开启 UID 2000 或走蓝牙）');
+        this.showToast('已切到车机出声（如手机同时发声，可开启副屏能力或改走蓝牙）');
       } else {
-        this.showToast('已切换：车机网页出声（跨主页/相框持续保活）');
+        this.showToast('已切换：车机出声');
       }
     } else {
       this.showToast('已切换：手机 / 车载蓝牙输出');
@@ -1846,10 +1813,10 @@ export class PortalView {
     if (fluidDot) fluidDot.className = dotClass;
     if (fluidHost) {
       fluidHost.textContent = info
-        ? `${info.deviceName} · ${isLive ? (info.sourceName || '投屏运行中') : proReady ? '独立副屏与直达就绪' : '座舱互联在线'}`
+        ? `${info.deviceName} · ${isLive ? '投屏中' : '已连接'}`
         : wsOk
-          ? '设备已连接'
-          : '正在连接手机...';
+          ? '已连接'
+          : '等待连接';
     }
     if (fluidCta) {
       fluidCta.style.display = isLive ? 'inline-flex' : 'none';

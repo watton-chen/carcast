@@ -21,21 +21,21 @@
 
 > **隐私承诺**：100% 本地局域网点对点直连，**零云端服务器、零账号体系、零第三方统计 SDK、零数据外传**。
 
-## 实景界面预览（`2032×960` 车机宽屏实测）
+## 实景界面预览（`2032×960` 车机宽屏实测 · v2.0.0）
 
-| 曜夜光场 · 底部实时壁纸预览条 | 冰透凝霜 · 浅色座舱模式 |
+| 曜夜光场 · 扁平化透明舞台 | 冰透凝霜 · 浅色座舱模式 |
 | :---: | :---: |
-| ![深色座舱与壁纸预览条](docs/screenshots/portal-dark.png) | ![浅色冰透凝霜座舱](docs/screenshots/portal-light.png) |
+| ![深色座舱](docs/screenshots/portal-dark.png) | ![浅色冰透凝霜座舱](docs/screenshots/portal-light.png) |
 
 <div align="center">
-  <img src="docs/screenshots/photoframe-controls.png" alt="息屏相框与底部防白条避让控制栏" width="82%" />
+  <img src="docs/screenshots/photoframe-controls.png" alt="息屏相框与底部控制栏" width="82%" />
   <br />
-  <sub>息屏相框模式（LTPO 防烧屏微移 + 底部控制栏主动避让车机原生白条）</sub>
+  <sub>息屏相框模式（纯净防烧屏微移 + 底部控制栏主动避让车机原生白条）</sub>
 </div>
 
 ---
 
-## 核心特性（v1.17.0）
+## 核心特性（v2.0.0）
 
 ### 0. 纯局域网固定访问网址（Android + iOS 收藏一次不再变）
 - **Android 端**：内置轻量级纯 Kotlin mDNS 应答器（`jycast.local`），切热点或重连车机 Wi-Fi 自动刷新，车机浏览器永久收藏 **`http://jycast.local:8889`**。
@@ -52,13 +52,13 @@
 - **真·物理熄屏防烧屏 & 零回音内录**：投屏期间可关闭手机屏幕供电降发热，并支持 Display 级触控注入、免重复录屏弹窗与 48kHz `REMOTE_SUBMIX` 系统音频直采。
 
 ### 3. 光场流体座舱、交互叠层壁纸与息屏相框
-- **4 套双端实时同步主题**：`雾影琉璃（毛玻璃）`、`冰透凝霜（浅色）`、`曜夜光场（深色）`、`纯黑 LTPO（护屏节能）`，针对车机 WebView 强制反色与底部手势白条做专项适配。
+- **4 套双端实时同步主题**：`雾影琉璃`、`冰透凝霜`、`曜夜光场`、`纯黑省电`，三端统一极越紫设计语言与扁平化清透光场舞台，针对车机 WebView 强制反色与底部手势白条做专项适配。
 - **独立交互叠层 + 3D 车模**：静态图 / MP4 / GIF 动态底图之上可自由叠加 **WebGL 雨雾擦屏**、**流体极光**、**5 风格 RGB 音乐律动灯条**、**Three.js PBR 极越 07 / 01 3D 车模（支持自定义 `.glb` 导入）** 与 **沙箱 HTML 活壁纸**。
 - **本地影院 & 无损音乐台**：内置 HTTP `206 Partial Content` Range 流媒体直解引擎，拖动秒开 MP4/MKV/FLAC，支持方向盘切歌与无边框保活网页音乐壳。
 
 ### 4. 旗舰级手机端体验
-- **3-Tab 渐进式交互**：`连接 ↔ 座舱 ↔ 设置` 支持 `HorizontalPager` 1:1 跟手横划、线性马达清脆震动反馈、折叠屏展开双栏自适应；
-- **单行清爽列表 + 长按浮动 Tips**：全页副标题零 `...` 截断，长按任意功能项、开关或快捷按钮即可弹出就近自动避让边界的完整说明气泡。
+- **4 步交互式新手引导**：首次启动即可在热点/Wi-Fi 固定网址与四套车机座舱实时缩略预览中完成配置；
+- **3-Tab 渐进式交互**：`连接 ↔ 座舱 ↔ 设置` 支持 1:1 跟手横划、触觉反馈、折叠屏自适应，低频项按需展开，长按任意开关可查看完整 Tips。
 
 ---
 
@@ -101,8 +101,8 @@ flowchart LR
 
 ### 终端用户（3 步开用）
 1. 前往 **[Releases](https://github.com/watton-chen/carcast/releases/latest)** 下载对应安装包：
-   - **Android（Android 10+，`arm64-v8a`）**：直接安装 `JYCast-v1.17.0-release.apk`。
-   - **iOS（iOS 16+）**：下载 `JYCast-v1.17.0-ios-unsigned.ipa`，通过 AltStore / SideStore / TrollStore / Xcode 签名安装。
+   - **Android（Android 10+，`arm64-v8a`）**：直接安装 `JYCast-v2.0.0-release.apk`。
+   - **iOS（iOS 16+）**：下载 `JYCast-v2.0.0-ios-unsigned.ipa`，通过 AltStore / SideStore / TrollStore / Xcode 签名安装。
 2. 手机开启 **个人热点** 让车机连接（或手机与车机连入同一 Wi-Fi）。
 3. 打开 **JY Cast** 启动服务，在车机浏览器收藏固定地址即可永久复用：
    - **Android**：`http://jycast.local:8889`（老车机若不支持 `.local` 可用手机端显示的直连 IP）。

@@ -30,7 +30,7 @@ public struct NetworkSnapshot: Equatable, Sendable {
         if hotspotActive {
             return "热点固定网址 · 永不变"
         }
-        return "Bonjour 固定域名 · 收藏复用"
+        return "固定网址 · 收藏一次不再变"
     }
 
     public var directIPURL: String {
