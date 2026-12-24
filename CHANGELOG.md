@@ -2,6 +2,17 @@
 
 本项目遵循 [语义化版本 2.0.0](https://semver.org/lang/zh-CN/)。
 
+## [2.1.1] - 2026-12-24（Build 2101 · 修复原厂手车互联握手卡死无画面与重连断流）
+
+### 关键修复
+- **修复 OPPO Car+ 等原厂车联握手停在 `HU_STATISTIC_INFO` 后不出画的根因**：
+  - 1:1 对齐 CarMode 3.7 线协议格式：`HU_STATISTIC_INFO (0x18027)` 修正为 `field 3 = 9`（无线/本地连接类型）并补齐 `field 5 = 1, field 6 = 0, field 7 = 0` 与每次会话唯一 ID；`HU_INFO` 统一上报 `receiverSdk = "33"` 避免 Android 17 (API 37) 触发原厂高版本校验。
+  - 1:1 修正 `HU_FEATURE_CONFIG_RESPONSE (0x18052)` 的 Protobuf 结构为 `field 1 = 2`（计数）+ `repeated field 2`（`CONTENT_ENCRYPTION` / `DISABLE_RESOLUTION_OPTION`），彻底打通 RSA-2048/AES-128 加密与视频编码器启动。
+- **首帧 IDR 瞬时缓存与重连防断流**：
+  - 缓存最新 IDR 关键帧，车机浏览器建立 WebRTC 连接后立即重放并叠加向原厂请求新关键帧，即便手机车联处于静止画面也能毫秒级首帧上屏。
+  - 浏览器点击「重新连接」或首次进入 `/carlink` 时，若原厂车联已在运行则仅重连 WebRTC 通道，不再杀掉现有会话触发后台拉起拦截；竖屏浏览器视口（如 `1080×2075`）不再误缩放为 `1088×1088` 正方形分辨率，始终保持车机横屏比例。
+- **WebRTC 对齐与观测增强**：`CarLinkRtcPeer` 补齐 `MTU=1280` / `MaxMessageSize=4096` 与首帧音视频推流诊断日志，并修正双指多点触控 Protobuf 字段编号。
+
 ## [2.1.0] - 2026-12-24（Build 2100 · 原厂手车互联模块：5 大品牌直连 + 零转码 H.264 + Opus RED 零爆音）
 
 ### 全新「原厂手车互联」模块（Android 宿主机 + 车机 Web `/carlink`）

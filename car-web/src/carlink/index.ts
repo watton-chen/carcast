@@ -130,8 +130,8 @@ export class CarLinkView {
 
     shell.querySelector('#clBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     shell.querySelector('#carlinkBackFromOverlayBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
-    shell.querySelector('#carlinkRetryBtn')?.addEventListener('click', () => void this.reconnectWebRtc(true));
-    shell.querySelector('#clReconnectBtn')?.addEventListener('click', () => void this.reconnectWebRtc(true));
+    shell.querySelector('#carlinkRetryBtn')?.addEventListener('click', () => void this.smartReconnect());
+    shell.querySelector('#clReconnectBtn')?.addEventListener('click', () => void this.smartReconnect());
     shell.querySelector('#carlinkCompatBtn')?.addEventListener('click', () => this.enterCompatMode());
     shell.querySelector('#clDisconnectBtn')?.addEventListener('click', () => void this.disconnectAndExit());
 
@@ -166,11 +166,18 @@ export class CarLinkView {
       // non-fatal
     }
 
-    await this.pollStateOnce();
+    const st = await this.pollStateOnce();
     if (this.destroyed) return;
 
     this.stateTimer = window.setInterval(() => void this.pollStateOnce(), 2500);
-    await this.reconnectWebRtc(false);
+    await this.reconnectWebRtc(!st?.active);
+  }
+
+  private async smartReconnect(): Promise<void> {
+    const st = await this.pollStateOnce();
+    if (this.destroyed) return;
+    const shouldStart = !st?.active || (st.stage !== 'streaming' && st.stage !== 'handshaking');
+    await this.reconnectWebRtc(shouldStart);
   }
 
   private async pollStateOnce(): Promise<CarLinkStateDTO | null> {

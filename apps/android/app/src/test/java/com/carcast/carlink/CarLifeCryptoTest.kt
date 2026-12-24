@@ -48,4 +48,22 @@ class CarLifeCryptoTest {
         val decrypted = crypto.inbound(encrypted)
         assertArrayEquals(payload, decrypted)
     }
+
+    @Test
+    fun statisticInfoAndFeatureConfigMatchCarModeWireFormat() {
+        val statBytes = CarLifeLoopbackSession.buildStatisticInfo("com.carcast.android-test", "2.1.1")
+        val stat = CarLifeProtocol.parseProto(statBytes)
+        org.junit.Assert.assertEquals("com.carcast.android-test", CarLifeProtocol.protoString(stat, 1))
+        org.junit.Assert.assertEquals("2.1.1", CarLifeProtocol.protoString(stat, 2))
+        org.junit.Assert.assertEquals(9L, CarLifeProtocol.protoInt(stat, 3))
+        org.junit.Assert.assertEquals("29316498", CarLifeProtocol.protoString(stat, 4))
+        org.junit.Assert.assertEquals(1L, CarLifeProtocol.protoInt(stat, 5))
+        org.junit.Assert.assertEquals(0L, CarLifeProtocol.protoInt(stat, 6))
+        org.junit.Assert.assertEquals(0L, CarLifeProtocol.protoInt(stat, 7))
+
+        val featBytes = CarLifeLoopbackSession.buildFeatureConfigResponse()
+        val feat = CarLifeProtocol.parseProto(featBytes)
+        org.junit.Assert.assertEquals(2L, CarLifeProtocol.protoInt(feat, 1))
+        org.junit.Assert.assertNotNull(feat[2]?.bytes)
+    }
 }

@@ -1003,7 +1003,7 @@ class CarCastServerService : Service() {
                         _detectedCarViewport.value = vw to vh
                     }
                     syncCarLinkPrefsFromStore()
-                    val outcome = carLinkController.start(vw, vh, launchOemApp = true)
+                    val outcome = carLinkController.start(vw, vh, launchOemApp = true, forceRestart = false)
                     call.respondText(
                         """{"ok":${outcome.launched},"summary":${json.encodeToString(outcome.summary)},"state":${json.encodeToString(carLinkController.state.value)}}""",
                         ContentType.Application.Json

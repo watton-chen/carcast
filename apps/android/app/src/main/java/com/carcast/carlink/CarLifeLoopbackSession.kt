@@ -7,6 +7,7 @@ import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -123,9 +124,8 @@ class CarLifeLoopbackSession(
                 1 to actionCode.toLong(),
                 2 to x0.toLong(),
                 3 to y0.toLong(),
-                8 to x1.toLong(),
-                9 to y1.toLong(),
-                10 to 2L,
+                4 to x1.toLong(),
+                5 to y1.toLong(),
             )
         } else {
             CarLifeProtocol.fields(
@@ -287,20 +287,9 @@ class CarLifeLoopbackSession(
             CarLifeProtocol.MSG_MD_FEATURE_CONFIG_REQUEST -> {
                 if (!featureSent) {
                     featureSent = true
-                    val item1 = CarLifeProtocol.join(
-                        CarLifeProtocol.textField(1, "CONTENT_ENCRYPTION"),
-                        CarLifeProtocol.fields(2 to 1L),
-                    )
-                    val item2 = CarLifeProtocol.join(
-                        CarLifeProtocol.textField(1, "DISABLE_RESOLUTION_OPTION"),
-                        CarLifeProtocol.fields(2 to 1L),
-                    )
-                    val resp = CarLifeProtocol.join(
-                        CarLifeProtocol.bytesField(1, item1),
-                        CarLifeProtocol.bytesField(1, item2),
-                    )
+                    val resp = buildFeatureConfigResponse()
                     sendCmd(CarLifeProtocol.MSG_HU_FEATURE_CONFIG_RESPONSE, resp, encrypt = false)
-                    LogBook.i("CARLINK-CLI", "Sent HU_FEATURE_CONFIG_RESPONSE (CONTENT_ENCRYPTION=1)")
+                    LogBook.i("CARLINK-CLI", "Sent HU_FEATURE_CONFIG_RESPONSE (cnt=2, CONTENT_ENCRYPTION=1)")
                 }
             }
             CarLifeProtocol.MSG_MD_RSA_PUBLIC_KEY_REQUEST -> {
@@ -359,7 +348,9 @@ class CarLifeLoopbackSession(
                 listener.onReceiverHomeRequested()
             }
             CarLifeProtocol.MSG_MD_PHONE_IDLE, CarLifeProtocol.MSG_MD_MIC_RECORD_END -> Unit
-            else -> Unit
+            else -> {
+                LogBook.i("CARLINK-CLI", "Peer CMD ${CarLifeProtocol.hex(frame.id)} (${body.size}B, state=$handshakeState)")
+            }
         }
     }
 
@@ -368,20 +359,54 @@ class CarLifeLoopbackSession(
             CarLifeProtocol.textField(1, "Android"),
             CarLifeProtocol.textField(4, "JY Cast"),
             CarLifeProtocol.textField(14, "Independent local video receiver"),
-            CarLifeProtocol.textField(20, Build.VERSION.SDK_INT.toString()),
+            CarLifeProtocol.textField(20, "33"),
         )
         sendCmd(CarLifeProtocol.MSG_HU_INFO, huInfo, encrypt = false)
 
-        val devChannel = "29" + String.format(Locale.ROOT, "%06d", 328316498 % 1_000_000)
-        val statInfo = CarLifeProtocol.join(
-            CarLifeProtocol.textField(1, "com.carcast.android-local"),
-            CarLifeProtocol.textField(2, "2.1.0"),
-            CarLifeProtocol.fields(3 to 1L),
-            CarLifeProtocol.textField(4, devChannel),
-            CarLifeProtocol.fields(5 to 1L),
+        val statInfo = buildStatisticInfo(
+            sessionId = "com.carcast.android-${UUID.randomUUID()}",
+            appVersion = "2.1.1",
         )
         sendCmd(CarLifeProtocol.MSG_HU_STATISTIC_INFO, statInfo, encrypt = false)
         handshakeState = HandshakeState.WAIT_KEY
+    }
+
+    companion object {
+        private val DEVELOPMENT_CHANNEL: String =
+            "29" + String.format(Locale.ROOT, "%06d", 0x1391B652 % 1_000_000)
+
+        /**
+         * 构造 1:1 对齐 CarMode 3.7 的 HU_STATISTIC_INFO (0x00018027)：
+         * field 3 = 9 (无线/本地连接类型), field 5 = 1, field 6 = 0, field 7 = 0。
+         */
+        fun buildStatisticInfo(sessionId: String, appVersion: String): ByteArray =
+            CarLifeProtocol.join(
+                CarLifeProtocol.textField(1, sessionId),
+                CarLifeProtocol.textField(2, appVersion),
+                CarLifeProtocol.fields(3 to 9L),
+                CarLifeProtocol.textField(4, DEVELOPMENT_CHANNEL),
+                CarLifeProtocol.fields(5 to 1L, 6 to 0L, 7 to 0L),
+            )
+
+        /**
+         * 构造 1:1 对齐 CarMode 3.7 的 HU_FEATURE_CONFIG_RESPONSE (0x00018052)：
+         * field 1 = cnt (2), repeated field 2 = CarlifeFeatureConfig。
+         */
+        fun buildFeatureConfigResponse(): ByteArray {
+            val item1 = CarLifeProtocol.join(
+                CarLifeProtocol.textField(1, "CONTENT_ENCRYPTION"),
+                CarLifeProtocol.fields(2 to 1L),
+            )
+            val item2 = CarLifeProtocol.join(
+                CarLifeProtocol.textField(1, "DISABLE_RESOLUTION_OPTION"),
+                CarLifeProtocol.fields(2 to 1L),
+            )
+            return CarLifeProtocol.join(
+                CarLifeProtocol.fields(1 to 2L),
+                CarLifeProtocol.bytesField(2, item1),
+                CarLifeProtocol.bytesField(2, item2),
+            )
+        }
     }
 
     private fun maybeRequestVideo() {

@@ -92,6 +92,8 @@ class CarLinkRtcPeer(
     private var audioTimestamp48k = 0L
     private var lastVideoSrMs = 0L
     private var lastAudioSrMs = 0L
+    private var sentFirstVideoLog = false
+    private var sentFirstAudioLog = false
     private var pumpThread: Thread? = null
 
     init {
@@ -105,6 +107,8 @@ class CarLinkRtcPeer(
             .withEnableIceTcp(true)
             .withForceMediaTransport(true)
             .withDisableAutoNegotiation(true)
+            .withMtu(1280)
+            .withMaxMessageSize(4096)
 
         peer = PeerConnection.createPeer(cfg)
 
@@ -250,6 +254,10 @@ class CarLinkRtcPeer(
                             isKeyFrame = vItem.unit.isKeyFrame,
                             rtpTimestamp90k = rtpTs90k,
                         )
+                        if (!sentFirstVideoLog) {
+                            sentFirstVideoLog = true
+                            LogBook.i("CARLINK-RTC", "Peer $id pushed first H.264 access unit (key=${vItem.unit.isKeyFrame}, nals=${vItem.unit.nals.size})")
+                        }
                         if (nowMs - lastVideoSrMs >= 1000L) {
                             lastVideoSrMs = nowMs
                             h264Rtp.sendSenderReport(nowMs, rtpTs90k)
@@ -266,6 +274,10 @@ class CarLinkRtcPeer(
                     val opus = audioQueue.poll()
                     if (opus != null) {
                         opusRtp.sendFrame(opus, audioTimestamp48k)
+                        if (!sentFirstAudioLog) {
+                            sentFirstAudioLog = true
+                            LogBook.i("CARLINK-RTC", "Peer $id pushed first Opus audio frame (${opus.size}B, red=$redNegotiated)")
+                        }
                         audioTimestamp48k = (audioTimestamp48k + 960L) and 0xFFFFFFFFL
                         if (nowMs - lastAudioSrMs >= 1000L) {
                             lastAudioSrMs = nowMs

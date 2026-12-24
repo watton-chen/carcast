@@ -50,6 +50,7 @@ class CarLinkController(
     }
 
     private val activePeer = AtomicReference<CarLinkRtcPeer?>(null)
+    private val lastKeyFrame = AtomicReference<AvcAccessUnitParser.ParsedUnit?>(null)
     @Volatile private var session: CarLifeLoopbackSession? = null
     @Volatile private var opusEncoder: CarLinkOpusEncoder? = null
     @Volatile private var claimedBrowserToken: String? = null
@@ -112,7 +113,22 @@ class CarLinkController(
         )
     }
 
-    fun start(carViewportW: Int = 0, carViewportH: Int = 0, launchOemApp: Boolean = true): LaunchOutcome {
+    fun start(
+        carViewportW: Int = 0,
+        carViewportH: Int = 0,
+        launchOemApp: Boolean = true,
+        forceRestart: Boolean = true,
+    ): LaunchOutcome {
+        // 如果已与原厂手车互联建立连接或正在握手，浏览器重连不得杀掉现有 CarLife 会话（避免后台拉起被 Android 14+ 拦截）
+        val curStage = _state.value.stage
+        if (!forceRestart && session != null && (curStage == "streaming" || curStage == "handshaking")) {
+            session?.requestKeyFrame()
+            lastKeyFrame.get()?.let { cached ->
+                activePeer.get()?.offerVideoUnit(cached, System.nanoTime())
+            }
+            return LaunchOutcome(true, _state.value.statusText)
+        }
+
         // Ensure mutual exclusion with normal phone screen cast / virtual display
         onStopNormalCast()
         stopInternal(resetBrowserToken = false)
@@ -120,8 +136,11 @@ class CarLinkController(
         val detected = OemBootstraps.detectPreferred(context, preferredSource)
         val reqW: Int
         val reqH: Int
-        if (carViewportW >= 800 && carViewportH >= 400 && preferredWidth == 1600 && preferredHeight == 800) {
-            // Adapt smoothly to car screen aspect ratio up to 1920 wide
+        val vpRatio = if (carViewportH > 0) carViewportW.toFloat() / carViewportH.toFloat() else 0f
+        if (carViewportW >= 800 && carViewportH >= 400 && carViewportW > carViewportH &&
+            vpRatio in 1.35f..2.6f && preferredWidth == 1600 && preferredHeight == 800
+        ) {
+            // Adapt smoothly to landscape car screen aspect ratio up to 1920 wide
             val maxW = 1920
             val scale = if (carViewportW > maxW) maxW.toFloat() / carViewportW.toFloat() else 1f
             reqW = (((carViewportW * scale).toInt().coerceIn(960, maxW) + 8) / 16) * 16
@@ -178,6 +197,9 @@ class CarLinkController(
                             unit.sps[2].toInt() and 0xFF,
                             unit.sps[3].toInt() and 0xFF,
                         )
+                    }
+                    if (unit.isKeyFrame) {
+                        lastKeyFrame.set(unit)
                     }
                     activePeer.get()?.offerVideoUnit(unit, timestampNs)
                     compatBridge.offerVideo(unit)
@@ -250,6 +272,7 @@ class CarLinkController(
 
     private fun stopInternal(resetBrowserToken: Boolean) {
         activePeer.getAndSet(null)?.close()
+        lastKeyFrame.set(null)
         session?.stop("controller_stop")
         session = null
         opusEncoder?.stop()
@@ -275,6 +298,12 @@ class CarLinkController(
             onMultiTouch = { code, x0, y0, x1, y1 -> session?.sendMultiTouch(code, x0, y0, x1, y1) },
             onPliRequested = { session?.requestKeyFrame() },
             onStateChanged = { isConn ->
+                if (isConn) {
+                    lastKeyFrame.get()?.let { cached ->
+                        activePeer.get()?.offerVideoUnit(cached, System.nanoTime())
+                    }
+                    session?.requestKeyFrame()
+                }
                 _state.value = _state.value.copy(
                     browserConnected = isConn,
                     opusRedActive = activePeer.get()?.redNegotiated == true,
@@ -314,6 +343,9 @@ class CarLinkController(
     }
 
     fun requestKeyFrame() {
+        lastKeyFrame.get()?.let { cached ->
+            activePeer.get()?.offerVideoUnit(cached, System.nanoTime())
+        }
         session?.requestKeyFrame()
     }
 
