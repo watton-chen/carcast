@@ -3,7 +3,7 @@ import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidge
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { carAudioBridge } from '../utils/carAudioBridge';
 import { getVisibleWidgets } from '../utils/config';
-import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
 import { closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
 import { applyWebTheme, cycleWebTheme, getActiveWebTheme, getWebThemeLabel, type WebTheme } from '../utils/theme';
@@ -1612,6 +1612,8 @@ export class PortalView {
   }
 
   private async quickLaunchPhoneApp(app: LaunchableApp): Promise<void> {
+    // 趁点击手势未过期先进入全屏，拉起独立副屏/投屏后直接满屏展示
+    void enterBrowserFullscreen(document.documentElement);
     const proReady = this.isProReady();
     const closeOverlay = this.showLaunchingOverlay(
       `正在打开 ${app.label}...`,
@@ -1654,6 +1656,8 @@ export class PortalView {
   }
 
   private async triggerNativeNavigation(destination: string): Promise<void> {
+    // 趁点击手势未过期先进入全屏，拉起导航投屏后直接满屏展示
+    void enterBrowserFullscreen(document.documentElement);
     const proReady = this.isProReady();
     const closeOverlay = this.showLaunchingOverlay(
       `正在规划前往「${destination}」...`,

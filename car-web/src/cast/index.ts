@@ -21,7 +21,7 @@ import {
   snapFabToNearestEdge,
   type FabDockState
 } from '../utils/floatingSnap';
-import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { Fmp4StreamPlayer, isFmp4Packet } from '../utils/fmp4Player';
 import { jyIcon } from '../utils/icons';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
@@ -107,6 +107,7 @@ export class CastView {
   private viewportTimer: number | null = null;
   private toastTimer: number | null = null;
   private lastViewportKey = '';
+  private userExitedFullscreen = false;
   private lastPresentedAtMs: number | null = null;
   private lastPacketsReceived = 0;
   private lastFramesDecoded = 0;
@@ -641,6 +642,9 @@ export class CastView {
     this.hudEl.addEventListener('pointerdown', () => this.bumpHud());
     this.bindDraggableDockBar();
     this.bindTouchControl();
+    if (!this.userExitedFullscreen && !isFullscreenActive()) {
+      void enterBrowserFullscreen(document.documentElement);
+    }
     window.addEventListener('resize', this.handleResizeBound);
     window.addEventListener('pagehide', this.handlePageHideBound);
     document.addEventListener('visibilitychange', this.handleVisibilityBound);
@@ -938,8 +942,10 @@ export class CastView {
   }
 
   private async handleToggleFullscreen(): Promise<void> {
+    const wasActive = isFullscreenActive();
     // 使用 document.documentElement 作为全屏宿主，避免切换回 /portal 销毁 #castShell 引发车机 WebView 全屏卡死
-    await toggleBrowserFullscreen(document.documentElement);
+    const nowActive = await toggleBrowserFullscreen(document.documentElement);
+    this.userExitedFullscreen = wasActive && !nowActive;
     this.syncFullscreenButtons();
   }
 
@@ -1010,6 +1016,9 @@ export class CastView {
     };
 
     layer.addEventListener('pointerdown', (ev) => {
+      if (!this.userExitedFullscreen && !isFullscreenActive()) {
+        void enterBrowserFullscreen(document.documentElement);
+      }
       if (this.hudOpen) this.setHudOpen(false);
       this.pointerDown = true;
       this.cachedVideoRect = this.videoEl.getBoundingClientRect();

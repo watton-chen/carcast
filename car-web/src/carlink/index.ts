@@ -1,7 +1,7 @@
 import type { CarLinkStateDTO, HostInfo } from '../types';
 import { appendPinQuery, authFetch } from '../utils/auth';
 import { snapFabToNearestEdge, type DockEdge } from '../utils/floatingSnap';
-import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
+import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
 
 export interface CarLinkViewOptions {
@@ -94,6 +94,7 @@ export class CarLinkView {
   private dockEdge: DockEdge = 'right';
   private dockRatio = 0.22;
   private barCollapsed = false;
+  private userExitedFullscreen = false;
   private barHideTimer: number | null = null;
   private activePointers = new Map<number, { x: number; y: number }>();
 
@@ -184,7 +185,11 @@ export class CarLinkView {
     this.audioBtnEl?.addEventListener('click', () => this.toggleAudioMode());
     this.fitBtnEl?.addEventListener('click', () => this.toggleFitMode());
     this.fsBtnEl?.addEventListener('click', () => {
-      void toggleBrowserFullscreen();
+      const wasActive = isFullscreenActive();
+      void toggleBrowserFullscreen(document.documentElement).then((nowActive) => {
+        this.userExitedFullscreen = wasActive && !nowActive;
+        this.syncFsBtn();
+      });
       this.pokeBar();
     });
 
@@ -194,6 +199,9 @@ export class CarLinkView {
     this.applyBarSnap();
     this.syncFsBtn();
     this.pokeBar();
+    if (!this.userExitedFullscreen && !isFullscreenActive()) {
+      void enterBrowserFullscreen(document.documentElement);
+    }
   }
 
   private async bootstrapSession(): Promise<void> {
@@ -771,6 +779,9 @@ export class CarLinkView {
     };
 
     stage.addEventListener('pointerdown', (ev) => {
+      if (!this.userExitedFullscreen && !isFullscreenActive()) {
+        void enterBrowserFullscreen(document.documentElement);
+      }
       if (!this.barCollapsed && this.hasVideoFrame) {
         this.setBarCollapsed(true);
       }

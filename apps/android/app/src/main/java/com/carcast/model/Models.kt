@@ -93,7 +93,7 @@ data class AppPreferences(
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "2.2.2",
+    val version: String = "2.2.3",
     val port: Int,
     val ips: List<String>,
     val fixedUrl: String = "",

@@ -8,6 +8,7 @@ import type { HostInfo, PortalConfig, WallpaperAlbumItem } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { carAudioBridge } from './utils/carAudioBridge';
 import { jyIcon } from './utils/icons';
+import { enterBrowserFullscreen } from './utils/fullscreen';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
 import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHostMeta, setWallpaperAlbum } from './utils/wallpaper';
@@ -57,6 +58,10 @@ function parseMediaFilter(search: string): 'all' | 'video' | 'audio' {
 function navigate(path: string): void {
   const [pathname, searchPart = ''] = path.split('?');
   const next = normalizeRoute(pathname);
+  // 投屏 / 独立副屏 / 原厂手车互联在用户点击同步栈内立即触发浏览器全屏
+  if (next === '/cast' || next === '/carlink') {
+    void enterBrowserFullscreen(document.documentElement);
+  }
   currentMediaFilter = next === '/media' ? parseMediaFilter(searchPart ? `?${searchPart}` : '') : 'all';
   const fullUrl = searchPart ? `${next}?${searchPart}` : next;
   if (window.location.pathname + window.location.search !== fullUrl) {
