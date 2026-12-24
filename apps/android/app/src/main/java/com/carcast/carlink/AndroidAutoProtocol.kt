@@ -471,8 +471,8 @@ object AndroidAutoProtocol {
             CarLifeProtocol.textField(4, "2026122400000001"),
             CarLifeProtocol.textField(5, "JYCast"),
             CarLifeProtocol.textField(6, "JYCast WebCockpit"),
-            CarLifeProtocol.textField(7, "2205"),
-            CarLifeProtocol.textField(8, "2.2.5"),
+            CarLifeProtocol.textField(7, "2206"),
+            CarLifeProtocol.textField(8, "2.2.6"),
         )
 
         return CarLifeProtocol.join(
@@ -490,8 +490,8 @@ object AndroidAutoProtocol {
             CarLifeProtocol.varintField(6, 0L), // DriverPosition.DRIVER_POSITION_LEFT = 0
             CarLifeProtocol.textField(7, "JYCast"),
             CarLifeProtocol.textField(8, "JYCast WebCockpit"),
-            CarLifeProtocol.textField(9, "2205"),
-            CarLifeProtocol.textField(10, "2.2.5"),
+            CarLifeProtocol.textField(9, "2206"),
+            CarLifeProtocol.textField(10, "2.2.6"),
             CarLifeProtocol.textField(14, "JY Cast Cockpit"),
             CarLifeProtocol.varintField(15, 0L), // probe_for_support = false
             CarLifeProtocol.bytesField(16, connCfg),

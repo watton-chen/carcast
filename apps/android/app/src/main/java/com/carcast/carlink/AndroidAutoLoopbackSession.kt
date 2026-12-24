@@ -6,6 +6,8 @@ import java.io.IOException
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -22,6 +24,7 @@ class AndroidAutoLoopbackSession(
     private val requestedHeight: Int,
     private val requestedFps: Int,
     initialNightMode: Boolean,
+    private val onFirstConnectUnavailable: (() -> Unit)? = null,
     private val listener: CarLinkSessionListener,
 ) : CarLinkSession {
 
@@ -31,11 +34,15 @@ class AndroidAutoLoopbackSession(
 
     private val running = AtomicBoolean(false)
     private val writeLock = Any()
+    private val asyncSender: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "AndroidAuto-Tx").apply { isDaemon = true }
+    }
     private val avcParser = AvcAccessUnitParser()
     private val videoPresets = AndroidAutoProtocol.buildVideoPresets(requestedWidth, requestedHeight, requestedFps)
     @Volatile private var activePreset = videoPresets.first()
     private val touchCanvasWidth: Int get() = videoPresets.first().width
     private val touchCanvasHeight: Int get() = videoPresets.first().height
+    private val settingsPrompted = AtomicBoolean(false)
 
     @Volatile private var state = State.NEW
     @Volatile private var socket: Socket? = null
@@ -68,35 +75,44 @@ class AndroidAutoLoopbackSession(
         if (!running.compareAndSet(true, false)) return
         state = State.STOPPED
         closeConnection()
+        runCatching { asyncSender.shutdownNow() }
         avcParser.reset()
         listener.onEnded(reason)
     }
 
     override fun requestKeyFrame() {
         if (!running.get() || !videoChannelOpen) return
-        try {
-            sendEncrypted(
-                channelId = AndroidAutoProtocol.CH_VIDEO,
-                messageId = AndroidAutoProtocol.MSG_AV_VIDEO_FOCUS_INDICATION,
-                body = AndroidAutoProtocol.buildVideoFocusIndication(focused = true, unrequested = true),
-            )
-            LogBook.i("CARLINK-AA", "Requested Android Auto keyframe via VIDEO_FOCUS_INDICATION")
-        } catch (e: Throwable) {
-            LogBook.w("CARLINK-AA", "Keyframe request failed: ${e.message}")
+        enqueueTx {
+            if (!running.get() || !videoChannelOpen) return@enqueueTx
+            try {
+                sendEncrypted(
+                    channelId = AndroidAutoProtocol.CH_VIDEO,
+                    messageId = AndroidAutoProtocol.MSG_AV_VIDEO_FOCUS_INDICATION,
+                    body = AndroidAutoProtocol.buildVideoFocusIndication(focused = true, unrequested = true),
+                )
+                LogBook.i("CARLINK-AA", "Requested Android Auto keyframe via VIDEO_FOCUS_INDICATION")
+            } catch (e: Throwable) {
+                LogBook.w("CARLINK-AA", "Keyframe request failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
         }
     }
 
     override fun setNightMode(isNight: Boolean) {
+        if (nightMode == isNight) return
         nightMode = isNight
         if (!running.get() || !sensorChannelOpen) return
-        try {
-            sendEncrypted(
-                channelId = AndroidAutoProtocol.CH_SENSOR,
-                messageId = AndroidAutoProtocol.MSG_SENSOR_EVENT_INDICATION,
-                body = AndroidAutoProtocol.buildNightModeEvent(isNight),
-            )
-        } catch (e: Throwable) {
-            LogBook.w("CARLINK-AA", "Night mode push failed: ${e.message}")
+        enqueueTx {
+            if (!running.get() || !sensorChannelOpen) return@enqueueTx
+            try {
+                sendEncrypted(
+                    channelId = AndroidAutoProtocol.CH_SENSOR,
+                    messageId = AndroidAutoProtocol.MSG_SENSOR_EVENT_INDICATION,
+                    body = AndroidAutoProtocol.buildNightModeEvent(isNight),
+                )
+                LogBook.i("CARLINK-AA", "Synced night mode -> $isNight")
+            } catch (e: Throwable) {
+                LogBook.w("CARLINK-AA", "Night mode push failed: ${e.javaClass.simpleName}: ${e.message}")
+            }
         }
     }
 
@@ -115,12 +131,15 @@ class AndroidAutoLoopbackSession(
             actionIndex = 0,
             touchAction = touchAction,
         )
-        runCatching {
-            sendEncrypted(
-                channelId = AndroidAutoProtocol.CH_INPUT,
-                messageId = AndroidAutoProtocol.MSG_INPUT_EVENT_INDICATION,
-                body = body,
-            )
+        enqueueTx {
+            if (!running.get() || !inputChannelOpen) return@enqueueTx
+            runCatching {
+                sendEncrypted(
+                    channelId = AndroidAutoProtocol.CH_INPUT,
+                    messageId = AndroidAutoProtocol.MSG_INPUT_EVENT_INDICATION,
+                    body = body,
+                )
+            }
         }
     }
 
@@ -151,13 +170,21 @@ class AndroidAutoLoopbackSession(
             actionIndex = actionIdx,
             touchAction = touchAction,
         )
-        runCatching {
-            sendEncrypted(
-                channelId = AndroidAutoProtocol.CH_INPUT,
-                messageId = AndroidAutoProtocol.MSG_INPUT_EVENT_INDICATION,
-                body = body,
-            )
+        enqueueTx {
+            if (!running.get() || !inputChannelOpen) return@enqueueTx
+            runCatching {
+                sendEncrypted(
+                    channelId = AndroidAutoProtocol.CH_INPUT,
+                    messageId = AndroidAutoProtocol.MSG_INPUT_EVENT_INDICATION,
+                    body = body,
+                )
+            }
         }
+    }
+
+    private fun enqueueTx(task: () -> Unit) {
+        if (!running.get() || asyncSender.isShutdown) return
+        runCatching { asyncSender.execute(task) }
     }
 
     private fun runLoop() {
@@ -171,6 +198,9 @@ class AndroidAutoLoopbackSession(
 
             val sock = tryConnectLoopback()
             if (sock == null) {
+                if (settingsPrompted.compareAndSet(false, true)) {
+                    onFirstConnectUnavailable?.invoke()
+                }
                 try {
                     Thread.sleep(400)
                 } catch (_: InterruptedException) {
@@ -181,11 +211,17 @@ class AndroidAutoLoopbackSession(
 
             try {
                 resetSessionFlags()
+                // 握手阶段设置 3.5 秒超时，防止 AA 5277 端口假死时长时间干等
+                sock.soTimeout = 3500
                 socket = sock
-                outStream = sock.getOutputStream()
+                synchronized(writeLock) {
+                    outStream = sock.getOutputStream()
+                }
                 val input = BufferedInputStream(sock.getInputStream(), 65_536)
                 val tlsEngine = AndroidAutoTlsEngine()
-                tls = tlsEngine
+                synchronized(writeLock) {
+                    tls = tlsEngine
+                }
                 val assembler = AndroidAutoProtocol.FrameAssembler()
 
                 listener.onStageChanged("handshaking", "已连上 Android Auto，正在协商安全通道…")
@@ -472,6 +508,7 @@ class AndroidAutoLoopbackSession(
                     listener.onVideoFormatNegotiated(activePreset.width, activePreset.height, activePreset.fps)
                 }
                 state = State.STREAMING
+                runCatching { socket?.soTimeout = 15_000 }
                 listener.onStageChanged("streaming", "Android Auto 已连接（${activePreset.width}×${activePreset.height} · ${activePreset.fps}fps）")
                 LogBook.i("CARLINK-AA", "Video stream started session=$videoSessionId cfgIdx=$cfgIdx (${activePreset.width}x${activePreset.height}@${activePreset.fps})")
             }
@@ -580,24 +617,6 @@ class AndroidAutoLoopbackSession(
             isControl = isControl,
             encrypt = null,
         )
-        writeWireFrames(frames)
-    }
-
-    @Throws(IOException::class)
-    private fun sendEncrypted(channelId: Int, messageId: Int, body: ByteArray, isControl: Boolean = false) {
-        val tlsEngine = tls ?: throw IOException("AAP TLS engine not ready")
-        val frames = AndroidAutoProtocol.encodeMessageFrames(
-            channelId = channelId,
-            messageId = messageId,
-            body = body,
-            isControl = isControl,
-            encrypt = { chunk -> tlsEngine.encrypt(chunk) },
-        )
-        writeWireFrames(frames)
-    }
-
-    @Throws(IOException::class)
-    private fun writeWireFrames(frames: List<ByteArray>) {
         synchronized(writeLock) {
             val out = outStream ?: throw IOException("Android Auto socket not connected")
             for (f in frames) {
@@ -607,10 +626,33 @@ class AndroidAutoLoopbackSession(
         }
     }
 
-    private fun closeConnection() {
-        runCatching { tls?.close() }
-        tls = null
+    /**
+     * 严守 TLS 1.2 记录序号原子性：encrypt 与 socket write 必须在同一把 writeLock 内顺序执行，
+     * 防止多线程并发触摸/夜间模式/视频 ACK 导致 TLS 记录乱序引发 bad_record_mac 断连。
+     */
+    @Throws(IOException::class)
+    private fun sendEncrypted(channelId: Int, messageId: Int, body: ByteArray, isControl: Boolean = false) {
         synchronized(writeLock) {
+            val tlsEngine = tls ?: throw IOException("AAP TLS engine not ready")
+            val out = outStream ?: throw IOException("Android Auto socket not connected")
+            val frames = AndroidAutoProtocol.encodeMessageFrames(
+                channelId = channelId,
+                messageId = messageId,
+                body = body,
+                isControl = isControl,
+                encrypt = { chunk -> tlsEngine.encrypt(chunk) },
+            )
+            for (f in frames) {
+                out.write(f)
+            }
+            out.flush()
+        }
+    }
+
+    private fun closeConnection() {
+        synchronized(writeLock) {
+            runCatching { tls?.close() }
+            tls = null
             outStream = null
         }
         runCatching { socket?.close() }

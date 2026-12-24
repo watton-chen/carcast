@@ -159,8 +159,10 @@ class CarLinkController(
             reqH = preferredHeight
         }
 
-        val outcome = if (launchOemApp) {
+        val outcome = if (launchOemApp && detected.profile != CarLinkSourceProfile.ANDROID_AUTO) {
             OemBootstraps.launchSource(context, detected.profile)
+        } else if (detected.profile == CarLinkSourceProfile.ANDROID_AUTO) {
+            LaunchOutcome(true, "正在连接 Android Auto 主控端服务…")
         } else {
             LaunchOutcome(true, "等待${detected.profile.displayName}连接…")
         }
@@ -254,6 +256,17 @@ class CarLinkController(
                 requestedHeight = reqH,
                 requestedFps = preferredFps,
                 initialNightMode = nightModeEnabled,
+                onFirstConnectUnavailable = if (launchOemApp) {
+                    {
+                        val opened = OemBootstraps.launchSource(context, CarLinkSourceProfile.ANDROID_AUTO)
+                        _state.value = _state.value.copy(
+                            statusText = opened.summary,
+                            lastError = if (opened.launched) null else opened.summary,
+                        )
+                    }
+                } else {
+                    null
+                },
                 listener = sessionListener,
             )
         } else {

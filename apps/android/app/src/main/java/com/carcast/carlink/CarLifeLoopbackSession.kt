@@ -358,7 +358,7 @@ class CarLifeLoopbackSession(
 
         val statInfo = buildStatisticInfo(
             sessionId = "com.carcast.android-${UUID.randomUUID()}",
-            appVersion = "2.2.5",
+            appVersion = "2.2.6",
         )
         sendCmd(CarLifeProtocol.MSG_HU_STATISTIC_INFO, statInfo, encrypt = false)
         handshakeState = HandshakeState.WAIT_KEY

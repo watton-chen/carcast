@@ -6,10 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.LogBook
-import java.net.InetSocketAddress
-import java.net.Socket
 
 /**
  * 6 大手机原厂手车互联输入源（国产 5 大原厂 CarLife 4.0 + Google Android Auto AAP v1.6）。
@@ -114,17 +111,6 @@ object OemBootstraps {
         )
     }
 
-    fun isAndroidAutoServerListening(timeoutMs: Int = 200): Boolean {
-        return try {
-            Socket().use { s ->
-                s.connect(InetSocketAddress("127.0.0.1", AndroidAutoProtocol.HEAD_UNIT_SERVER_PORT), timeoutMs)
-            }
-            true
-        } catch (_: Throwable) {
-            false
-        }
-    }
-
     fun launchSource(context: Context, profile: CarLinkSourceProfile): LaunchOutcome {
         val resolved = if (profile == CarLinkSourceProfile.AUTO) detectPreferred(context).profile else profile
         if (resolved == CarLinkSourceProfile.ANDROID_AUTO) {
@@ -152,41 +138,8 @@ object OemBootstraps {
     }
 
     private fun launchAndroidAuto(context: Context): LaunchOutcome {
-        if (isAndroidAutoServerListening()) {
-            LogBook.i("CARLINK-WAKE", "Android Auto head unit server already listening on 127.0.0.1:5277")
-            return LaunchOutcome(
-                launched = true,
-                summary = "Android Auto 主控端服务已就绪，正在接入…",
-                needsManualStep = false,
-            )
-        }
-        // 已激活内置 UID 2000 引擎时，优先尝试静默拉起 DeveloperHeadUnitNetworkService
-        if (ShizukuManager.isReady()) {
-            val out1 = ShizukuManager.execShell(
-                "am start-foreground-service -n com.google.android.projection.gearhead/.companion.DeveloperHeadUnitNetworkService",
-            )
-            LogBook.i("CARLINK-WAKE", "UID 2000 wake AA DHU foreground service: ${out1.take(120)}")
-            runCatching { Thread.sleep(450) }
-            if (isAndroidAutoServerListening(250)) {
-                return LaunchOutcome(
-                    launched = true,
-                    summary = "已自动唤醒 Android Auto 主控端服务，正在接入…",
-                    needsManualStep = false,
-                )
-            }
-            val out2 = ShizukuManager.execShell(
-                "am startservice -n com.google.android.projection.gearhead/.companion.DeveloperHeadUnitNetworkService",
-            )
-            LogBook.i("CARLINK-WAKE", "UID 2000 wake AA DHU service fallback: ${out2.take(120)}")
-            runCatching { Thread.sleep(450) }
-            if (isAndroidAutoServerListening(250)) {
-                return LaunchOutcome(
-                    launched = true,
-                    summary = "已自动唤醒 Android Auto 主控端服务，正在接入…",
-                    needsManualStep = false,
-                )
-            }
-        }
+        // 不再提前对 127.0.0.1:5277 做短连接探测（AA 单连接服务端被探测即关闭会触发 15 秒假死）；
+        // 仅在真正连不上 5277 时由会话回调本方法打开 Android Auto 设置页。
         val candidates = buildLaunchIntents(context, CarLinkSourceProfile.ANDROID_AUTO)
         for ((label, intent) in candidates) {
             try {
