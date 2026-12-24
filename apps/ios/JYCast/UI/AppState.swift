@@ -225,12 +225,20 @@ public final class AppState: ObservableObject {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
-            prefs = try store.importCustomHtmlFile(from: url)
+            let (updated, title) = try store.importPluginFile(from: url)
+            prefs = updated
             if isRunning { server.broadcastConfigReload() }
-            showToast("已导入自定义站点：\(url.lastPathComponent)")
+            showToast("已安装扩展插件：\(title)")
         } catch {
-            showToast("导入失败：\(error.localizedDescription)")
+            showToast("导入插件失败：\(error.localizedDescription)")
         }
+    }
+
+    public func uninstallPlugin(pluginId: String) {
+        JYHaptics.tick()
+        prefs = store.uninstallPlugin(pluginId: pluginId)
+        if isRunning { server.broadcastConfigReload() }
+        showToast("已卸载扩展")
     }
 
     public func clearCustomSite() {

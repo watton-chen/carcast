@@ -38,6 +38,8 @@ class ConfigStore(private val context: Context) {
     val customSiteDir: File
         get() = File(context.filesDir, "custom_site").apply { mkdirs() }
 
+    val pluginStore: PluginStore by lazy { PluginStore(context.filesDir) }
+
     val interactiveWallpaperDir: File
         get() = File(context.filesDir, "interactive_wallpaper").apply { mkdirs() }
 
@@ -128,6 +130,17 @@ class ConfigStore(private val context: Context) {
                 )
                 dirty = true
             }
+        }
+        // 自动清理旧版默认预装的「B站极速版」与未配置时的空「自定义站点」占位卡片，保持原生纯净桌面
+        val cleanedWidgets = loaded.portalConfig.widgets.filterNot { w ->
+            val isLegacyBili = w.id == "bili" && w.type == "link" &&
+                (w.url == "https://m.bilibili.com" || w.url == "https://m.bilibili.com/")
+            val isEmptyLegacyCustom = !loaded.customSiteConfigured && w.id == "custom" && w.type == "custom"
+            isLegacyBili || isEmptyLegacyCustom
+        }
+        if (cleanedWidgets.size != loaded.portalConfig.widgets.size) {
+            loaded = loaded.copy(portalConfig = loaded.portalConfig.copy(widgets = cleanedWidgets))
+            dirty = true
         }
         if (dirty) {
             runCatching { save(loaded) }

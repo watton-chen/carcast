@@ -58,28 +58,16 @@ export const DEFAULT_PORTAL_CONFIG: PortalConfig = {
       color: '#16a34a',
       enabled: true,
       order: 1
-    },
-    {
-      id: 'custom',
-      type: 'custom',
-      title: '自定义站点',
-      subtitle: '打开托管的本地 HTML 页面',
-      color: '#7c3aed',
-      enabled: true,
-      order: 2
-    },
-    {
-      id: 'bili',
-      type: 'link',
-      title: 'B站极速版',
-      subtitle: 'm.bilibili.com',
-      url: 'https://m.bilibili.com',
-      color: '#db2777',
-      enabled: true,
-      order: 3
     }
   ]
 };
+
+/**
+ * 识别并自动清理旧版系统默认预装且未修改的「B站极速版」入口（v2.2.0 起桌面保持原生纯净，零预装第三方站点）
+ */
+export function isLegacyDefaultBiliWidget(w: Partial<PortalWidget>): boolean {
+  return w.id === 'bili' && w.type === 'link' && (w.url === 'https://m.bilibili.com' || w.url === 'https://m.bilibili.com/');
+}
 
 export function normalizeConfig(input: Partial<PortalConfig> | null | undefined): PortalConfig {
   if (!input || typeof input !== 'object') {
@@ -88,15 +76,19 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
   const widgets: PortalWidget[] = Array.isArray(input.widgets)
     ? input.widgets
         .filter((w): w is PortalWidget => Boolean(w && typeof w.id === 'string' && typeof w.title === 'string'))
+        .filter((w) => !isLegacyDefaultBiliWidget(w))
         .map((w, idx) => ({
           id: w.id,
           type: w.type ?? 'link',
           title: w.title,
           subtitle: w.subtitle ?? '',
           url: w.url,
-          color: w.color || '#1e293b',
+          color: w.color || '#6b21d9',
           enabled: w.enabled !== false,
-          order: typeof w.order === 'number' ? w.order : idx
+          order: typeof w.order === 'number' ? w.order : idx,
+          openMode: w.openMode === 'tab' ? ('tab' as const) : w.openMode === 'embed' ? ('embed' as const) : undefined,
+          pluginId: typeof w.pluginId === 'string' && w.pluginId.trim() ? w.pluginId.trim() : undefined,
+          icon: typeof w.icon === 'string' && w.icon.trim() ? w.icon.trim() : undefined
         }))
         .sort((a, b) => a.order - b.order)
     : structuredClone(DEFAULT_PORTAL_CONFIG.widgets);

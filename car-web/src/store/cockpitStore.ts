@@ -176,6 +176,9 @@ export class CockpitStore {
       prev?.customCarModelVersion !== info?.customCarModelVersion ||
       prev?.pinRequired !== info?.pinRequired ||
       prev?.wallpaperCount !== info?.wallpaperCount ||
+      prev?.supportsCarLink !== info?.supportsCarLink ||
+      prev?.carLinkActive !== info?.carLinkActive ||
+      prev?.carLinkSourceName !== info?.carLinkSourceName ||
       prev === null !== (info === null);
 
     const audioChanged =

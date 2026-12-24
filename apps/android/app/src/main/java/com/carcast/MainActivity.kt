@@ -428,19 +428,26 @@ private fun CarCastMainScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            val fileName = queryDisplayName(ctx, uri) ?: "index.html"
-            runCatching { store.importCustomSiteUri(uri, fileName) }
-                .onSuccess {
+            val fileName = queryDisplayName(ctx, uri) ?: "plugin.html"
+            runCatching {
+                val cur = store.load()
+                val nextOrder = (cur.portalConfig.widgets.maxOfOrNull { it.order } ?: -1) + 1
+                val widget = store.pluginStore.importPluginUri(ctx, uri, fileName, nextOrder)
+                val updatedWidgets = cur.portalConfig.widgets.filterNot { it.id == widget.id } + widget
+                store.save(cur.copy(portalConfig = cur.portalConfig.copy(widgets = updatedWidgets)))
+                widget.title
+            }
+                .onSuccess { pluginTitle ->
                     onPrefsChanged(store.load())
                     if (running) {
                         ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
                             action = CarCastServerService.ACTION_RELOAD_CONFIG
                         })
                     }
-                    Toast.makeText(ctx, "已导入自定义站点：$fileName", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "已安装扩展插件：$pluginTitle", Toast.LENGTH_SHORT).show()
                 }
                 .onFailure {
-                    Toast.makeText(ctx, "导入失败：${it.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, "导入插件失败：${it.message}", Toast.LENGTH_LONG).show()
                 }
         }
     }
@@ -815,7 +822,10 @@ private fun CarCastMainScreen(
                         onRemoveRoot = { id ->
                             saveAndNotify(prefs.copy(mediaRoots = prefs.mediaRoots.filterNot { it.id == id }))
                         },
-                        onImportCustomSite = { customSiteLauncher.launch(arrayOf("text/html", "application/zip", "*/*")) },
+                        onImportCustomSite = { customSiteLauncher.launch(arrayOf("application/json", "application/zip", "text/html", "*/*")) },
+                        onUninstallPlugin = { pluginId ->
+                            store.pluginStore.uninstallPlugin(pluginId)
+                        },
                         onClearCustomSite = {
                             store.clearCustomSite()
                             saveAndNotify(store.load())
@@ -1549,8 +1559,8 @@ private fun LuminousHomeDashboard(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Spacer(Modifier.height(12.dp))
-                heroCastBlock()
                 carLinkBlock()
+                heroCastBlock()
                 quickActionStrip()
                 Spacer(Modifier.height(14.dp))
             }
@@ -1562,8 +1572,8 @@ private fun LuminousHomeDashboard(
         ) {
             item { headerBlock() }
             item { connectHubBlock() }
-            item { heroCastBlock() }
             item { carLinkBlock() }
+            item { heroCastBlock() }
             item { quickActionStrip() }
             item { contextTipBlock() }
             item { Spacer(Modifier.height(10.dp)) }
@@ -1582,6 +1592,7 @@ private fun PortalEditorTab(
     onAddRoot: () -> Unit,
     onRemoveRoot: (String) -> Unit,
     onImportCustomSite: () -> Unit,
+    onUninstallPlugin: (String) -> Unit,
     onClearCustomSite: () -> Unit,
     onPickWallpaper: () -> Unit,
     onRemoveWallpaper: (String) -> Unit,
@@ -1772,16 +1783,18 @@ private fun PortalEditorTab(
         }
     }
 
+    val installedPluginCount = cfg.widgets.count { it.enabled && (it.type == "link" || it.type == "plugin" || (it.type == "custom" && prefs.customSiteConfigured)) }
     val customSitesCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             LuminousListRow(
                 glyph = JiyueGlyph.PORTAL,
-                title = "自定义网页与入口",
-                subtitle = if (prefs.customSiteConfigured) "已启 $enabledWidgetCount 项 · 已导入自定义页" else "已启 $enabledWidgetCount 项快捷入口",
+                title = "扩展与插件",
+                subtitle = if (installedPluginCount > 0) "已安装 $installedPluginCount 项扩展" else "按需添加网页应用或导入插件包",
                 iconBg = palette.accentSoft,
                 iconTint = JiyueColors.PurpleLight,
-                statusPill = "管理",
-                tip = "管理车机首页的常用网站入口，也可导入自己的本地网页直接展示在车机上。",
+                statusPill = if (installedPluginCount > 0) "$installedPluginCount 项" else "添加",
+                statusActive = installedPluginCount > 0,
+                tip = "所有第三方网页与本地离线应用均在此按需安装或卸载，支持导入 .jyplugin.json / .zip / .html 插件包。",
                 onClick = { showSitesSheet = true }
             )
         }
@@ -1861,6 +1874,7 @@ private fun PortalEditorTab(
             prefs = prefs,
             onUpdate = onUpdate,
             onImportCustomSite = onImportCustomSite,
+            onUninstallPlugin = onUninstallPlugin,
             onClearCustomSite = onClearCustomSite,
             onDismiss = { showSitesSheet = false }
         )

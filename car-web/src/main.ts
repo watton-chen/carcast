@@ -95,6 +95,13 @@ function updateHostWallpaper(
   }
 }
 
+function updateHostWidgets(widgets: PortalConfig['widgets']): void {
+  const changed = cockpitStore.setConfig({ widgets });
+  if (changed.length > 0) {
+    persistConfigToHost(cockpitStore.getState().config);
+  }
+}
+
 function ensurePortalMounted(): PortalView {
   if (!portalView) {
     portalView = new PortalView({
@@ -105,6 +112,7 @@ function ensurePortalMounted(): PortalView {
       isWsConnected: () => cockpitStore.getState().wsConnected,
       onSelectTheme: updateHostTheme,
       onUpdateWallpaper: updateHostWallpaper,
+      onUpdateWidgets: updateHostWidgets,
       navigate
     });
   }

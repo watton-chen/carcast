@@ -11,6 +11,9 @@ public struct PortalThemeTab: View {
     @State private var showInteractiveHtmlPicker = false
     @State private var showCarGlbPicker = false
     @State private var showMediaFolderPicker = false
+    @State private var newExtTitle = ""
+    @State private var newExtUrl = "https://"
+    @State private var newExtOpenMode = "embed"
 
     public init(palette: JYPalette) {
         self.palette = palette
@@ -378,6 +381,136 @@ public struct PortalThemeTab: View {
                     }
                     .padding(16)
                 }
+
+                // 4. 扩展与插件（按需安装，零预装第三方站点）
+                JYCard(palette: palette) {
+                    let userExtensions = cfg.widgets
+                        .filter { $0.type == "link" || $0.type == "plugin" }
+                        .sorted { $0.order < $1.order }
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("扩展与插件（\(userExtensions.count)）")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundColor(palette.textPrimary)
+                                Text("按需添加常用网址或导入 .json / .html 插件")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(palette.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Button {
+                                JYHaptics.tick()
+                                showHtmlPicker = true
+                            } label: {
+                                Text("导入插件")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Capsule().fill(palette.accent.opacity(0.15)))
+                                    .foregroundColor(palette.accentBright)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if !userExtensions.isEmpty {
+                            ForEach(userExtensions) { item in
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.title)
+                                            .font(.system(size: 13.5, weight: .semibold))
+                                            .foregroundColor(palette.textPrimary)
+                                            .lineLimit(1)
+                                        Text(item.type == "plugin" ? "本地离线插件" : (item.url ?? item.subtitle))
+                                            .font(.system(size: 11.5))
+                                            .foregroundColor(palette.textSecondary)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer()
+                                    Button {
+                                        appState.uninstallPlugin(pluginId: item.pluginId ?? item.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .foregroundColor(palette.danger)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(10)
+                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.cardSubtle))
+                            }
+                        }
+
+                        TextField("扩展名称（如 Jellyfin / 网易云）", text: $newExtTitle)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 13))
+                        TextField("网址（https:// 或 http://）", text: $newExtUrl)
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 13))
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+
+                        HStack(spacing: 8) {
+                            ForEach([("embed", "座舱内嵌"), ("tab", "独立标签页")], id: \.0) { modeVal, label in
+                                let sel = newExtOpenMode == modeVal
+                                Button {
+                                    JYHaptics.tick()
+                                    newExtOpenMode = modeVal
+                                } label: {
+                                    Text(label)
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(Capsule().fill(sel ? palette.accent : palette.cardSubtle))
+                                        .foregroundColor(sel ? .white : palette.textSecondary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        Button {
+                            let t = newExtTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let u = newExtUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !t.isEmpty, u.lowercased().hasPrefix("http://") || u.lowercased().hasPrefix("https://") else {
+                                appState.showToast("请输入有效的名称和网址")
+                                return
+                            }
+                            JYHaptics.confirm()
+                            var next = appState.prefs
+                            let nextOrder = (next.portalConfig.widgets.map(\.order).max() ?? -1) + 1
+                            let item = PortalWidget(
+                                id: "ext_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8))",
+                                type: "link",
+                                title: t,
+                                subtitle: u.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: ""),
+                                url: u,
+                                color: "#6b21d9",
+                                enabled: true,
+                                order: nextOrder,
+                                openMode: newExtOpenMode,
+                                pluginId: nil,
+                                icon: "globe"
+                            )
+                            next.portalConfig.widgets.append(item)
+                            appState.updatePrefs(next)
+                            newExtTitle = ""
+                            newExtUrl = "https://"
+                            appState.showToast("已安装扩展：\(t)")
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus.circle.fill")
+                                Text("安装到车机座舱")
+                                    .font(.system(size: 13.5, weight: .semibold))
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Capsule().fill(JYPalette.brandGradient))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(16)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
@@ -389,7 +522,7 @@ public struct PortalThemeTab: View {
             }
         }
         .sheet(isPresented: $showHtmlPicker) {
-            DocumentPickerSheet(contentTypes: [.html]) { url in
+            DocumentPickerSheet(contentTypes: [.json, .html]) { url in
                 appState.importCustomHtml(from: url)
             }
         }

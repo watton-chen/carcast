@@ -2,13 +2,16 @@ import Foundation
 
 public struct PortalWidget: Codable, Identifiable, Equatable, Sendable {
     public var id: String
-    public var type: String // "cast" | "media" | "custom" | "link"
+    public var type: String // "cast" | "media" | "custom" | "link" | "plugin"
     public var title: String
     public var subtitle: String
     public var url: String?
     public var color: String
     public var enabled: Bool
     public var order: Int
+    public var openMode: String?
+    public var pluginId: String?
+    public var icon: String?
 
     public init(
         id: String,
@@ -16,9 +19,12 @@ public struct PortalWidget: Codable, Identifiable, Equatable, Sendable {
         title: String,
         subtitle: String = "",
         url: String? = nil,
-        color: String = "#0284c7",
+        color: String = "#6b21d9",
         enabled: Bool = true,
-        order: Int = 0
+        order: Int = 0,
+        openMode: String? = nil,
+        pluginId: String? = nil,
+        icon: String? = nil
     ) {
         self.id = id
         self.type = type
@@ -28,6 +34,9 @@ public struct PortalWidget: Codable, Identifiable, Equatable, Sendable {
         self.color = color
         self.enabled = enabled
         self.order = order
+        self.openMode = openMode
+        self.pluginId = pluginId
+        self.icon = icon
     }
 }
 
@@ -114,9 +123,7 @@ public struct PortalConfig: Codable, Equatable, Sendable {
     public static func defaultWidgets() -> [PortalWidget] {
         [
             PortalWidget(id: "cast", type: "cast", title: "实时投屏", subtitle: "60fps 硬件低延迟镜像", url: nil, color: "#0284c7", enabled: true, order: 0),
-            PortalWidget(id: "media", type: "media", title: "本地影音库", subtitle: "60fps 硬件直解播放", url: nil, color: "#16a34a", enabled: true, order: 1),
-            PortalWidget(id: "custom", type: "custom", title: "自定义站点", subtitle: "打开托管的本地 HTML 页面", url: nil, color: "#7c3aed", enabled: true, order: 2),
-            PortalWidget(id: "bili", type: "link", title: "B站极速版", subtitle: "m.bilibili.com", url: "https://m.bilibili.com", color: "#db2777", enabled: true, order: 3)
+            PortalWidget(id: "media", type: "media", title: "本地影音库", subtitle: "60fps 硬件直解播放", url: nil, color: "#16a34a", enabled: true, order: 1)
         ]
     }
 }
@@ -327,8 +334,8 @@ public struct MediaListDTO: Codable, Sendable {
 
 public enum AppMeta {
     public static let appName = "JY Cast"
-    public static let versionName = "2.1.1"
-    public static let versionCode = 2101
+    public static let versionName = "2.2.0"
+    public static let versionCode = 2200
     public static let policyVersion = "2026.12"
     public static var broadcastBundleId: String {
         (Bundle.main.bundleIdentifier ?? "com.carcast.ios") + ".broadcast"

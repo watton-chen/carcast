@@ -22,11 +22,10 @@ import type { CarCastWsClient } from '../utils/wsClient';
 import {
   loadPinnedApps,
   loadNavShortcuts,
-  MUSIC_WEB_APPS,
+  OPTIONAL_PLUGIN_TEMPLATES,
   saveNavShortcuts,
   savePinnedApps,
   sortAndFilterPhoneApps,
-  type MusicWebApp,
   type NavShortcuts,
   type PhoneAppFilter
 } from './carApps';
@@ -42,6 +41,7 @@ export interface PortalViewOptions {
   onUpdateWallpaper?: (
     partial: Partial<Pick<PortalConfig, 'wallpaper' | 'interactiveOverlay' | 'activeWallpaperId' | 'wallpaperDim' | 'wallpaperBurnInGuard'>>
   ) => void;
+  onUpdateWidgets?: (widgets: PortalWidget[]) => void;
   navigate: (path: string) => void;
 }
 
@@ -54,11 +54,11 @@ interface KeptAliveWebApp {
   pillDimTimer: number | null;
 }
 
-// 后台保活音乐 / 站点应用池（切回座舱后不销毁 iframe，继续后台播歌，再次进入 0ms 秒开）
+// 后台保活扩展应用池（切回座舱后不销毁 iframe，继续后台运行，再次进入 0ms 秒开）
 const keepAliveWebApps = new Map<string, KeptAliveWebApp>();
 
-type StageTab = 'featured' | 'apps_music' | 'web';
-const STAGE_TAB_ORDER: readonly StageTab[] = ['featured', 'apps_music', 'web'];
+type StageTab = 'featured' | 'apps' | 'plugins';
+const STAGE_TAB_ORDER: readonly StageTab[] = ['featured', 'apps', 'plugins'];
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg">
   <path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/>
@@ -84,6 +84,7 @@ export class PortalView {
   private stageTab: StageTab = 'featured';
   private phoneFilter: PhoneAppFilter = 'car';
   private phoneQuery = '';
+  private managingPlugins = false;
   private pinnedPkgs: Set<string> = loadPinnedApps();
   private navShortcuts: NavShortcuts = loadNavShortcuts();
 
@@ -95,6 +96,7 @@ export class PortalView {
   private vinylProgressTickTimer: number | null = null;
   private renderedAndroidReady: boolean | null = null;
   private renderedProReady: boolean | null = null;
+  private renderedCarLinkReady: boolean | null = null;
   private fluidLottie: LottieMicroHandle | null = null;
   private vinylWaveLottie: LottieMicroHandle | null = null;
   private readonly onResizeSliderBound = () => this.updateStageTabSlider(false);
@@ -246,6 +248,11 @@ export class PortalView {
   private isAndroidAppsReady(): boolean {
     const info = this.opts.getInfo();
     return Boolean(info && (info.platform === 'android' || info.appsAvailable));
+  }
+
+  private isCarLinkSupported(): boolean {
+    const info = this.opts.getInfo();
+    return Boolean(info && (info.supportsCarLink || info.platform === 'android' || info.platform === 'mock'));
   }
 
   private isProReady(): boolean {
@@ -432,8 +439,13 @@ export class PortalView {
     const wsOk = this.opts.isWsConnected();
     const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
+    const carLinkReady = this.isCarLinkSupported();
     this.renderedAndroidReady = androidAppsReady;
     this.renderedProReady = proReady;
+    this.renderedCarLinkReady = carLinkReady;
+    if (!androidAppsReady && this.stageTab === 'apps') {
+      this.stageTab = 'featured';
+    }
     this.ensureProDataIfReady();
 
     const activeTheme = getActiveWebTheme();
@@ -449,29 +461,36 @@ export class PortalView {
     const shell = document.createElement('div');
     shell.className = 'cos-shell';
 
-    // ===== 1. 左侧常驻悬浮 Dock（去重时钟，仅留状态灯与 4 大高频直达） =====
+    // ===== 1. 左侧常驻悬浮 Dock（Android 端一级直达「互联」，全端保留高频核心入口） =====
     const dock = document.createElement('aside');
-    dock.className = 'cos-dock';
-    const dotClass = !wsOk ? 'dot' : info?.casting ? 'dot live' : 'dot on';
+    dock.className = `cos-dock${carLinkReady ? ' has-carlink' : ''}`;
+    const isAnyLive = Boolean(info?.carLinkActive || info?.casting);
+    const dotClass = !wsOk ? 'dot' : isAnyLive ? 'dot live' : 'dot on';
     dock.innerHTML = `
       <div class="dock-clock-wrap">
-        <div class="dock-pulse"><span class="${dotClass}" id="dockStatusDot"></span><span id="dockStatusTxt">${info?.casting ? 'LIVE' : wsOk ? '在线' : '离线'}</span></div>
+        <div class="dock-pulse"><span class="${dotClass}" id="dockStatusDot"></span><span id="dockStatusTxt">${info?.carLinkActive ? '互联' : info?.casting ? 'LIVE' : wsOk ? '在线' : '离线'}</span></div>
       </div>
       <div class="dock-nav">
         <button class="dock-icon-btn active" id="dockHomeBtn" title="座舱主页">
-          ${jyIcon('portal', 26, 'dock-icon-svg')}
+          ${jyIcon('portal', 25, 'dock-icon-svg')}
           <span class="dock-icon-label">桌面</span>
         </button>
-        <button class="dock-icon-btn" id="dockMediaBtn" title="本地影院与音乐">
-          ${jyIcon('media', 26, 'dock-icon-svg')}
-          <span class="dock-icon-label">影音</span>
-        </button>
+        ${carLinkReady ? `
+          <button class="dock-icon-btn dock-carlink-btn ${info?.carLinkActive ? 'live-ring' : ''}" id="dockCarLinkBtn" title="原厂手车互联">
+            ${jyIcon('car', 25, 'dock-icon-svg')}
+            <span class="dock-icon-label">互联</span>
+          </button>
+        ` : ''}
         <button class="dock-icon-btn ${info?.casting ? 'live-ring' : ''}" id="dockCastBtn" title="实时投屏">
-          ${jyIcon('cast', 26, 'dock-icon-svg')}
+          ${jyIcon('cast', 25, 'dock-icon-svg')}
           <span class="dock-icon-label">投屏</span>
         </button>
+        <button class="dock-icon-btn" id="dockMediaBtn" title="本地影院与无损音乐">
+          ${jyIcon('media', 25, 'dock-icon-svg')}
+          <span class="dock-icon-label">影音</span>
+        </button>
         <button class="dock-icon-btn" id="dockFsBtn" title="全屏显示">
-          ${jyIcon('fullscreen', 26, 'dock-icon-svg')}
+          ${jyIcon('fullscreen', 25, 'dock-icon-svg')}
           <span class="dock-icon-label">全屏</span>
         </button>
       </div>
@@ -487,8 +506,9 @@ export class PortalView {
     if (config.showStatusBar) {
       const topBar = document.createElement('div');
       topBar.className = 'cos-topbar';
+      const statusSuffix = info?.carLinkActive ? '互联中' : info?.casting ? '投屏中' : '已连接';
       const hostLabel = info
-        ? `${info.deviceName} · ${info.casting ? '投屏中' : '已连接'}`
+        ? `${info.deviceName} · ${statusSuffix}`
         : wsOk
           ? '已连接'
           : '等待连接';
@@ -505,14 +525,14 @@ export class PortalView {
         ? `壁纸 · ${INTERACTIVE_OVERLAY_PRESETS.find((p) => p.id === config.interactiveOverlay)?.shortName || '特效'}`
         : '壁纸';
       topBar.innerHTML = `
-        <div class="cos-fluid-cloud ${info?.casting ? 'live' : ''}" id="fluidCloudPill" title="${info?.casting ? '点击切入实时投屏' : '点击查看设备连接信息'}">
+        <div class="cos-fluid-cloud ${isAnyLive ? 'live' : ''}" id="fluidCloudPill" title="${info?.carLinkActive ? '点击进入手车互联' : info?.casting ? '点击切入实时投屏' : '点击查看设备连接信息'}">
           <span class="fluid-mark">${BRAND_WING_SVG}</span>
           <div class="fluid-text-group">
             <span class="fluid-lottie-slot" id="fluidLottieSlot" aria-hidden="true"></span>
             <span class="${dotClass}" id="fluidStatusDot" style="display:none;"></span>
             <span id="fluidHostTxt">${escapeHtml(hostLabel)}</span>
           </div>
-          <span class="fluid-cta" id="fluidCtaTxt" style="display:${info?.casting ? 'inline-flex' : 'none'};">LIVE →</span>
+          <span class="fluid-cta" id="fluidCtaTxt" style="display:${isAnyLive ? 'inline-flex' : 'none'};">${info?.carLinkActive ? '互联 →' : 'LIVE →'}</span>
         </div>
         <div class="cos-top-right">
           <div id="bgAppChipSlot" style="display:contents;"></div>
@@ -552,6 +572,7 @@ export class PortalView {
         this.renderStageBodyOnly(dir);
       }
     });
+    dock.querySelector('#dockCarLinkBtn')?.addEventListener('click', () => this.opts.navigate('/carlink'));
     dock.querySelector('#dockCastBtn')?.addEventListener('click', () => this.opts.navigate('/cast'));
     dock.querySelector('#dockMediaBtn')?.addEventListener('click', () => this.opts.navigate('/media'));
     dock.querySelector('#dockFsBtn')?.addEventListener('click', () => {
@@ -561,7 +582,9 @@ export class PortalView {
     dock.querySelector('#dockAboutBtn')?.addEventListener('click', () => this.openAboutModal(info));
     main.querySelector('#fluidCloudPill')?.addEventListener('click', () => {
       const latestInfo = this.opts.getInfo();
-      if (latestInfo?.casting) {
+      if (latestInfo?.carLinkActive) {
+        this.opts.navigate('/carlink');
+      } else if (latestInfo?.casting) {
         this.opts.navigate('/cast');
       } else {
         this.openAboutModal(latestInfo);
@@ -848,10 +871,10 @@ export class PortalView {
         <div class="stage-tabs" id="portalStageTabs">
           <span class="stage-tab-slider" id="portalStageTabSlider" aria-hidden="true"></span>
           <button class="stage-tab ${this.stageTab === 'featured' ? 'active' : ''}" data-stage-tab="featured">${jyIcon('sparkle', 16)}<span>常用</span></button>
-          <button class="stage-tab ${this.stageTab === 'apps_music' ? 'active' : ''}" data-stage-tab="apps_music">${jyIcon('music', 16)}<span>应用</span></button>
-          <button class="stage-tab ${this.stageTab === 'web' ? 'active' : ''}" data-stage-tab="web">${jyIcon('globe', 16)}<span>影音</span></button>
+          ${androidAppsReady ? `<button class="stage-tab ${this.stageTab === 'apps' ? 'active' : ''}" data-stage-tab="apps">${jyIcon('phone', 16)}<span>应用</span></button>` : ''}
+          <button class="stage-tab ${this.stageTab === 'plugins' ? 'active' : ''}" data-stage-tab="plugins">${jyIcon('puzzle', 16)}<span>扩展</span></button>
         </div>
-        <div class="stage-head-right" id="portalStageControls" style="display:${proReady && this.stageTab === 'apps_music' ? 'flex' : 'none'};">
+        <div class="stage-head-right" id="portalStageControls" style="display:${proReady && this.stageTab === 'apps' ? 'flex' : 'none'};">
           ${proReady ? `
             <div class="stage-dpi-pills" title="副屏画面大小">
               <button class="stage-dpi-btn ${dpiVal === 180 ? 'active' : ''}" data-portal-dpi="180">紧凑</button>
@@ -863,7 +886,7 @@ export class PortalView {
       </div>
 
       ${androidAppsReady ? `
-        <div class="stage-phone-bar" id="portalPhoneBar" style="display:${this.stageTab === 'apps_music' ? 'flex' : 'none'};">
+        <div class="stage-phone-bar" id="portalPhoneBar" style="display:${this.stageTab === 'apps' ? 'flex' : 'none'};">
           <div class="stage-sub-pills">
             <button class="stage-sub-pill ${this.phoneFilter === 'car' ? 'active' : ''}" data-phone-filter="car">${jyIcon('car', 15)}<span>全部车机/HD</span></button>
             <button class="stage-sub-pill ${this.phoneFilter === 'nav' ? 'active' : ''}" data-phone-filter="nav">${jyIcon('compass', 15)}<span>导航</span></button>
@@ -936,9 +959,9 @@ export class PortalView {
       b.classList.toggle('active', b.dataset.stageTab === this.stageTab)
     );
     const bar = document.getElementById('portalPhoneBar');
-    if (bar) bar.style.display = this.stageTab === 'apps_music' ? 'flex' : 'none';
+    if (bar) bar.style.display = this.stageTab === 'apps' ? 'flex' : 'none';
     const stageCtrl = document.getElementById('portalStageControls');
-    if (stageCtrl) stageCtrl.style.display = this.isProReady() && this.stageTab === 'apps_music' ? 'flex' : 'none';
+    if (stageCtrl) stageCtrl.style.display = this.isProReady() && this.stageTab === 'apps' ? 'flex' : 'none';
     this.updateStageTabSlider(true);
   }
 
@@ -981,111 +1004,131 @@ export class PortalView {
     const config = this.opts.getConfig();
     const info = this.opts.getInfo();
     const androidAppsReady = this.isAndroidAppsReady();
-    const proReady = this.isProReady();
+    const carLinkReady = this.isCarLinkSupported();
     const widgets = getVisibleWidgets(config);
-    const webWidgets = widgets.filter((w) => w.type !== 'cast' && w.type !== 'media');
+    // 仅展示用户自主安装/添加的第三方扩展或已导入内容的自定义站点（默认零预装第三方站点）
+    const installedExtensions = widgets.filter((w) => {
+      if (w.type === 'cast' || w.type === 'media') return false;
+      if (w.type === 'custom') return Boolean(info?.customSiteConfigured);
+      return true;
+    });
 
-    if (this.stageTab === 'apps_music') {
+    if (this.stageTab === 'apps' && androidAppsReady) {
       const wrap = document.createElement('div');
       wrap.className = 'stage-featured-wrap';
 
-      if (androidAppsReady) {
-        const list = sortAndFilterPhoneApps(this.phoneApps, this.phoneFilter, this.phoneQuery, this.pinnedPkgs);
-        const appHead = document.createElement('div');
-        appHead.className = 'stage-sec-head';
-        appHead.innerHTML = `<span class="jy-inline-label">${jyIcon('phone', 16)}<span>车机 / HD 原生应用</span></span>`;
-        wrap.appendChild(appHead);
+      const list = sortAndFilterPhoneApps(this.phoneApps, this.phoneFilter, this.phoneQuery, this.pinnedPkgs);
+      const appHead = document.createElement('div');
+      appHead.className = 'stage-sec-head';
+      appHead.innerHTML = `<span class="jy-inline-label">${jyIcon('phone', 16)}<span>手机已安装车机 / HD 应用</span></span>`;
+      wrap.appendChild(appHead);
 
-        if (!this.phoneAppsLoaded) {
-          const loading = document.createElement('div');
-          loading.className = 'stage-empty';
-          loading.textContent = '正在扫描车机版与 HD 应用...';
-          wrap.appendChild(loading);
-        } else if (list.length > 0) {
-          const matrix = document.createElement('div');
-          matrix.className = 'cos-app-matrix compact';
-          for (const app of list) {
-            matrix.appendChild(this.buildPhoneAppTile(app));
-          }
-          wrap.appendChild(matrix);
-        } else {
-          const empty = document.createElement('div');
-          empty.className = 'stage-empty-guide';
-          empty.innerHTML = `
-            <div class="guide-title">${jyIcon('car', 18)}<span>暂未检测到已安装的车机版 / HD 应用</span></div>
-            <div class="guide-chips">
-              <span>${jyIcon('soda', 15)}汽水音乐车载版</span>
-              <span>${jyIcon('compass', 15)}高德地图车机版</span>
-              <span>${jyIcon('musicWave', 15)}QQ音乐车机/HD</span>
-              <span>${jyIcon('film', 15)}哔哩哔哩 HD</span>
-            </div>
-          `;
-          wrap.appendChild(empty);
+      if (!this.phoneAppsLoaded) {
+        const loading = document.createElement('div');
+        loading.className = 'stage-empty';
+        loading.textContent = '正在扫描车机版与 HD 应用...';
+        wrap.appendChild(loading);
+      } else if (list.length > 0) {
+        const matrix = document.createElement('div');
+        matrix.className = 'cos-app-matrix compact';
+        for (const app of list) {
+          matrix.appendChild(this.buildPhoneAppTile(app));
         }
+        wrap.appendChild(matrix);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'stage-empty-guide';
+        empty.innerHTML = `
+          <div class="guide-title">${jyIcon('car', 18)}<span>暂未检测到已安装的车机版 / HD 应用</span></div>
+          <div class="guide-chips">
+            <span>${jyIcon('compass', 15)}高德地图车机版</span>
+            <span>${jyIcon('musicWave', 15)}音乐车载 / HD 版</span>
+            <span>${jyIcon('film', 15)}视频 HD 版</span>
+          </div>
+        `;
+        wrap.appendChild(empty);
       }
 
-      const musicHead = document.createElement('div');
-      musicHead.className = 'stage-sec-head';
-      musicHead.innerHTML = `<span class="jy-inline-label">${jyIcon('music', 16)}<span>网页版音乐与无损电台</span></span>`;
-      wrap.appendChild(musicHead);
-
-      if (!androidAppsReady || !this.findSodaCarApp()) {
-        wrap.appendChild(this.buildSodaHeroCard(androidAppsReady, proReady));
-      }
-
-      const grid = document.createElement('div');
-      grid.className = 'cos-web-cards-grid';
-      for (const m of MUSIC_WEB_APPS.filter((x) => !x.isSoda)) {
-        grid.appendChild(this.buildMusicWebCard(m));
-      }
-      grid.appendChild(
-        this.buildNativeWebCard({
-          icon: 'disc',
-          color: '#7c3aed',
-          tag: '本地无损',
-          title: '本地无损音乐台',
-          subtitle: 'FLAC / MP3 大封面连播',
-          onClick: () => this.opts.navigate('/media?filter=audio')
-        })
-      );
-      wrap.appendChild(grid);
       body.appendChild(wrap);
       return;
     }
 
-    if (this.stageTab === 'web') {
-      const grid = document.createElement('div');
-      grid.className = 'cos-web-cards-grid';
-      grid.appendChild(
+    if (this.stageTab === 'plugins') {
+      const wrap = document.createElement('div');
+      wrap.className = 'stage-featured-wrap';
+
+      const extHead = document.createElement('div');
+      extHead.className = 'stage-sec-head';
+      extHead.innerHTML = `
+        <span class="jy-inline-label">${jyIcon('puzzle', 16)}<span>已安装扩展与插件</span></span>
+        <div class="stage-sec-actions">
+          ${installedExtensions.length > 0 ? `<button class="pillar-ghost-btn ${this.managingPlugins ? 'active' : ''}" id="portalManageExtBtn">${this.managingPlugins ? '完成' : '管理'}</button>` : ''}
+          <button class="pillar-primary-chip" id="portalAddExtBtn">${jyIcon('plus', 15)}<span>添加扩展</span></button>
+        </div>
+      `;
+      extHead.querySelector('#portalManageExtBtn')?.addEventListener('click', () => {
+        this.managingPlugins = !this.managingPlugins;
+        this.renderStageBodyOnly();
+      });
+      extHead.querySelector('#portalAddExtBtn')?.addEventListener('click', () => this.openAddExtensionModal());
+      wrap.appendChild(extHead);
+
+      if (installedExtensions.length > 0) {
+        const extGrid = document.createElement('div');
+        extGrid.className = 'cos-web-cards-grid';
+        for (const w of installedExtensions) {
+          extGrid.appendChild(this.buildWidgetWebCard(w, info, this.managingPlugins));
+        }
+        wrap.appendChild(extGrid);
+      } else {
+        const emptyExt = document.createElement('div');
+        emptyExt.className = 'stage-empty-guide ext-empty-guide';
+        emptyExt.innerHTML = `
+          <div class="guide-title">${jyIcon('puzzle', 18)}<span>尚未安装第三方扩展</span></div>
+          <div class="ext-empty-sub">支持在此按需添加任意网页应用，或在手机端导入 <code>.jyplugin.json</code> / <code>.zip</code> / <code>.html</code> 插件包</div>
+          <button class="cos-primary-btn ext-empty-cta" id="portalEmptyAddExtBtn">${jyIcon('plus', 16)}<span>添加扩展或网址</span></button>
+        `;
+        emptyExt.querySelector('#portalEmptyAddExtBtn')?.addEventListener('click', () => this.openAddExtensionModal());
+        wrap.appendChild(emptyExt);
+      }
+
+      const nativeMediaHead = document.createElement('div');
+      nativeMediaHead.className = 'stage-sec-head';
+      nativeMediaHead.innerHTML = `<span class="jy-inline-label">${jyIcon('film', 16)}<span>本地原生影音</span></span>`;
+      wrap.appendChild(nativeMediaHead);
+
+      const mediaGrid = document.createElement('div');
+      mediaGrid.className = 'cos-web-cards-grid';
+      mediaGrid.appendChild(
         this.buildNativeWebCard({
           icon: 'film',
           color: '#10b981',
-          tag: '60fps 硬解',
-          title: '本地车机影院',
-          subtitle: 'MP4/MKV 断点续播 · 倍速',
+          title: '本地影院',
+          subtitle: '手机视频 60fps 硬解直放',
           onClick: () => this.opts.navigate('/media?filter=video')
         })
       );
-      grid.appendChild(
+      mediaGrid.appendChild(
         this.buildNativeWebCard({
           icon: 'disc',
           color: '#0284c7',
-          tag: '无损音乐',
           title: '本地无损音乐',
           subtitle: 'FLAC / MP3 大封面连播',
           onClick: () => this.opts.navigate('/media?filter=audio')
         })
       );
-      for (const w of webWidgets) {
-        grid.appendChild(this.buildWidgetWebCard(w, info));
-      }
-      body.appendChild(grid);
+      wrap.appendChild(mediaGrid);
+      body.appendChild(wrap);
       return;
     }
 
-    // ===== 默认「精选」：去广告横幅，直达常用原生车机应用 + 音乐 + 本地影院与站点 =====
+    // ===== 默认「常用」：100% 原生纯净层级 — 手车互联 Hero 置顶 → 手机原生车机应用 → 本地影音与已装扩展 =====
     const wrap = document.createElement('div');
     wrap.className = 'stage-featured-wrap';
+
+    if (carLinkReady) {
+      wrap.appendChild(this.buildCarLinkHeroCard(info));
+    }
 
     if (androidAppsReady) {
       const carHdApps = sortAndFilterPhoneApps(this.phoneApps, 'car', '', this.pinnedPkgs);
@@ -1093,12 +1136,12 @@ export class PortalView {
         const secHeader = document.createElement('div');
         secHeader.className = 'stage-sec-head';
         secHeader.innerHTML = `
-          <span class="jy-inline-label">${jyIcon('phone', 16)}<span>车机 / HD 原生直达</span></span>
-          <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length}) →</button>
+          <span class="jy-inline-label">${jyIcon('phone', 16)}<span>车机应用</span></span>
+          <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length})</button>
         `;
         secHeader.querySelector('#portalSeeAllPhoneBtn')?.addEventListener('click', () => {
-          const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'apps_music');
-          this.stageTab = 'apps_music';
+          const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'apps');
+          this.stageTab = 'apps';
           this.syncStageTabButtons();
           this.renderStageBodyOnly(dir);
         });
@@ -1106,7 +1149,7 @@ export class PortalView {
 
         const phoneGrid = document.createElement('div');
         phoneGrid.className = 'cos-app-matrix compact';
-        for (const app of carHdApps.slice(0, 10)) {
+        for (const app of carHdApps.slice(0, 8)) {
           phoneGrid.appendChild(this.buildPhoneAppTile(app));
         }
         wrap.appendChild(phoneGrid);
@@ -1116,12 +1159,12 @@ export class PortalView {
     const webHead = document.createElement('div');
     webHead.className = 'stage-sec-head';
     webHead.innerHTML = `
-      <span class="jy-inline-label">${jyIcon('music', 16)}<span>音乐与影音</span></span>
-      <button class="pillar-ghost-btn" id="portalSeeMusicHubBtn">全部</button>
+      <span class="jy-inline-label">${jyIcon('puzzle', 16)}<span>本地影音与扩展</span></span>
+      <button class="pillar-ghost-btn" id="portalSeePluginsBtn">管理扩展</button>
     `;
-    webHead.querySelector('#portalSeeMusicHubBtn')?.addEventListener('click', () => {
-      const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'apps_music');
-      this.stageTab = 'apps_music';
+    webHead.querySelector('#portalSeePluginsBtn')?.addEventListener('click', () => {
+      const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'plugins');
+      this.stageTab = 'plugins';
       this.syncStageTabButtons();
       this.renderStageBodyOnly(dir);
     });
@@ -1129,149 +1172,220 @@ export class PortalView {
 
     const webGrid = document.createElement('div');
     webGrid.className = 'cos-web-cards-grid';
-    if (info?.supportsCarLink || info?.platform === 'android' || info?.platform === 'mock') {
-      webGrid.appendChild(
-        this.buildNativeWebCard({
-          icon: 'car',
-          color: '#6b21d9',
-          tag: info?.carLinkActive ? '互联中' : '原厂互联',
-          tagLive: Boolean(info?.carLinkActive),
-          title: '手车互联',
-          subtitle: info?.carLinkActive
-            ? `${info.carLinkSourceName || '原厂车联'}运行中 · 点此进入`
-            : '直连手机原厂车联与高德导航',
-          onClick: () => this.opts.navigate('/carlink')
-        })
-      );
-    }
-    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[1])); // 网易云音乐
-    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[2])); // QQ音乐
-    webGrid.appendChild(this.buildMusicWebCard(MUSIC_WEB_APPS[3])); // Apple Music
     webGrid.appendChild(
       this.buildNativeWebCard({
         icon: 'film',
         color: '#10b981',
-        tag: '',
         title: '本地影院',
         subtitle: '手机视频直接播放',
         onClick: () => this.opts.navigate('/media?filter=video')
       })
     );
-    for (const w of webWidgets) {
-      webGrid.appendChild(this.buildWidgetWebCard(w, info));
+    webGrid.appendChild(
+      this.buildNativeWebCard({
+        icon: 'disc',
+        color: '#0284c7',
+        title: '本地音乐',
+        subtitle: '手机无损音频连播',
+        onClick: () => this.opts.navigate('/media?filter=audio')
+      })
+    );
+    for (const w of installedExtensions) {
+      webGrid.appendChild(this.buildWidgetWebCard(w, info, false));
     }
+    webGrid.appendChild(this.buildAddExtensionCard());
     wrap.appendChild(webGrid);
     body.appendChild(wrap);
   }
 
-  private findSodaCarApp(): LaunchableApp | undefined {
-    return this.phoneApps.find(
-      (a) => a.packageName === 'com.luna.music.car' || (a.carEdition && a.label.includes('汽水'))
-    );
-  }
-
-  private buildSodaHeroCard(androidAppsReady: boolean, proReady: boolean): HTMLElement {
-    const sodaApp = androidAppsReady ? this.findSodaCarApp() : undefined;
+  private buildCarLinkHeroCard(info: HostInfo | null): HTMLElement {
+    const active = Boolean(info?.carLinkActive);
+    const sourceName = info?.carLinkSourceName || '原厂手车互联';
     const card = document.createElement('div');
-    card.className = 'cos-soda-hero';
+    card.id = 'portalCarLinkHero';
+    card.className = `cos-carlink-hero${active ? ' active' : ''}`;
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
     card.innerHTML = `
-      <div class="soda-left">
-        <div class="soda-icon jy-tinted-box" style="${buildIconSquircleStyle('#10b981')}">${jyIcon('soda', 26)}</div>
-        <div class="soda-copy">
-          <div class="soda-title-row">
-            <strong>汽水音乐 · 车机专属入口</strong>
-            <span class="soda-pill">${sodaApp ? (proReady ? '已检测到车载版 · 副屏秒开' : '已检测到车载版 · 点击打开') : '车载版优先 / 官网引导'}</span>
+      <div class="cl-hero-left">
+        <div class="cl-hero-icon jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('car', 28)}</div>
+        <div class="cl-hero-copy">
+          <div class="cl-hero-title-row">
+            <strong>原厂手车互联</strong>
+            <span class="cl-hero-pill ${active ? 'live' : ''}" id="portalCarLinkHeroPill">${active ? '互联中' : escapeHtml(sourceName)}</span>
           </div>
-          <div class="soda-sub">${
-            sodaApp
-              ? proReady
-                ? '点击立即无感拉起原生横屏「汽水音乐车载版」，主屏左侧同步歌名与切歌控制'
-                : '免 Shizuku 可直接拉起手机上的「汽水音乐车载版」，配合主屏镜像与无障碍即可大屏操控'
-              : '汽水音乐官方网页端暂未开放在线播放，点此查看官方「车载版 APK」直达或切换网易云/QQ音乐网页版'
+          <div class="cl-hero-sub" id="portalCarLinkHeroSub">${
+            active
+              ? `${escapeHtml(sourceName)} 运行中，点击立即回到车联画面`
+              : '直连手机原厂车联，全屏操控导航与车机应用'
           }</div>
         </div>
       </div>
-      <div class="soda-actions">
-        <button class="soda-cta-btn" id="portalSodaLaunchBtn">${sodaApp ? '立即打开车载版 →' : '车机使用方案 →'}</button>
-      </div>
+      <button class="cl-hero-cta" id="portalCarLinkHeroBtn">${active ? '回到画面' : '进入互联'}</button>
     `;
-    card.addEventListener('click', () => {
-      if (sodaApp) {
-        void this.quickLaunchPhoneApp(sodaApp);
-      } else {
-        this.openSodaGuideModal();
-      }
-    });
+    card.addEventListener('click', () => this.opts.navigate('/carlink'));
     return card;
   }
 
-  private openExternalMusicTab(url: string): void {
+  private buildAddExtensionCard(): HTMLElement {
+    const card = document.createElement('div');
+    card.className = 'cos-web-card cos-add-ext-card';
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.innerHTML = `
+      <div class="card-head">
+        <div class="card-icon-squircle sm jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('plus', 23)}</div>
+      </div>
+      <div class="mini-card-foot">
+        <div style="min-width:0;">
+          <div class="web-card-title">添加扩展</div>
+          <div class="web-card-sub">自定义网址或导入插件</div>
+        </div>
+      </div>
+    `;
+    card.addEventListener('click', () => this.openAddExtensionModal());
+    return card;
+  }
+
+  private openExternalWebTab(url: string): void {
     // 独立复用标签页打开，保留座舱主页标签在后台不丢失，随时一键切回
-    const win = window.open(url, 'jycast_music_window');
+    const win = window.open(url, 'jycast_ext_window');
     if (!win) {
       window.location.href = url;
     }
   }
 
-  private buildMusicWebCard(m: MusicWebApp): HTMLElement {
-    const isRunningBg = keepAliveWebApps.has(m.id);
-    return this.buildNativeWebCard({
-      icon: m.icon,
-      color: m.color,
-      tag: isRunningBg ? '播放中' : '',
-      tagLive: isRunningBg,
-      title: m.title.replace(/网页版$/, ''),
-      subtitle: isRunningBg ? '点此回到播放器' : m.subtitle,
-      onClick: () => {
-        if (m.embeddable) {
-          this.openEmbeddedWebShell(m.id, m.title, m.url);
-        } else {
-          this.openExternalMusicTab(m.url);
-        }
-      }
-    });
-  }
-
-  private openSodaGuideModal(): void {
-    document.getElementById('portalSodaModal')?.remove();
+  private openAddExtensionModal(): void {
+    document.getElementById('portalAddExtModal')?.remove();
     const overlay = document.createElement('div');
-    overlay.id = 'portalSodaModal';
+    overlay.id = 'portalAddExtModal';
     overlay.className = 'cos-modal-backdrop';
+    let chosenMode: 'embed' | 'tab' = 'embed';
+    let chosenIcon: JiyueIconName = 'globe';
+    let chosenColor = '#6b21d9';
+
     overlay.innerHTML = `
-      <div class="cos-modal-card">
+      <div class="cos-modal-card cos-ext-modal">
         <div class="cos-modal-head">
           <div>
-            <div class="cos-modal-title jy-inline-label">${jyIcon('soda', 20)}<span>汽水音乐收听方式</span></div>
-            <div class="cos-modal-sub">汽水音乐暂不支持网页直接播放，可通过以下方式收听</div>
+            <div class="cos-modal-title jy-inline-label">${jyIcon('puzzle', 20)}<span>添加座舱扩展</span></div>
+            <div class="cos-modal-sub">按需添加常用网页或自建服务，随时可卸载</div>
           </div>
-          <button class="cast-pop-close" id="sodaCloseBtn" aria-label="关闭">✕</button>
+          <button class="cast-pop-close" id="extModalCloseBtn" aria-label="关闭">✕</button>
         </div>
-        <div class="cos-modal-body">
-          <p><strong>方式 1：</strong>在手机安装「汽水音乐车载版」，即可在车机直接打开横屏界面并在左侧切歌。</p>
-          <p><strong>方式 2：</strong>直接使用网易云音乐、QQ音乐或本地音乐台。</p>
+        <div class="nav-modal-form">
+          <div class="nav-field">
+            <span>快速填入（可选）</span>
+            <div class="ext-tpl-row" id="extTplRow">
+              ${OPTIONAL_PLUGIN_TEMPLATES.map(
+                (t) => `<button class="ext-tpl-chip" type="button" data-tpl-id="${t.id}">${escapeHtml(t.title)}</button>`
+              ).join('')}
+            </div>
+          </div>
+          <label class="nav-field">
+            <span>名称</span>
+            <input class="nav-search-input" id="extTitleInput" type="text" placeholder="例如：家庭影院、音乐或自建服务" autocomplete="off" />
+          </label>
+          <label class="nav-field">
+            <span>网址</span>
+            <input class="nav-search-input" id="extUrlInput" type="url" placeholder="https:// 或 http://局域网地址" autocomplete="off" />
+          </label>
+          <div class="nav-field">
+            <span>打开方式</span>
+            <div class="stage-mode-group" id="extModeGroup">
+              <button class="stage-mode-btn active" type="button" data-ext-mode="embed">座舱内嵌</button>
+              <button class="stage-mode-btn" type="button" data-ext-mode="tab">独立标签页</button>
+            </div>
+          </div>
+          <div class="ext-plugin-hint">导入离线 <code>.jyplugin.json</code> / <code>.zip</code> / <code>.html</code> 插件包，请在手机 JY Cast「座舱 → 扩展与插件」操作。</div>
         </div>
-        <div class="cos-modal-actions" style="gap:10px;flex-wrap:wrap;">
-          <button class="btn" id="sodaGoNeteaseBtn">打开网易云音乐</button>
-          <button class="btn" id="sodaGoOfficialBtn">前往汽水音乐官网</button>
-          <button class="cos-primary-btn" id="sodaOkBtn" style="height:44px;padding:0 22px;font-size:14px;">知道了</button>
+        <div class="cos-modal-actions">
+          <button class="btn" id="extCancelBtn" type="button">取消</button>
+          <button class="cos-primary-btn" id="extInstallBtn" type="button" style="height:44px;padding:0 24px;font-size:14px;">安装到座舱</button>
         </div>
       </div>
     `;
     document.body.appendChild(overlay);
+
+    const titleInput = overlay.querySelector('#extTitleInput') as HTMLInputElement;
+    const urlInput = overlay.querySelector('#extUrlInput') as HTMLInputElement;
+    const syncModeBtns = () => {
+      overlay.querySelectorAll<HTMLButtonElement>('[data-ext-mode]').forEach((b) =>
+        b.classList.toggle('active', b.dataset.extMode === chosenMode)
+      );
+    };
+
+    overlay.querySelectorAll<HTMLButtonElement>('[data-ext-mode]').forEach((b) => {
+      b.addEventListener('click', () => {
+        chosenMode = b.dataset.extMode === 'tab' ? 'tab' : 'embed';
+        syncModeBtns();
+      });
+    });
+
+    overlay.querySelectorAll<HTMLButtonElement>('[data-tpl-id]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const tpl = OPTIONAL_PLUGIN_TEMPLATES.find((t) => t.id === b.dataset.tplId);
+        if (!tpl) return;
+        titleInput.value = tpl.title;
+        urlInput.value = tpl.url;
+        chosenMode = tpl.openMode;
+        chosenIcon = tpl.icon;
+        chosenColor = tpl.color;
+        syncModeBtns();
+      });
+    });
+
     const close = () => closeOverlayAnimated(overlay);
-    overlay.querySelector('#sodaCloseBtn')?.addEventListener('click', close);
-    overlay.querySelector('#sodaOkBtn')?.addEventListener('click', close);
-    overlay.querySelector('#sodaGoNeteaseBtn')?.addEventListener('click', () => {
-      close();
-      this.openEmbeddedWebShell('netease_web', '网易云音乐网页版', 'https://music.163.com/');
-    });
-    overlay.querySelector('#sodaGoOfficialBtn')?.addEventListener('click', () => {
-      close();
-      this.openExternalMusicTab('https://music.douyin.com/qishui');
-    });
+    overlay.querySelector('#extModalCloseBtn')?.addEventListener('click', close);
+    overlay.querySelector('#extCancelBtn')?.addEventListener('click', close);
     overlay.addEventListener('click', (e) => {
       if (e.target === overlay) close();
     });
+
+    overlay.querySelector('#extInstallBtn')?.addEventListener('click', () => {
+      const title = titleInput.value.trim();
+      const rawUrl = urlInput.value.trim();
+      if (!title) {
+        this.showToast('请输入扩展名称');
+        return;
+      }
+      if (!/^https?:\/\/.+/i.test(rawUrl)) {
+        this.showToast('请输入有效的 http:// 或 https:// 网址');
+        return;
+      }
+      const existing = this.opts.getConfig().widgets;
+      const nextOrder = existing.reduce((m, w) => Math.max(m, w.order), -1) + 1;
+      const newWidget: PortalWidget = {
+        id: `ext_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        type: 'link',
+        title,
+        subtitle: rawUrl.replace(/^https?:\/\//i, '').replace(/\/$/, ''),
+        url: rawUrl,
+        color: chosenColor,
+        enabled: true,
+        order: nextOrder,
+        openMode: chosenMode,
+        icon: chosenIcon
+      };
+      this.opts.onUpdateWidgets?.([...existing, newWidget]);
+      close();
+      this.showToast(`已安装扩展：${title}`);
+    });
+  }
+
+  private async uninstallExtension(w: PortalWidget): Promise<void> {
+    if (w.type === 'plugin' && w.pluginId) {
+      try {
+        await authFetch(`/api/plugins/${encodeURIComponent(w.pluginId)}`, { method: 'DELETE' });
+      } catch {
+        // fallback to widget list removal below
+      }
+    }
+    this.destroyKeepAliveWebApp(`ext_${w.id}`);
+    this.patchBgAppChip();
+    const next = this.opts.getConfig().widgets.filter((item) => item.id !== w.id);
+    this.opts.onUpdateWidgets?.(next);
+    this.showToast(`已卸载：${w.title}`);
   }
 
   private buildPhoneAppTile(app: LaunchableApp): HTMLElement {
@@ -1352,29 +1466,60 @@ export class PortalView {
     return card;
   }
 
-  private buildWidgetWebCard(w: PortalWidget, info: HostInfo | null): HTMLElement {
+  private buildWidgetWebCard(w: PortalWidget, info: HostInfo | null, showRemove = false): HTMLElement {
     const isCustom = w.type === 'custom';
-    const tag = isCustom ? (info?.customSiteConfigured ? '已挂载站点' : '本地 HTML') : 'Web 应用';
-    return this.buildNativeWebCard({
-      icon: isCustom ? 'code' : 'globe',
+    const isPlugin = w.type === 'plugin';
+    const shellKey = `ext_${w.id}`;
+    const isRunningBg = keepAliveWebApps.has(shellKey);
+    const resolvedIcon = resolveWidgetIcon(w.icon, isCustom ? 'code' : isPlugin ? 'puzzle' : 'globe');
+    const card = this.buildNativeWebCard({
+      icon: resolvedIcon,
       color: w.color || '#6b21d9',
-      tag,
-      tagLive: isCustom && Boolean(info?.customSiteConfigured),
+      tag: isRunningBg ? '运行中' : '',
+      tagLive: isRunningBg,
       title: w.title,
-      subtitle: w.subtitle || w.url || '在手机 JY Cast 中可自定义',
+      subtitle: isRunningBg ? '点击回到应用' : w.subtitle || w.url || '自定义扩展',
       onClick: () => {
         if (isCustom) {
           if (!info?.customSiteConfigured) {
-            this.showToast('请在手机 JY Cast「座舱 → 自定义网站与静态站点」中导入本地 HTML / ZIP 站点');
+            this.showToast('请在手机 JY Cast「座舱 → 扩展与插件」导入站点');
             return;
           }
           const entry = this.opts.getConfig().customSiteEntry || 'index.html';
-          this.openEmbeddedWebShell(`custom_${w.id}`, w.title, appendPinQuery(`/custom/${encodeURI(entry)}`));
-        } else if (w.url) {
-          this.openExternalMusicTab(w.url);
+          this.openEmbeddedWebShell(shellKey, w.title, appendPinQuery(`/custom/${encodeURI(entry)}`));
+          return;
+        }
+        if (isPlugin && w.pluginId) {
+          const entry = w.url && !/^https?:\/\//i.test(w.url) ? w.url.replace(/^\/+/, '') : 'index.html';
+          const pluginUrl = appendPinQuery(`/plugins/${encodeURIComponent(w.pluginId)}/${encodeURI(entry)}`);
+          if (w.openMode === 'tab') {
+            this.openExternalWebTab(pluginUrl);
+          } else {
+            this.openEmbeddedWebShell(shellKey, w.title, pluginUrl);
+          }
+          return;
+        }
+        if (w.url) {
+          if (w.openMode === 'embed') {
+            this.openEmbeddedWebShell(shellKey, w.title, w.url);
+          } else {
+            this.openExternalWebTab(w.url);
+          }
         }
       }
     });
+    if (showRemove && !isCustom) {
+      const rmBtn = document.createElement('button');
+      rmBtn.className = 'ext-card-remove';
+      rmBtn.title = `卸载 ${w.title}`;
+      rmBtn.innerHTML = `${jyIcon('trash', 14)}<span>卸载</span>`;
+      rmBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        void this.uninstallExtension(w);
+      });
+      card.querySelector('.card-head')?.appendChild(rmBtn);
+    }
+    return card;
   }
 
   private destroyKeepAliveWebApp(key: string): void {
@@ -1798,9 +1943,11 @@ export class PortalView {
   patchStatus(): void {
     const androidAppsReady = this.isAndroidAppsReady();
     const proReady = this.isProReady();
+    const carLinkReady = this.isCarLinkSupported();
     if (
       this.renderedAndroidReady !== androidAppsReady ||
       this.renderedProReady !== proReady ||
+      this.renderedCarLinkReady !== carLinkReady ||
       !document.getElementById('dockStatusDot')
     ) {
       this.render();
@@ -1811,32 +1958,54 @@ export class PortalView {
     const info = this.opts.getInfo();
     const wsOk = this.opts.isWsConnected();
     const isLive = Boolean(info?.casting);
-    const dotClass = !wsOk ? 'dot' : isLive ? 'dot live' : 'dot on';
+    const isCarLink = Boolean(info?.carLinkActive);
+    const isAnyLive = isLive || isCarLink;
+    const dotClass = !wsOk ? 'dot' : isAnyLive ? 'dot live' : 'dot on';
 
     const dockDot = document.getElementById('dockStatusDot');
     const dockTxt = document.getElementById('dockStatusTxt');
     const dockCastBtn = document.getElementById('dockCastBtn');
+    const dockCarLinkBtn = document.getElementById('dockCarLinkBtn');
     if (dockDot) dockDot.className = dotClass;
-    if (dockTxt) dockTxt.textContent = isLive ? 'LIVE' : wsOk ? '在线' : '离线';
+    if (dockTxt) dockTxt.textContent = isCarLink ? '互联' : isLive ? 'LIVE' : wsOk ? '在线' : '离线';
     if (dockCastBtn) dockCastBtn.classList.toggle('live-ring', isLive);
+    if (dockCarLinkBtn) dockCarLinkBtn.classList.toggle('live-ring', isCarLink);
 
     const fluidPill = document.getElementById('fluidCloudPill');
     const fluidDot = document.getElementById('fluidStatusDot');
     const fluidHost = document.getElementById('fluidHostTxt');
     const fluidCta = document.getElementById('fluidCtaTxt');
-    if (fluidPill) fluidPill.classList.toggle('live', isLive);
+    if (fluidPill) fluidPill.classList.toggle('live', isAnyLive);
     if (fluidDot) fluidDot.className = dotClass;
     if (fluidHost) {
+      const suffix = isCarLink ? '互联中' : isLive ? '投屏中' : '已连接';
       fluidHost.textContent = info
-        ? `${info.deviceName} · ${isLive ? '投屏中' : '已连接'}`
+        ? `${info.deviceName} · ${suffix}`
         : wsOk
           ? '已连接'
           : '等待连接';
     }
     if (fluidCta) {
-      fluidCta.style.display = isLive ? 'inline-flex' : 'none';
-      fluidCta.textContent = 'LIVE →';
+      fluidCta.style.display = isAnyLive ? 'inline-flex' : 'none';
+      fluidCta.textContent = isCarLink ? '互联 →' : 'LIVE →';
     }
+
+    const clHero = document.getElementById('portalCarLinkHero');
+    const clPill = document.getElementById('portalCarLinkHeroPill');
+    const clSub = document.getElementById('portalCarLinkHeroSub');
+    const clBtn = document.getElementById('portalCarLinkHeroBtn');
+    const clSource = info?.carLinkSourceName || '原厂手车互联';
+    if (clHero) clHero.classList.toggle('active', isCarLink);
+    if (clPill) {
+      clPill.classList.toggle('live', isCarLink);
+      clPill.textContent = isCarLink ? '互联中' : clSource;
+    }
+    if (clSub) {
+      clSub.textContent = isCarLink
+        ? `${clSource} 运行中，点击立即回到车联画面`
+        : '直连手机原厂车联，全屏操控导航与车机应用';
+    }
+    if (clBtn) clBtn.textContent = isCarLink ? '回到画面' : '进入互联';
 
     const castCard = document.getElementById('portalCastMiniCard');
     const castTitle = document.getElementById('portalCastMiniTitle');
@@ -1887,7 +2056,19 @@ export class PortalView {
     // 故意保留 keepAliveWebApps 后台运行，离开座舱也不中断背景音乐
     document.getElementById('portalLaunchingOverlay')?.remove();
     document.getElementById('portalNavModal')?.remove();
+    document.getElementById('portalAddExtModal')?.remove();
   }
+}
+
+const VALID_WIDGET_ICONS = new Set<JiyueIconName>([
+  'globe', 'code', 'puzzle', 'film', 'disc', 'music', 'musicDouble', 'musicWave', 'radio', 'folder', 'compass', 'car', 'sparkle'
+]);
+
+function resolveWidgetIcon(raw: string | undefined, fallback: JiyueIconName): JiyueIconName {
+  if (raw && VALID_WIDGET_ICONS.has(raw as JiyueIconName)) {
+    return raw as JiyueIconName;
+  }
+  return fallback;
 }
 
 function formatNow(): string {

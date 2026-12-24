@@ -18,6 +18,7 @@ public final class ConfigStore: @unchecked Sendable {
     public let baseDir: URL
     public let wallpapersDir: URL
     public let customSiteDir: URL
+    public let pluginsDir: URL
     public let interactiveWallpaperDir: URL
     public let customCarModelURL: URL
     private let prefsURL: URL
@@ -29,6 +30,7 @@ public final class ConfigStore: @unchecked Sendable {
         self.baseDir = root
         self.wallpapersDir = root.appendingPathComponent("wallpapers", isDirectory: true)
         self.customSiteDir = root.appendingPathComponent("custom_site", isDirectory: true)
+        self.pluginsDir = root.appendingPathComponent("plugins", isDirectory: true)
         self.interactiveWallpaperDir = root.appendingPathComponent("interactive_wallpaper", isDirectory: true)
         self.customCarModelURL = root.appendingPathComponent("car_model.glb")
         self.prefsURL = root.appendingPathComponent("preferences.json")
@@ -36,6 +38,7 @@ public final class ConfigStore: @unchecked Sendable {
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         try? fm.createDirectory(at: wallpapersDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: customSiteDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: pluginsDir, withIntermediateDirectories: true)
         try? fm.createDirectory(at: interactiveWallpaperDir, withIntermediateDirectories: true)
     }
 
@@ -51,8 +54,22 @@ public final class ConfigStore: @unchecked Sendable {
             prefs = AppPreferences()
         }
 
+        var dirty = false
         if prefs.accessPin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             prefs.accessPin = SecurityGuard.generatePin(digits: 6)
+            dirty = true
+        }
+        // 自动清理旧版系统默认预装的 B 站与未配置时的空自定义站点占位项
+        let cleanedWidgets = prefs.portalConfig.widgets.filter { w in
+            let isLegacyBili = w.id == "bili" && w.type == "link" && (w.url == "https://m.bilibili.com" || w.url == "https://m.bilibili.com/")
+            let isEmptyLegacyCustom = !prefs.customSiteConfigured && w.id == "custom" && w.type == "custom"
+            return !isLegacyBili && !isEmptyLegacyCustom
+        }
+        if cleanedWidgets.count != prefs.portalConfig.widgets.count {
+            prefs.portalConfig.widgets = cleanedWidgets
+            dirty = true
+        }
+        if dirty {
             saveUnlocked(prefs)
         }
         return prefs
@@ -329,6 +346,101 @@ public final class ConfigStore: @unchecked Sendable {
         var current = load()
         current.customSiteConfigured = false
         current.portalConfig.portalMode = "dashboard"
+        save(current)
+        return current
+    }
+
+    // MARK: - Plugins (.jyplugin.json & local .html)
+
+    public func pluginDirectory(for pluginId: String) -> URL? {
+        guard isValidId(pluginId) else { return nil }
+        return pluginsDir.appendingPathComponent(pluginId, isDirectory: true)
+    }
+
+    public func importPluginFile(from url: URL) throws -> (AppPreferences, String) {
+        let ext = url.pathExtension.lowercased()
+        let data = try Data(contentsOf: url)
+        var current = load()
+        let nextOrder = (current.portalConfig.widgets.map(\.order).max() ?? -1) + 1
+
+        if ext == "json" {
+            struct Manifest: Decodable {
+                let id: String?
+                let name: String?
+                let title: String?
+                let subtitle: String?
+                let url: String?
+                let openMode: String?
+                let color: String?
+                let icon: String?
+            }
+            let manifest = try decoder.decode(Manifest.self, from: data)
+            let title = (manifest.name ?? manifest.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else {
+                throw NSError(domain: "JYCast", code: -10, userInfo: [NSLocalizedDescriptionKey: "插件清单缺少名称"])
+            }
+            let targetUrl = (manifest.url ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard targetUrl.lowercased().hasPrefix("http://") || targetUrl.lowercased().hasPrefix("https://") else {
+                throw NSError(domain: "JYCast", code: -11, userInfo: [NSLocalizedDescriptionKey: "插件清单网址必须是 http:// 或 https://"])
+            }
+            let rawId = (manifest.id ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeId = isValidId(rawId) ? rawId : "ext_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8))"
+            let sub = (manifest.subtitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let widget = PortalWidget(
+                id: safeId,
+                type: "link",
+                title: String(title.prefix(32)),
+                subtitle: sub.isEmpty ? targetUrl.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "") : sub,
+                url: targetUrl,
+                color: manifest.color ?? "#6b21d9",
+                enabled: true,
+                order: nextOrder,
+                openMode: manifest.openMode == "tab" ? "tab" : "embed",
+                pluginId: nil,
+                icon: manifest.icon ?? "globe"
+            )
+            current.portalConfig.widgets.removeAll { $0.id == widget.id }
+            current.portalConfig.widgets.append(widget)
+            save(current)
+            return (current, widget.title)
+        } else {
+            if data.count > 20 * 1024 * 1024 {
+                throw NSError(domain: "JYCast", code: -12, userInfo: [NSLocalizedDescriptionKey: "单个 HTML 插件不能超过 20MB"])
+            }
+            let pluginId = "plg_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10))"
+            guard let dir = pluginDirectory(for: pluginId) else {
+                throw NSError(domain: "JYCast", code: -13, userInfo: [NSLocalizedDescriptionKey: "无效插件目录"])
+            }
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: dir.appendingPathComponent("index.html"), options: .atomic)
+            let baseName = url.deletingPathExtension().lastPathComponent
+            let title = baseName.isEmpty ? "本地插件" : String(baseName.prefix(32))
+            let widget = PortalWidget(
+                id: pluginId,
+                type: "plugin",
+                title: title,
+                subtitle: "本地离线插件",
+                url: "index.html",
+                color: "#6b21d9",
+                enabled: true,
+                order: nextOrder,
+                openMode: "embed",
+                pluginId: pluginId,
+                icon: "puzzle"
+            )
+            current.portalConfig.widgets.append(widget)
+            save(current)
+            return (current, title)
+        }
+    }
+
+    @discardableResult
+    public func uninstallPlugin(pluginId: String) -> AppPreferences {
+        if let dir = pluginDirectory(for: pluginId), fm.fileExists(atPath: dir.path) {
+            try? fm.removeItem(at: dir)
+        }
+        var current = load()
+        current.portalConfig.widgets.removeAll { $0.pluginId == pluginId || $0.id == pluginId }
         save(current)
         return current
     }

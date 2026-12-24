@@ -5,13 +5,16 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PortalWidget(
     val id: String,
-    val type: String, // "cast" | "media" | "custom" | "link"
+    val type: String, // "cast" | "media" | "custom" | "link" | "plugin"
     val title: String,
     val subtitle: String = "",
     val url: String? = null,
-    val color: String = "#0284c7",
+    val color: String = "#6b21d9",
     val enabled: Boolean = true,
-    val order: Int = 0
+    val order: Int = 0,
+    val openMode: String = "embed", // "embed" | "tab"
+    val pluginId: String? = null,
+    val icon: String? = null
 )
 
 @Serializable
@@ -41,9 +44,7 @@ data class PortalConfig(
     companion object {
         fun defaultWidgets(): List<PortalWidget> = listOf(
             PortalWidget("cast", "cast", "实时投屏", "低延迟音画同步 + 触摸反控", null, "#0284c7", true, 0),
-            PortalWidget("media", "media", "本地影音库", "60fps 硬件直解播放", null, "#16a34a", true, 1),
-            PortalWidget("custom", "custom", "自定义站点", "打开托管的本地 HTML 页面", null, "#7c3aed", true, 2),
-            PortalWidget("bili", "link", "B站极速版", "m.bilibili.com", "https://m.bilibili.com", "#db2777", true, 3)
+            PortalWidget("media", "media", "本地影音库", "60fps 硬件直解播放", null, "#16a34a", true, 1)
         )
     }
 }
@@ -91,7 +92,7 @@ data class AppPreferences(
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "2.1.1",
+    val version: String = "2.2.0",
     val port: Int,
     val ips: List<String>,
     val fixedUrl: String = "",

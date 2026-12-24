@@ -77,6 +77,7 @@ import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondText
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
@@ -1571,6 +1572,37 @@ class CarCastServerService : Service() {
                     } else {
                         call.respondText("Not Found", status = HttpStatusCode.NotFound)
                     }
+                }
+
+                get("/plugins/{id}/{path...}") {
+                    if (!ensureAuthorized(call)) return@get
+                    val pluginId = call.parameters["id"].orEmpty()
+                    val dir = configStore.pluginStore.pluginDir(pluginId)
+                    if (dir == null || !dir.isDirectory) {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                        return@get
+                    }
+                    val rel = call.parameters.getAll("path")?.joinToString("/") ?: ""
+                    val effective = rel.ifEmpty { "index.html" }
+                    val target = NetworkUtils.resolveSafeFile(dir, effective)
+                    if (target != null && target.isFile) {
+                        call.respondFile(target)
+                    } else {
+                        call.respondText("Not Found", status = HttpStatusCode.NotFound)
+                    }
+                }
+
+                delete("/api/plugins/{id}") {
+                    if (!ensureAuthorized(call)) return@delete
+                    val pluginId = call.parameters["id"].orEmpty()
+                    val removed = configStore.pluginStore.uninstallPlugin(pluginId)
+                    val cur = configStore.load()
+                    val nextWidgets = cur.portalConfig.widgets.filterNot { it.pluginId == pluginId || it.id == pluginId }
+                    if (nextWidgets.size != cur.portalConfig.widgets.size) {
+                        configStore.save(cur.copy(portalConfig = cur.portalConfig.copy(widgets = nextWidgets)))
+                        broadcastConfig()
+                    }
+                    call.respondText("""{"ok":true,"removed":$removed}""", ContentType.Application.Json)
                 }
 
                 get("/wp-html/{path...}") {

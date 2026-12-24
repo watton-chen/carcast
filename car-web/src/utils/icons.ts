@@ -60,7 +60,10 @@ export type JiyueIconName =
   | 'starFilled'
   | 'chevronLeft'
   | 'chevronUp'
-  | 'arrowUpRight';
+  | 'arrowUpRight'
+  | 'plus'
+  | 'puzzle'
+  | 'trash';
 
 const ICON_PATHS: Record<JiyueIconName, string> = {
   // 1:1 matches JiyueGlyph.PORTAL
@@ -186,7 +189,13 @@ const ICON_PATHS: Record<JiyueIconName, string> = {
   chevronUp:
     '<polyline points="18 15 12 9 6 15"/>',
   arrowUpRight:
-    '<line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/>'
+    '<line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/>',
+  plus:
+    '<path d="M12 5v14M5 12h14"/>',
+  puzzle:
+    '<path d="M14.5 4.5a2 2 0 1 1 0 4H17a2 2 0 0 1 2 2v2.5a2 2 0 1 0 0 4V19a2 2 0 0 1-2 2h-2.5a2 2 0 1 1-4 0H7a2 2 0 0 1-2-2v-2.5a2 2 0 1 1 0-4V10.5a2 2 0 0 1 2-2h2.5a2 2 0 1 0 5 0z"/>',
+  trash:
+    '<polyline points="3.5 6 5.5 6 20.5 6"/><path d="M18.5 6l-1 13.2a2 2 0 0 1-2 1.8h-7a2 2 0 0 1-2-1.8L5.5 6"/><path d="M9 6V4.2a1.2 1.2 0 0 1 1.2-1.2h3.6a1.2 1.2 0 0 1 1.2 1.2V6"/>'
 };
 
 export function jyIcon(name: JiyueIconName, size = 18, extraClass = ''): string {

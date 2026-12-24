@@ -1,4 +1,4 @@
-import type { LaunchableApp } from '../types';
+import type { LaunchableApp, WidgetOpenMode } from '../types';
 import type { JiyueIconName } from '../utils/icons';
 
 export type LaunchMode = 'auto' | 'fullscreen' | 'freeform';
@@ -10,85 +10,91 @@ export interface NavShortcuts {
   provider: 'auto' | 'amap' | 'baidu';
 }
 
-export interface MusicWebApp {
+export interface PluginTemplate {
   id: string;
   title: string;
   subtitle: string;
   url: string;
   icon: JiyueIconName;
   color: string;
-  tag: string;
-  embeddable: boolean;
-  isSoda?: boolean;
+  openMode: WidgetOpenMode;
 }
 
 /**
- * 经 2032×960 车机分辨率实测核验的音乐网页版清单：
- * - 网易云 / QQ 音乐：无 X-Frame-Options 限制，支持座舱内嵌全屏壳（带返回座舱栏）或独立打开
- * - 酷狗 / 喜马拉雅：服务端返回 X-Frame-Options: SAMEORIGIN，需车机浏览器直接全屏打开
- * - 汽水音乐：字节官方网页目前为客户端下载页（含官方「车载版」APK），优先直连手机端「汽水音乐车载版」com.luna.music.car
+ * 仅在用户主动打开「+ 添加扩展 / 插件」时供快捷填入的可选模板（绝不预装到桌面）。
  */
-export const MUSIC_WEB_APPS: MusicWebApp[] = [
+export const OPTIONAL_PLUGIN_TEMPLATES: readonly PluginTemplate[] = [
   {
-    id: 'soda_music',
-    title: '汽水音乐',
-    subtitle: '推荐手机车载版收听',
-    url: 'https://music.douyin.com/qishui',
-    icon: 'soda',
-    color: '#00c896',
-    tag: '',
-    embeddable: false,
-    isSoda: true
+    id: 'tpl_jellyfin',
+    title: 'Jellyfin 影院',
+    subtitle: '自建媒体服务器',
+    url: 'http://192.168.1.2:8096',
+    icon: 'film',
+    color: '#6b21d9',
+    openMode: 'embed'
   },
   {
-    id: 'netease_web',
+    id: 'tpl_emby',
+    title: 'Emby 影院',
+    subtitle: '自建家庭影音库',
+    url: 'http://192.168.1.2:8096',
+    icon: 'film',
+    color: '#10b981',
+    openMode: 'embed'
+  },
+  {
+    id: 'tpl_alist',
+    title: 'AList 网盘',
+    subtitle: '私有云盘直连',
+    url: 'http://192.168.1.2:5244',
+    icon: 'folder',
+    color: '#0284c7',
+    openMode: 'embed'
+  },
+  {
+    id: 'tpl_netease',
     title: '网易云音乐',
-    subtitle: '歌单与每日推荐',
+    subtitle: 'music.163.com',
     url: 'https://music.163.com/',
     icon: 'music',
     color: '#e11d48',
-    tag: '',
-    embeddable: true
+    openMode: 'embed'
   },
   {
-    id: 'qqmusic_web',
+    id: 'tpl_qqmusic',
     title: 'QQ音乐',
-    subtitle: '扫码同步个人曲库',
+    subtitle: 'y.qq.com',
     url: 'https://y.qq.com/',
     icon: 'musicWave',
     color: '#16a34a',
-    tag: '',
-    embeddable: true
+    openMode: 'embed'
   },
   {
-    id: 'apple_music_web',
+    id: 'tpl_apple_music',
     title: 'Apple Music',
-    subtitle: '资料库与电台',
+    subtitle: 'music.apple.com',
     url: 'https://music.apple.com/cn/new',
     icon: 'musicDouble',
     color: '#fa243c',
-    tag: '',
-    embeddable: false
+    openMode: 'tab'
   },
   {
-    id: 'kugou_web',
-    title: '酷狗音乐',
-    subtitle: '在线听歌与热榜',
-    url: 'https://www.kugou.com/',
-    icon: 'headphones',
-    color: '#0284c7',
-    tag: '',
-    embeddable: false
+    id: 'tpl_bili',
+    title: '哔哩哔哩',
+    subtitle: 'm.bilibili.com',
+    url: 'https://m.bilibili.com/',
+    icon: 'film',
+    color: '#db2777',
+    openMode: 'tab'
   },
   {
-    id: 'ximalaya_web',
+    id: 'tpl_ximalaya',
     title: '喜马拉雅',
-    subtitle: 'www.ximalaya.com · 听书播客广播',
+    subtitle: 'www.ximalaya.com',
     url: 'https://www.ximalaya.com/',
     icon: 'radio',
     color: '#ea580c',
-    tag: '听书电台',
-    embeddable: false
+    openMode: 'tab'
   }
 ];
 

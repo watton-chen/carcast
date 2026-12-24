@@ -1,6 +1,8 @@
 export type PortalMode = 'dashboard' | 'custom_site';
 
-export type WidgetType = 'cast' | 'media' | 'custom' | 'link';
+export type WidgetType = 'cast' | 'media' | 'custom' | 'link' | 'plugin';
+
+export type WidgetOpenMode = 'embed' | 'tab';
 
 export interface PortalWidget {
   id: string;
@@ -11,6 +13,9 @@ export interface PortalWidget {
   color?: string;
   enabled: boolean;
   order: number;
+  openMode?: WidgetOpenMode;
+  pluginId?: string;
+  icon?: string;
 }
 
 export type InteractiveOverlayId = 'none' | 'fluid' | 'weather' | 'music' | 'car' | 'html';

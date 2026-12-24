@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchableApp } from '../types';
-import { MUSIC_WEB_APPS, sortAndFilterPhoneApps } from './carApps';
+import { OPTIONAL_PLUGIN_TEMPLATES, sortAndFilterPhoneApps } from './carApps';
 
 const sampleApps: LaunchableApp[] = [
   {
@@ -53,14 +53,11 @@ describe('sortAndFilterPhoneApps (strict Car/HD mode)', () => {
     expect(out[1].packageName).toBe('com.luna.music.car');
   });
 
-  it('provides curated music web apps including Soda Music, NetEase, QQ Music, and Apple Music', () => {
-    const ids = MUSIC_WEB_APPS.map((m) => m.id);
-    expect(ids).toContain('soda_music');
-    expect(ids).toContain('netease_web');
-    expect(ids).toContain('qqmusic_web');
-    expect(ids).toContain('apple_music_web');
-    const am = MUSIC_WEB_APPS.find((m) => m.id === 'apple_music_web');
-    expect(am?.url).toBe('https://music.apple.com/cn/new');
-    expect(am?.embeddable).toBe(false);
+  it('keeps third-party templates strictly optional (not pre-installed on desktop)', () => {
+    expect(OPTIONAL_PLUGIN_TEMPLATES.length).toBeGreaterThan(0);
+    for (const tpl of OPTIONAL_PLUGIN_TEMPLATES) {
+      expect(tpl.url).toMatch(/^https?:\/\//);
+      expect(['embed', 'tab']).toContain(tpl.openMode);
+    }
   });
 });

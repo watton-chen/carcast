@@ -626,6 +626,28 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             return
         }
 
+        // Sandboxed Local Web Plugins (/plugins/<id>/<file>)
+        if path.hasPrefix("/plugins/") {
+            guard isAuthorized(rawTarget: rawTarget, headers: headers) else {
+                sendJSON(conn: conn, status: "401 Unauthorized", json: #"{"error":"PIN required"}"#)
+                return
+            }
+            let rest = String(path.dropFirst("/plugins/".count))
+            let comps = rest.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+            let pluginId = comps.first.map(String.init) ?? ""
+            let rel = comps.count > 1 ? String(comps[1]) : "index.html"
+            if let dir = configStore.pluginDirectory(for: pluginId) {
+                let target = dir.appendingPathComponent(rel.isEmpty ? "index.html" : rel).standardizedFileURL
+                if target.path.hasPrefix(dir.standardizedFileURL.path),
+                   FileManager.default.fileExists(atPath: target.path) {
+                    sendFile(conn: conn, fileURL: target, rangeHeader: headers["range"], cacheControl: "no-cache")
+                    return
+                }
+            }
+            sendText(conn: conn, status: "404 Not Found", body: "Not Found")
+            return
+        }
+
         // Custom Interactive HTML Wallpaper Sandbox
         if path.hasPrefix("/wp-html/") {
             guard isAuthorized(rawTarget: rawTarget, headers: headers) else {
@@ -655,6 +677,15 @@ public final class CarCastHTTPServer: @unchecked Sendable {
         headers: [String: String],
         body: Data
     ) {
+        if method == "DELETE" && path.hasPrefix("/api/plugins/") {
+            let pluginId = String(path.dropFirst("/api/plugins/".count))
+            let saved = configStore.uninstallPlugin(pluginId: pluginId)
+            broadcastConfigUnlocked()
+            DispatchQueue.main.async { [weak self] in self?.onPrefsChangedFromWeb?(saved) }
+            sendJSON(conn: conn, status: "200 OK", json: #"{"ok":true}"#)
+            return
+        }
+
         switch (method, path) {
         case ("GET", "/api/info"):
             if let data = try? jsonEncoder.encode(buildHostInfo()) {
