@@ -128,9 +128,23 @@ class AndroidAutoProtocolTest {
     }
 
     @Test
+    fun bundledGalHeadUnitCertAndKeyParseWithMatchingModulus() {
+        val galCert = AndroidAutoTlsEngine.parseCertificate(AndroidAutoTlsEngine.DEFAULT_HEAD_UNIT_CERT_PEM)
+        val galKey = AndroidAutoTlsEngine.parsePkcs8PrivateKey(AndroidAutoTlsEngine.DEFAULT_HEAD_UNIT_KEY_PKCS8_PEM)
+        val pubMod = (galCert.publicKey as java.security.interfaces.RSAPublicKey).modulus
+        val privMod = (galKey as java.security.interfaces.RSAPrivateKey).modulus
+        assertEquals(pubMod, privMod)
+        val engine = AndroidAutoTlsEngine()
+        assertFalse(engine.isHandshakeComplete)
+        engine.close()
+    }
+
+    @Test
     fun tlsEngineCompletesMtlsHandshakeAndRoundTripsEncryptedPayloads() {
-        val cert = AndroidAutoTlsEngine.parseCertificate(AndroidAutoTlsEngine.DEFAULT_HEAD_UNIT_CERT_PEM)
-        val key = AndroidAutoTlsEngine.parsePkcs8PrivateKey(AndroidAutoTlsEngine.DEFAULT_HEAD_UNIT_KEY_PKCS8_PEM)
+        // Use a standard RFC 5280 Zulu-time test cert for the in-JVM SunJSSE mock server
+        // (SunJSSE on JDK 17 rejects -0700 UTCTime on the server-side peer parser, whereas Android Conscrypt accepts GAL certs).
+        val cert = AndroidAutoTlsEngine.parseCertificate(TEST_ZULU_CERT_PEM)
+        val key = AndroidAutoTlsEngine.parsePkcs8PrivateKey(TEST_ZULU_KEY_PEM)
         val serverKeyManagers = arrayOf<KeyManager>(AndroidAutoTlsEngine.buildSingleIdentityKeyManager(cert, key))
         val trustAll = arrayOf<TrustManager>(
             object : X509TrustManager {
@@ -148,7 +162,7 @@ class AndroidAutoProtocolTest {
         }
         serverEngine.beginHandshake()
 
-        val clientEngine = AndroidAutoTlsEngine()
+        val clientEngine = AndroidAutoTlsEngine(TEST_ZULU_CERT_PEM, TEST_ZULU_KEY_PEM)
         assertFalse(clientEngine.isHandshakeComplete)
 
         var toServer = clientEngine.beginHandshake()
@@ -213,5 +227,58 @@ class AndroidAutoProtocolTest {
         assertArrayEquals(sample, clientPlain)
 
         clientEngine.close()
+    }
+
+    companion object {
+        private const val TEST_ZULU_CERT_PEM =
+            "-----BEGIN CERTIFICATE-----\n" +
+                "MIIDFzCCAf+gAwIBAgIUM/t/gmM3r4KDqKm98W4npuOzP+owDQYJKoZIhvcNAQEL\n" +
+                "BQAwGzEZMBcGA1UEAwwQanljYXN0LXVuaXQtdGVzdDAeFw0yNjEyMjQxNDU3MTNa\n" +
+                "Fw00NjEyMTkxNDU3MTNaMBsxGTAXBgNVBAMMEGp5Y2FzdC11bml0LXRlc3QwggEi\n" +
+                "MA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCNey24JXS4wJ0l63DwyxnTi1dT\n" +
+                "oc3MmVJPhaVJAjPRlZITg8GVPOvnfEu7JnjOjH2PQiIJ70wPQhPLrU63mKWqky3z\n" +
+                "Nb35jFNaDikvaNep/77I0RZgZ9U1jgc3z7cRsZ5fSKJ4DzBFn1lq8jqX9uHgsW/f\n" +
+                "fAzS3GEjc12lUHsTwLrAUg9E28oKDViMN83eUT78iKAUB74feTIORMnHz4EyQQ7E\n" +
+                "JzXvCSJ1I9vBL2VbZNYEfkabMcOr378h7X7IXOIoA+lIkiKgT0K8Nj4t2C6EQqIK\n" +
+                "WWHixxM+fRn2P+h12PO5kl74RNaJ+IQyHBkWSxRZnxqApR67ON8RSeLBkO3JAgMB\n" +
+                "AAGjUzBRMB0GA1UdDgQWBBTvnPzGqgFGcZcWi853NKzC3OL0/TAfBgNVHSMEGDAW\n" +
+                "gBTvnPzGqgFGcZcWi853NKzC3OL0/TAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3\n" +
+                "DQEBCwUAA4IBAQCJ2L3lOZQxgnscujeJSr77lm06WzP6WuChwKodBigMKt4MlH3D\n" +
+                "sMvDjp1y9sa9ZwINSGRvGquHtPOmNJSsoeLuATa/mojtIdMGME7pQHGSAPCv6Lam\n" +
+                "xxrYQHFg8HzsJJbPTihQfICZfJljsjfyVc5ECGoZM9xXyR7J9QkhFVQekvwfnkOB\n" +
+                "XPn263UR0J6KJY1t1fLTfUsgwWqYnwq5xqp6YH5v/c/KcXclxnrq8AiXyGeDskhx\n" +
+                "0zJWpMOH1TTw6guVe/oSRGzsn27l4ZMSeTD94M4QOy4PaPBOpG63Ur0q71K8k7KX\n" +
+                "O/N+zFJ+6wtd83mBzc2gT7H2WNgsK6aptVar\n" +
+                "-----END CERTIFICATE-----\n"
+
+        private const val TEST_ZULU_KEY_PEM =
+            "-----BEGIN PRIVATE KEY-----\n" +
+                "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCNey24JXS4wJ0l\n" +
+                "63DwyxnTi1dToc3MmVJPhaVJAjPRlZITg8GVPOvnfEu7JnjOjH2PQiIJ70wPQhPL\n" +
+                "rU63mKWqky3zNb35jFNaDikvaNep/77I0RZgZ9U1jgc3z7cRsZ5fSKJ4DzBFn1lq\n" +
+                "8jqX9uHgsW/ffAzS3GEjc12lUHsTwLrAUg9E28oKDViMN83eUT78iKAUB74feTIO\n" +
+                "RMnHz4EyQQ7EJzXvCSJ1I9vBL2VbZNYEfkabMcOr378h7X7IXOIoA+lIkiKgT0K8\n" +
+                "Nj4t2C6EQqIKWWHixxM+fRn2P+h12PO5kl74RNaJ+IQyHBkWSxRZnxqApR67ON8R\n" +
+                "SeLBkO3JAgMBAAECggEAAnV4lvG3tJpMYONVpCmzejS6wM5YGE013AHznHA4XFUg\n" +
+                "I8yvaZuUcgJ8AnWptdVFPV8l3kxVYxJ/65NIgfJaNru2Gbr+YT7qF++VEajdzquO\n" +
+                "MklH/UbwsqyUPYkTonAW04scn7+L1DnvwOcS059Lz67lxdmPE38XBRm1L/FVIkO5\n" +
+                "m6+wFRePl0t3LoWULIvijJH0bsYospQd98oopzYmutjMzrT9BpLJ8oBuau++VLSj\n" +
+                "yhO1W7J6vXuNwSCXiuSXlUj8bvgEP0XyprlZFBOiMHTLYkeMfcIRFdmg+QSwaOy1\n" +
+                "4mv0RyCah74bbEmXAiGXOKr0/doD6ILjJxlz51+7MQKBgQDHxrESv3VYEI0L5dA3\n" +
+                "Y/19enOODYpzfemxK43jfQmXWWonLXrrir/MLbTJg6c9GUsQSUKPV/hdE/P38wVS\n" +
+                "05OD3Lv4/2FieG3TCaI6I5Xvq9vtUA5qN7QJIkoOkiBbXjF8e7iatHLdUjV5FRdQ\n" +
+                "UH0WZZmn5VUCnwARn3X0yLeOzQKBgQC1TH+MpAwp3AuK6TY1lClBSyDB2PSIRiAg\n" +
+                "CR6jdJ9Epl/cPJc5Lw91AXLpBuEZ/1qdybsOYLQ+0de4pUbeh7+YwkZtthjgrj4N\n" +
+                "xs5/Vkq5/ioOnVBpxtGrgWethXapRibyYSyLm4CwF+18TZBK+Hcn7Mn2lT4u3yIt\n" +
+                "a2YFnFSi7QKBgCFjUqrIdsseEQShBviK7I2xDmj6WF5O9+SVW+RePGEgH36mujlt\n" +
+                "efqc1O8s4qFyfboeFFKyqB6ePBL/ea9LDwdlt8C4pcT4TZqMrKE8200wEtSJoa8c\n" +
+                "2ikAoxHmWCQNDQY6AzNP3zagC7HN1ZSlrxI0LscBrACBJFjNpsAfX5YtAoGBAKYr\n" +
+                "a2zYn11ulhXIEyuglP+HgIqr89VDkQZL1Y0zwxcE9y/BSUncXGp93XjAGWnepoug\n" +
+                "7pYLBKnfY72VnxMvkOjOiAbetIaarb2qznHgAbXfw2SJw75vwJVVklV00oHsDp5x\n" +
+                "eoarDJRaGg2oeex9N5mcarBbshb75TOEEIpr8xcxAoGAev1qL8EE0T7BGk9z/lyn\n" +
+                "8oWnhz/Op0JXUG8dw9h+FrNDmaBgehrPZZA06H7UkA9FVldEnGBTFu4UKKro3LiL\n" +
+                "+HxLnRIEaX69Xnk+jbgjg+UD/AGkXojrYxAFMzVIF699v7LD/df3CL2avyLmBB1p\n" +
+                "6Po1OXvlK90BFcK6klCJZTM=\n" +
+                "-----END PRIVATE KEY-----\n"
     }
 }

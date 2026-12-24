@@ -90,8 +90,8 @@ jobs:
           gradle testDebugUnitTest assembleDebug assembleRelease --no-daemon 2>&1 | tee /tmp/gradle-build.log
           RC=${PIPESTATUS[0]}
           if [ "$RC" -ne 0 ]; then
-            ERR_SUMMARY=$(grep -E "e: |FAILURE:|> Task .* FAILED|error:|Exception" /tmp/gradle-build.log | tail -n 20 | tr '\n' ' ' | sed 's/%/%25/g')
-            [ -z "$ERR_SUMMARY" ] && ERR_SUMMARY=$(tail -n 20 /tmp/gradle-build.log | tr '\n' ' ' | sed 's/%/%25/g')
+            ERR_SUMMARY=$(grep -E "e: |FAILURE:|FAILED|error:|Exception|AssertionError" /tmp/gradle-build.log | tail -n 25 | tr '\n' ' ' | sed 's/%/%25/g')
+            [ -z "$ERR_SUMMARY" ] && ERR_SUMMARY=$(tail -n 25 /tmp/gradle-build.log | tr '\n' ' ' | sed 's/%/%25/g')
             echo "::error title=android-gradle-failed::${ERR_SUMMARY}"
             exit "$RC"
           fi
