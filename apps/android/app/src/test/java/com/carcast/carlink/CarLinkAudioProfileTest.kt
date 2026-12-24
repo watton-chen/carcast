@@ -13,6 +13,7 @@ class CarLinkAudioProfileTest {
         assertEquals(CarLinkAudioProfile.VIVO_8_8_4_273, CarLinkAudioProfile.select(CarLinkSourceProfile.VIVO))
         assertEquals(CarLinkAudioProfile.XIAOMI_PCM_V1, CarLinkAudioProfile.select(CarLinkSourceProfile.XIAOMI))
         assertEquals(CarLinkAudioProfile.HONOR_8_8_5_274, CarLinkAudioProfile.select(CarLinkSourceProfile.HONOR))
+        assertEquals(CarLinkAudioProfile.ANDROID_AUTO_PCM, CarLinkAudioProfile.select(CarLinkSourceProfile.ANDROID_AUTO))
         assertEquals(CarLinkAudioProfile.PCM_V1_COMPATIBILITY, CarLinkAudioProfile.select(CarLinkSourceProfile.SAMSUNG))
     }
 
@@ -102,6 +103,10 @@ class CarLinkAudioProfileTest {
         assertEquals(
             android.media.AudioAttributes.USAGE_UNKNOWN,
             CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.VIVO, isTts = false),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_UNKNOWN,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.ANDROID_AUTO, isTts = false),
         )
         assertEquals(
             android.media.AudioAttributes.USAGE_MEDIA,

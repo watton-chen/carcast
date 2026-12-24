@@ -96,6 +96,7 @@ fun CarLinkSettingsDialog(
                     CarLinkSourceProfile.XIAOMI,
                     CarLinkSourceProfile.VIVO,
                     CarLinkSourceProfile.HONOR,
+                    CarLinkSourceProfile.ANDROID_AUTO,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     sourceOptions.forEach { profile ->
@@ -133,6 +134,23 @@ fun CarLinkSettingsDialog(
                                 color = if (found || profile == CarLinkSourceProfile.AUTO) JiyueColors.PurpleLight else palette.textSecondary,
                             )
                         }
+                    }
+                }
+
+                if (selectedSource == CarLinkSourceProfile.ANDROID_AUTO.id) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.cardSubtle)
+                            .padding(10.dp),
+                    ) {
+                        Text(
+                            text = "首次使用 Android Auto：在设置底部连点版本号 10 次开启开发者模式，再点右上角菜单「启动主控端服务器」，切回即可自动接入。",
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = palette.textSecondary,
+                        )
                     }
                 }
 

@@ -243,15 +243,20 @@ export class CarLinkView {
       this.browserAudio = st.browserAudioEnabled;
       this.syncAudioBtn();
       if (!this.hasVideoFrame && this.statusTitleEl && this.statusSubEl) {
+        const isAndroidAuto = (st.detectedSourceName || '').toLowerCase().includes('android auto');
         if (!st.active) {
-          this.statusTitleEl.textContent = '准备连接原厂手车互联';
-          this.statusSubEl.textContent = `将在手机拉起 ${st.detectedSourceName || '原厂车联'}，若未自动弹出请轻触「重新连接」`;
+          this.statusTitleEl.textContent = isAndroidAuto ? '准备连接 Android Auto' : '准备连接原厂手车互联';
+          this.statusSubEl.textContent = isAndroidAuto
+            ? '请在手机 Android Auto 中启动主控端服务器，或轻触「重新连接」'
+            : `将在手机拉起 ${st.detectedSourceName || '原厂车联'}，若未自动弹出请轻触「重新连接」`;
         } else {
           this.statusTitleEl.textContent = st.statusText || '正在连接原厂手车互联…';
           this.statusSubEl.textContent =
             st.stage === 'streaming'
               ? '视频通道已就绪，正在等待首帧画面…'
-              : `当前源：${st.detectedSourceName} · 保持手机车联运行即可自动上屏`;
+              : isAndroidAuto
+                ? '当前源：Android Auto · 请确认手机已开启主控端服务器'
+                : `当前源：${st.detectedSourceName} · 保持手机车联运行即可自动上屏`;
         }
       }
       return st;

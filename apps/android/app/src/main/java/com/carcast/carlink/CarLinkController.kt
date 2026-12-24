@@ -52,13 +52,14 @@ class CarLinkController(
 
     private val activePeer = AtomicReference<CarLinkRtcPeer?>(null)
     private val lastKeyFrame = AtomicReference<AvcAccessUnitParser.ParsedUnit?>(null)
-    @Volatile private var session: CarLifeLoopbackSession? = null
+    @Volatile private var session: CarLinkSession? = null
     @Volatile private var opusEncoder: CarLinkOpusEncoder? = null
     @Volatile private var audioPlayback: CarLinkAudioPlayback? = null
     @Volatile private var browserAudioConfirmedActive: Boolean = false
     @Volatile private var lastBrowserAudioConfirmMs: Long = 0L
     @Volatile private var claimedBrowserToken: String? = null
     @Volatile private var latestProfileHex: String = "42e01f"
+    @Volatile private var nightModeEnabled: Boolean = true
 
     // User preferences
     @Volatile var preferredSource: CarLinkSourceProfile = CarLinkSourceProfile.AUTO
@@ -180,78 +181,90 @@ class CarLinkController(
             easyConn.start(easyConnHost)
         }
 
-        val loopback = CarLifeLoopbackSession(
-            sourceProfile = detected.profile,
-            requestedWidth = reqW,
-            requestedHeight = reqH,
-            requestedFps = preferredFps,
-            listener = object : CarLifeLoopbackSession.Listener {
-                override fun onStageChanged(stage: String, detail: String) {
-                    _state.value = _state.value.copy(
-                        active = true,
-                        stage = stage,
-                        statusText = detail,
-                        easyConnStatus = easyConn.stateLabel,
+        val sessionListener = object : CarLinkSessionListener {
+            override fun onStageChanged(stage: String, detail: String) {
+                _state.value = _state.value.copy(
+                    active = true,
+                    stage = stage,
+                    statusText = detail,
+                    easyConnStatus = easyConn.stateLabel,
+                )
+            }
+
+            override fun onVideoFormatNegotiated(width: Int, height: Int, fps: Int) {
+                _state.value = _state.value.copy(
+                    width = width,
+                    height = height,
+                    fps = fps,
+                )
+            }
+
+            override fun onVideoAccessUnit(unit: AvcAccessUnitParser.ParsedUnit, timestampNs: Long) {
+                if (unit.sps != null && unit.sps.size >= 4) {
+                    latestProfileHex = "%02x%02x%02x".format(
+                        unit.sps[1].toInt() and 0xFF,
+                        unit.sps[2].toInt() and 0xFF,
+                        unit.sps[3].toInt() and 0xFF,
                     )
                 }
-
-                override fun onVideoFormatNegotiated(width: Int, height: Int, fps: Int) {
-                    _state.value = _state.value.copy(
-                        width = width,
-                        height = height,
-                        fps = fps,
-                    )
+                if (unit.isKeyFrame) {
+                    lastKeyFrame.set(unit)
                 }
-
-                override fun onVideoAccessUnit(unit: AvcAccessUnitParser.ParsedUnit, timestampNs: Long) {
-                    if (unit.sps != null && unit.sps.size >= 4) {
-                        latestProfileHex = "%02x%02x%02x".format(
-                            unit.sps[1].toInt() and 0xFF,
-                            unit.sps[2].toInt() and 0xFF,
-                            unit.sps[3].toInt() and 0xFF,
-                        )
-                    }
-                    if (unit.isKeyFrame) {
-                        lastKeyFrame.set(unit)
-                    }
-                    activePeer.get()?.offerVideoUnit(unit, timestampNs)
-                    compatBridge.offerVideo(unit)
-                    if (easyConnEnabled) easyConn.offerVideo(unit)
-                    val count = session?.videoFramesReceived?.get() ?: 0L
-                    if (count == 1L || count % 60L == 0L) {
-                        _state.value = _state.value.copy(videoFrames = count)
-                    }
+                activePeer.get()?.offerVideoUnit(unit, timestampNs)
+                compatBridge.offerVideo(unit)
+                if (easyConnEnabled) easyConn.offerVideo(unit)
+                val count = session?.videoFramesReceived?.get() ?: 0L
+                if (count == 1L || count % 60L == 0L) {
+                    _state.value = _state.value.copy(videoFrames = count)
                 }
+            }
 
-                override fun onAudioEvent(event: CarLinkAudioEvent) {
-                    audioPlayback?.accept(event)
-                    mixer.accept(event)
-                    if (event is CarLinkAudioEvent.Pcm) {
-                        if (compatBridge.isClientActive()) {
-                            compatBridge.offerPcmBlock(event.data)
-                        }
-                        if (browserAudioConfirmedActive &&
-                            System.currentTimeMillis() - lastBrowserAudioConfirmMs > 5_000L
-                        ) {
-                            browserAudioConfirmedActive = false
-                            recomputeAudioOwnership()
-                        }
-                        val count = session?.audioFramesReceived?.get() ?: 0L
-                        if (count == 1L || count % 50L == 0L) {
-                            _state.value = _state.value.copy(audioFrames = count)
-                        }
+            override fun onAudioEvent(event: CarLinkAudioEvent) {
+                audioPlayback?.accept(event)
+                mixer.accept(event)
+                if (event is CarLinkAudioEvent.Pcm) {
+                    if (compatBridge.isClientActive()) {
+                        compatBridge.offerPcmBlock(event.data)
+                    }
+                    if (browserAudioConfirmedActive &&
+                        System.currentTimeMillis() - lastBrowserAudioConfirmMs > 5_000L
+                    ) {
+                        browserAudioConfirmedActive = false
+                        recomputeAudioOwnership()
+                    }
+                    val count = session?.audioFramesReceived?.get() ?: 0L
+                    if (count == 1L || count % 50L == 0L) {
+                        _state.value = _state.value.copy(audioFrames = count)
                     }
                 }
+            }
 
-                override fun onReceiverHomeRequested() {
-                    LogBook.i("CARLINK", "OEM requested returning to cockpit home")
-                }
+            override fun onReceiverHomeRequested() {
+                LogBook.i("CARLINK", "OEM requested returning to cockpit home")
+            }
 
-                override fun onEnded(reason: String) {
-                    LogBook.i("CARLINK", "CarLife loopback ended ($reason)")
-                }
-            },
-        )
+            override fun onEnded(reason: String) {
+                LogBook.i("CARLINK", "CarLink session ended ($reason)")
+            }
+        }
+
+        val loopback: CarLinkSession = if (detected.profile == CarLinkSourceProfile.ANDROID_AUTO) {
+            AndroidAutoLoopbackSession(
+                requestedWidth = reqW,
+                requestedHeight = reqH,
+                requestedFps = preferredFps,
+                initialNightMode = nightModeEnabled,
+                listener = sessionListener,
+            )
+        } else {
+            CarLifeLoopbackSession(
+                sourceProfile = detected.profile,
+                requestedWidth = reqW,
+                requestedHeight = reqH,
+                requestedFps = preferredFps,
+                listener = sessionListener,
+            )
+        }
         session = loopback
         loopback.start()
 
@@ -415,6 +428,11 @@ class CarLinkController(
         if (_state.value.browserAudioActive != muteLocal) {
             _state.value = _state.value.copy(browserAudioActive = muteLocal)
         }
+    }
+
+    fun updateNightMode(isNight: Boolean) {
+        nightModeEnabled = isNight
+        session?.setNightMode(isNight)
     }
 
     fun requestKeyFrame() {

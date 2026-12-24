@@ -14,6 +14,7 @@ enum class CarLinkAudioProfile(val supportsMic: Boolean) {
     VIVO_8_8_4_273(true),
     XIAOMI_PCM_V1(true),
     HONOR_8_8_5_274(true),
+    ANDROID_AUTO_PCM(true),
     PCM_V1_COMPATIBILITY(false);
 
     companion object {
@@ -22,6 +23,7 @@ enum class CarLinkAudioProfile(val supportsMic: Boolean) {
             CarLinkSourceProfile.VIVO -> VIVO_8_8_4_273
             CarLinkSourceProfile.XIAOMI -> XIAOMI_PCM_V1
             CarLinkSourceProfile.HONOR -> HONOR_8_8_5_274
+            CarLinkSourceProfile.ANDROID_AUTO -> ANDROID_AUTO_PCM
             CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.AUTO -> PCM_V1_COMPATIBILITY
         }
     }

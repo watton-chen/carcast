@@ -6,10 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import com.carcast.shizuku.ShizukuManager
 import com.carcast.util.LogBook
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /**
- * 5 大手机原厂手车互联输入源（与 CarMode 3.7 1:1 对齐）。
+ * 6 大手机原厂手车互联输入源（国产 5 大原厂 CarLife 4.0 + Google Android Auto AAP v1.6）。
  */
 enum class CarLinkSourceProfile(
     val id: String,
@@ -21,7 +24,8 @@ enum class CarLinkSourceProfile(
     SAMSUNG("samsung", "三星 / 百度 CarLife+", listOf("com.samsung.android.carlink", "com.baidu.carlife.samsung", "com.baidu.carlife")),
     XIAOMI("xiaomi", "小米 CarWith", listOf("com.miui.carlink", "com.baidu.carlife.xiaomi")),
     VIVO("vivo", "vivo / iQOO Jovi InCar", listOf("com.baidu.carlife.vivo", "com.vivo.carlauncher")),
-    HONOR("honor", "荣耀 CarLink", listOf("com.baidu.carlife.honor", "com.hihonor.auto.carlifeplus"));
+    HONOR("honor", "荣耀 CarLink", listOf("com.baidu.carlife.honor", "com.hihonor.auto.carlifeplus")),
+    ANDROID_AUTO("android_auto", "Android Auto", listOf("com.google.android.projection.gearhead"));
 
     companion object {
         fun fromId(id: String?): CarLinkSourceProfile =
@@ -55,17 +59,17 @@ object OemBootstraps {
         val brand = "${Build.MANUFACTURER} ${Build.BRAND}".lowercase()
         val ordered = when {
             brand.contains("oppo") || brand.contains("oneplus") || brand.contains("realme") ->
-                listOf(CarLinkSourceProfile.OPPO, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR)
+                listOf(CarLinkSourceProfile.OPPO, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR, CarLinkSourceProfile.ANDROID_AUTO)
             brand.contains("samsung") ->
-                listOf(CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR)
+                listOf(CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR, CarLinkSourceProfile.ANDROID_AUTO)
             brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco") ->
-                listOf(CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR)
+                listOf(CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR, CarLinkSourceProfile.ANDROID_AUTO)
             brand.contains("vivo") || brand.contains("iqoo") ->
-                listOf(CarLinkSourceProfile.VIVO, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.HONOR)
+                listOf(CarLinkSourceProfile.VIVO, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.HONOR, CarLinkSourceProfile.ANDROID_AUTO)
             brand.contains("honor") ->
-                listOf(CarLinkSourceProfile.HONOR, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO)
+                listOf(CarLinkSourceProfile.HONOR, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.OPPO, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.ANDROID_AUTO)
             else ->
-                listOf(CarLinkSourceProfile.OPPO, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR)
+                listOf(CarLinkSourceProfile.OPPO, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.XIAOMI, CarLinkSourceProfile.VIVO, CarLinkSourceProfile.HONOR, CarLinkSourceProfile.ANDROID_AUTO)
         }
         for (profile in ordered) {
             val info = inspectProfile(context, profile)
@@ -81,6 +85,7 @@ object OemBootstraps {
             CarLinkSourceProfile.XIAOMI,
             CarLinkSourceProfile.VIVO,
             CarLinkSourceProfile.HONOR,
+            CarLinkSourceProfile.ANDROID_AUTO,
         ).map { inspectProfile(context, it) }
 
     fun inspectProfile(context: Context, profile: CarLinkSourceProfile): DetectedCarLinkSource {
@@ -109,8 +114,22 @@ object OemBootstraps {
         )
     }
 
+    fun isAndroidAutoServerListening(timeoutMs: Int = 200): Boolean {
+        return try {
+            Socket().use { s ->
+                s.connect(InetSocketAddress("127.0.0.1", AndroidAutoProtocol.HEAD_UNIT_SERVER_PORT), timeoutMs)
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun launchSource(context: Context, profile: CarLinkSourceProfile): LaunchOutcome {
         val resolved = if (profile == CarLinkSourceProfile.AUTO) detectPreferred(context).profile else profile
+        if (resolved == CarLinkSourceProfile.ANDROID_AUTO) {
+            return launchAndroidAuto(context)
+        }
         val candidates = buildLaunchIntents(context, resolved)
         for ((label, intent) in candidates) {
             try {
@@ -128,6 +147,62 @@ object OemBootstraps {
             }
         }
         val msg = "未找到可用的${resolved.displayName}入口，请确认系统自带车联组件已启用"
+        LogBook.w("CARLINK-WAKE", msg)
+        return LaunchOutcome(launched = false, summary = msg, needsManualStep = true)
+    }
+
+    private fun launchAndroidAuto(context: Context): LaunchOutcome {
+        if (isAndroidAutoServerListening()) {
+            LogBook.i("CARLINK-WAKE", "Android Auto head unit server already listening on 127.0.0.1:5277")
+            return LaunchOutcome(
+                launched = true,
+                summary = "Android Auto 主控端服务已就绪，正在接入…",
+                needsManualStep = false,
+            )
+        }
+        // 已激活内置 UID 2000 引擎时，优先尝试静默拉起 DeveloperHeadUnitNetworkService
+        if (ShizukuManager.isReady()) {
+            val out1 = ShizukuManager.execShell(
+                "am start-foreground-service -n com.google.android.projection.gearhead/.companion.DeveloperHeadUnitNetworkService",
+            )
+            LogBook.i("CARLINK-WAKE", "UID 2000 wake AA DHU foreground service: ${out1.take(120)}")
+            runCatching { Thread.sleep(450) }
+            if (isAndroidAutoServerListening(250)) {
+                return LaunchOutcome(
+                    launched = true,
+                    summary = "已自动唤醒 Android Auto 主控端服务，正在接入…",
+                    needsManualStep = false,
+                )
+            }
+            val out2 = ShizukuManager.execShell(
+                "am startservice -n com.google.android.projection.gearhead/.companion.DeveloperHeadUnitNetworkService",
+            )
+            LogBook.i("CARLINK-WAKE", "UID 2000 wake AA DHU service fallback: ${out2.take(120)}")
+            runCatching { Thread.sleep(450) }
+            if (isAndroidAutoServerListening(250)) {
+                return LaunchOutcome(
+                    launched = true,
+                    summary = "已自动唤醒 Android Auto 主控端服务，正在接入…",
+                    needsManualStep = false,
+                )
+            }
+        }
+        val candidates = buildLaunchIntents(context, CarLinkSourceProfile.ANDROID_AUTO)
+        for ((label, intent) in candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                LogBook.i("CARLINK-WAKE", "Opened Android Auto settings via $label")
+                return LaunchOutcome(
+                    launched = true,
+                    summary = "已打开 Android Auto，请点右上角菜单「启动主控端服务器」后切回 JY Cast",
+                    needsManualStep = true,
+                )
+            } catch (e: Throwable) {
+                LogBook.w("CARLINK-WAKE", "Skip $label: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+        val msg = "未检测到 Android Auto，请确认手机已安装 GMS 与 Android Auto"
         LogBook.w("CARLINK-WAKE", msg)
         return LaunchOutcome(launched = false, summary = msg, needsManualStep = true)
     }
@@ -182,6 +257,17 @@ object OemBootstraps {
                 addComponent("com.baidu.carlife.honor", "com.baidu.carlife.CarlifeActivity")
                 addLauncher("com.hihonor.auto.carlifeplus")
                 addLauncher("com.baidu.carlife.honor")
+            }
+            CarLinkSourceProfile.ANDROID_AUTO -> {
+                addComponent(
+                    "com.google.android.projection.gearhead",
+                    "com.google.android.projection.gearhead.companion.settings.DefaultSettingsActivity",
+                )
+                addComponent(
+                    "com.google.android.projection.gearhead",
+                    "com.google.android.projection.gearhead.companion.SplashScreenActivity",
+                )
+                addLauncher("com.google.android.projection.gearhead")
             }
             CarLinkSourceProfile.AUTO -> Unit
         }

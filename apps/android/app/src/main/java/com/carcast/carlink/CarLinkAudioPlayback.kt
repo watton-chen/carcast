@@ -45,8 +45,12 @@ object CarLinkAudioOwnership {
                 AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
             }
         }
-        // OPPO / vivo 原厂车联会二次内录 USAGE_MEDIA，必须采用 USAGE_UNKNOWN + ALLOW_CAPTURE_BY_NONE（对齐 CarMode AudioPlayback）
-        return if (sourceProfile == CarLinkSourceProfile.OPPO || sourceProfile == CarLinkSourceProfile.VIVO) {
+        // OPPO / vivo 原厂车联及 Android Auto 会二次内录 USAGE_MEDIA，采用 USAGE_UNKNOWN + ALLOW_CAPTURE_BY_NONE 杜绝回声环路
+        return if (
+            sourceProfile == CarLinkSourceProfile.OPPO ||
+            sourceProfile == CarLinkSourceProfile.VIVO ||
+            sourceProfile == CarLinkSourceProfile.ANDROID_AUTO
+        ) {
             AudioAttributes.USAGE_UNKNOWN
         } else {
             AudioAttributes.USAGE_MEDIA

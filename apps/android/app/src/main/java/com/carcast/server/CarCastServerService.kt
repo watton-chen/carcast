@@ -446,6 +446,7 @@ class CarCastServerService : Service() {
             enableEasyConn = p.carLinkEasyConnEnabled,
             ecHost = p.carLinkEasyConnHost,
         )
+        carLinkController.updateNightMode(p.portalConfig.theme != "light")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -2247,6 +2248,9 @@ class CarCastServerService : Service() {
 
     private fun broadcastConfig() {
         val prefs = configStore.load()
+        if (::carLinkController.isInitialized) {
+            carLinkController.updateNightMode(prefs.portalConfig.theme != "light")
+        }
         val album = configStore.existingWallpaperAlbum(prefs)
         val msg = """{"type":"config_updated","config":${json.encodeToString(prefs.portalConfig)},"album":${json.encodeToString(album)}}"""
         scope.launch {

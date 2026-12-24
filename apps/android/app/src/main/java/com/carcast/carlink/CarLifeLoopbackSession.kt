@@ -22,16 +22,9 @@ class CarLifeLoopbackSession(
     private val requestedWidth: Int,
     private val requestedHeight: Int,
     private val requestedFps: Int,
-    private val listener: Listener,
-) {
-    interface Listener {
-        fun onStageChanged(stage: String, detail: String)
-        fun onVideoFormatNegotiated(width: Int, height: Int, fps: Int)
-        fun onVideoAccessUnit(unit: AvcAccessUnitParser.ParsedUnit, timestampNs: Long)
-        fun onAudioEvent(event: CarLinkAudioEvent)
-        fun onReceiverHomeRequested()
-        fun onEnded(reason: String)
-    }
+    private val listener: CarLinkSessionListener,
+) : CarLinkSession {
+    interface Listener : CarLinkSessionListener
 
     private enum class HandshakeState {
         NEW, HELLO_SENT, WAIT_PROOF, PROOF_VERIFIED, WAIT_KEY, WAIT_SEED, WAIT_READY, WAIT_VIDEO, STREAMING, STOPPED
@@ -53,24 +46,24 @@ class CarLifeLoopbackSession(
     @Volatile private var encryptionReady = false
     @Volatile private var featureSent = false
     @Volatile private var peerProof: CarLifePeerProof? = null
-    @Volatile var negotiatedWidth: Int = requestedWidth
+    @Volatile override var negotiatedWidth: Int = requestedWidth
         private set
-    @Volatile var negotiatedHeight: Int = requestedHeight
+    @Volatile override var negotiatedHeight: Int = requestedHeight
         private set
-    @Volatile var negotiatedFps: Int = 30
+    @Volatile override var negotiatedFps: Int = 30
         private set
 
-    val videoFramesReceived = AtomicLong(0L)
-    val audioFramesReceived = AtomicLong(0L)
+    override val videoFramesReceived = AtomicLong(0L)
+    override val audioFramesReceived = AtomicLong(0L)
 
-    fun start() {
+    override fun start() {
         if (!running.compareAndSet(false, true)) return
         thread(name = "CarLife-Session", isDaemon = true) {
             runLoop()
         }
     }
 
-    fun stop(reason: String = "stopped") {
+    override fun stop(reason: String) {
         if (!running.compareAndSet(true, false)) return
         handshakeState = HandshakeState.STOPPED
         closeAllSockets()
@@ -79,7 +72,7 @@ class CarLifeLoopbackSession(
         listener.onEnded(reason)
     }
 
-    fun requestKeyFrame() {
+    override fun requestKeyFrame() {
         if (handshakeState != HandshakeState.STREAMING) return
         try {
             sendCmd(CarLifeProtocol.MSG_HU_VIDEO_ENCODER_I_FRAME_REQUEST, ByteArray(0), encrypt = true)
@@ -100,7 +93,7 @@ class CarLifeLoopbackSession(
         }
     }
 
-    fun sendSingleTouch(action: String, normX: Float, normY: Float) {
+    override fun sendSingleTouch(action: String, normX: Float, normY: Float) {
         if (!running.get() || handshakeState != HandshakeState.STREAMING) return
         val x = (normX.coerceIn(0f, 1f) * negotiatedWidth).toInt().coerceIn(0, negotiatedWidth)
         val y = (normY.coerceIn(0f, 1f) * negotiatedHeight).toInt().coerceIn(0, negotiatedHeight)
@@ -113,7 +106,7 @@ class CarLifeLoopbackSession(
         sendTouch(msgId, body)
     }
 
-    fun sendMultiTouch(actionCode: Int, x0Norm: Float, y0Norm: Float, x1Norm: Float?, y1Norm: Float?) {
+    override fun sendMultiTouch(actionCode: Int, x0Norm: Float, y0Norm: Float, x1Norm: Float?, y1Norm: Float?) {
         if (!running.get() || handshakeState != HandshakeState.STREAMING) return
         val x0 = (x0Norm.coerceIn(0f, 1f) * negotiatedWidth).toInt().coerceIn(0, negotiatedWidth)
         val y0 = (y0Norm.coerceIn(0f, 1f) * negotiatedHeight).toInt().coerceIn(0, negotiatedHeight)
@@ -365,7 +358,7 @@ class CarLifeLoopbackSession(
 
         val statInfo = buildStatisticInfo(
             sessionId = "com.carcast.android-${UUID.randomUUID()}",
-            appVersion = "2.2.3",
+            appVersion = "2.2.4",
         )
         sendCmd(CarLifeProtocol.MSG_HU_STATISTIC_INFO, statInfo, encrypt = false)
         handshakeState = HandshakeState.WAIT_KEY

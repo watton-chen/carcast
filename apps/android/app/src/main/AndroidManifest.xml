@@ -31,6 +31,7 @@
         <package android:name="com.vivo.carlauncher" />
         <package android:name="com.baidu.carlife.honor" />
         <package android:name="com.hihonor.auto.carlifeplus" />
+        <package android:name="com.google.android.projection.gearhead" />
     </queries>
 
     <application
