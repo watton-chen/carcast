@@ -32,7 +32,10 @@ class AndroidAutoLoopbackSession(
     private val running = AtomicBoolean(false)
     private val writeLock = Any()
     private val avcParser = AvcAccessUnitParser()
-    private val preset = AndroidAutoProtocol.selectVideoPreset(requestedWidth, requestedHeight, requestedFps)
+    private val videoPresets = AndroidAutoProtocol.buildVideoPresets(requestedWidth, requestedHeight, requestedFps)
+    @Volatile private var activePreset = videoPresets.first()
+    private val touchCanvasWidth: Int get() = videoPresets.first().width
+    private val touchCanvasHeight: Int get() = videoPresets.first().height
 
     @Volatile private var state = State.NEW
     @Volatile private var socket: Socket? = null
@@ -47,9 +50,9 @@ class AndroidAutoLoopbackSession(
     @Volatile private var speechAudioSessionId: Int = 0
     @Volatile private var systemAudioSessionId: Int = 0
 
-    override val negotiatedWidth: Int get() = preset.width
-    override val negotiatedHeight: Int get() = preset.height
-    override val negotiatedFps: Int get() = preset.fps
+    override val negotiatedWidth: Int get() = activePreset.width
+    override val negotiatedHeight: Int get() = activePreset.height
+    override val negotiatedFps: Int get() = activePreset.fps
 
     override val videoFramesReceived = AtomicLong(0L)
     override val audioFramesReceived = AtomicLong(0L)
@@ -99,8 +102,8 @@ class AndroidAutoLoopbackSession(
 
     override fun sendSingleTouch(action: String, normX: Float, normY: Float) {
         if (!running.get() || !inputChannelOpen) return
-        val x = (normX.coerceIn(0f, 1f) * negotiatedWidth).toInt().coerceIn(0, negotiatedWidth)
-        val y = (normY.coerceIn(0f, 1f) * negotiatedHeight).toInt().coerceIn(0, negotiatedHeight)
+        val x = (normX.coerceIn(0f, 1f) * touchCanvasWidth).toInt().coerceIn(0, touchCanvasWidth)
+        val y = (normY.coerceIn(0f, 1f) * touchCanvasHeight).toInt().coerceIn(0, touchCanvasHeight)
         val touchAction = when (action) {
             "down" -> AndroidAutoProtocol.TOUCH_ACTION_PRESS
             "up", "cancel" -> AndroidAutoProtocol.TOUCH_ACTION_RELEASE
@@ -123,13 +126,13 @@ class AndroidAutoLoopbackSession(
 
     override fun sendMultiTouch(actionCode: Int, x0Norm: Float, y0Norm: Float, x1Norm: Float?, y1Norm: Float?) {
         if (!running.get() || !inputChannelOpen) return
-        val x0 = (x0Norm.coerceIn(0f, 1f) * negotiatedWidth).toInt().coerceIn(0, negotiatedWidth)
-        val y0 = (y0Norm.coerceIn(0f, 1f) * negotiatedHeight).toInt().coerceIn(0, negotiatedHeight)
+        val x0 = (x0Norm.coerceIn(0f, 1f) * touchCanvasWidth).toInt().coerceIn(0, touchCanvasWidth)
+        val y0 = (y0Norm.coerceIn(0f, 1f) * touchCanvasHeight).toInt().coerceIn(0, touchCanvasHeight)
         val points = ArrayList<AndroidAutoProtocol.TouchPoint>(2)
         points += AndroidAutoProtocol.TouchPoint(x0, y0, 0)
         if (x1Norm != null && y1Norm != null) {
-            val x1 = (x1Norm.coerceIn(0f, 1f) * negotiatedWidth).toInt().coerceIn(0, negotiatedWidth)
-            val y1 = (y1Norm.coerceIn(0f, 1f) * negotiatedHeight).toInt().coerceIn(0, negotiatedHeight)
+            val x1 = (x1Norm.coerceIn(0f, 1f) * touchCanvasWidth).toInt().coerceIn(0, touchCanvasWidth)
+            val y1 = (y1Norm.coerceIn(0f, 1f) * touchCanvasHeight).toInt().coerceIn(0, touchCanvasHeight)
             points += AndroidAutoProtocol.TouchPoint(x1, y1, 1)
         }
         val maskedAction = actionCode and 0xFF
@@ -163,7 +166,7 @@ class AndroidAutoLoopbackSession(
             attempt++
             if (attempt == 1 || attempt % 8 == 0) {
                 listener.onStageChanged("waiting_source", "等待 Android Auto 主控端服务（127.0.0.1:5277）…")
-                LogBook.i("CARLINK-AA", "Polling 127.0.0.1:${AndroidAutoProtocol.HEAD_UNIT_SERVER_PORT} (attempt=$attempt preset=${preset.width}x${preset.height}@${preset.fps})")
+                LogBook.i("CARLINK-AA", "Polling 127.0.0.1:${AndroidAutoProtocol.HEAD_UNIT_SERVER_PORT} (attempt=$attempt preset=${activePreset.width}x${activePreset.height}@${activePreset.fps})")
             }
 
             val sock = tryConnectLoopback()
@@ -192,7 +195,10 @@ class AndroidAutoLoopbackSession(
                     messageId = AndroidAutoProtocol.MSG_VERSION_REQUEST,
                     body = AndroidAutoProtocol.buildVersionRequestBody(),
                 )
-                LogBook.i("CARLINK-AA", "Connected 127.0.0.1:${AndroidAutoProtocol.HEAD_UNIT_SERVER_PORT}, sent VERSION_REQUEST v1.6")
+                LogBook.i(
+                    "CARLINK-AA",
+                    "Connected 127.0.0.1:${AndroidAutoProtocol.HEAD_UNIT_SERVER_PORT}, sent VERSION_REQUEST v${AndroidAutoProtocol.PROTOCOL_VERSION_MAJOR}.${AndroidAutoProtocol.PROTOCOL_VERSION_MINOR}",
+                )
 
                 while (running.get()) {
                     val raw = AndroidAutoProtocol.readRawFrame(input)
@@ -248,6 +254,14 @@ class AndroidAutoLoopbackSession(
         wasEncrypted: Boolean,
         tlsEngine: AndroidAutoTlsEngine,
     ) {
+        val isMediaData = msg.channelId in AndroidAutoProtocol.CH_VIDEO..AndroidAutoProtocol.CH_AUDIO_SYSTEM &&
+            (msg.messageId == AndroidAutoProtocol.MSG_AV_MEDIA_WITH_TIMESTAMP || msg.messageId == AndroidAutoProtocol.MSG_AV_MEDIA_INDICATION)
+        if (!isMediaData && msg.messageId != AndroidAutoProtocol.MSG_PING_REQUEST && msg.messageId != AndroidAutoProtocol.MSG_SSL_HANDSHAKE) {
+            LogBook.i(
+                "CARLINK-AA",
+                "Rx ch=${msg.channelId} ctrl=${msg.isControl} enc=$wasEncrypted id=0x%04X (${msg.body.size}B)".format(msg.messageId),
+            )
+        }
         if (msg.channelId == AndroidAutoProtocol.CH_CONTROL) {
             handleControlMessage(msg, wasEncrypted, tlsEngine)
             return
@@ -264,6 +278,7 @@ class AndroidAutoLoopbackSession(
             AndroidAutoProtocol.CH_AUDIO_MEDIA -> handleAudioMessage(msg, isTts = false, sampleRate = 48_000, channels = 2)
             AndroidAutoProtocol.CH_AUDIO_SPEECH -> handleAudioMessage(msg, isTts = true, sampleRate = 16_000, channels = 1)
             AndroidAutoProtocol.CH_AUDIO_SYSTEM -> handleAudioMessage(msg, isTts = true, sampleRate = 16_000, channels = 1)
+            AndroidAutoProtocol.CH_AV_INPUT -> handleAvInputMessage(msg)
         }
     }
 
@@ -300,10 +315,10 @@ class AndroidAutoLoopbackSession(
                 }
             }
             AndroidAutoProtocol.MSG_SERVICE_DISCOVERY_REQUEST -> {
-                val resp = AndroidAutoProtocol.buildServiceDiscoveryResponse(preset)
+                val resp = AndroidAutoProtocol.buildServiceDiscoveryResponse(videoPresets)
                 sendEncrypted(AndroidAutoProtocol.CH_CONTROL, AndroidAutoProtocol.MSG_SERVICE_DISCOVERY_RESPONSE, resp)
-                listener.onVideoFormatNegotiated(preset.width, preset.height, preset.fps)
-                LogBook.i("CARLINK-AA", "Sent SERVICE_DISCOVERY_RESPONSE (${preset.width}x${preset.height}@${preset.fps} dpi=${preset.dpi})")
+                listener.onVideoFormatNegotiated(activePreset.width, activePreset.height, activePreset.fps)
+                LogBook.i("CARLINK-AA", "Sent SERVICE_DISCOVERY_RESPONSE v1.7 (configs=${videoPresets.size}, primary=${activePreset.width}x${activePreset.height}@${activePreset.fps} dpi=${activePreset.dpi})")
             }
             AndroidAutoProtocol.MSG_PING_REQUEST -> {
                 val map = CarLifeProtocol.parseProto(msg.body)
@@ -336,12 +351,13 @@ class AndroidAutoLoopbackSession(
                 }
             }
             AndroidAutoProtocol.MSG_SHUTDOWN_REQUEST -> {
-                LogBook.i("CARLINK-AA", "Received SHUTDOWN_REQUEST from Android Auto")
+                val reason = CarLifeProtocol.protoInt(CarLifeProtocol.parseProto(msg.body), 1, -1L)
+                LogBook.i("CARLINK-AA", "Received SHUTDOWN_REQUEST from Android Auto (reason=$reason)")
                 runCatching {
                     sendEncrypted(AndroidAutoProtocol.CH_CONTROL, AndroidAutoProtocol.MSG_SHUTDOWN_RESPONSE, ByteArray(0))
                 }
                 listener.onReceiverHomeRequested()
-                throw IOException("Android Auto requested shutdown")
+                throw IOException("Android Auto requested shutdown (reason=$reason)")
             }
         }
     }
@@ -393,6 +409,26 @@ class AndroidAutoLoopbackSession(
     }
 
     @Throws(IOException::class)
+    private fun handleAvInputMessage(msg: AndroidAutoProtocol.AssembledMessage) {
+        when (msg.messageId) {
+            AndroidAutoProtocol.MSG_AV_SETUP_REQUEST -> {
+                sendEncrypted(
+                    channelId = AndroidAutoProtocol.CH_AV_INPUT,
+                    messageId = AndroidAutoProtocol.MSG_AV_SETUP_RESPONSE,
+                    body = AndroidAutoProtocol.buildAvSetupResponse(maxUnacked = 1, configCount = 1),
+                )
+            }
+            AndroidAutoProtocol.MSG_AV_INPUT_OPEN_REQUEST -> {
+                sendEncrypted(
+                    channelId = AndroidAutoProtocol.CH_AV_INPUT,
+                    messageId = AndroidAutoProtocol.MSG_AV_INPUT_OPEN_RESPONSE,
+                    body = AndroidAutoProtocol.buildAvInputOpenResponse(sessionId = 0, status = 0),
+                )
+            }
+        }
+    }
+
+    @Throws(IOException::class)
     private fun handleInputMessage(msg: AndroidAutoProtocol.AssembledMessage) {
         if (msg.messageId == AndroidAutoProtocol.MSG_INPUT_BINDING_REQUEST) {
             sendEncrypted(
@@ -411,14 +447,14 @@ class AndroidAutoLoopbackSession(
                 sendEncrypted(
                     channelId = AndroidAutoProtocol.CH_VIDEO,
                     messageId = AndroidAutoProtocol.MSG_AV_SETUP_RESPONSE,
-                    body = AndroidAutoProtocol.buildAvSetupResponse(maxUnacked = 8, configIndex = 0),
+                    body = AndroidAutoProtocol.buildAvSetupResponse(maxUnacked = 8, configCount = videoPresets.size),
                 )
                 sendEncrypted(
                     channelId = AndroidAutoProtocol.CH_VIDEO,
                     messageId = AndroidAutoProtocol.MSG_AV_VIDEO_FOCUS_INDICATION,
                     body = AndroidAutoProtocol.buildVideoFocusIndication(focused = true, unrequested = false),
                 )
-                LogBook.i("CARLINK-AA", "Video setup OK (${preset.width}x${preset.height}@${preset.fps}), sent VIDEO_FOCUS(FOCUSED)")
+                LogBook.i("CARLINK-AA", "Video setup OK (configs=${videoPresets.size}), sent VIDEO_FOCUS(FOCUSED)")
             }
             AndroidAutoProtocol.MSG_AV_VIDEO_FOCUS_REQUEST -> {
                 sendEncrypted(
@@ -430,9 +466,14 @@ class AndroidAutoLoopbackSession(
             AndroidAutoProtocol.MSG_AV_START_INDICATION -> {
                 val map = CarLifeProtocol.parseProto(msg.body)
                 videoSessionId = CarLifeProtocol.protoInt(map, 1, 0L).toInt()
+                val cfgIdx = CarLifeProtocol.protoInt(map, 2, 0L).toInt()
+                if (cfgIdx in videoPresets.indices) {
+                    activePreset = videoPresets[cfgIdx]
+                    listener.onVideoFormatNegotiated(activePreset.width, activePreset.height, activePreset.fps)
+                }
                 state = State.STREAMING
-                listener.onStageChanged("streaming", "Android Auto 已连接（${preset.width}×${preset.height} · ${preset.fps}fps）")
-                LogBook.i("CARLINK-AA", "Video stream started session=$videoSessionId")
+                listener.onStageChanged("streaming", "Android Auto 已连接（${activePreset.width}×${activePreset.height} · ${activePreset.fps}fps）")
+                LogBook.i("CARLINK-AA", "Video stream started session=$videoSessionId cfgIdx=$cfgIdx (${activePreset.width}x${activePreset.height}@${activePreset.fps})")
             }
             AndroidAutoProtocol.MSG_AV_STOP_INDICATION -> {
                 LogBook.i("CARLINK-AA", "Video stream stopped")
@@ -475,7 +516,7 @@ class AndroidAutoLoopbackSession(
                 sendEncrypted(
                     channelId = msg.channelId,
                     messageId = AndroidAutoProtocol.MSG_AV_SETUP_RESPONSE,
-                    body = AndroidAutoProtocol.buildAvSetupResponse(maxUnacked = 4, configIndex = 0),
+                    body = AndroidAutoProtocol.buildAvSetupResponse(maxUnacked = 4, configCount = 1),
                 )
                 listener.onAudioEvent(
                     CarLinkAudioEvent.Init(

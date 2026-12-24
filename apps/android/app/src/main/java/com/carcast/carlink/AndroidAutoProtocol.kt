@@ -15,7 +15,7 @@ object AndroidAutoProtocol {
 
     const val HEAD_UNIT_SERVER_PORT = 5277
     const val PROTOCOL_VERSION_MAJOR = 1
-    const val PROTOCOL_VERSION_MINOR = 6
+    const val PROTOCOL_VERSION_MINOR = 7
     const val MAX_FRAME_PAYLOAD_BYTES = 16 * 1024
     const val MAX_ASSEMBLED_MESSAGE_BYTES = 4 * 1024 * 1024
 
@@ -27,6 +27,7 @@ object AndroidAutoProtocol {
     const val CH_AUDIO_MEDIA = 4
     const val CH_AUDIO_SPEECH = 5
     const val CH_AUDIO_SYSTEM = 6
+    const val CH_AV_INPUT = 7
 
     // ---- Frame Flags (Byte 1) ----
     const val FLAG_FRAME_MIDDLE = 0x00
@@ -65,6 +66,8 @@ object AndroidAutoProtocol {
     const val MSG_AV_STOP_INDICATION = 0x8002
     const val MSG_AV_SETUP_RESPONSE = 0x8003
     const val MSG_AV_MEDIA_ACK = 0x8004
+    const val MSG_AV_INPUT_OPEN_REQUEST = 0x8005
+    const val MSG_AV_INPUT_OPEN_RESPONSE = 0x8006
     const val MSG_AV_VIDEO_FOCUS_REQUEST = 0x8007
     const val MSG_AV_VIDEO_FOCUS_INDICATION = 0x8008
 
@@ -347,20 +350,39 @@ object AndroidAutoProtocol {
     fun buildAuthCompleteBody(status: Int = 0): ByteArray =
         CarLifeProtocol.fields(1 to status.toLong())
 
-    fun buildServiceDiscoveryResponse(preset: VideoPreset): ByteArray {
-        val touchCfg = CarLifeProtocol.fields(
-            1 to preset.width.toLong(),
-            2 to preset.height.toLong(),
+    fun buildVideoPresets(requestedWidth: Int, requestedHeight: Int, requestedFps: Int): List<VideoPreset> {
+        val primary = selectVideoPreset(requestedWidth, requestedHeight, requestedFps)
+        val candidates = listOf(
+            primary,
+            VideoPreset(VIDEO_RES_1080P, 1920, 1080, VIDEO_FPS_30, 30, 200),
+            VideoPreset(VIDEO_RES_720P, 1280, 720, primary.fpsEnum, primary.fps, 160),
+            VideoPreset(VIDEO_RES_720P, 1280, 720, VIDEO_FPS_30, 30, 160),
+            VideoPreset(VIDEO_RES_480P, 800, 480, VIDEO_FPS_30, 30, 140),
         )
+        val seen = HashSet<Pair<Int, Int>>()
+        return candidates.filter { seen.add(it.resolutionEnum to it.fpsEnum) }
+    }
+
+    fun buildServiceDiscoveryResponse(preset: VideoPreset): ByteArray =
+        buildServiceDiscoveryResponse(listOf(preset))
+
+    fun buildServiceDiscoveryResponse(presets: List<VideoPreset>): ByteArray {
+        val primary = presets.firstOrNull() ?: selectVideoPreset(1280, 720, 60)
+        val touchCfg = CarLifeProtocol.fields(
+            1 to primary.width.toLong(),
+            2 to primary.height.toLong(),
+            3 to 1L, // TouchScreenType.CAPACITIVE = 1
+        )
+        // InputSourceService.keycodes_supported is `repeated int32 [packed = true]` in AAP v1.7 proto2
+        val packedKeycodes = ByteArrayOutputStream(16).apply {
+            for (kc in intArrayOf(3, 4, 84, 85, 87, 88)) {
+                CarLifeProtocol.writeVarint(this, kc.toLong())
+            }
+        }.toByteArray()
         val inputCh = CarLifeProtocol.join(
-            // Common Android keycodes: HOME(3), BACK(4), MEDIA_PLAY_PAUSE(85), MEDIA_NEXT(87), MEDIA_PREV(88), SEARCH(84)
-            CarLifeProtocol.varintField(1, 3L),
-            CarLifeProtocol.varintField(1, 4L),
-            CarLifeProtocol.varintField(1, 84L),
-            CarLifeProtocol.varintField(1, 85L),
-            CarLifeProtocol.varintField(1, 87L),
-            CarLifeProtocol.varintField(1, 88L),
+            CarLifeProtocol.bytesField(1, packedKeycodes),
             CarLifeProtocol.bytesField(2, touchCfg),
+            CarLifeProtocol.varintField(5, 0L), // display_id = 0
         )
         val ch1Desc = CarLifeProtocol.join(
             CarLifeProtocol.varintField(1, CH_INPUT.toLong()),
@@ -376,17 +398,25 @@ object AndroidAutoProtocol {
             CarLifeProtocol.bytesField(2, sensorCh),
         )
 
-        val videoCfg = CarLifeProtocol.fields(
-            1 to preset.resolutionEnum.toLong(),
-            2 to preset.fpsEnum.toLong(),
-            3 to 0L, // margin_width
-            4 to 0L, // margin_height
-            5 to preset.dpi.toLong(),
-        )
-        val videoAvCh = CarLifeProtocol.join(
-            CarLifeProtocol.varintField(1, AV_STREAM_VIDEO.toLong()),
-            CarLifeProtocol.bytesField(4, videoCfg),
-        )
+        val videoParts = ArrayList<ByteArray>(presets.size + 4)
+        videoParts += CarLifeProtocol.varintField(1, AV_STREAM_VIDEO.toLong())
+        for (p in presets) {
+            val videoCfg = CarLifeProtocol.fields(
+                1 to p.resolutionEnum.toLong(),
+                2 to p.fpsEnum.toLong(),
+                3 to 0L, // width_margin
+                4 to 0L, // height_margin
+                5 to p.dpi.toLong(),
+                6 to 0L, // decoder_additional_depth
+                8 to 10_000L, // pixel_aspect_ratio_e4 = 1.0000
+                10 to AV_STREAM_VIDEO.toLong(), // MediaCodecType.MEDIA_CODEC_VIDEO_H264_BP = 3
+            )
+            videoParts += CarLifeProtocol.bytesField(4, videoCfg)
+        }
+        videoParts += CarLifeProtocol.varintField(5, 1L) // available_while_in_call = true
+        videoParts += CarLifeProtocol.varintField(6, 0L) // display_id = 0
+        videoParts += CarLifeProtocol.varintField(7, 0L) // DisplayType.DISPLAY_TYPE_MAIN = 0
+        val videoAvCh = CarLifeProtocol.join(*videoParts.toTypedArray())
         val ch3Desc = CarLifeProtocol.join(
             CarLifeProtocol.varintField(1, CH_VIDEO.toLong()),
             CarLifeProtocol.bytesField(3, videoAvCh),
@@ -402,6 +432,7 @@ object AndroidAutoProtocol {
                 CarLifeProtocol.varintField(1, AV_STREAM_AUDIO.toLong()),
                 CarLifeProtocol.varintField(2, audioType.toLong()),
                 CarLifeProtocol.bytesField(3, cfg),
+                CarLifeProtocol.varintField(5, 1L), // available_while_in_call = true
             )
             return CarLifeProtocol.join(
                 CarLifeProtocol.varintField(1, channelId.toLong()),
@@ -413,6 +444,37 @@ object AndroidAutoProtocol {
         val ch5Desc = audioAvChannel(CH_AUDIO_SPEECH, AUDIO_TYPE_SPEECH, 16_000, 1)
         val ch6Desc = audioAvChannel(CH_AUDIO_SYSTEM, AUDIO_TYPE_SYSTEM, 16_000, 1)
 
+        // MediaSourceService (ch=7 Microphone input, 16kHz 16-bit mono PCM) expected by AA v1.7
+        val micCfg = CarLifeProtocol.fields(1 to 16_000L, 2 to 16L, 3 to 1L)
+        val micSource = CarLifeProtocol.join(
+            CarLifeProtocol.varintField(1, AV_STREAM_AUDIO.toLong()),
+            CarLifeProtocol.bytesField(2, micCfg),
+            CarLifeProtocol.varintField(3, 1L), // available_while_in_call = true
+        )
+        val ch7Desc = CarLifeProtocol.join(
+            CarLifeProtocol.varintField(1, CH_AV_INPUT.toLong()),
+            CarLifeProtocol.bytesField(5, micSource),
+        )
+
+        val pingCfg = CarLifeProtocol.fields(
+            1 to 3000L, // timeout_ms
+            2 to 1000L, // interval_ms
+            3 to 200L,  // high_latency_threshold_ms
+            4 to 5L,    // tracked_ping_count
+        )
+        val connCfg = CarLifeProtocol.bytesField(1, pingCfg)
+
+        val headUnitInfo = CarLifeProtocol.join(
+            CarLifeProtocol.textField(1, "JYCast"),
+            CarLifeProtocol.textField(2, "Universal"),
+            CarLifeProtocol.textField(3, "2026"),
+            CarLifeProtocol.textField(4, "2026122400000001"),
+            CarLifeProtocol.textField(5, "JYCast"),
+            CarLifeProtocol.textField(6, "JYCast WebCockpit"),
+            CarLifeProtocol.textField(7, "2205"),
+            CarLifeProtocol.textField(8, "2.2.5"),
+        )
+
         return CarLifeProtocol.join(
             CarLifeProtocol.bytesField(1, ch1Desc),
             CarLifeProtocol.bytesField(1, ch2Desc),
@@ -420,19 +482,28 @@ object AndroidAutoProtocol {
             CarLifeProtocol.bytesField(1, ch4Desc),
             CarLifeProtocol.bytesField(1, ch5Desc),
             CarLifeProtocol.bytesField(1, ch6Desc),
-            CarLifeProtocol.textField(2, "JY Cast Cockpit"),
-            CarLifeProtocol.textField(3, "Car"),
+            CarLifeProtocol.bytesField(1, ch7Desc),
+            CarLifeProtocol.textField(2, "JYCast"),
+            CarLifeProtocol.textField(3, "Universal"),
             CarLifeProtocol.textField(4, "2026"),
-            CarLifeProtocol.textField(5, "JYCAST-AA-01"),
-            CarLifeProtocol.varintField(6, 1L), // left_hand_drive_vehicle = true
+            CarLifeProtocol.textField(5, "2026122400000001"),
+            CarLifeProtocol.varintField(6, 0L), // DriverPosition.DRIVER_POSITION_LEFT = 0
             CarLifeProtocol.textField(7, "JYCast"),
-            CarLifeProtocol.textField(8, "WebCockpit"),
-            CarLifeProtocol.textField(9, "2204"),
-            CarLifeProtocol.textField(10, "2.2.4"),
-            CarLifeProtocol.varintField(11, 0L),
-            CarLifeProtocol.varintField(12, 0L),
+            CarLifeProtocol.textField(8, "JYCast WebCockpit"),
+            CarLifeProtocol.textField(9, "2205"),
+            CarLifeProtocol.textField(10, "2.2.5"),
+            CarLifeProtocol.textField(14, "JY Cast Cockpit"),
+            CarLifeProtocol.varintField(15, 0L), // probe_for_support = false
+            CarLifeProtocol.bytesField(16, connCfg),
+            CarLifeProtocol.bytesField(17, headUnitInfo),
         )
     }
+
+    fun buildAvInputOpenResponse(sessionId: Int = 0, status: Int = 0): ByteArray =
+        CarLifeProtocol.fields(
+            1 to sessionId.toLong(),
+            2 to status.toLong(),
+        )
 
     fun buildChannelOpenResponse(status: Int = 0): ByteArray =
         CarLifeProtocol.fields(1 to status.toLong())
@@ -454,12 +525,15 @@ object AndroidAutoProtocol {
         else -> AUDIO_FOCUS_STATE_GAIN
     }
 
-    fun buildAvSetupResponse(maxUnacked: Int = 8, configIndex: Int = 0): ByteArray =
-        CarLifeProtocol.join(
-            CarLifeProtocol.varintField(1, AV_SETUP_STATUS_OK.toLong()),
-            CarLifeProtocol.varintField(2, maxUnacked.toLong()),
-            CarLifeProtocol.varintField(3, configIndex.toLong()),
-        )
+    fun buildAvSetupResponse(maxUnacked: Int = 8, configCount: Int = 1): ByteArray {
+        val parts = ArrayList<ByteArray>(configCount.coerceAtLeast(1) + 2)
+        parts += CarLifeProtocol.varintField(1, AV_SETUP_STATUS_OK.toLong())
+        parts += CarLifeProtocol.varintField(2, maxUnacked.toLong())
+        for (i in 0 until configCount.coerceAtLeast(1)) {
+            parts += CarLifeProtocol.varintField(3, i.toLong())
+        }
+        return CarLifeProtocol.join(*parts.toTypedArray())
+    }
 
     fun buildAvMediaAck(sessionId: Int, count: Int = 1): ByteArray =
         CarLifeProtocol.fields(
