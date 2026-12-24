@@ -10,10 +10,9 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
-import java.security.KeyStore
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
-import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.TrustManager
@@ -132,13 +131,7 @@ class AndroidAutoProtocolTest {
     fun tlsEngineCompletesMtlsHandshakeAndRoundTripsEncryptedPayloads() {
         val cert = AndroidAutoTlsEngine.parseCertificate(AndroidAutoTlsEngine.DEFAULT_HEAD_UNIT_CERT_PEM)
         val key = AndroidAutoTlsEngine.parsePkcs8PrivateKey(AndroidAutoTlsEngine.DEFAULT_HEAD_UNIT_KEY_PKCS8_PEM)
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            setKeyEntry("srv", key, CharArray(0), arrayOf(cert))
-        }
-        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-            init(ks, CharArray(0))
-        }
+        val serverKeyManagers = arrayOf<KeyManager>(AndroidAutoTlsEngine.buildSingleIdentityKeyManager(cert, key))
         val trustAll = arrayOf<TrustManager>(
             object : X509TrustManager {
                 override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
@@ -147,7 +140,7 @@ class AndroidAutoProtocolTest {
             },
         )
         val serverCtx = SSLContext.getInstance("TLSv1.2").apply {
-            init(kmf.keyManagers, trustAll, SecureRandom())
+            init(serverKeyManagers, trustAll, SecureRandom())
         }
         val serverEngine = serverCtx.createSSLEngine().apply {
             useClientMode = false
@@ -203,8 +196,11 @@ class AndroidAutoProtocolTest {
         // Verify client -> server encryption and server -> client decryption
         val sample = "JYCast-AndroidAuto-AAP-v1.6".toByteArray()
         val encryptedFromClient = clientEngine.encrypt(sample)
+        val srvDecIn = ByteBuffer.wrap(encryptedFromClient)
         val srvDecBuf = ByteBuffer.allocate(4096)
-        serverEngine.unwrap(ByteBuffer.wrap(encryptedFromClient), srvDecBuf)
+        while (srvDecIn.hasRemaining()) {
+            serverEngine.unwrap(srvDecIn, srvDecBuf)
+        }
         srvDecBuf.flip()
         val srvPlain = ByteArray(srvDecBuf.remaining()).also { srvDecBuf.get(it) }
         assertArrayEquals(sample, srvPlain)

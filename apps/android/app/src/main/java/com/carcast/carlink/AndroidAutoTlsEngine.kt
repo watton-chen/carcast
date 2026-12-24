@@ -3,22 +3,25 @@ package com.carcast.carlink
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.KeyFactory
-import java.security.KeyStore
+import java.security.Principal
 import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
-import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLEngineResult
 import javax.net.ssl.TrustManager
+import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509TrustManager
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 /**
  * Android Auto AAP 通道内嵌 TLS 1.2 客户端引擎（纯 Java SSLEngine 内存 BIO 实现，零第三方原生 SSL 依赖）：
@@ -42,13 +45,7 @@ class AndroidAutoTlsEngine(
     init {
         val cert = parseCertificate(clientCertPem)
         val key = parsePkcs8PrivateKey(clientPrivateKeyPkcs8Pem)
-        val ks = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
-            load(null, null)
-            setKeyEntry("aa-hu", key, CharArray(0), arrayOf(cert))
-        }
-        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-            init(ks, CharArray(0))
-        }
+        val keyManagers = arrayOf<KeyManager>(buildSingleIdentityKeyManager(cert, key))
         // 仅用于本机 127.0.0.1:5277 回环连接，允许旧版 Android Auto CarService 叶子证书过期后仍正常握手
         val loopbackTrustAll = arrayOf<TrustManager>(
             object : X509TrustManager {
@@ -58,7 +55,7 @@ class AndroidAutoTlsEngine(
             },
         )
         val ctx = SSLContext.getInstance("TLSv1.2").apply {
-            init(kmf.keyManagers, loopbackTrustAll, SecureRandom())
+            init(keyManagers, loopbackTrustAll, SecureRandom())
         }
         engine = ctx.createSSLEngine().apply {
             useClientMode = true
@@ -271,9 +268,58 @@ class AndroidAutoTlsEngine(
     }
 
     companion object {
+        private const val IDENTITY_ALIAS = "aa-hu"
+
+        fun buildSingleIdentityKeyManager(cert: X509Certificate, key: PrivateKey): X509ExtendedKeyManager {
+            val chain = arrayOf(cert)
+            return object : X509ExtendedKeyManager() {
+                override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String> =
+                    arrayOf(IDENTITY_ALIAS)
+
+                override fun chooseClientAlias(
+                    keyType: Array<out String>?,
+                    issuers: Array<out Principal>?,
+                    socket: Socket?,
+                ): String = IDENTITY_ALIAS
+
+                override fun chooseEngineClientAlias(
+                    keyType: Array<out String>?,
+                    issuers: Array<out Principal>?,
+                    engine: SSLEngine?,
+                ): String = IDENTITY_ALIAS
+
+                override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String> =
+                    arrayOf(IDENTITY_ALIAS)
+
+                override fun chooseServerAlias(
+                    keyType: String?,
+                    issuers: Array<out Principal>?,
+                    socket: Socket?,
+                ): String = IDENTITY_ALIAS
+
+                override fun chooseEngineServerAlias(
+                    keyType: String?,
+                    issuers: Array<out Principal>?,
+                    engine: SSLEngine?,
+                ): String = IDENTITY_ALIAS
+
+                override fun getCertificateChain(alias: String?): Array<X509Certificate> = chain
+
+                override fun getPrivateKey(alias: String?): PrivateKey = key
+            }
+        }
+
         fun parseCertificate(pem: String): X509Certificate {
-            val cf = CertificateFactory.getInstance("X.509")
-            return cf.generateCertificate(ByteArrayInputStream(pem.toByteArray(StandardCharsets.UTF_8))) as X509Certificate
+            val bytes = pem.toByteArray(StandardCharsets.UTF_8)
+            // Google Automotive Link (GAL) 证书采用带 -0700 偏移的 UTCTime，JDK 17 SunX509 会严格拒绝；
+            // 优先使用 BouncyCastle 解析（100% 保留原始 DER 签名），兼容 Android 与 JDK 17/21。
+            return runCatching {
+                CertificateFactory.getInstance("X.509", BouncyCastleProvider())
+                    .generateCertificate(ByteArrayInputStream(bytes)) as X509Certificate
+            }.getOrElse {
+                CertificateFactory.getInstance("X.509")
+                    .generateCertificate(ByteArrayInputStream(bytes)) as X509Certificate
+            }
         }
 
         fun parsePkcs8PrivateKey(pem: String): PrivateKey {
