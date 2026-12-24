@@ -280,7 +280,7 @@ public final class AppState: ObservableObject {
     public func clearCustomCarModel() {
         prefs = store.clearCustomCarModel()
         if isRunning { server.broadcastConfigReload() }
-        showToast("已清除自定义 3D 车模（恢复内置极越 07 / 01）")
+        showToast("已清除自定义 3D 模型")
     }
 
     public func addMediaRoot(url: URL) {

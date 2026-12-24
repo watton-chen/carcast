@@ -3,7 +3,8 @@ import {
   buildPrimaryWallpaperPatch,
   CockpitStore,
   isAmbientOverlay,
-  isStandaloneSceneOverlay
+  isStandaloneSceneOverlay,
+  resolveInitialRoute
 } from './cockpitStore';
 
 describe('CockpitStore & v1.15.0 two-layer wallpaper / audio state', () => {
@@ -71,5 +72,15 @@ describe('CockpitStore & v1.15.0 two-layer wallpaper / audio state', () => {
       { kind: 'scene', scene: 'car' }
     );
     expect(p3).toEqual({ interactiveOverlay: 'car' });
+  });
+
+  it('defaults cold boot to Cockpit (/portal) even if browser restored /cast or /carlink', () => {
+    expect(resolveInitialRoute('/', '')).toBe('/portal');
+    expect(resolveInitialRoute('/portal', '')).toBe('/portal');
+    expect(resolveInitialRoute('/cast', '')).toBe('/portal');
+    expect(resolveInitialRoute('/carlink', '')).toBe('/portal');
+    expect(resolveInitialRoute('/media', '')).toBe('/media');
+    expect(resolveInitialRoute('/', '?entry=carlink')).toBe('/carlink');
+    expect(resolveInitialRoute('/', '?entry=cast')).toBe('/cast');
   });
 });

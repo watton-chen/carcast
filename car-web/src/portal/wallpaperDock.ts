@@ -123,7 +123,7 @@ export class WallpaperDockController {
           <div class="wp-strip-cats" id="wpStripCats">
             <button class="wp-cat-pill" data-wp-cat="preset">${jyIcon('wallpaper', 15)}<span>光场</span></button>
             <button class="wp-cat-pill" data-wp-cat="album">${jyIcon('camera', 15)}<span id="wpCatAlbumLbl">相册</span></button>
-            <button class="wp-cat-pill" data-wp-cat="car">${jyIcon('car', 15)}<span>极越 3D</span></button>
+            <button class="wp-cat-pill" data-wp-cat="car">${jyIcon('car', 15)}<span>3D</span></button>
             <button class="wp-cat-pill" data-wp-cat="html">${jyIcon('code', 15)}<span>HTML</span></button>
             <button class="wp-cat-pill" data-wp-cat="ambient">${jyIcon('sparkle', 15)}<span id="wpCatAmbientLbl">氛围叠层</span></button>
           </div>
@@ -212,18 +212,22 @@ export class WallpaperDockController {
       `
     ).join('');
 
-    // 2. 极越 3D 车模轨道（主壁纸）
+    // 2. 3D 展厅轨道（仅保留自定义 GLB，不内置极越 01 / 07）
     const carRail = wrap.querySelector('#wpRailCar') as HTMLElement;
-    carRail.innerHTML = CAR_MODEL_OPTIONS.map(
-      (m) => `
-        <button class="wp-strip-card" data-wp-car-model="${m.id}" type="button">
+    carRail.innerHTML =
+      CAR_MODEL_OPTIONS.map(
+        (m) => `
+        <button class="wp-strip-card wp-strip-card-wide" id="wpStripCustom3dCard" data-wp-car-model="${m.id}" type="button">
           <span class="wp-strip-thumb" style="background:radial-gradient(ellipse 70% 48% at 50% 62%, rgba(124,58,237,0.72), transparent 68%), linear-gradient(155deg, #060a18 0%, #141c38 100%);">
-            <span class="wp-ltpo-tag wp-ia-badge">PBR 3D</span>
+            <span class="wp-ltpo-tag wp-ia-badge">自定义 GLB</span>
           </span>
-          <span class="wp-strip-name">${escapeHtml(m.label)}</span>
+          <span class="wp-strip-name" id="wpStripCustom3dName">${escapeHtml(m.label)}</span>
         </button>
       `
-    ).join('');
+      ).join('') +
+      `<div class="wp-strip-info-note" id="wpStripCustom3dNote">
+        在手机 JY Cast「座舱 → 壁纸与特效」导入本地 .glb 3D 模型后即可全屏旋转展示。
+      </div>`;
 
     // 3. HTML 活壁纸轨道（主壁纸）
     const htmlRail = wrap.querySelector('#wpRailHtml') as HTMLElement;
@@ -423,6 +427,12 @@ export class WallpaperDockController {
     wrap.querySelectorAll<HTMLButtonElement>('[data-wp-car-model]').forEach((b) => {
       b.classList.toggle('active', cfg.interactiveOverlay === 'car' && iaOpts.carModel === b.dataset.wpCarModel);
     });
+    const custom3dName = wrap.querySelector('#wpStripCustom3dName');
+    if (custom3dName) {
+      custom3dName.textContent = info?.customCarModelConfigured
+        ? info.customCarModelName || '自定义 3D 模型'
+        : '自定义 3D 模型（未导入）';
+    }
     wrap.querySelector('#wpStripHtmlCard')?.classList.toggle('active', cfg.interactiveOverlay === 'html');
     const htmlName = wrap.querySelector('#wpStripHtmlName');
     if (htmlName) {

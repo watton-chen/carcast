@@ -91,7 +91,7 @@ internal fun WallpaperAndEffectsSheetDialog(
                 Text("可叠加交互特效层（独立叠在底图之上）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
                 val iaRows = listOf(
                     listOf("none" to "关闭叠加", "weather" to "雨雾擦玻璃", "music" to "RGB 音乐灯"),
-                    listOf("fluid" to "流体丝绸", "car" to "极越 3D 车模", "html" to "HTML 活壁纸")
+                    listOf("fluid" to "流体丝绸", "car" to "3D", "html" to "HTML 活壁纸")
                 )
                 iaRows.forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

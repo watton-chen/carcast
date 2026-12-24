@@ -721,28 +721,18 @@ export class ThreeCarShowcase {
       if (this.studioFloorMesh) this.studioFloorMesh.visible = false;
     }
 
-    // 切换车型（内置轻量极越 07 / 极越 01 / 自定义导入 GLB）
-    const targetModel: JiyueCarModelId =
-      opts.carModel === 'custom_glb' && customGlbConfigured ? 'custom_glb' : opts.carModel === 'jiyue_01' ? 'jiyue_01' : 'jiyue_07';
-
-    if (targetModel === 'custom_glb') {
-      this.hidePoster();
-      if (this.builtInGroup) this.builtInGroup.visible = false;
+    // 仅展示用户自定义导入的 .glb 3D 模型（不再渲染内置极越 07 / 01 模型）
+    this.hidePoster();
+    if (this.builtInGroup) this.builtInGroup.visible = false;
+    if (customGlbConfigured) {
       if (this.customGlbGroup) this.customGlbGroup.visible = true;
       if (this.loadedGlbVersion !== customGlbVersion) {
         this.loadCustomGlb(customGlbVersion);
       }
     } else {
-      this.hidePoster();
       if (this.customGlbGroup) this.customGlbGroup.visible = false;
       this.activeGlbBundle = null;
       this.activeGlbKey = null;
-      if (this.activeModelId !== targetModel || !this.builtInGroup) {
-        this.rebuildBuiltInModel(targetModel);
-        this.modelPopScale = 0.92;
-        this.fitContactShadow(4.95, 2.02);
-      }
-      if (this.builtInGroup) this.builtInGroup.visible = true;
     }
 
     // 更新车漆、运动卡钳与真实车灯（同时覆盖官方 GLB 与兜底程序化车模）

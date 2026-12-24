@@ -61,34 +61,81 @@ object NetworkUtils {
         return "$host:$port/$protoTag"
     }
 
+    enum class EndpointKind { HOTSPOT, WIFI, USB_ETH, OTHER }
+
+    data class NetworkEndpoint(
+        val interfaceName: String,
+        val ip: String,
+        val kind: EndpointKind,
+        val label: String
+    )
+
+    fun classifyInterface(rawName: String): EndpointKind {
+        val name = rawName.trim().lowercase()
+        return when {
+            name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap") ||
+                name == "wlan1" || name == "wlan2" -> EndpointKind.HOTSPOT
+            name.startsWith("wlan") || name.startsWith("wifi") -> EndpointKind.WIFI
+            name.startsWith("eth") || name.startsWith("rndis") || name.startsWith("usb") ||
+                name.startsWith("bridge") -> EndpointKind.USB_ETH
+            else -> EndpointKind.OTHER
+        }
+    }
+
     /**
-     * 枚举本机局域网 IPv4 地址：优先手机个人热点网卡 (ap0/swlan0/wlan1/rndis0) 与 Wi-Fi (wlan0)，剔除蜂窝网与 VPN 虚拟接口。
+     * 枚举本机局域网可用端点（带网卡分类与人话标签），按「手机热点 > 车机热点/Wi-Fi > USB共享」排序。
      */
-    fun localIPv4Addresses(): List<String> {
-        val scored = mutableListOf<Pair<Int, String>>()
+    fun localNetworkEndpoints(): List<NetworkEndpoint> {
+        val scored = mutableListOf<Pair<Int, NetworkEndpoint>>()
         val interfaces = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
         for (intf in interfaces) {
             if (!intf.isUp || intf.isLoopback) continue
             val name = intf.name.lowercase()
             if (isExcludedInterfaceName(name)) continue
-            val prio = when {
-                name.startsWith("ap") || name.startsWith("swlan") || name == "wlan1" || name == "wlan2" -> 0
-                name.startsWith("wlan") -> 1
-                name.startsWith("eth") || name.startsWith("rndis") || name.startsWith("bridge") -> 2
-                else -> 3
+            val kind = classifyInterface(name)
+            val (prio, label) = when (kind) {
+                EndpointKind.HOTSPOT -> 0 to "手机热点"
+                EndpointKind.WIFI -> 1 to "Wi-Fi / 车机热点"
+                EndpointKind.USB_ETH -> 2 to "USB / 有线共享"
+                EndpointKind.OTHER -> 3 to "局域网"
             }
             for (addr in intf.inetAddresses.toList()) {
                 if (addr is Inet4Address && !addr.isLoopbackAddress) {
                     val ip = addr.hostAddress ?: continue
                     if (ip.startsWith("169.254.")) continue
-                    if (scored.none { it.second == ip }) {
-                        scored += prio to ip
+                    if (scored.none { it.second.ip == ip }) {
+                        scored += prio to NetworkEndpoint(intf.name, ip, kind, label)
                     }
                 }
             }
         }
         return scored.sortedBy { it.first }.map { it.second }
     }
+
+    /**
+     * 根据用户选择的地址模式（mdns / hotspot / wifi）计算主地址与备选地址。
+     */
+    fun resolvePreferredCarUrl(
+        mode: String,
+        port: Int,
+        mdnsHost: String,
+        endpoints: List<NetworkEndpoint>
+    ): Pair<String, String> {
+        val mdnsUrl = "http://$mdnsHost:$port"
+        val hotspotIp = endpoints.firstOrNull { it.kind == EndpointKind.HOTSPOT }?.ip
+        val wifiIp = endpoints.firstOrNull { it.kind == EndpointKind.WIFI }?.ip
+        val anyIp = endpoints.firstOrNull()?.ip ?: "192.168.43.1"
+        return when (mode) {
+            "hotspot" -> "http://${hotspotIp ?: anyIp}:$port" to mdnsUrl
+            "wifi" -> "http://${wifiIp ?: anyIp}:$port" to mdnsUrl
+            else -> mdnsUrl to "http://${hotspotIp ?: wifiIp ?: anyIp}:$port"
+        }
+    }
+
+    /**
+     * 枚举本机局域网 IPv4 地址：优先手机个人热点网卡 (ap0/swlan0/wlan1/rndis0) 与 Wi-Fi (wlan0)，剔除蜂窝网与 VPN 虚拟接口。
+     */
+    fun localIPv4Addresses(): List<String> = localNetworkEndpoints().map { it.ip }
 
     /**
      * 判断当前是否存在活跃的个人热点网卡（ap0 / swlan0 / wlan1 / wlan2）。

@@ -3,7 +3,7 @@ import { CarLinkView } from './carlink';
 import { CastView } from './cast';
 import { MediaView } from './media';
 import { PortalView } from './portal';
-import { cockpitStore, type CockpitRoute } from './store/cockpitStore';
+import { cockpitStore, resolveInitialRoute, type CockpitRoute } from './store/cockpitStore';
 import type { HostInfo, PortalConfig, WallpaperAlbumItem } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { carAudioBridge } from './utils/carAudioBridge';
@@ -36,7 +36,7 @@ appEl.append(portalHost, routeHost);
 
 let portalView: PortalView | null = null;
 let transientView: { destroy: () => void } | null = null;
-let currentRoute: CockpitRoute = normalizeRoute(window.location.pathname);
+let currentRoute: CockpitRoute = resolveInitialRoute(window.location.pathname, window.location.search);
 let currentMediaFilter: 'all' | 'video' | 'audio' = parseMediaFilter(window.location.search);
 
 function normalizeRoute(pathname: string): CockpitRoute {
@@ -438,6 +438,11 @@ async function bootstrap(): Promise<void> {
   });
 
   ws.connect();
+  if (currentRoute === '/portal' && window.location.pathname !== '/' && window.location.pathname !== '/portal') {
+    try {
+      window.history.replaceState({}, '', '/portal');
+    } catch { /* ignore */ }
+  }
   cockpitStore.setRoute(currentRoute);
   mountRoute();
   ensureDrivingSafetyNotice();

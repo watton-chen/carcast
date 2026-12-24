@@ -89,9 +89,11 @@ export class CarLinkView {
   private fitBtnEl: HTMLButtonElement | null = null;
   private fsBtnEl: HTMLButtonElement | null = null;
   private barEl: HTMLElement | null = null;
+  private handleBtnEl: HTMLButtonElement | null = null;
   private unsubFs: (() => void) | null = null;
-  private dockEdge: DockEdge = 'left';
-  private dockRatio = 0.5;
+  private dockEdge: DockEdge = 'right';
+  private dockRatio = 0.22;
+  private barCollapsed = false;
   private barHideTimer: number | null = null;
   private activePointers = new Map<number, { x: number; y: number }>();
 
@@ -138,13 +140,18 @@ export class CarLinkView {
         </div>
       </div>
 
-      <div class="carlink-float-bar edge-left" id="carlinkFloatBar" role="toolbar" aria-label="手车互联控制栏">
-        <button class="cl-bar-btn" id="clBackBtn" title="返回座舱">${jyIcon('portal', 20)}<span>座舱</span></button>
-        <button class="cl-bar-btn" id="clAudioBtn" title="切换声音输出">${jyIcon('volUp', 20)}<span>车机出声</span></button>
-        <button class="cl-bar-btn" id="clFitBtn" title="切换画面适应/铺满">${jyIcon('tune', 20)}<span>适应</span></button>
-        <button class="cl-bar-btn" id="clFsBtn" title="全屏显示">${jyIcon('fullscreen', 20)}<span>全屏</span></button>
-        <button class="cl-bar-btn" id="clReconnectBtn" title="重新连接">${jyIcon('refresh', 20)}<span>重连</span></button>
-        <button class="cl-bar-btn danger" id="clDisconnectBtn" title="断开手车互联">${jyIcon('stop', 20)}<span>断开</span></button>
+      <div class="carlink-float-bar edge-right" id="carlinkFloatBar" role="toolbar" aria-label="手车互联控制栏">
+        <button class="cl-edge-handle" id="clEdgeHandleBtn" title="展开手车互联控制栏" aria-label="展开控制栏">
+          <span class="cl-handle-grip"></span>
+        </button>
+        <div class="cl-bar-items" id="clBarItems">
+          <button class="cl-bar-btn" id="clBackBtn" title="返回座舱">${jyIcon('portal', 20)}<span>座舱</span></button>
+          <button class="cl-bar-btn" id="clAudioBtn" title="切换声音输出">${jyIcon('volUp', 20)}<span>车机出声</span></button>
+          <button class="cl-bar-btn" id="clFitBtn" title="切换画面适应/铺满">${jyIcon('tune', 20)}<span>适应</span></button>
+          <button class="cl-bar-btn" id="clFsBtn" title="全屏显示">${jyIcon('fullscreen', 20)}<span>全屏</span></button>
+          <button class="cl-bar-btn" id="clReconnectBtn" title="重新连接">${jyIcon('refresh', 20)}<span>重连</span></button>
+          <button class="cl-bar-btn danger" id="clDisconnectBtn" title="断开手车互联">${jyIcon('stop', 20)}<span>断开</span></button>
+        </div>
       </div>
     `;
     root.appendChild(shell);
@@ -160,7 +167,12 @@ export class CarLinkView {
     this.fitBtnEl = shell.querySelector('#clFitBtn');
     this.fsBtnEl = shell.querySelector('#clFsBtn');
     this.barEl = shell.querySelector('#carlinkFloatBar');
+    this.handleBtnEl = shell.querySelector('#clEdgeHandleBtn');
 
+    this.handleBtnEl?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.setBarCollapsed(false);
+    });
     shell.querySelector('#clBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     shell.querySelector('#carlinkBackFromOverlayBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     shell.querySelector('#carlinkRetryBtn')?.addEventListener('click', () => void this.smartReconnect());
@@ -759,6 +771,9 @@ export class CarLinkView {
     };
 
     stage.addEventListener('pointerdown', (ev) => {
+      if (!this.barCollapsed && this.hasVideoFrame) {
+        this.setBarCollapsed(true);
+      }
       if (this.audioEl && this.browserAudio && (this.audioBlocked || this.audioEl.paused)) {
         void this.tryPlayAudio();
       }
@@ -850,20 +865,22 @@ export class CarLinkView {
     if (!bar) return;
     bar.classList.remove('edge-left', 'edge-right', 'edge-top', 'edge-bottom');
     bar.classList.add(`edge-${this.dockEdge}`);
-    const w = bar.offsetWidth || 64;
-    const h = bar.offsetHeight || 340;
+    bar.classList.toggle('collapsed', this.barCollapsed);
+    const w = bar.offsetWidth || (this.barCollapsed ? 22 : 68);
+    const h = bar.offsetHeight || (this.barCollapsed ? 68 : 340);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const bottomSafe = 44;
+    const edgeInset = this.barCollapsed ? 0 : 12;
     if (this.dockEdge === 'left' || this.dockEdge === 'right') {
-      const x = this.dockEdge === 'left' ? 12 : Math.max(12, vw - w - 12);
+      const x = this.dockEdge === 'left' ? edgeInset : Math.max(0, vw - w - edgeInset);
       const minY = 20;
       const maxY = Math.max(minY, vh - h - bottomSafe);
       const y = minY + (maxY - minY) * this.dockRatio;
       bar.style.left = `${Math.round(x)}px`;
       bar.style.top = `${Math.round(y)}px`;
     } else {
-      const y = this.dockEdge === 'top' ? 12 : Math.max(12, vh - h - bottomSafe);
+      const y = this.dockEdge === 'top' ? edgeInset : Math.max(0, vh - h - (this.barCollapsed ? 0 : bottomSafe));
       const minX = 20;
       const maxX = Math.max(minX, vw - w - 20);
       const x = minX + (maxX - minX) * this.dockRatio;
@@ -872,15 +889,37 @@ export class CarLinkView {
     }
   }
 
+  private setBarCollapsed(collapsed: boolean): void {
+    this.barCollapsed = collapsed;
+    if (this.barHideTimer !== null) {
+      window.clearTimeout(this.barHideTimer);
+      this.barHideTimer = null;
+    }
+    this.barEl?.classList.toggle('collapsed', collapsed);
+    this.barEl?.classList.toggle('dimmed', collapsed);
+    this.applyBarSnap();
+    if (!collapsed && this.hasVideoFrame) {
+      this.barHideTimer = window.setTimeout(() => {
+        if (this.hasVideoFrame) {
+          this.setBarCollapsed(true);
+        }
+      }, 3600);
+    }
+  }
+
   private pokeBar(): void {
     if (!this.barEl) return;
+    if (this.barCollapsed) {
+      this.setBarCollapsed(false);
+      return;
+    }
     this.barEl.classList.remove('dimmed');
     if (this.barHideTimer !== null) window.clearTimeout(this.barHideTimer);
     this.barHideTimer = window.setTimeout(() => {
       if (this.hasVideoFrame) {
-        this.barEl?.classList.add('dimmed');
+        this.setBarCollapsed(true);
       }
-    }, 4500);
+    }, 3600);
   }
 
   private showOverlay(title: string, sub: string): void {

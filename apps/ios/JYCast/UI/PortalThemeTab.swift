@@ -99,7 +99,7 @@ public struct PortalThemeTab: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(palette.textSecondary)
                         overlayRow([("none", "关闭"), ("weather", "雨雾擦玻璃"), ("music", "RGB 音乐灯")])
-                        overlayRow([("fluid", "流体丝绸"), ("car", "极越 3D 车模"), ("html", "HTML 活壁纸")])
+                        overlayRow([("fluid", "流体丝绸"), ("car", "3D"), ("html", "HTML 活壁纸")])
 
                         HStack(spacing: 8) {
                             Button {

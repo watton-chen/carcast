@@ -233,7 +233,7 @@ export class PhotoFrameController {
     const quickHintText = isHtmlScene
       ? 'HTML 活壁纸互动模式 · 右上角可全屏或退出 · 双击时钟返回座舱'
       : isCarScene
-        ? '极越 3D 赏车 · 拖屏旋转 · 轻触时钟唤出控制栏 · 双击时钟返回座舱'
+        ? '3D 展厅 · 拖屏旋转 · 轻触时钟唤出控制栏 · 双击时钟返回座舱'
         : hasAmbient
           ? `${getInteractiveOverlayMeta(overlayId)?.name || '氛围叠层'} · 底部控制栏可切图调版式 · 双击时钟返回座舱`
           : '轻触唤出控制 · 左右滑动切图 · 双击返回座舱';

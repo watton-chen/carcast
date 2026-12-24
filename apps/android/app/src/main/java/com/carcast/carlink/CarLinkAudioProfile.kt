@@ -82,7 +82,8 @@ object CarLinkAudioProtocol {
             }
             pcmId -> {
                 if (rawBody.isEmpty()) return null
-                val plain = decrypt(rawBody)
+                // 对齐 CarMode 3.7 AudioProtocol.parse [145]：MEDIA_DATA(0x30006) 是明文 PCM（不走 AES），仅 TTS_DATA(0x40003) 走 AES 解密
+                val plain = if (isTts) decrypt(rawBody) else rawBody
                 if (plain.isEmpty()) return null
                 CarLinkAudioEvent.Pcm(isTts = isTts, data = plain)
             }

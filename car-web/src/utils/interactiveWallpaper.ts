@@ -76,11 +76,11 @@ export const INTERACTIVE_OVERLAY_PRESETS: ReadonlyArray<InteractiveOverlayPreset
   },
   {
     id: 'car',
-    name: '极越 3D 车模',
-    shortName: '极越 3D',
-    desc: 'Three.js PBR 金属清漆 · 极越 07 / 01 曲面车模 + 自定义 GLB',
-    hint: '360° 赏车 · 尾翼 & AI 灯语',
-    badge: 'PBR 3D',
+    name: '3D 展厅',
+    shortName: '3D',
+    desc: '导入本地 .glb 3D 模型 · 360° 自由旋转与影棚灯光',
+    hint: '360° 旋转 · 影棚灯光',
+    badge: '3D GLB',
     previewCss:
       'radial-gradient(ellipse 68% 44% at 50% 62%, rgba(124,58,237,0.72), transparent 66%), radial-gradient(circle at 50% 22%, rgba(56,189,248,0.42), transparent 55%), linear-gradient(160deg, #050814 0%, #111932 58%, #040710 100%)',
     lightPreviewCss:
@@ -109,9 +109,7 @@ export const WEATHER_MODE_OPTIONS: ReadonlyArray<{ id: InteractiveWeatherMode; l
 ];
 
 export const CAR_MODEL_OPTIONS: ReadonlyArray<{ id: JiyueCarModelId; label: string }> = [
-  { id: 'jiyue_07', label: '极越 07' },
-  { id: 'jiyue_01', label: '极越 01' },
-  { id: 'custom_glb', label: '自定义 GLB' }
+  { id: 'custom_glb', label: '自定义 3D' }
 ];
 
 export const CAR_COLOR_OPTIONS: ReadonlyArray<{ id: InteractiveCarColor; label: string }> = [
@@ -136,7 +134,7 @@ export const DEFAULT_INTERACTIVE_OPTIONS: InteractiveWallpaperOptions = {
   musicStyle: 'rgb_border',
   musicPalette: 'rainbow_rgb',
   musicIntensity: 0.88,
-  carModel: 'jiyue_07',
+  carModel: 'custom_glb',
   carColor: 'purple',
   carStudioLighting: 'cyber_night',
   carLights: true,
@@ -184,10 +182,8 @@ export function loadInteractiveWallpaperOptions(): InteractiveWallpaperOptions {
       parsed.musicPalette === 'sunset_gold'
         ? parsed.musicPalette
         : DEFAULT_INTERACTIVE_OPTIONS.musicPalette;
-    const carModel: JiyueCarModelId =
-      parsed.carModel === 'jiyue_07' || parsed.carModel === 'jiyue_01' || parsed.carModel === 'custom_glb'
-        ? parsed.carModel
-        : DEFAULT_INTERACTIVE_OPTIONS.carModel;
+    // 仅保留自定义 3D 模型，旧配置中的 jiyue_07 / jiyue_01 自动迁移至 custom_glb
+    const carModel: JiyueCarModelId = 'custom_glb';
     const carColor: InteractiveCarColor =
       parsed.carColor === 'purple' ||
       parsed.carColor === 'white' ||

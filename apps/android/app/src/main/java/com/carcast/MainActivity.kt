@@ -123,6 +123,7 @@ import com.carcast.ui.LuminousListRow
 import com.carcast.ui.LuminousSwitchRow
 import com.carcast.ui.JiduSansFontFamily
 import com.carcast.ui.CarLinkSettingsDialog
+import com.carcast.ui.NetworkAddressDialog
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
 import com.carcast.ui.JiyueLineIcon
@@ -304,6 +305,7 @@ private fun CarCastMainScreen(
     var showOnboardingReplay by remember { mutableStateOf(false) }
     var showWirelessEngineDialog by remember { mutableStateOf(false) }
     var showCarLinkSettings by remember { mutableStateOf(false) }
+    var showNetworkPicker by remember { mutableStateOf(false) }
 
     val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
 
@@ -746,6 +748,7 @@ private fun CarCastMainScreen(
                         overlayPermGranted = overlayPermGranted,
                         clientCount = clientCount,
                         port = prefs.port,
+                        preferredAddressMode = prefs.preferredAddressMode,
                         ips = ips,
                         lastError = lastError,
                         onToggleTheme = { cycleAppTheme() },
@@ -762,6 +765,10 @@ private fun CarCastMainScreen(
                         detectedCarLinkAvailable = localDetectedCarLink.available,
                         onToggleCarLink = { toggleCarLink() },
                         onOpenCarLinkSettings = { showCarLinkSettings = true },
+                        onOpenNetworkPicker = {
+                            ips = NetworkUtils.localIPv4Addresses()
+                            showNetworkPicker = true
+                        },
                         onCopyUrl = { url ->
                             val effective = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$url/?pin=${prefs.accessPin}" else url
                             copyToClipboard(effective, if (prefs.pinEnabled) "已复制含安全码直连地址" else "已复制车机访问地址：$url")
@@ -863,7 +870,7 @@ private fun CarCastMainScreen(
                         onClearCustomCarModel = {
                             store.clearCustomCarModel()
                             saveAndNotify(store.load())
-                            Toast.makeText(ctx, "已清除自定义 3D 车模（恢复内置极越 07 / 01）", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, "已清除自定义 3D 模型", Toast.LENGTH_SHORT).show()
                         },
                         onPhotoFrameCommand = { frameAct -> sendPhotoFrameCommand(frameAct) }
                     )
@@ -1024,6 +1031,31 @@ private fun CarCastMainScreen(
         )
     }
 
+    // 连车网络与端口选择弹层
+    if (showNetworkPicker) {
+        val liveEndpoints = remember(ips, showNetworkPicker) { NetworkUtils.localNetworkEndpoints() }
+        NetworkAddressDialog(
+            prefs = prefs,
+            endpoints = liveEndpoints,
+            mdnsDiag = MdnsResponder.latestDiagnostics,
+            onCopyUrl = { url ->
+                val effective = if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) "$url/?pin=${prefs.accessPin}" else url
+                copyToClipboard(effective, "已复制访问地址：$url")
+            },
+            onDismiss = { showNetworkPicker = false },
+            onApply = { nextMode, nextPort ->
+                val portChanged = nextPort != prefs.port
+                saveAndNotify(prefs.copy(preferredAddressMode = nextMode, port = nextPort))
+                showNetworkPicker = false
+                Toast.makeText(
+                    ctx,
+                    if (portChanged) "已切换服务端口为 $nextPort 并更新地址" else "已更新连车首选地址",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
     // 嵌入式分章详细使用教程弹窗
     if (showTutorial) {
         TutorialReaderDialog(
@@ -1098,6 +1130,7 @@ private fun LuminousHomeDashboard(
     overlayPermGranted: Boolean,
     clientCount: Int,
     port: Int,
+    preferredAddressMode: String,
     ips: List<String>,
     lastError: String?,
     onToggleTheme: () -> Unit,
@@ -1110,6 +1143,7 @@ private fun LuminousHomeDashboard(
     detectedCarLinkAvailable: Boolean,
     onToggleCarLink: () -> Unit,
     onOpenCarLinkSettings: () -> Unit,
+    onOpenNetworkPicker: () -> Unit,
     onCopyUrl: (String) -> Unit,
     onShizukuAction: () -> Unit,
     onTogglePhysicalScreen: () -> Unit,
@@ -1121,8 +1155,11 @@ private fun LuminousHomeDashboard(
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
     val shizukuReady = shizukuStatus == ShizukuStatus.READY
-    val fixedUrl = "http://${MdnsResponder.MDNS_HOST}:$port"
-    val directIpUrl = "http://${ips.firstOrNull() ?: "192.168.43.1"}:$port"
+    val endpoints = remember(ips) { NetworkUtils.localNetworkEndpoints() }
+    val (primaryUrl, backupUrl) = remember(preferredAddressMode, port, endpoints) {
+        NetworkUtils.resolvePreferredCarUrl(preferredAddressMode, port, MdnsResponder.MDNS_HOST, endpoints)
+    }
+    val backupLabel = if (preferredAddressMode == "mdns") "直连地址" else "固定域名"
     val presetShort = when (virtualPreset) {
         0 -> "自适应"
         1 -> "流畅"
@@ -1194,43 +1231,67 @@ private fun LuminousHomeDashboard(
             LuminousFluidBanner(
                 running = running,
                 casting = casting,
-                url = fixedUrl,
+                url = primaryUrl,
                 statusLabel = fluidStatus,
-                onCopyUrl = { onCopyUrl(fixedUrl) },
+                onCopyUrl = { onCopyUrl(primaryUrl) },
                 onToggleServer = onToggleServer
             )
-            JiyueTipBox(
-                title = "固定网址与备选地址",
-                tip = "首次在车机浏览器打开请完整输入 $fixedUrl（务必带 http://，不要用 https），收藏后换网也不变。个别车机若不支持 .local，轻触此处复制直连地址 $directIpUrl。",
-                onClick = {
-                    haptics.tick()
-                    onCopyUrl(directIpUrl)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.cardSubtle)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                JiyueTipBox(
+                    title = "固定网址与备选地址",
+                    tip = "首次在车机浏览器打开请完整输入 $primaryUrl（务必带 http://，不要用 https）。如域名打不开或换了热点，可轻触此处复制备选地址 $backupUrl，或点右侧「切换网络」选网卡与端口。",
+                    onClick = {
+                        haptics.tick()
+                        onCopyUrl(backupUrl)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.cardSubtle)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "$backupLabel：$backupUrl",
+                            fontSize = 11.5.sp,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "复制",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = JiyueColors.PurpleLight
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.accentSoft)
+                        .clickable {
+                            haptics.tick()
+                            onOpenNetworkPicker()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "备选地址：$directIpUrl",
+                        text = "切换网络",
                         fontSize = 11.5.sp,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "复制",
-                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = JiyueColors.PurpleLight
+                        color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
                     )
                 }
             }
@@ -1614,7 +1675,7 @@ private fun PortalEditorTab(
         "weather" -> "雨雾天气"
         "music" -> "RGB 音乐灯"
         "fluid" -> "流体丝绸"
-        "car" -> "极越 3D 车模"
+        "car" -> "3D"
         "html" -> "HTML 活壁纸"
         else -> "纯净底图"
     }

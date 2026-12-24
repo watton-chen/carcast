@@ -3,6 +3,18 @@ import { DEFAULT_PORTAL_CONFIG, normalizeConfig } from '../utils/config';
 
 export type CockpitRoute = '/portal' | '/cast' | '/media' | '/carlink';
 
+export function resolveInitialRoute(pathname: string, search: string): CockpitRoute {
+  try {
+    const entry = new URLSearchParams(search).get('entry');
+    if (entry === 'carlink') return '/carlink';
+    if (entry === 'cast') return '/cast';
+    if (entry === 'media') return '/media';
+  } catch { /* ignore */ }
+  // 冷启动默认一律进入座舱首页（避免车机浏览器恢复上次的 /cast 或 /carlink）
+  if (pathname.startsWith('/media')) return '/media';
+  return '/portal';
+}
+
 export type StoreSlice = 'theme' | 'wallpaper' | 'status' | 'audio' | 'album' | 'widgets';
 
 export interface CockpitState {

@@ -865,7 +865,7 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             return
         }
         let cleanRel: String
-        if path == "/" || path == "/portal" || path == "/cast" || path == "/media" {
+        if path == "/" || path == "/portal" || path == "/cast" || path == "/carlink" || path == "/media" {
             cleanRel = "index.html"
         } else if path == "/compat" {
             cleanRel = "compat.html"

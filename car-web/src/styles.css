@@ -7209,27 +7209,102 @@ body.light .cos-welcome-point {
   position: fixed;
   z-index: 30;
   display: flex;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
   padding: 8px;
   border-radius: 24px;
   background: rgba(15, 18, 28, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  transition: opacity 0.25s ease;
+  transition: opacity 0.22s ease, transform 0.18s ease;
   touch-action: none;
 }
 
-.carlink-float-bar.edge-left,
-.carlink-float-bar.edge-right {
+.cl-bar-items {
+  display: flex;
+  gap: 6px;
+}
+
+.carlink-float-bar.edge-left .cl-bar-items,
+.carlink-float-bar.edge-right .cl-bar-items {
   flex-direction: column;
 }
 
-.carlink-float-bar.edge-top,
-.carlink-float-bar.edge-bottom {
+.carlink-float-bar.edge-top .cl-bar-items,
+.carlink-float-bar.edge-bottom .cl-bar-items {
   flex-direction: row;
 }
 
+.cl-edge-handle {
+  display: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cl-handle-grip {
+  width: 4px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.82);
+}
+
+.carlink-float-bar.edge-top .cl-handle-grip,
+.carlink-float-bar.edge-bottom .cl-handle-grip {
+  width: 34px;
+  height: 4px;
+}
+
+/* 自动收起态：紧贴边缘的极窄半隐拉手，完全不遮挡 Car+ 原厂图标 */
+.carlink-float-bar.collapsed {
+  padding: 0;
+  opacity: 0.56;
+  background: rgba(15, 18, 28, 0.84);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.carlink-float-bar.collapsed .cl-bar-items {
+  display: none;
+}
+
+.carlink-float-bar.collapsed .cl-edge-handle {
+  display: flex;
+}
+
+.carlink-float-bar.collapsed.edge-right {
+  width: 20px;
+  height: 68px;
+  border-radius: 12px 0 0 12px;
+  border-right: none;
+}
+
+.carlink-float-bar.collapsed.edge-left {
+  width: 20px;
+  height: 68px;
+  border-radius: 0 12px 12px 0;
+  border-left: none;
+}
+
+.carlink-float-bar.collapsed.edge-top {
+  width: 72px;
+  height: 20px;
+  border-radius: 0 0 12px 12px;
+  border-top: none;
+}
+
+.carlink-float-bar.collapsed.edge-bottom {
+  width: 72px;
+  height: 20px;
+  border-radius: 12px 12px 0 0;
+  border-bottom: none;
+}
+
 .carlink-float-bar.dimmed {
-  opacity: 0.42;
+  opacity: 0.56;
 }
 
 .carlink-float-bar:hover,

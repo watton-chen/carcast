@@ -59,6 +59,7 @@ data class MediaRootConfig(
 @Serializable
 data class AppPreferences(
     val port: Int = 8889,
+    val preferredAddressMode: String = "mdns", // "mdns" | "hotspot" | "wifi"
     val appTheme: String = "dark", // "frost" | "light" | "dark" | "amoled" | "system"
     val castAudioRoute: String = "phone", // "car" | "phone"
     val advancedModeEnabled: Boolean = true,
@@ -92,7 +93,7 @@ data class AppPreferences(
 data class HostInfo(
     val platform: String = "android",
     val deviceName: String,
-    val version: String = "2.2.0",
+    val version: String = "2.2.2",
     val port: Int,
     val ips: List<String>,
     val fixedUrl: String = "",

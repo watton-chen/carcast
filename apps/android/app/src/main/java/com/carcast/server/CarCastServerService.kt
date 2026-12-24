@@ -241,6 +241,7 @@ class CarCastServerService : Service() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
+    private var activeHttpPort: Int = 8889
     private val wsClients = ConcurrentHashMap<String, WsPeer>()
     private val lastRtcJoinAtMs = ConcurrentHashMap<String, Long>()
     private val compatAudioQueue = ArrayDeque<ByteArray>(20)
@@ -611,7 +612,13 @@ class CarCastServerService : Service() {
                 broadcastStatus()
             }
             ACTION_RELOAD_CONFIG -> {
-                val savedRoute = normalizeAudioRoute(configStore.load().castAudioRoute)
+                val curPrefs = configStore.load()
+                if (ktorServer != null && curPrefs.port != activeHttpPort) {
+                    LogBook.i("NET", "HTTP port changed $activeHttpPort -> ${curPrefs.port}, restarting local server")
+                    stopHttpServer()
+                    startHttpServer()
+                }
+                val savedRoute = normalizeAudioRoute(curPrefs.castAudioRoute)
                 if (savedRoute != preferredAudioRoute) {
                     applyAudioRoute(savedRoute, persist = false)
                 }
@@ -794,6 +801,7 @@ class CarCastServerService : Service() {
     private fun startHttpServer() {
         if (ktorServer != null) return
         val port = configStore.load().port
+        activeHttpPort = port
 
         ktorServer = embeddedServer(CIO, port = port, host = "0.0.0.0") {
             install(WebSockets) {
@@ -1564,6 +1572,7 @@ class CarCastServerService : Service() {
 
                 get("/portal") { serveAssetFile("car-web/index.html", call) }
                 get("/cast") { serveAssetFile("car-web/index.html", call) }
+                get("/carlink") { serveAssetFile("car-web/index.html", call) }
                 get("/media") { serveAssetFile("car-web/index.html", call) }
                 get("/compat") { serveAssetFile("car-web/compat.html", call) }
 

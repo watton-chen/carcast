@@ -3,12 +3,14 @@ package com.carcast.util
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -16,6 +18,7 @@ import java.net.MulticastSocket
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 纯局域网 RFC 6762 mDNS 固定域名应答器（零云端、免 Root / 免 Shizuku）：
@@ -36,6 +39,14 @@ class MdnsResponder(private val context: Context) {
         val questions: List<DnsQuestion>
     )
 
+    data class MdnsDiagnostics(
+        val active: Boolean = false,
+        val joinedInterfaces: List<String> = emptyList(),
+        val queryCount: Long = 0L,
+        val lastQueryFrom: String = "",
+        val lastQueryAtMs: Long = 0L
+    )
+
     companion object {
         const val MDNS_HOST = "jycast.local"
         const val MDNS_GROUP_IP = "224.0.0.251"
@@ -43,6 +54,10 @@ class MdnsResponder(private val context: Context) {
         const val DNS_TYPE_A = 1
         const val DNS_TYPE_AAAA = 28
         const val DNS_TYPE_ANY = 255
+
+        @Volatile
+        var latestDiagnostics: MdnsDiagnostics = MdnsDiagnostics()
+            private set
 
         fun encodeDomainName(hostname: String): ByteArray {
             val out = ByteArrayOutputStream()
@@ -228,7 +243,12 @@ class MdnsResponder(private val context: Context) {
     private var connectivityManager: ConnectivityManager? = null
     @Volatile
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
+    private var activeWifiNetwork: Network? = null
     private val joinedInterfaces = HashMap<String, String>() // intfName -> lastIp
+    private val queryCounter = AtomicLong(0L)
     @Volatile
     private var lastQueryLogAtMs: Long = 0L
 
@@ -257,6 +277,7 @@ class MdnsResponder(private val context: Context) {
         workerThread?.interrupt()
         workerThread = null
         synchronized(joinedInterfaces) { joinedInterfaces.clear() }
+        latestDiagnostics = MdnsDiagnostics(active = false)
         unregisterNsdService()
         releaseMulticastLock()
         LogBook.i("MDNS", "Stopped mDNS responder ($MDNS_HOST)")
@@ -331,14 +352,10 @@ class MdnsResponder(private val context: Context) {
 
                     synchronized(sendLock) {
                         if (isLegacyUnicast && pkt.address != null) {
-                            runCatching {
-                                sock.send(DatagramPacket(response, response.size, pkt.address, pkt.port))
-                            }
+                            sendUnicastReply(sock, response, pkt.address, pkt.port, matchedEntry)
                         } else {
                             if (q.unicastPreferred && pkt.address != null && pkt.port > 0) {
-                                runCatching {
-                                    sock.send(DatagramPacket(response, response.size, pkt.address, pkt.port))
-                                }
+                                sendUnicastReply(sock, response, pkt.address, pkt.port, matchedEntry)
                             }
                             runCatching {
                                 if (matchedEntry != null) {
@@ -349,7 +366,14 @@ class MdnsResponder(private val context: Context) {
                         }
                     }
 
+                    val totalQueries = queryCounter.incrementAndGet()
                     val now = System.currentTimeMillis()
+                    latestDiagnostics = latestDiagnostics.copy(
+                        active = true,
+                        queryCount = totalQueries,
+                        lastQueryFrom = senderIp ?: "",
+                        lastQueryAtMs = now
+                    )
                     if (now - lastQueryLogAtMs >= 2000L) {
                         lastQueryLogAtMs = now
                         val qTypeName = when (q.qType) {
@@ -421,7 +445,40 @@ class MdnsResponder(private val context: Context) {
             @Suppress("DEPRECATION")
             runCatching { sock.joinGroup(group) }
         }
+        latestDiagnostics = latestDiagnostics.copy(
+            active = running.get(),
+            joinedInterfaces = intfs.map { "${it.first.name}(${it.second})" }
+        )
         return changed
+    }
+
+    /**
+     * 当手机连接无外网车机热点且同时开启 5G 时，优先将单播回包 Socket 绑定到 Wi-Fi Network，
+     * 防止 Android 默认策略路由把单播应答误发往蜂窝网卡。
+     */
+    private fun sendUnicastReply(
+        mainSock: MulticastSocket,
+        response: ByteArray,
+        dstAddress: InetAddress,
+        dstPort: Int,
+        matchedEntry: Pair<NetworkInterface, String>?
+    ) {
+        val wifiNet = activeWifiNetwork
+        val isWifiReply = matchedEntry != null &&
+            NetworkUtils.classifyInterface(matchedEntry.first.name) == NetworkUtils.EndpointKind.WIFI
+        if (isWifiReply && wifiNet != null) {
+            val sentViaWifi = runCatching {
+                DatagramSocket().use { ds ->
+                    wifiNet.bindSocket(ds)
+                    ds.send(DatagramPacket(response, response.size, dstAddress, dstPort))
+                }
+                true
+            }.getOrDefault(false)
+            if (sentViaWifi) return
+        }
+        runCatching {
+            mainSock.send(DatagramPacket(response, response.size, dstAddress, dstPort))
+        }
     }
 
     private fun sendGratuitousAnnouncements(sock: MulticastSocket, group: InetAddress) {
@@ -474,8 +531,27 @@ class MdnsResponder(private val context: Context) {
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) = announceNow()
             }
             cm.registerNetworkCallback(NetworkRequest.Builder().build(), cb)
+
+            // 专门跟踪 Wi-Fi 网络句柄（含无外网的车机热点），用于单播回包绑定避免走 5G 路由
+            val wifiReq = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            val wifiCb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    activeWifiNetwork = network
+                    announceNow()
+                }
+
+                override fun onLost(network: Network) {
+                    if (activeWifiNetwork == network) activeWifiNetwork = null
+                }
+            }
+            cm.registerNetworkCallback(wifiReq, wifiCb)
+
             connectivityManager = cm
             networkCallback = cb
+            wifiNetworkCallback = wifiCb
         }
     }
 
@@ -484,7 +560,11 @@ class MdnsResponder(private val context: Context) {
             val cm = connectivityManager
             val cb = networkCallback
             if (cm != null && cb != null) cm.unregisterNetworkCallback(cb)
+            val wcb = wifiNetworkCallback
+            if (cm != null && wcb != null) cm.unregisterNetworkCallback(wcb)
         }
+        activeWifiNetwork = null
+        wifiNetworkCallback = null
         networkCallback = null
         connectivityManager = null
     }

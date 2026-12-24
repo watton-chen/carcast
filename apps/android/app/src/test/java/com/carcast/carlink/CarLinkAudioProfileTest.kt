@@ -116,4 +116,34 @@ class CarLinkAudioProfileTest {
             CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.XIAOMI, isTts = true),
         )
     }
+
+    @Test
+    fun mediaDataIsPlaintextPcmWhileTtsDataAndInitAreDecrypted() {
+        val rawPcm = ByteArray(4096) { (it and 0xFF).toByte() }
+        // Must NOT call decrypt for MSG_MEDIA_DATA (0x30006) — matches CarMode AudioProtocol.parse [145]
+        val mediaEv = CarLinkAudioProtocol.parse(
+            profile = CarLinkAudioProfile.OPPO_8_6_8_260,
+            isTts = false,
+            msgId = CarLifeProtocol.MSG_MEDIA_DATA,
+            rawBody = rawPcm,
+            decrypt = { throw AssertionError("MSG_MEDIA_DATA must NOT be AES-decrypted") },
+        )
+        assertTrue(mediaEv is CarLinkAudioEvent.Pcm)
+        assertEquals(4096, (mediaEv as CarLinkAudioEvent.Pcm).data.size)
+
+        // MUST call decrypt for MSG_TTS_DATA (0x40003)
+        var ttsDecryptCalled = false
+        val ttsEv = CarLinkAudioProtocol.parse(
+            profile = CarLinkAudioProfile.OPPO_8_6_8_260,
+            isTts = true,
+            msgId = CarLifeProtocol.MSG_TTS_DATA,
+            rawBody = ByteArray(32) { 1 },
+            decrypt = { bytes ->
+                ttsDecryptCalled = true
+                bytes
+            },
+        )
+        assertTrue(ttsDecryptCalled)
+        assertTrue(ttsEv is CarLinkAudioEvent.Pcm)
+    }
 }

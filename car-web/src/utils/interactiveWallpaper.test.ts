@@ -65,10 +65,10 @@ describe('interactiveWallpaper v1.11.0 overlay engine', () => {
     expect(resolveEffectiveWeather('snow', 11)).toBe('snow');
   });
 
-  it('persists and sanitizes all music RGB styles, palettes, and Jiyue 3D car options', () => {
+  it('persists and sanitizes all music RGB styles, palettes, and custom-only 3D options', () => {
     expect(MUSIC_STYLE_OPTIONS.length).toBe(5);
     expect(MUSIC_PALETTE_OPTIONS.length).toBe(5);
-    expect(CAR_MODEL_OPTIONS.map((m) => m.id)).toEqual(['jiyue_07', 'jiyue_01', 'custom_glb']);
+    expect(CAR_MODEL_OPTIONS.map((m) => m.id)).toEqual(['custom_glb']);
     expect(CAR_COLOR_OPTIONS.length).toBe(5);
     expect(WEATHER_MODE_OPTIONS.length).toBe(5);
 
@@ -95,7 +95,7 @@ describe('interactiveWallpaper v1.11.0 overlay engine', () => {
       musicStyle: 'rgb_led_bar',
       musicPalette: 'jiyue_purple',
       musicIntensity: 0.92,
-      carModel: 'jiyue_01',
+      carModel: 'custom_glb',
       carColor: 'white',
       carStudioLighting: 'glacier_day',
       carLights: false,

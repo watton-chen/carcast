@@ -116,4 +116,24 @@ class MdnsResponderTest {
         assertEquals(1, resp[5].toInt() and 0xFF) // QDCOUNT=1
         assertEquals(0, resp[7].toInt() and 0xFF) // ANCOUNT=0 (NODATA)
     }
+
+    @Test
+    fun `resolvePreferredCarUrl switches cleanly between mdns, hotspot, and wifi endpoints`() {
+        val endpoints = listOf(
+            com.carcast.util.NetworkUtils.NetworkEndpoint("ap0", "10.119.57.177", com.carcast.util.NetworkUtils.EndpointKind.HOTSPOT, "手机热点"),
+            com.carcast.util.NetworkUtils.NetworkEndpoint("wlan0", "192.168.43.88", com.carcast.util.NetworkUtils.EndpointKind.WIFI, "Wi-Fi / 车机热点")
+        )
+        assertEquals(
+            "http://jycast.local:8889" to "http://10.119.57.177:8889",
+            com.carcast.util.NetworkUtils.resolvePreferredCarUrl("mdns", 8889, "jycast.local", endpoints)
+        )
+        assertEquals(
+            "http://10.119.57.177:8080" to "http://jycast.local:8080",
+            com.carcast.util.NetworkUtils.resolvePreferredCarUrl("hotspot", 8080, "jycast.local", endpoints)
+        )
+        assertEquals(
+            "http://192.168.43.88:8889" to "http://jycast.local:8889",
+            com.carcast.util.NetworkUtils.resolvePreferredCarUrl("wifi", 8889, "jycast.local", endpoints)
+        )
+    }
 }

@@ -334,7 +334,7 @@ public struct MediaListDTO: Codable, Sendable {
 
 public enum AppMeta {
     public static let appName = "JY Cast"
-    public static let versionName = "2.2.1"
+    public static let versionName = "2.2.2"
     public static let versionCode = 2200
     public static let policyVersion = "2026.12"
     public static var broadcastBundleId: String {
