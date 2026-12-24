@@ -211,16 +211,18 @@ class AndroidAutoProtocolTest {
         val sample = "JYCast-AndroidAuto-AAP-v1.6".toByteArray()
         val encryptedFromClient = clientEngine.encrypt(sample)
         val srvDecIn = ByteBuffer.wrap(encryptedFromClient)
-        val srvDecBuf = ByteBuffer.allocate(4096)
+        val srvDecBuf = ByteBuffer.allocate(serverEngine.session.applicationBufferSize.coerceAtLeast(32_768))
         while (srvDecIn.hasRemaining()) {
-            serverEngine.unwrap(srvDecIn, srvDecBuf)
+            val res = serverEngine.unwrap(srvDecIn, srvDecBuf)
+            assertEquals(SSLEngineResult.Status.OK, res.status)
         }
         srvDecBuf.flip()
         val srvPlain = ByteArray(srvDecBuf.remaining()).also { srvDecBuf.get(it) }
         assertArrayEquals(sample, srvPlain)
 
-        val srvEncBuf = ByteBuffer.allocate(4096)
-        serverEngine.wrap(ByteBuffer.wrap(sample), srvEncBuf)
+        val srvEncBuf = ByteBuffer.allocate(serverEngine.session.packetBufferSize.coerceAtLeast(32_768))
+        val wrapRes = serverEngine.wrap(ByteBuffer.wrap(sample), srvEncBuf)
+        assertEquals(SSLEngineResult.Status.OK, wrapRes.status)
         srvEncBuf.flip()
         val encryptedFromServer = ByteArray(srvEncBuf.remaining()).also { srvEncBuf.get(it) }
         val clientPlain = clientEngine.decrypt(encryptedFromServer)
