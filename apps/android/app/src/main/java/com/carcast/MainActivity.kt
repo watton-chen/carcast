@@ -105,6 +105,7 @@ import com.carcast.model.AppPreferences
 import com.carcast.model.MediaRootConfig
 import com.carcast.model.PortalWidget
 import com.carcast.model.WallpaperItem
+import com.carcast.server.BackgroundKeepAliveManager
 import com.carcast.server.CarCastServerService
 import com.carcast.security.AppMeta
 import com.carcast.security.LegalDocs
@@ -285,6 +286,18 @@ private fun CarCastMainScreen(
     }
     val overlayPermGranted = remember(resumeTick, permRefreshKey) {
         Settings.canDrawOverlays(ctx)
+    }
+    val batteryOptIgnored = remember(resumeTick, permRefreshKey) {
+        BackgroundKeepAliveManager.isIgnoringBatteryOptimizations(ctx)
+    }
+    var batteryHintDismissed by remember { mutableStateOf(false) }
+
+    fun openBatteryOptimizationExemption() {
+        val opened = BackgroundKeepAliveManager.openBatteryOptimizationSettings(ctx)
+        if (!opened) {
+            Toast.makeText(ctx, "请在系统应用设置中将耗电管理设为「不受限制」", Toast.LENGTH_LONG).show()
+        }
+        permRefreshKey += 1
     }
 
     val serviceAudioRoute by CarCastServerService.audioRoute.collectAsState()
@@ -746,6 +759,9 @@ private fun CarCastMainScreen(
                         audioEnabled = audioEnabled,
                         accessibilityReady = accessibilityReady,
                         overlayPermGranted = overlayPermGranted,
+                        showBatteryHint = running && !batteryOptIgnored && !batteryHintDismissed,
+                        onRequestBatteryOpt = { openBatteryOptimizationExemption() },
+                        onDismissBatteryHint = { batteryHintDismissed = true },
                         clientCount = clientCount,
                         port = prefs.port,
                         preferredAddressMode = prefs.preferredAddressMode,
@@ -888,6 +904,8 @@ private fun CarCastMainScreen(
                         accessibilityReady = accessibilityReady,
                         audioPermGranted = audioPermGranted,
                         overlayPermGranted = overlayPermGranted,
+                        batteryOptIgnored = batteryOptIgnored,
+                        onRequestBatteryOpt = { openBatteryOptimizationExemption() },
                         onToggleSyntheticDiag = {
                             if (casting && syntheticMode) {
                                 ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
@@ -1128,6 +1146,9 @@ private fun LuminousHomeDashboard(
     audioEnabled: Boolean,
     accessibilityReady: Boolean,
     overlayPermGranted: Boolean,
+    showBatteryHint: Boolean,
+    onRequestBatteryOpt: () -> Unit,
+    onDismissBatteryHint: () -> Unit,
     clientCount: Int,
     port: Int,
     preferredAddressMode: String,
@@ -1348,6 +1369,54 @@ private fun LuminousHomeDashboard(
                         fontWeight = FontWeight.Medium,
                         color = palette.textSecondary,
                         maxLines = 1
+                    )
+                }
+            }
+            if (showBatteryHint) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.accentSoft)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    JiyueLineIcon(
+                        glyph = JiyueGlyph.SHIELD,
+                        tint = JiyueColors.PurpleLight,
+                        size = 15.dp
+                    )
+                    Text(
+                        text = "允许后台运行，切应用不断连",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "去开启",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.cardSubtle)
+                            .clickable {
+                                haptics.tick()
+                                onRequestBatteryOpt()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                    Text(
+                        text = "×",
+                        fontSize = 15.sp,
+                        color = palette.textSecondary,
+                        modifier = Modifier
+                            .clickable { onDismissBatteryHint() }
+                            .padding(horizontal = 4.dp)
                     )
                 }
             }
@@ -1958,6 +2027,8 @@ private fun SecurityAndAboutTab(
     accessibilityReady: Boolean,
     audioPermGranted: Boolean,
     overlayPermGranted: Boolean,
+    batteryOptIgnored: Boolean,
+    onRequestBatteryOpt: () -> Unit,
     onToggleSyntheticDiag: () -> Unit,
     onShareDiagLog: () -> Unit,
     onRequestOrManageAudioPerm: () -> Unit,
@@ -1995,7 +2066,7 @@ private fun SecurityAndAboutTab(
         ShizukuStatus.NOT_RUNNING -> "去恢复"
         ShizukuStatus.NOT_PAIRED -> "去开启"
     }
-    val permReadyCount = listOf(shizukuReady, audioPermGranted, accessibilityReady, overlayPermGranted).count { it }
+    val permReadyCount = listOf(shizukuReady, batteryOptIgnored, audioPermGranted, accessibilityReady, overlayPermGranted).count { it }
 
     val headerBlock: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) {
@@ -2084,7 +2155,7 @@ private fun SecurityAndAboutTab(
                 LuminousListRow(
                     glyph = JiyueGlyph.KEY,
                     title = "权限与副屏能力",
-                    subtitle = if (shizukuReady) "副屏与控车已就绪 · 点此管理" else "已开 $permReadyCount / 4 项 · 按需开启",
+                    subtitle = if (shizukuReady && batteryOptIgnored) "副屏与后台保活已就绪 · 点此管理" else "已开 $permReadyCount / 5 项 · 按需开启",
                     iconBg = if (shizukuReady) palette.emeraldSoft else palette.accentSoft,
                     iconTint = if (shizukuReady) JiyueColors.Emerald else JiyueColors.PurpleLight,
                     statusPill = if (shizukuReady) "已就绪" else "去设置",
@@ -2269,6 +2340,18 @@ private fun SecurityAndAboutTab(
                                 showDivider = true,
                                 tip = "授权后投屏手机画面时不再每次弹出系统确认框。",
                                 onClick = onGrantProjectMedia
+                            )
+                            LuminousListRow(
+                                glyph = JiyueGlyph.SHIELD,
+                                title = "后台运行无限制",
+                                subtitle = "切应用或锁屏不断连",
+                                iconBg = if (batteryOptIgnored) palette.emeraldSoft else palette.accentSoft,
+                                iconTint = if (batteryOptIgnored) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                                statusPill = if (batteryOptIgnored) "已开启" else "去开启",
+                                statusActive = batteryOptIgnored,
+                                showDivider = true,
+                                tip = "允许 JY Cast 不受系统省电限制，切换导航、微信或手机熄屏时保持车机在线。",
+                                onClick = onRequestBatteryOpt
                             )
                             LuminousListRow(
                                 glyph = JiyueGlyph.SPEAKER,

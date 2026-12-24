@@ -97,4 +97,31 @@ describe('CarCastWsClient re-entrancy & heartbeat watchdog', () => {
     expect(FakeWebSocket.instances.length).toBe(2);
     client.disconnect();
   });
+
+  it('immediately reconnects when window fires online event while waiting on backoff timer', () => {
+    const listeners = new Map<string, () => void>();
+    vi.stubGlobal('window', {
+      location: { protocol: 'http:', host: '10.119.57.177:8889', href: 'http://10.119.57.177:8889/cast' },
+      setTimeout: globalThis.setTimeout.bind(globalThis),
+      clearTimeout: globalThis.clearTimeout.bind(globalThis),
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+      addEventListener: (ev: string, fn: () => void) => listeners.set(ev, fn),
+      removeEventListener: (ev: string) => listeners.delete(ev)
+    });
+
+    const client = new CarCastWsClient();
+    client.connect();
+    const first = FakeWebSocket.instances[0];
+    first.simulateOpen();
+    first.close();
+    expect(FakeWebSocket.instances.length).toBe(1);
+
+    // Network comes back online before the 1500ms reconnect timer fires
+    listeners.get('online')?.();
+    expect(FakeWebSocket.instances.length).toBe(2);
+
+    client.disconnect();
+    expect(listeners.has('online')).toBe(false);
+  });
 });

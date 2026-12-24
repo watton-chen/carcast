@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeCarLinkAudioActive, normalizeCarLinkAudioMode, patchCarLinkAnswerSdp } from '../index';
+import {
+  CARLINK_MAX_AUTO_RECONNECTS,
+  computeCarLinkAudioActive,
+  computeCarLinkAutoReconnectDelayMs,
+  normalizeCarLinkAudioMode,
+  patchCarLinkAnswerSdp
+} from '../index';
 
 describe('CarLink WebRTC Answer SDP & Audio State', () => {
   it('rewrites a=setup:active to a=setup:passive for Mbed TLS 3.6 DTLS compatibility', () => {
@@ -70,5 +76,15 @@ describe('CarLink WebRTC Answer SDP & Audio State', () => {
         paused: false
       })
     ).toBe(false);
+  });
+
+  it('computes bounded exponential backoff for CarLink auto-reconnect recovery', () => {
+    expect(computeCarLinkAutoReconnectDelayMs(0, 'disconnected')).toBe(2000);
+    expect(computeCarLinkAutoReconnectDelayMs(0, 'failed')).toBe(1500);
+    expect(computeCarLinkAutoReconnectDelayMs(1, 'failed')).toBe(3000);
+    expect(computeCarLinkAutoReconnectDelayMs(2, 'disconnected')).toBe(6000);
+    expect(computeCarLinkAutoReconnectDelayMs(4, 'failed')).toBe(6000);
+    expect(computeCarLinkAutoReconnectDelayMs(CARLINK_MAX_AUTO_RECONNECTS, 'failed')).toBeNull();
+    expect(computeCarLinkAutoReconnectDelayMs(-1, 'failed')).toBeNull();
   });
 });

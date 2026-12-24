@@ -51,6 +51,7 @@ import com.carcast.security.AppMeta
 import com.carcast.security.PinCheckResult
 import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
+import com.carcast.shizuku.ShizukuStatus
 import com.carcast.util.LogBook
 import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
@@ -237,7 +238,14 @@ class CarCastServerService : Service() {
     private lateinit var configStore: ConfigStore
     private lateinit var rtcEngine: AndroidScreenRtcEngine
     private lateinit var mdnsResponder: MdnsResponder
+    private lateinit var keepAliveManager: BackgroundKeepAliveManager
     private lateinit var carLinkController: CarLinkController
+
+    @Volatile
+    private var dataSyncTimedOut = false
+
+    @Volatile
+    private var mediaProjectionFgsActive = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val securityGuard = SecurityGuard()
     private var ktorServer: ApplicationEngine? = null
@@ -332,6 +340,7 @@ class CarCastServerService : Service() {
         super.onCreate()
         configStore = ConfigStore(applicationContext)
         mdnsResponder = MdnsResponder(applicationContext)
+        keepAliveManager = BackgroundKeepAliveManager(applicationContext)
         _localIps.value = NetworkUtils.localIPv4Addresses()
         val initRoute = normalizeAudioRoute(configStore.load().castAudioRoute)
         preferredAudioRoute = initRoute
@@ -432,6 +441,13 @@ class CarCastServerService : Service() {
                 }
             }
         }
+        scope.launch {
+            ShizukuManager.status.collect { st ->
+                if (st == ShizukuStatus.READY && _running.value) {
+                    keepAliveManager.maybeApplyUid2000BackgroundWhitelist(scope)
+                }
+            }
+        }
     }
 
     private fun syncCarLinkPrefsFromStore() {
@@ -450,20 +466,40 @@ class CarCastServerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        if (intent == null) {
+            if (BackgroundKeepAlivePolicy.shouldRestoreOnNullIntent(keepAliveManager.wasServiceRunning())) {
+                LogBook.i("KEEPALIVE", "START_STICKY restart detected -> restoring foreground LAN server")
+                dataSyncTimedOut = false
+                promoteForeground(includeMediaProjection = false)
+                startHttpServer()
+                return START_STICKY
+            }
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        when (intent.action) {
             ACTION_START_SERVER -> {
+                keepAliveManager.setServiceShouldRun(true)
+                dataSyncTimedOut = false
                 promoteForeground(includeMediaProjection = false)
                 startHttpServer()
             }
             ACTION_STOP_SERVER -> {
+                keepAliveManager.setServiceShouldRun(false)
+                dataSyncTimedOut = false
+                mediaProjectionFgsActive = false
                 if (::carLinkController.isInitialized) carLinkController.stop()
                 stopCastingInternal()
                 stopHttpServer()
+                keepAliveManager.releaseLocks()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
+                return START_NOT_STICKY
             }
             ACTION_START_CARLINK -> {
                 _lastError.value = null
+                keepAliveManager.setServiceShouldRun(true)
                 promoteForeground(includeMediaProjection = false)
                 if (ktorServer == null) startHttpServer()
                 syncCarLinkPrefsFromStore()
@@ -486,6 +522,7 @@ class CarCastServerService : Service() {
             }
             ACTION_START_CAST -> {
                 _lastError.value = null
+                keepAliveManager.setServiceShouldRun(true)
                 if (::carLinkController.isInitialized && _carLinkState.value.active) {
                     carLinkController.stop()
                 }
@@ -531,6 +568,7 @@ class CarCastServerService : Service() {
             }
             ACTION_START_VIRTUAL_CAST -> {
                 _lastError.value = null
+                keepAliveManager.setServiceShouldRun(true)
                 if (::carLinkController.isInitialized && _carLinkState.value.active) {
                     carLinkController.stop()
                 }
@@ -561,6 +599,7 @@ class CarCastServerService : Service() {
             }
             ACTION_START_SYNTHETIC_CAST -> {
                 _lastError.value = null
+                keepAliveManager.setServiceShouldRun(true)
                 runCatching {
                     promoteForeground(includeMediaProjection = false)
                     if (ktorServer == null) startHttpServer()
@@ -642,6 +681,29 @@ class CarCastServerService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (_running.value) {
+            LogBook.i("KEEPALIVE", "Task removed from Recents; keeping foreground service and locks alive")
+            if (::keepAliveManager.isInitialized) {
+                keepAliveManager.acquireLocks()
+            }
+            runCatching { updateNotification() }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        if (BackgroundKeepAlivePolicy.isDataSyncTimeout(fgsType)) {
+            dataSyncTimedOut = true
+            LogBook.w("KEEPALIVE", "Android 15 dataSync FGS timeout reached -> continuing with mediaPlayback FGS")
+            if (_running.value) {
+                runCatching { promoteForeground(includeMediaProjection = mediaProjectionFgsActive) }
+            } else {
+                stopSelf(startId)
+            }
+        }
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -794,6 +856,9 @@ class CarCastServerService : Service() {
         }
         stopCastingInternal()
         stopHttpServer()
+        if (::keepAliveManager.isInitialized) {
+            keepAliveManager.releaseLocks()
+        }
         audioBroadcastChannel.close()
         scope.cancel()
         super.onDestroy()
@@ -1653,6 +1718,8 @@ class CarCastServerService : Service() {
         _running.value = true
         _localIps.value = NetworkUtils.localIPv4Addresses()
         mdnsResponder.start(port)
+        keepAliveManager.acquireLocks()
+        keepAliveManager.maybeApplyUid2000BackgroundWhitelist(scope)
         updateNotification()
     }
 
@@ -1991,6 +2058,9 @@ class CarCastServerService : Service() {
         if (::mdnsResponder.isInitialized) {
             mdnsResponder.stop()
         }
+        if (::keepAliveManager.isInitialized) {
+            keepAliveManager.releaseLocks()
+        }
         ktorServer?.stop(300, 1000)
         ktorServer = null
         wsClients.clear()
@@ -2280,13 +2350,16 @@ class CarCastServerService : Service() {
     }
 
     private fun promoteForeground(includeMediaProjection: Boolean) {
+        mediaProjectionFgsActive = includeMediaProjection
         val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val type = if (includeMediaProjection) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            }
+            val type = BackgroundKeepAlivePolicy.resolveForegroundServiceTypes(
+                includeMediaProjection = includeMediaProjection,
+                dataSyncTimedOut = dataSyncTimedOut,
+                mediaPlaybackFlag = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                dataSyncFlag = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                mediaProjectionFlag = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            )
             startForeground(NOTIFICATION_ID, notification, type)
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -2307,6 +2380,12 @@ class CarCastServerService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val stopPi = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, CarCastServerService::class.java).apply { action = ACTION_STOP_SERVER },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setContentTitle(
@@ -2318,7 +2397,11 @@ class CarCastServerService : Service() {
             )
             .setContentText("车机浏览器访问：http://$ip:$port")
             .setContentIntent(pi)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
+            .addAction(0, "停止服务", stopPi)
             .build()
     }
 }

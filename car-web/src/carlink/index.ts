@@ -43,6 +43,21 @@ export function computeCarLinkAudioActive(state: {
   return state.browserAudio && state.playing && state.unlocked && state.fresh && !state.muted && !state.paused;
 }
 
+export const CARLINK_MAX_AUTO_RECONNECTS = 5;
+
+export function computeCarLinkAutoReconnectDelayMs(
+  attempt: number,
+  state: 'disconnected' | 'failed'
+): number | null {
+  if (attempt < 0 || attempt >= CARLINK_MAX_AUTO_RECONNECTS) {
+    return null;
+  }
+  if (state === 'disconnected' && attempt === 0) {
+    return 2000;
+  }
+  return Math.min(6000, 1500 * Math.pow(2, attempt));
+}
+
 /**
  * JY Cast 车机 Web「原厂手车互联」视图：
  * - 1:1 复刻 CarMode 3.7 零转码 H.264 + 原生 WebRTC Opus RED `<audio>`（零爆音）
@@ -73,6 +88,8 @@ export class CarLinkView {
   private audioStatsTimer: number | null = null;
   private recoverTimer: number | null = null;
   private compatFallbackTimer: number | null = null;
+  private autoReconnectTimer: number | null = null;
+  private autoReconnectAttempts = 0;
   private compatFrameTimer: number | null = null;
   private compatAudioTimer: number | null = null;
   private compatAudioCtx: AudioContext | null = null;
@@ -227,7 +244,11 @@ export class CarLinkView {
     await this.reconnectWebRtc(!st?.active);
   }
 
-  private async smartReconnect(): Promise<void> {
+  private async smartReconnect(manual = true): Promise<void> {
+    if (manual) {
+      this.autoReconnectAttempts = 0;
+    }
+    this.clearAutoReconnect();
     const st = await this.pollStateOnce();
     if (this.destroyed) return;
     const shouldStart = !st?.active || (st.stage !== 'streaming' && st.stage !== 'handshaking');
@@ -267,6 +288,7 @@ export class CarLinkView {
 
   private async reconnectWebRtc(triggerStart: boolean): Promise<void> {
     if (this.destroyed) return;
+    this.clearAutoReconnect();
     this.stopCompatMode();
     this.closePeer(true);
     this.hasVideoFrame = false;
@@ -338,9 +360,17 @@ export class CarLinkView {
       };
 
       pc.onconnectionstatechange = () => {
-        if (this.destroyed) return;
+        if (this.destroyed || this.pc !== pc) return;
+        if (pc.connectionState === 'connected') {
+          this.clearAutoReconnect();
+          this.autoReconnectAttempts = 0;
+          if (this.hasVideoFrame) {
+            this.hideOverlay();
+          }
+          return;
+        }
         if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-          this.showOverlay('连接波动，正在尝试恢复…', '可点击下方「重新连接」或切换「兼容模式」');
+          this.scheduleAutoReconnect(pc.connectionState);
         }
       };
 
@@ -360,7 +390,45 @@ export class CarLinkView {
       this.armVideoWatchdogs();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (!this.destroyed && !this.compatMode) {
+        const nextDelay = computeCarLinkAutoReconnectDelayMs(this.autoReconnectAttempts, 'failed');
+        if (nextDelay !== null) {
+          this.scheduleAutoReconnect('failed');
+          return;
+        }
+      }
       this.showOverlay('暂未能建立高清通道', `${msg} — 可点击「重新连接」或「兼容模式」`);
+    }
+  }
+
+  private scheduleAutoReconnect(reason: 'disconnected' | 'failed'): void {
+    if (this.destroyed || this.compatMode || this.autoReconnectTimer !== null) return;
+    const delayMs = computeCarLinkAutoReconnectDelayMs(this.autoReconnectAttempts, reason);
+    if (delayMs === null) {
+      this.showOverlay('连接已断开', '可点击下方「重新连接」或切换「兼容模式」');
+      return;
+    }
+    this.autoReconnectAttempts += 1;
+    this.showOverlay(
+      '连接波动，正在自动恢复…',
+      `第 ${this.autoReconnectAttempts} 次重连中，也可点下方「重新连接」`
+    );
+    this.autoReconnectTimer = window.setTimeout(() => {
+      this.autoReconnectTimer = null;
+      if (this.destroyed || this.compatMode) return;
+      if (this.pc && this.pc.connectionState === 'connected') {
+        this.autoReconnectAttempts = 0;
+        if (this.hasVideoFrame) this.hideOverlay();
+        return;
+      }
+      void this.smartReconnect(false);
+    }, delayMs);
+  }
+
+  private clearAutoReconnect(): void {
+    if (this.autoReconnectTimer !== null) {
+      window.clearTimeout(this.autoReconnectTimer);
+      this.autoReconnectTimer = null;
     }
   }
 
@@ -384,6 +452,8 @@ export class CarLinkView {
     const onFrame = () => {
       if (this.destroyed) return;
       this.hasVideoFrame = true;
+      this.autoReconnectAttempts = 0;
+      this.clearAutoReconnect();
       this.clearWatchdogs();
       this.hideOverlay();
       void authFetch('/api/carlink/media-status', {
@@ -639,6 +709,7 @@ export class CarLinkView {
   }
 
   private enterCompatMode(): void {
+    this.clearAutoReconnect();
     this.closePeer(true);
     this.compatMode = true;
     this.hideOverlay();
@@ -1024,6 +1095,7 @@ export class CarLinkView {
       window.clearTimeout(this.barHideTimer);
       this.barHideTimer = null;
     }
+    this.clearAutoReconnect();
     this.stopCompatMode();
     this.closePeer(true);
   }

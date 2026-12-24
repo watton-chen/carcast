@@ -35,6 +35,9 @@ public final class CarCastHTTPServer: @unchecked Sendable {
     private var listener: NWListener?
     private var pathMonitor: NWPathMonitor?
     private var pendingNetworkRefresh: DispatchWorkItem?
+    private var pendingListenerRecovery: DispatchWorkItem?
+    private var foregroundObserver: NSObjectProtocol?
+    private var desiredRunning = false
     private var wsPeers: [String: WsPeer] = [:]
     private var cachedFmp4Init: Data?
     private var latestCompatJpeg: Data?
@@ -55,11 +58,39 @@ public final class CarCastHTTPServer: @unchecked Sendable {
         self.preferredAudioRoute = initPrefs.castAudioRoute == "car" ? "car" : "phone"
         setupIngestCallbacks()
         startNetworkMonitor()
+        registerLifecycleObserver()
     }
 
     deinit {
+        if let obs = foregroundObserver {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        pendingListenerRecovery?.cancel()
         pendingNetworkRefresh?.cancel()
         pathMonitor?.cancel()
+    }
+
+    private func registerLifecycleObserver() {
+        foregroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] _ in
+            self?.recoverIfNeeded()
+        }
+    }
+
+    public func recoverIfNeeded() {
+        queue.async {
+            guard self.desiredRunning else { return }
+            let prefs = self.configStore.load()
+            if prefs.keepBackgroundAlive {
+                self.keepAlive.ensureRunningIfEnabled()
+            }
+            if !self.isRunning {
+                self.startListenerUnlocked()
+            }
+        }
     }
 
     private func startNetworkMonitor() {
@@ -72,7 +103,12 @@ public final class CarCastHTTPServer: @unchecked Sendable {
                 let prefs = self.configStore.load()
                 let snap = NetworkUtils.networkSnapshot(port: prefs.port)
                 if self.isRunning {
+                    if prefs.keepBackgroundAlive {
+                        self.keepAlive.ensureRunningIfEnabled()
+                    }
                     self.broadcastStatusUnlocked()
+                } else if self.desiredRunning {
+                    self.scheduleListenerRecoveryUnlocked()
                 }
                 DispatchQueue.main.async { [weak self] in
                     self?.onNetworkChanged?(snap)
@@ -147,51 +183,86 @@ public final class CarCastHTTPServer: @unchecked Sendable {
 
     public func start() {
         queue.async {
+            self.desiredRunning = true
+            self.pendingListenerRecovery?.cancel()
+            self.pendingListenerRecovery = nil
             if self.isRunning { return }
-            let prefs = self.configStore.load()
-            let portVal = UInt16(clamping: prefs.port)
-            guard let nwPort = NWEndpoint.Port(rawValue: portVal) else {
-                self.notifyStateUnlocked(error: "无效端口号：\(prefs.port)")
-                return
-            }
+            self.startListenerUnlocked()
+        }
+    }
 
-            let params = NWParameters.tcp
-            params.allowLocalEndpointReuse = true
-            do {
-                let nwListener = try NWListener(using: params, on: nwPort)
-                // 官方 Bonjour 服务广播（无需受限 multicast entitlement，个人免费证书/侧载可用）
-                nwListener.service = NWListener.Service(name: "JYCast", type: "_http._tcp")
-                nwListener.stateUpdateHandler = { [weak self] st in
-                    guard let self else { return }
-                    switch st {
-                    case .ready:
-                        self.isRunning = true
-                        self.ingest.start()
-                        if prefs.keepBackgroundAlive { self.keepAlive.setEnabled(true) }
-                        self.notifyStateUnlocked(error: nil)
-                    case .failed(let err):
-                        self.isRunning = false
+    private func startListenerUnlocked() {
+        if self.isRunning { return }
+        self.listener?.cancel()
+        self.listener = nil
+        let prefs = self.configStore.load()
+        let portVal = UInt16(clamping: prefs.port)
+        guard let nwPort = NWEndpoint.Port(rawValue: portVal) else {
+            self.notifyStateUnlocked(error: "无效端口号：\(prefs.port)")
+            return
+        }
+
+        let params = NWParameters.tcp
+        params.allowLocalEndpointReuse = true
+        do {
+            let nwListener = try NWListener(using: params, on: nwPort)
+            // 官方 Bonjour 服务广播（无需受限 multicast entitlement，个人免费证书/侧载可用）
+            nwListener.service = NWListener.Service(name: "JYCast", type: "_http._tcp")
+            nwListener.stateUpdateHandler = { [weak self] st in
+                guard let self else { return }
+                switch st {
+                case .ready:
+                    self.isRunning = true
+                    self.pendingListenerRecovery?.cancel()
+                    self.pendingListenerRecovery = nil
+                    self.ingest.start()
+                    if prefs.keepBackgroundAlive { self.keepAlive.setEnabled(true) }
+                    self.notifyStateUnlocked(error: nil)
+                case .failed(let err):
+                    self.isRunning = false
+                    if self.desiredRunning {
+                        self.scheduleListenerRecoveryUnlocked()
+                    } else {
                         self.notifyStateUnlocked(error: "服务启动失败：\(err.localizedDescription)")
-                    case .cancelled:
-                        self.isRunning = false
-                        self.notifyStateUnlocked(error: nil)
-                    default:
-                        break
                     }
+                case .cancelled:
+                    self.isRunning = false
+                    self.notifyStateUnlocked(error: nil)
+                default:
+                    break
                 }
-                nwListener.newConnectionHandler = { [weak self] conn in
-                    self?.handleNewTCPConnection(conn)
-                }
-                self.listener = nwListener
-                nwListener.start(queue: self.queue)
-            } catch {
-                self.notifyStateUnlocked(error: "无法监听端口 \(portVal)：\(error.localizedDescription)")
+            }
+            nwListener.newConnectionHandler = { [weak self] conn in
+                self?.handleNewTCPConnection(conn)
+            }
+            self.listener = nwListener
+            nwListener.start(queue: self.queue)
+        } catch {
+            self.notifyStateUnlocked(error: "无法监听端口 \(portVal)：\(error.localizedDescription)")
+            if self.desiredRunning {
+                self.scheduleListenerRecoveryUnlocked()
             }
         }
     }
 
+    private func scheduleListenerRecoveryUnlocked() {
+        guard self.desiredRunning, self.pendingListenerRecovery == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingListenerRecovery = nil
+            if self.desiredRunning && !self.isRunning {
+                self.startListenerUnlocked()
+            }
+        }
+        self.pendingListenerRecovery = work
+        self.queue.asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
     public func stop() {
         queue.async {
+            self.desiredRunning = false
+            self.pendingListenerRecovery?.cancel()
+            self.pendingListenerRecovery = nil
             self.ingest.stop()
             self.keepAlive.setEnabled(false)
             self.listener?.cancel()

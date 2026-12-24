@@ -17,14 +17,24 @@ export class CarCastWsClient {
   private lastRxAtMs = 0;
   private closedByUser = false;
   private connected = false;
+  private lifecycleBound = false;
+
+  private readonly onOnlineBound = () => this.nudgeReconnect();
+  private readonly onVisibilityBound = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      this.nudgeReconnect();
+    }
+  };
 
   connect(): void {
     this.closedByUser = false;
+    this.bindLifecycle();
     this.openSocket();
   }
 
   disconnect(): void {
     this.closedByUser = true;
+    this.unbindLifecycle();
     this.stopHeartbeat();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
@@ -161,6 +171,51 @@ export class CarCastWsClient {
     if (this.heartbeatTimer !== null) {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+  }
+
+  private bindLifecycle(): void {
+    if (this.lifecycleBound) return;
+    this.lifecycleBound = true;
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', this.onOnlineBound);
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', this.onVisibilityBound);
+    }
+  }
+
+  private unbindLifecycle(): void {
+    if (!this.lifecycleBound) return;
+    this.lifecycleBound = false;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('online', this.onOnlineBound);
+    }
+    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this.onVisibilityBound);
+    }
+  }
+
+  /**
+   * Called on network 'online' or tab foreground wakeup to eliminate waiting on the
+   * 18s watchdog when the phone/car Wi-Fi briefly bounced in background.
+   */
+  private nudgeReconnect(): void {
+    if (this.closedByUser) return;
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSED) {
+      if (this.reconnectTimer !== null) {
+        window.clearTimeout(this.reconnectTimer);
+        this.reconnectTimer = null;
+      }
+      this.openSocket();
+      return;
+    }
+    if (this.ws.readyState === WebSocket.OPEN) {
+      try {
+        this.ws.send('{"type":"ping"}');
+      } catch {
+        // ignore
+      }
     }
   }
 
