@@ -74,7 +74,8 @@ class ProtocolAndCoordTest {
         val decoded = json.decodeFromString<PortalConfig>(encoded)
         assertEquals("custom_site", decoded.portalMode)
         assertEquals(false, decoded.showClock)
-        assertEquals(4, decoded.widgets.size)
+        assertEquals(2, decoded.widgets.size)
+        assertEquals(listOf("cast", "media"), decoded.widgets.map { it.id })
 
         val prefs = json.decodeFromString<AppPreferences>("""{"port":8889,"customSiteConfigured":false}""")
         assertEquals(8889, prefs.port)
