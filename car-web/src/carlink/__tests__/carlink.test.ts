@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeCarLinkAudioMode, patchCarLinkAnswerSdp } from '../index';
+import { computeCarLinkAudioActive, normalizeCarLinkAudioMode, patchCarLinkAnswerSdp } from '../index';
 
 describe('CarLink WebRTC Answer SDP & Audio State', () => {
   it('rewrites a=setup:active to a=setup:passive for Mbed TLS 3.6 DTLS compatibility', () => {
@@ -19,8 +19,56 @@ describe('CarLink WebRTC Answer SDP & Audio State', () => {
     expect(patched).toContain('a=rtpmap:112 red/48000/2');
   });
 
-  it('normalizes carlink browser audio route labels', () => {
-    expect(normalizeCarLinkAudioMode(true)).toEqual({ label: '车机出声', route: 'car' });
-    expect(normalizeCarLinkAudioMode(false)).toEqual({ label: '手机/蓝牙', route: 'phone' });
+  it('normalizes carlink browser audio route labels including autoplay-blocked unlock state', () => {
+    expect(normalizeCarLinkAudioMode(true, false)).toEqual({ label: '车机出声', route: 'car' });
+    expect(normalizeCarLinkAudioMode(true, true)).toEqual({ label: '开启声音', route: 'unlock' });
+    expect(normalizeCarLinkAudioMode(false, false)).toEqual({ label: '手机/蓝牙', route: 'phone' });
+    expect(normalizeCarLinkAudioMode(false, true)).toEqual({ label: '手机/蓝牙', route: 'phone' });
+  });
+
+  it('requires unlocked, playing, fresh, unmuted browser audio before taking ownership from phone', () => {
+    expect(
+      computeCarLinkAudioActive({
+        browserAudio: true,
+        playing: true,
+        unlocked: true,
+        fresh: true,
+        muted: false,
+        paused: false
+      })
+    ).toBe(true);
+
+    expect(
+      computeCarLinkAudioActive({
+        browserAudio: true,
+        playing: true,
+        unlocked: false,
+        fresh: true,
+        muted: false,
+        paused: false
+      })
+    ).toBe(false);
+
+    expect(
+      computeCarLinkAudioActive({
+        browserAudio: true,
+        playing: true,
+        unlocked: true,
+        fresh: false,
+        muted: false,
+        paused: false
+      })
+    ).toBe(false);
+
+    expect(
+      computeCarLinkAudioActive({
+        browserAudio: false,
+        playing: true,
+        unlocked: true,
+        fresh: true,
+        muted: false,
+        paused: false
+      })
+    ).toBe(false);
   });
 });

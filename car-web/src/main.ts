@@ -290,8 +290,8 @@ function ensureDrivingSafetyNotice(): void {
   }
   const info = cockpitStore.getState().info;
   const fixedHint = info?.fixedUrl
-    ? `把 <code>${info.fixedUrl}</code> 加入浏览器收藏，下次上车直接点开。`
-    : '把当前网址加入浏览器收藏，下次上车直接点开。';
+    ? `把 <code>${info.fixedUrl}</code> 加入浏览器收藏（务必使用 http://），下次上车直接点开。`
+    : '把当前网址加入浏览器收藏（务必使用 http://），下次上车直接点开。';
   const overlay = document.createElement('div');
   overlay.className = 'cos-modal-backdrop';
   overlay.innerHTML = `

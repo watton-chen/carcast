@@ -65,4 +65,55 @@ class MdnsResponderTest {
         assertEquals("10.119.57.177", MdnsResponder.pickBestIpForSender("10.119.57.159", ips))
         assertEquals("192.168.31.53", MdnsResponder.pickBestIpForSender("172.16.0.5", ips))
     }
+
+    @Test
+    fun `parsePacket preserves transactionId and builds RFC 6762 legacy unicast A response`() {
+        val out = ByteArrayOutputStream()
+        // Header: ID=0x4A2B, Flags=0 (query), QDCOUNT=1
+        out.write(byteArrayOf(0x4A, 0x2B, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+        out.write(MdnsResponder.encodeDomainName("jycast.local"))
+        out.write(byteArrayOf(0, 1, 0, 1))
+        val query = out.toByteArray()
+
+        val parsed = MdnsResponder.parsePacket(query, query.size)
+        assertNotNull(parsed)
+        assertEquals(0x4A2B, parsed!!.transactionId)
+        assertEquals(1, parsed.questions.size)
+
+        val resp = MdnsResponder.buildResponsePacket(
+            hostname = "jycast.local",
+            qType = MdnsResponder.DNS_TYPE_A,
+            ipv4 = "10.119.57.177",
+            transactionId = parsed.transactionId,
+            legacyUnicast = true,
+            ttlSeconds = 120
+        )!!
+        // Transaction ID preserved, Flags=0x8400, QDCOUNT=1, ANCOUNT=1
+        assertEquals(0x4A, resp[0].toInt() and 0xFF)
+        assertEquals(0x2B, resp[1].toInt() and 0xFF)
+        assertEquals(0x84, resp[2].toInt() and 0xFF)
+        assertEquals(1, resp[5].toInt() and 0xFF)
+        assertEquals(1, resp[7].toInt() and 0xFF)
+        // Last 4 bytes are IPv4; TTL is clamped to 10s (bytes size-10..size-7)
+        assertEquals(10, resp[resp.size - 7].toInt() and 0xFF)
+        // CLASS has no cache-flush bit (0x0001) in legacy unicast mode
+        assertEquals(0x00, resp[resp.size - 12].toInt() and 0xFF)
+        assertEquals(0x01, resp[resp.size - 11].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `buildResponsePacket returns authoritative NODATA for AAAA queries`() {
+        val resp = MdnsResponder.buildResponsePacket(
+            hostname = "jycast.local",
+            qType = MdnsResponder.DNS_TYPE_AAAA,
+            ipv4 = null,
+            transactionId = 0x1234,
+            legacyUnicast = true
+        )!!
+        assertEquals(0x12, resp[0].toInt() and 0xFF)
+        assertEquals(0x34, resp[1].toInt() and 0xFF)
+        assertEquals(0x84, resp[2].toInt() and 0xFF)
+        assertEquals(1, resp[5].toInt() and 0xFF) // QDCOUNT=1
+        assertEquals(0, resp[7].toInt() and 0xFF) // ANCOUNT=0 (NODATA)
+    }
 }

@@ -1134,7 +1134,7 @@ private fun LuminousHomeDashboard(
         casting && virtualMode -> "正在副屏投屏 · 已连 $clientCount 台车机"
         casting -> "正在投屏 · 已连 $clientCount 台车机"
         running && clientCount > 0 -> "已连接 $clientCount 台车机"
-        running -> "固定网址已就绪 · 收藏一次不再变"
+        running -> "输入请带 http://（勿用 https）· 收藏后不变"
         else -> "点右侧电源开启车机互联"
     }
     val enginePillText = when (shizukuStatus) {
@@ -1201,7 +1201,7 @@ private fun LuminousHomeDashboard(
             )
             JiyueTipBox(
                 title = "固定网址与备选地址",
-                tip = "车机浏览器建议收藏上方固定网址 $fixedUrl，换网或重开热点都不用改地址。若个别老款车机无法打开，可轻触此处复制备选地址 $directIpUrl。",
+                tip = "首次在车机浏览器打开请完整输入 $fixedUrl（务必带 http://，不要用 https），收藏后换网也不变。个别车机若不支持 .local，轻触此处复制直连地址 $directIpUrl。",
                 onClick = {
                     haptics.tick()
                     onCopyUrl(directIpUrl)

@@ -41,4 +41,79 @@ class CarLinkAudioProfileTest {
         assertNotNull(block)
         assertEquals(CarLinkPcmMixer.BLOCK_BYTES, block!!.size)
     }
+
+    @Test
+    fun audioOwnershipKeepsPhoneReplayActiveUntilBrowserConfirmsPlayback() {
+        // Default / autoplay-blocked / disconnected / encoder error -> MUST NOT mute local phone/BT replay
+        assertEquals(
+            false,
+            CarLinkAudioOwnership.shouldMuteLocalReplay(
+                browserAudioPreferred = true,
+                browserConnected = true,
+                browserAudioConfirmedActive = false,
+                opusEncoderHasError = false,
+            ),
+        )
+        assertEquals(
+            false,
+            CarLinkAudioOwnership.shouldMuteLocalReplay(
+                browserAudioPreferred = false,
+                browserConnected = true,
+                browserAudioConfirmedActive = true,
+                opusEncoderHasError = false,
+            ),
+        )
+        assertEquals(
+            false,
+            CarLinkAudioOwnership.shouldMuteLocalReplay(
+                browserAudioPreferred = true,
+                browserConnected = false,
+                browserAudioConfirmedActive = true,
+                opusEncoderHasError = false,
+            ),
+        )
+        assertEquals(
+            false,
+            CarLinkAudioOwnership.shouldMuteLocalReplay(
+                browserAudioPreferred = true,
+                browserConnected = true,
+                browserAudioConfirmedActive = true,
+                opusEncoderHasError = true,
+            ),
+        )
+        // Only when ALL 4 hold -> mute local replay so only car browser outputs audio
+        assertEquals(
+            true,
+            CarLinkAudioOwnership.shouldMuteLocalReplay(
+                browserAudioPreferred = true,
+                browserConnected = true,
+                browserAudioConfirmedActive = true,
+                opusEncoderHasError = false,
+            ),
+        )
+    }
+
+    @Test
+    fun replayUsageUsesUnknownForOppoAndVivoToAvoidOemRecapture() {
+        assertEquals(
+            android.media.AudioAttributes.USAGE_UNKNOWN,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.OPPO, isTts = false),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_UNKNOWN,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.VIVO, isTts = false),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_MEDIA,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.XIAOMI, isTts = false),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.OPPO, isTts = true),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_ASSISTANT,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.XIAOMI, isTts = true),
+        )
+    }
 }

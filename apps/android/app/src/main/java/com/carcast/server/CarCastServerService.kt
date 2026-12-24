@@ -1083,6 +1083,11 @@ class CarCastServerService : Service() {
                 post("/api/carlink/media-status") {
                     if (!ensureAuthorized(call)) return@post
                     val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val audioActive = obj?.get("audioActive")?.jsonPrimitive?.booleanOrNull
+                    if (audioActive != null) {
+                        carLinkController.reportBrowserAudioState(audioActive)
+                    }
                     LogBook.i("CARLINK-WEB", "Browser media-status: ${body.take(180)}")
                     call.respondText("""{"ok":true}""", ContentType.Application.Json)
                 }

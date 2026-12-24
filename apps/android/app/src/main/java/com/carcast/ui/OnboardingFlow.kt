@@ -239,7 +239,7 @@ fun JyOnboardingOverlay(
                                     color = palette.textPrimary
                                 )
                                 Text(
-                                    text = "在车机浏览器打开并收藏，以后上车直接点开即可。老款车机如暂不支持，可用 $directIpUrl。",
+                                    text = "首次输入请务必带 http://（不要用 https），在车机浏览器收藏后下次直接点开。个别车机暂不支持时可用 $directIpUrl。",
                                     fontSize = 12.sp,
                                     color = palette.textSecondary,
                                     lineHeight = 18.sp

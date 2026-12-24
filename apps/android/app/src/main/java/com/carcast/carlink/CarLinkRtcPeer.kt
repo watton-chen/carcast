@@ -2,6 +2,7 @@ package com.carcast.carlink
 
 import com.carcast.util.LogBook
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -33,6 +34,8 @@ class CarLinkRtcPeer(
     private val onMultiTouch: (actionCode: Int, x0: Float, y0: Float, x1: Float?, y1: Float?) -> Unit,
     private val onPliRequested: () -> Unit,
     private val onStateChanged: (connected: Boolean) -> Unit,
+    private val onBrowserAudioState: (active: Boolean, muted: Boolean) -> Unit = { _, _ -> },
+    private val onSoundRouteRequest: (browserAudio: Boolean) -> Unit = {},
 ) : Closeable {
 
     companion object {
@@ -122,7 +125,7 @@ class CarLinkRtcPeer(
             append("a=rtcp-fb:96 nack\r\n")
             append("a=rtcp-fb:96 nack pli\r\n")
             append("a=ssrc:$videoSsrc cname:jycast-carlink\r\n")
-            append("a=ssrc:$videoSsrc msid:jycast-carlink video\r\n")
+            append("a=ssrc:$videoSsrc msid:jycast-carlink screen\r\n")
         }
         val audioSdp = buildString {
             append("m=audio 9 UDP/TLS/RTP/SAVPF 112 111\r\n")
@@ -134,7 +137,7 @@ class CarLinkRtcPeer(
             append("a=rtpmap:111 opus/48000/2\r\n")
             append("a=fmtp:111 minptime=10;stereo=1;sprop-stereo=1;useinbandfec=1\r\n")
             append("a=ssrc:$audioSsrc cname:jycast-carlink\r\n")
-            append("a=ssrc:$audioSsrc msid:jycast-carlink audio\r\n")
+            append("a=ssrc:$audioSsrc msid:jycast-carlink sound\r\n")
         }
 
         videoTrack = EncodedMediaTrack(peer, videoSdp)
@@ -211,6 +214,10 @@ class CarLinkRtcPeer(
             }
         }
         videoQueue.offer(QueuedVideoUnit(unit, timestampNs))
+    }
+
+    fun clearAudioQueue() {
+        audioQueue.clear()
     }
 
     fun offerOpusFrame(opusBytes: ByteArray) {
@@ -319,6 +326,19 @@ class CarLinkRtcPeer(
                 "recover-video" -> {
                     needKeyFrame = true
                     onPliRequested.invoke()
+                }
+                "audio-state" -> {
+                    val active = obj["active"]?.jsonPrimitive?.booleanOrNull
+                        ?: ((obj["playing"]?.jsonPrimitive?.booleanOrNull == true) &&
+                            (obj["unlocked"]?.jsonPrimitive?.booleanOrNull == true) &&
+                            (obj["fresh"]?.jsonPrimitive?.booleanOrNull != false) &&
+                            (obj["muted"]?.jsonPrimitive?.booleanOrNull != true))
+                    val muted = obj["muted"]?.jsonPrimitive?.booleanOrNull ?: false
+                    onBrowserAudioState(active, muted)
+                }
+                "sound" -> {
+                    val output = obj["output"]?.jsonPrimitive?.content ?: return
+                    onSoundRouteRequest(output == "browser")
                 }
                 "heartbeat" -> {
                     if (controlChannel.isOpen) {

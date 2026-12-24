@@ -7268,6 +7268,32 @@ body.light .cos-welcome-point {
   transform: scale(0.92);
 }
 
+/* 手车互联车机声音解锁胶囊（严守零黑屏红线：纯不透明渐变背景，无 backdrop-filter / 无持续动画） */
+.carlink-audio-unlock-pill {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  min-height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: linear-gradient(135deg, #8b46f7, #6b21d9);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.16s ease;
+}
+
+.carlink-audio-unlock-pill:active {
+  transform: translateX(-50%) scale(0.95);
+}
+
 /* ===== JY Cast v2.2.0 手车互联 Hero 一级入口与扩展/插件系统 ===== */
 .cos-dock.has-carlink .dock-nav {
   gap: 8px;

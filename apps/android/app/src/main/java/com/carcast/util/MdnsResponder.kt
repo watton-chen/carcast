@@ -1,6 +1,9 @@
 package com.carcast.util
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkRequest
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -17,7 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * 纯局域网 RFC 6762 mDNS 固定域名应答器（零云端、免 Root / 免 Shizuku）：
  * - 车机浏览器只需收藏一次 `http://jycast.local:8889`，无论手机 Wi-Fi 或个人热点 IP 如何变动，始终自动解析到手机最新局域网 IP；
- * - 同时通过 Android NsdManager 注册 `_http._tcp` 服务并跨多网卡（热点 ap0/swlan0/wlan1 + Wi-Fi wlan0）响应 `jycast.local` A 记录查询。
+ * - 完整支持 RFC 6762 §6.7 传统单播应答（保留 Transaction ID 与 Question 段直回临时源端口，适配 Android 车机 DnsResolver）、
+ *   按来包网卡匹配出站接口、AAAA 权威空应答（NODATA）与后开个人热点动态加组广播。
  */
 class MdnsResponder(private val context: Context) {
 
@@ -27,11 +31,17 @@ class MdnsResponder(private val context: Context) {
         val unicastPreferred: Boolean
     )
 
+    data class ParsedDnsPacket(
+        val transactionId: Int,
+        val questions: List<DnsQuestion>
+    )
+
     companion object {
         const val MDNS_HOST = "jycast.local"
         const val MDNS_GROUP_IP = "224.0.0.251"
         const val MDNS_PORT = 5353
         const val DNS_TYPE_A = 1
+        const val DNS_TYPE_AAAA = 28
         const val DNS_TYPE_ANY = 255
 
         fun encodeDomainName(hostname: String): ByteArray {
@@ -81,69 +91,116 @@ class MdnsResponder(private val context: Context) {
         }
 
         /**
-         * 解析 DNS 查询包中的所有 Question（忽略 QR=1 的响应包）。
+         * 解析 DNS 查询包头 Transaction ID 及全部 Question（忽略 QR=1 的响应包）。
          */
-        fun parseQueries(packet: ByteArray, length: Int): List<DnsQuestion> {
-            if (length < 12) return emptyList()
+        fun parsePacket(packet: ByteArray, length: Int): ParsedDnsPacket? {
+            if (length < 12) return null
+            val txId = ((packet[0].toInt() and 0xFF) shl 8) or (packet[1].toInt() and 0xFF)
             val flags = ((packet[2].toInt() and 0xFF) shl 8) or (packet[3].toInt() and 0xFF)
             val isResponse = (flags and 0x8000) != 0
-            if (isResponse) return emptyList()
+            if (isResponse) return null
             val qdCount = ((packet[4].toInt() and 0xFF) shl 8) or (packet[5].toInt() and 0xFF)
-            if (qdCount <= 0 || qdCount > 32) return emptyList()
+            if (qdCount <= 0 || qdCount > 32) return null
 
             val result = ArrayList<DnsQuestion>(qdCount)
             var offset = 12
             repeat(qdCount) {
-                val decoded = decodeDomainName(packet, length, offset) ?: return result
+                val decoded = decodeDomainName(packet, length, offset) ?: return ParsedDnsPacket(txId, result)
                 val (name, afterName) = decoded
-                if (afterName + 4 > length) return result
+                if (afterName + 4 > length) return ParsedDnsPacket(txId, result)
                 val qType = ((packet[afterName].toInt() and 0xFF) shl 8) or (packet[afterName + 1].toInt() and 0xFF)
                 val qClass = ((packet[afterName + 2].toInt() and 0xFF) shl 8) or (packet[afterName + 3].toInt() and 0xFF)
                 val qu = (qClass and 0x8000) != 0
                 result += DnsQuestion(name = name, qType = qType, unicastPreferred = qu)
                 offset = afterName + 4
             }
-            return result
+            return ParsedDnsPacket(txId, result)
+        }
+
+        /**
+         * 解析 DNS 查询包中的所有 Question（忽略 QR=1 的响应包）。
+         */
+        fun parseQueries(packet: ByteArray, length: Int): List<DnsQuestion> =
+            parsePacket(packet, length)?.questions ?: emptyList()
+
+        /**
+         * 构造标准 RFC 6762 mDNS 响应包（兼容标准 5353 组播应答与 §6.7 传统单播应答，支持 A / ANY 与 AAAA NODATA）。
+         */
+        fun buildResponsePacket(
+            hostname: String,
+            qType: Int,
+            ipv4: String?,
+            transactionId: Int = 0,
+            legacyUnicast: Boolean = false,
+            ttlSeconds: Int = 120
+        ): ByteArray? {
+            val encodedName = encodeDomainName(hostname)
+            val isAaaa = qType == DNS_TYPE_AAAA
+            val ipBytes: ByteArray? = if (!isAaaa) {
+                val parts = ipv4?.trim()?.split('.') ?: return null
+                if (parts.size != 4) return null
+                ByteArray(4).also { arr ->
+                    for (i in 0 until 4) {
+                        val n = parts[i].toIntOrNull() ?: return null
+                        if (n !in 0..255) return null
+                        arr[i] = n.toByte()
+                    }
+                }
+            } else {
+                null
+            }
+
+            val id = if (legacyUnicast) (transactionId and 0xFFFF) else 0
+            val qdCount = if (legacyUnicast) 1 else 0
+            val anCount = if (isAaaa) 0 else 1
+            val effectiveTtl = if (legacyUnicast) ttlSeconds.coerceIn(1, 10) else ttlSeconds.coerceAtLeast(1)
+
+            val out = ByteArrayOutputStream(64)
+            // Header: ID, Flags=0x8400 (QR=1 Authoritative), QDCOUNT, ANCOUNT, NSCOUNT=0, ARCOUNT=0
+            out.write((id ushr 8) and 0xFF); out.write(id and 0xFF)
+            out.write(0x84); out.write(0x00)
+            out.write((qdCount ushr 8) and 0xFF); out.write(qdCount and 0xFF)
+            out.write((anCount ushr 8) and 0xFF); out.write(anCount and 0xFF)
+            out.write(0x00); out.write(0x00)
+            out.write(0x00); out.write(0x00)
+
+            // RFC 6762 §6.7: legacy unicast responses MUST echo the Question section
+            if (legacyUnicast) {
+                out.write(encodedName)
+                out.write((qType ushr 8) and 0xFF); out.write(qType and 0xFF)
+                out.write(0x00); out.write(0x01) // QCLASS = IN
+            }
+
+            if (!isAaaa && ipBytes != null) {
+                out.write(encodedName)
+                // TYPE = A (1)
+                out.write(0x00); out.write(0x01)
+                // CLASS = IN (0x0001) for legacy unicast; IN | Cache-Flush (0x8001) for standard mDNS
+                out.write(if (legacyUnicast) 0x00 else 0x80); out.write(0x01)
+                // TTL (32-bit big endian)
+                out.write((effectiveTtl ushr 24) and 0xFF)
+                out.write((effectiveTtl ushr 16) and 0xFF)
+                out.write((effectiveTtl ushr 8) and 0xFF)
+                out.write(effectiveTtl and 0xFF)
+                // RDLENGTH = 4 + IPv4
+                out.write(0x00); out.write(0x04)
+                out.write(ipBytes)
+            }
+            return out.toByteArray()
         }
 
         /**
          * 构造标准 RFC 6762 mDNS A 记录响应包（含 Authoritative + Cache-Flush 位）。
          */
-        fun buildAResponsePacket(hostname: String, ipv4: String, ttlSeconds: Int = 60): ByteArray? {
-            val parts = ipv4.trim().split('.')
-            if (parts.size != 4) return null
-            val ipBytes = ByteArray(4)
-            for (i in 0 until 4) {
-                val n = parts[i].toIntOrNull() ?: return null
-                if (n !in 0..255) return null
-                ipBytes[i] = n.toByte()
-            }
-            val encodedName = encodeDomainName(hostname)
-            val out = ByteArrayOutputStream(12 + encodedName.size + 14)
-            // Header: ID=0, Flags=0x8400 (Response + Authoritative), QDCOUNT=0, ANCOUNT=1, NSCOUNT=0, ARCOUNT=0
-            out.write(0x00); out.write(0x00)
-            out.write(0x84); out.write(0x00)
-            out.write(0x00); out.write(0x00)
-            out.write(0x00); out.write(0x01)
-            out.write(0x00); out.write(0x00)
-            out.write(0x00); out.write(0x00)
-            // Answer RR
-            out.write(encodedName)
-            // TYPE = A (1)
-            out.write(0x00); out.write(0x01)
-            // CLASS = IN (1) | Cache-Flush (0x8000)
-            out.write(0x80); out.write(0x01)
-            // TTL (32-bit big endian)
-            out.write((ttlSeconds ushr 24) and 0xFF)
-            out.write((ttlSeconds ushr 16) and 0xFF)
-            out.write((ttlSeconds ushr 8) and 0xFF)
-            out.write(ttlSeconds and 0xFF)
-            // RDLENGTH = 4
-            out.write(0x00); out.write(0x04)
-            // RDATA = IPv4
-            out.write(ipBytes)
-            return out.toByteArray()
-        }
+        fun buildAResponsePacket(hostname: String, ipv4: String, ttlSeconds: Int = 60): ByteArray? =
+            buildResponsePacket(
+                hostname = hostname,
+                qType = DNS_TYPE_A,
+                ipv4 = ipv4,
+                transactionId = 0,
+                legacyUnicast = false,
+                ttlSeconds = ttlSeconds
+            )
 
         fun pickBestIpForSender(senderIp: String?, candidateIps: List<String>): String? {
             if (candidateIps.isEmpty()) return null
@@ -156,6 +213,7 @@ class MdnsResponder(private val context: Context) {
     }
 
     private val running = AtomicBoolean(false)
+    private val sendLock = Any()
     @Volatile
     private var socket: MulticastSocket? = null
     @Volatile
@@ -166,7 +224,13 @@ class MdnsResponder(private val context: Context) {
     private var nsdManager: NsdManager? = null
     @Volatile
     private var nsdListener: NsdManager.RegistrationListener? = null
-    private val joinedInterfaces = HashSet<String>()
+    @Volatile
+    private var connectivityManager: ConnectivityManager? = null
+    @Volatile
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private val joinedInterfaces = HashMap<String, String>() // intfName -> lastIp
+    @Volatile
+    private var lastQueryLogAtMs: Long = 0L
 
     fun start(port: Int) {
         if (!running.compareAndSet(false, true)) {
@@ -175,6 +239,7 @@ class MdnsResponder(private val context: Context) {
         }
         acquireMulticastLock()
         registerNsdService(port)
+        registerNetworkCallback()
 
         val t = Thread({
             runResponderLoop()
@@ -186,6 +251,7 @@ class MdnsResponder(private val context: Context) {
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
+        unregisterNetworkCallback()
         runCatching { socket?.close() }
         socket = null
         workerThread?.interrupt()
@@ -233,32 +299,82 @@ class MdnsResponder(private val context: Context) {
         }
 
         val buf = ByteArray(1500)
+        var lastRefreshMs = System.currentTimeMillis()
         while (running.get()) {
             try {
                 val pkt = DatagramPacket(buf, buf.size)
                 sock.receive(pkt)
-                val questions = parseQueries(pkt.data, pkt.length)
-                if (questions.isEmpty()) continue
-                val matched = questions.firstOrNull {
+                val parsed = parsePacket(pkt.data, pkt.length) ?: continue
+                if (parsed.questions.isEmpty()) continue
+
+                val matched = parsed.questions.filter {
                     it.name.equals(MDNS_HOST, ignoreCase = true) &&
-                        (it.qType == DNS_TYPE_A || it.qType == DNS_TYPE_ANY)
-                } ?: continue
+                        (it.qType == DNS_TYPE_A || it.qType == DNS_TYPE_ANY || it.qType == DNS_TYPE_AAAA)
+                }
+                if (matched.isEmpty()) continue
 
                 val senderIp = pkt.address?.hostAddress
-                val localIps = NetworkUtils.localIPv4Addresses()
-                val targetIp = pickBestIpForSender(senderIp, localIps) ?: continue
-                val response = buildAResponsePacket(MDNS_HOST, targetIp, ttlSeconds = 60) ?: continue
+                val intfs = activeLanInterfaces()
+                val matchedEntry = pickInterfaceForSender(senderIp, intfs)
+                val targetIp = matchedEntry?.second ?: pickBestIpForSender(senderIp, NetworkUtils.localIPv4Addresses())
+                val isLegacyUnicast = pkt.port != MDNS_PORT && pkt.port > 0
 
-                if (matched.unicastPreferred && pkt.address != null && pkt.port > 0) {
-                    runCatching {
-                        sock.send(DatagramPacket(response, response.size, pkt.address, pkt.port))
+                for (q in matched) {
+                    val response = buildResponsePacket(
+                        hostname = MDNS_HOST,
+                        qType = q.qType,
+                        ipv4 = targetIp,
+                        transactionId = parsed.transactionId,
+                        legacyUnicast = isLegacyUnicast,
+                        ttlSeconds = if (isLegacyUnicast) 10 else 120
+                    ) ?: continue
+
+                    synchronized(sendLock) {
+                        if (isLegacyUnicast && pkt.address != null) {
+                            runCatching {
+                                sock.send(DatagramPacket(response, response.size, pkt.address, pkt.port))
+                            }
+                        } else {
+                            if (q.unicastPreferred && pkt.address != null && pkt.port > 0) {
+                                runCatching {
+                                    sock.send(DatagramPacket(response, response.size, pkt.address, pkt.port))
+                                }
+                            }
+                            runCatching {
+                                if (matchedEntry != null) {
+                                    sock.networkInterface = matchedEntry.first
+                                }
+                                sock.send(DatagramPacket(response, response.size, group, MDNS_PORT))
+                            }
+                        }
+                    }
+
+                    val now = System.currentTimeMillis()
+                    if (now - lastQueryLogAtMs >= 2000L) {
+                        lastQueryLogAtMs = now
+                        val qTypeName = when (q.qType) {
+                            DNS_TYPE_A -> "A"
+                            DNS_TYPE_AAAA -> "AAAA(NODATA)"
+                            DNS_TYPE_ANY -> "ANY"
+                            else -> q.qType.toString()
+                        }
+                        LogBook.i(
+                            "MDNS",
+                            "Query $MDNS_HOST $qTypeName from ${senderIp ?: "?"}:${pkt.port} -> " +
+                                "${targetIp ?: "none"} via ${matchedEntry?.first?.name ?: "default"} (legacy=$isLegacyUnicast)"
+                        )
                     }
                 }
-                runCatching {
-                    sock.send(DatagramPacket(response, response.size, group, MDNS_PORT))
-                }
             } catch (_: SocketTimeoutException) {
-                // 正常超时用于检查 running 标志
+                // 周期重扫网卡（处理服务启动后才打开个人热点 ap0/swlan0 的场景）
+                val now = System.currentTimeMillis()
+                if (now - lastRefreshMs >= 6000L) {
+                    lastRefreshMs = now
+                    val changed = refreshMulticastMemberships(sock, group)
+                    if (changed) {
+                        sendGratuitousAnnouncements(sock, group)
+                    }
+                }
             } catch (e: Exception) {
                 if (running.get()) {
                     LogBook.w("MDNS", "Receive loop warning: ${e.javaClass.simpleName}")
@@ -268,13 +384,36 @@ class MdnsResponder(private val context: Context) {
         runCatching { sock.close() }
     }
 
-    private fun refreshMulticastMemberships(sock: MulticastSocket, group: InetAddress) {
+    private fun pickInterfaceForSender(
+        senderIp: String?,
+        intfs: List<Pair<NetworkInterface, String>>
+    ): Pair<NetworkInterface, String>? {
+        if (intfs.isEmpty()) return null
+        if (!senderIp.isNullOrBlank()) {
+            val same = intfs.firstOrNull { NetworkUtils.sameIpv4Prefix24(senderIp, it.second) }
+            if (same != null) return same
+        }
+        return intfs.firstOrNull()
+    }
+
+    private fun refreshMulticastMemberships(sock: MulticastSocket, group: InetAddress): Boolean {
         val groupSockAddr = InetSocketAddress(group, MDNS_PORT)
         val intfs = activeLanInterfaces()
+        var changed = false
         synchronized(joinedInterfaces) {
-            for ((intf, _) in intfs) {
-                if (joinedInterfaces.add(intf.name)) {
+            val activeNames = intfs.map { it.first.name }.toSet()
+            val removed = joinedInterfaces.keys.filter { it !in activeNames }
+            for (r in removed) {
+                joinedInterfaces.remove(r)
+                changed = true
+            }
+            for ((intf, ip) in intfs) {
+                val prevIp = joinedInterfaces[intf.name]
+                if (prevIp == null || prevIp != ip) {
                     runCatching { sock.joinGroup(groupSockAddr, intf) }
+                    joinedInterfaces[intf.name] = ip
+                    changed = true
+                    LogBook.i("MDNS", "Joined mDNS multicast on ${intf.name} ($ip)")
                 }
             }
         }
@@ -282,40 +421,72 @@ class MdnsResponder(private val context: Context) {
             @Suppress("DEPRECATION")
             runCatching { sock.joinGroup(group) }
         }
+        return changed
     }
 
     private fun sendGratuitousAnnouncements(sock: MulticastSocket, group: InetAddress) {
         val intfs = activeLanInterfaces()
-        if (intfs.isEmpty()) {
-            val ip = NetworkUtils.localIPv4Addresses().firstOrNull() ?: return
-            val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = 60) ?: return
-            runCatching { sock.send(DatagramPacket(response, response.size, group, MDNS_PORT)) }
-            return
-        }
-        for ((intf, ip) in intfs) {
-            val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = 60) ?: continue
-            runCatching {
-                sock.networkInterface = intf
-                sock.send(DatagramPacket(response, response.size, group, MDNS_PORT))
+        synchronized(sendLock) {
+            if (intfs.isEmpty()) {
+                val ip = NetworkUtils.localIPv4Addresses().firstOrNull() ?: return
+                val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = 120) ?: return
+                runCatching { sock.send(DatagramPacket(response, response.size, group, MDNS_PORT)) }
+                return
+            }
+            for ((intf, ip) in intfs) {
+                val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = 120) ?: continue
+                runCatching {
+                    sock.networkInterface = intf
+                    sock.send(DatagramPacket(response, response.size, group, MDNS_PORT))
+                }
             }
         }
     }
 
     private fun activeLanInterfaces(): List<Pair<NetworkInterface, String>> {
-        val result = mutableListOf<Pair<NetworkInterface, String>>()
+        val scored = mutableListOf<Triple<Int, NetworkInterface, String>>()
         val all = runCatching { NetworkInterface.getNetworkInterfaces().toList() }.getOrDefault(emptyList())
         for (intf in all) {
             if (!intf.isUp || intf.isLoopback || !intf.supportsMulticast()) continue
             val name = intf.name.lowercase()
             if (NetworkUtils.isExcludedInterfaceName(name)) continue
+            val prio = when {
+                name.startsWith("ap") || name.startsWith("swlan") || name == "wlan1" || name == "wlan2" -> 0
+                name.startsWith("wlan") -> 1
+                name.startsWith("eth") || name.startsWith("rndis") || name.startsWith("bridge") -> 2
+                else -> 3
+            }
             val ipv4 = intf.inetAddresses.toList()
                 .filterIsInstance<Inet4Address>()
                 .mapNotNull { it.hostAddress }
                 .firstOrNull { !it.startsWith("169.254.") && it != "127.0.0.1" }
                 ?: continue
-            result += intf to ipv4
+            scored += Triple(prio, intf, ipv4)
         }
-        return result
+        return scored.sortedBy { it.first }.map { it.second to it.third }
+    }
+
+    private fun registerNetworkCallback() {
+        runCatching {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = announceNow()
+                override fun onLinkPropertiesChanged(network: Network, linkProperties: android.net.LinkProperties) = announceNow()
+            }
+            cm.registerNetworkCallback(NetworkRequest.Builder().build(), cb)
+            connectivityManager = cm
+            networkCallback = cb
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        runCatching {
+            val cm = connectivityManager
+            val cb = networkCallback
+            if (cm != null && cb != null) cm.unregisterNetworkCallback(cb)
+        }
+        networkCallback = null
+        connectivityManager = null
     }
 
     private fun acquireMulticastLock() {

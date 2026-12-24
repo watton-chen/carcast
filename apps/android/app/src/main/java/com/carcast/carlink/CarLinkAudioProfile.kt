@@ -34,6 +34,8 @@ data class CarLinkAudioFormat(
 ) {
     val isSupported: Boolean
         get() = sampleRate in 8000..96000 && (channels == 1 || channels == 2) && (bitsPerSample == 16 || bitsPerSample == 0)
+
+    fun bytesPerSecond(): Int = sampleRate * channels.coerceIn(1, 2) * 2
 }
 
 sealed class CarLinkAudioEvent {

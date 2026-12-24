@@ -1793,7 +1793,7 @@ export class PortalView {
     overlay.className = 'cos-modal-backdrop';
     const secStatus = info?.pinRequired ? '已开启 6 位访问安全码' : '本地直连';
     const fixedUrlLine = info?.fixedUrl
-      ? `<p><strong>固定网址：</strong><code>${escapeHtml(info.fixedUrl)}</code>（加入收藏后无需重复输入）</p>`
+      ? `<p><strong>固定网址：</strong><code>${escapeHtml(info.fixedUrl)}</code>（务必带 http://，收藏后不再变）</p>`
       : '';
     const ipFallbackLine = info?.ips?.length
       ? `<p><strong>当前地址：</strong><code>http://${escapeHtml(info.ips[0])}:${info.port}</code></p>`

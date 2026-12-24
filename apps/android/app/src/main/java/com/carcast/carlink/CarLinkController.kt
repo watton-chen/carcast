@@ -22,6 +22,7 @@ data class CarLinkUiState(
     val fps: Int = 60,
     val browserConnected: Boolean = false,
     val browserAudioEnabled: Boolean = true,
+    val browserAudioActive: Boolean = false,
     val opusRedActive: Boolean = false,
     val easyConnEnabled: Boolean = false,
     val easyConnHost: String = "",
@@ -53,6 +54,9 @@ class CarLinkController(
     private val lastKeyFrame = AtomicReference<AvcAccessUnitParser.ParsedUnit?>(null)
     @Volatile private var session: CarLifeLoopbackSession? = null
     @Volatile private var opusEncoder: CarLinkOpusEncoder? = null
+    @Volatile private var audioPlayback: CarLinkAudioPlayback? = null
+    @Volatile private var browserAudioConfirmedActive: Boolean = false
+    @Volatile private var lastBrowserAudioConfirmMs: Long = 0L
     @Volatile private var claimedBrowserToken: String? = null
     @Volatile private var latestProfileHex: String = "42e01f"
 
@@ -99,6 +103,10 @@ class CarLinkController(
         easyConnEnabled = enableEasyConn
         easyConnHost = ecHost.trim()
         activePeer.get()?.browserAudioEnabled = browserAudioEnabled
+        if (!browserAudioEnabled) {
+            browserAudioConfirmedActive = false
+        }
+        recomputeAudioOwnership()
         val detected = OemBootstraps.detectPreferred(context, preferredSource)
         _state.value = _state.value.copy(
             sourceId = preferredSource.id,
@@ -157,11 +165,16 @@ class CarLinkController(
         }
 
         mixer.clear()
+        browserAudioConfirmedActive = false
+        lastBrowserAudioConfirmMs = 0L
+        val playback = CarLinkAudioPlayback(context, detected.profile)
+        audioPlayback = playback
         val enc = CarLinkOpusEncoder(mixer) { opusPacket ->
             activePeer.get()?.offerOpusFrame(opusPacket)
         }
         opusEncoder = enc
         enc.start()
+        recomputeAudioOwnership()
 
         if (easyConnEnabled) {
             easyConn.start(easyConnHost)
@@ -211,10 +224,17 @@ class CarLinkController(
                 }
 
                 override fun onAudioEvent(event: CarLinkAudioEvent) {
+                    audioPlayback?.accept(event)
                     mixer.accept(event)
                     if (event is CarLinkAudioEvent.Pcm) {
                         if (compatBridge.isClientActive()) {
                             compatBridge.offerPcmBlock(event.data)
+                        }
+                        if (browserAudioConfirmedActive &&
+                            System.currentTimeMillis() - lastBrowserAudioConfirmMs > 5_000L
+                        ) {
+                            browserAudioConfirmedActive = false
+                            recomputeAudioOwnership()
                         }
                         val count = session?.audioFramesReceived?.get() ?: 0L
                         if (count == 1L || count % 50L == 0L) {
@@ -277,6 +297,10 @@ class CarLinkController(
         session = null
         opusEncoder?.stop()
         opusEncoder = null
+        audioPlayback?.close()
+        audioPlayback = null
+        browserAudioConfirmedActive = false
+        lastBrowserAudioConfirmMs = 0L
         mixer.clear()
         compatBridge.stop()
         easyConn.stop()
@@ -303,11 +327,21 @@ class CarLinkController(
                         activePeer.get()?.offerVideoUnit(cached, System.nanoTime())
                     }
                     session?.requestKeyFrame()
+                } else {
+                    browserAudioConfirmedActive = false
                 }
+                recomputeAudioOwnership()
                 _state.value = _state.value.copy(
                     browserConnected = isConn,
+                    browserAudioActive = audioPlayback?.isRemoteMuted == true,
                     opusRedActive = activePeer.get()?.redNegotiated == true,
                 )
+            },
+            onBrowserAudioState = { active, muted ->
+                reportBrowserAudioState(active = active && !muted)
+            },
+            onSoundRouteRequest = { wantBrowser ->
+                setBrowserAudio(wantBrowser)
             },
         )
         newPeer.browserAudioEnabled = browserAudioEnabled
@@ -330,16 +364,57 @@ class CarLinkController(
         if (peerId == null || current.id == peerId) {
             if (activePeer.compareAndSet(current, null)) {
                 current.close()
-                _state.value = _state.value.copy(browserConnected = false, opusRedActive = false)
+                browserAudioConfirmedActive = false
+                recomputeAudioOwnership()
+                _state.value = _state.value.copy(
+                    browserConnected = false,
+                    browserAudioActive = false,
+                    opusRedActive = false,
+                )
             }
         }
     }
 
+    fun reportBrowserAudioState(active: Boolean) {
+        browserAudioConfirmedActive = active
+        if (active) {
+            lastBrowserAudioConfirmMs = System.currentTimeMillis()
+        }
+        recomputeAudioOwnership()
+    }
+
     fun setBrowserAudio(enabled: Boolean) {
         browserAudioEnabled = enabled
-        activePeer.get()?.browserAudioEnabled = enabled
-        _state.value = _state.value.copy(browserAudioEnabled = enabled)
-        LogBook.i("CARLINK-AUD", "Audio route switched -> ${if (enabled) "car_browser" else "phone_bluetooth"}")
+        val peer = activePeer.get()
+        peer?.browserAudioEnabled = enabled
+        if (enabled) {
+            peer?.clearAudioQueue()
+        } else {
+            browserAudioConfirmedActive = false
+        }
+        recomputeAudioOwnership()
+        _state.value = _state.value.copy(
+            browserAudioEnabled = enabled,
+            browserAudioActive = audioPlayback?.isRemoteMuted == true,
+        )
+        LogBook.i("CARLINK-AUD", "Audio route preference -> ${if (enabled) "car_browser" else "phone_bluetooth"} (localMuted=${audioPlayback?.isRemoteMuted == true})")
+    }
+
+    private fun recomputeAudioOwnership() {
+        val peer = activePeer.get()
+        val connected = peer?.connected == true
+        val freshActive = browserAudioConfirmedActive &&
+            (System.currentTimeMillis() - lastBrowserAudioConfirmMs <= 5_000L)
+        val muteLocal = CarLinkAudioOwnership.shouldMuteLocalReplay(
+            browserAudioPreferred = browserAudioEnabled,
+            browserConnected = connected,
+            browserAudioConfirmedActive = freshActive,
+            opusEncoderHasError = opusEncoder?.lastError != null,
+        )
+        audioPlayback?.setRemoteMuted(muteLocal)
+        if (_state.value.browserAudioActive != muteLocal) {
+            _state.value = _state.value.copy(browserAudioActive = muteLocal)
+        }
     }
 
     fun requestKeyFrame() {

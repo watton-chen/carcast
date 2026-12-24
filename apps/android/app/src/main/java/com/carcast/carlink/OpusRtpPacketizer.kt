@@ -197,6 +197,7 @@ class CarLinkOpusEncoder(
 
             val info = MediaCodec.BufferInfo()
             var ptsUs = 0L
+            var encodedCount = 0L
             LogBook.i("CARLINK-AUD", "Android MediaCodec Opus encoder started (48kHz stereo 96kbps 20ms)")
 
             while (running.get()) {
@@ -232,6 +233,10 @@ class CarLinkOpusEncoder(
                             outBuf.limit(info.offset + info.size)
                             val packet = ByteArray(info.size)
                             outBuf.get(packet)
+                            encodedCount++
+                            if (encodedCount == 1L) {
+                                LogBook.i("CARLINK-AUD", "First Opus frame encoded (${packet.size}B)")
+                            }
                             onEncodedPacket(packet)
                         }
                     }

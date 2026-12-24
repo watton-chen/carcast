@@ -120,8 +120,8 @@ public struct DashboardTab: View {
                     appState.showTip(
                         title: "收藏一次，不再换网址",
                         body: appState.hotspotActive
-                            ? "已开启 iPhone 个人热点，车机收藏 http://172.20.10.1:\(appState.prefs.port) 后，以后每次上车直接点书签即可。"
-                            : "车机浏览器收藏 \(appState.fixedURL) 即可长期使用。如果车机连的是 iPhone 个人热点，地址会永远固定为 http://172.20.10.1:\(appState.prefs.port)。"
+                            ? "已开启 iPhone 个人热点，在车机浏览器务必带 http:// 打开 http://172.20.10.1:\(appState.prefs.port) 并收藏，以后每次上车直接点书签即可。"
+                            : "车机浏览器务必带 http:// 打开 \(appState.fixedURL)（不要用 https），收藏后可长期使用。连 iPhone 个人热点时地址永远固定为 http://172.20.10.1:\(appState.prefs.port)。"
                     )
                 }
 

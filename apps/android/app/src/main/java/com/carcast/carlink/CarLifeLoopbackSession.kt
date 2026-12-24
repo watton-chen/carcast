@@ -365,7 +365,7 @@ class CarLifeLoopbackSession(
 
         val statInfo = buildStatisticInfo(
             sessionId = "com.carcast.android-${UUID.randomUUID()}",
-            appVersion = "2.2.0",
+            appVersion = "2.2.1",
         )
         sendCmd(CarLifeProtocol.MSG_HU_STATISTIC_INFO, statInfo, encrypt = false)
         handshakeState = HandshakeState.WAIT_KEY
@@ -464,14 +464,46 @@ class CarLifeLoopbackSession(
             val input = sock.getInputStream()
             while (running.get() && !sock.isClosed) {
                 val frame = CarLifeProtocol.readFrame(input, ch)
-                if (!proofVerified || !encryptionReady) continue
-                val event = CarLinkAudioProtocol.parse(audioProfile, isTts, frame.id, frame.body) { bytes ->
-                    crypto.inbound(bytes)
+                // 对齐 CarMode LoopbackSession.read：若音频 INIT 帧早于 MD_ENCRYPT_READY 到达，有界等待加密就绪而非直接丢弃
+                if (!proofVerified || !encryptionReady) {
+                    val deadlineMs = System.currentTimeMillis() + 3_000L
+                    while (running.get() && !sock.isClosed && (!proofVerified || !encryptionReady) &&
+                        System.currentTimeMillis() < deadlineMs
+                    ) {
+                        try {
+                            Thread.sleep(10)
+                        } catch (_: InterruptedException) {
+                            return
+                        }
+                    }
+                    if (!proofVerified || !encryptionReady) {
+                        LogBook.w("CARLINK-AUD", "${ch.name} dropped early frame ${CarLifeProtocol.hex(frame.id)} before encryption ready")
+                        continue
+                    }
+                }
+                val event = try {
+                    CarLinkAudioProtocol.parse(audioProfile, isTts, frame.id, frame.body) { bytes ->
+                        crypto.inbound(bytes)
+                    }
+                } catch (parseErr: Throwable) {
+                    LogBook.w("CARLINK-AUD", "${ch.name} ignored frame ${CarLifeProtocol.hex(frame.id)}: ${parseErr.message}")
+                    null
                 } ?: continue
-                if (event is CarLinkAudioEvent.Pcm) {
-                    val c = audioFramesReceived.incrementAndGet()
-                    if (c == 1L) {
-                        LogBook.i("CARLINK-AUD", "First CarLife ${if (isTts) "TTS" else "Media"} PCM frame (${event.data.size}B)")
+                when (event) {
+                    is CarLinkAudioEvent.Init -> {
+                        LogBook.i(
+                            "CARLINK-AUD",
+                            "${ch.name} INIT ${event.format.sampleRate}Hz/${event.format.channels}ch/${event.format.bitsPerSample}bit",
+                        )
+                    }
+                    is CarLinkAudioEvent.Pcm -> {
+                        val c = audioFramesReceived.incrementAndGet()
+                        if (c == 1L) {
+                            LogBook.i("CARLINK-AUD", "First CarLife ${if (isTts) "TTS" else "Media"} PCM frame (${event.data.size}B)")
+                        }
+                    }
+                    is CarLinkAudioEvent.Control -> {
+                        LogBook.i("CARLINK-AUD", "${ch.name} control=${event.kind}")
                     }
                 }
                 listener.onAudioEvent(event)

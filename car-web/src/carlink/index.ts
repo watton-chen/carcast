@@ -19,10 +19,28 @@ export function patchCarLinkAnswerSdp(sdp: string): string {
   return sdp.replace(/^a=setup:active\r?$/gm, 'a=setup:passive');
 }
 
-export function normalizeCarLinkAudioMode(browserAudio: boolean): { label: string; route: 'car' | 'phone' } {
-  return browserAudio
-    ? { label: '车机出声', route: 'car' }
-    : { label: '手机/蓝牙', route: 'phone' };
+export function normalizeCarLinkAudioMode(
+  browserAudio: boolean,
+  audioBlocked = false
+): { label: string; route: 'car' | 'phone' | 'unlock' } {
+  if (!browserAudio) {
+    return { label: '手机/蓝牙', route: 'phone' };
+  }
+  if (audioBlocked) {
+    return { label: '开启声音', route: 'unlock' };
+  }
+  return { label: '车机出声', route: 'car' };
+}
+
+export function computeCarLinkAudioActive(state: {
+  browserAudio: boolean;
+  playing: boolean;
+  unlocked: boolean;
+  fresh: boolean;
+  muted: boolean;
+  paused: boolean;
+}): boolean {
+  return state.browserAudio && state.playing && state.unlocked && state.fresh && !state.muted && !state.paused;
 }
 
 /**
@@ -39,12 +57,20 @@ export class CarLinkView {
   private peerId: string | null = null;
   private claimToken = '';
   private browserAudio = true;
+  private audioPlaying = false;
+  private audioUnlocked = false;
+  private audioBlocked = false;
+  private audioPackets = 0;
+  private lastAudioPacketAtMs = 0;
+  private lastReportedAudioActive: boolean | null = null;
+  private audioAttemptSeq = 0;
   private fitMode: 'contain' | 'cover' = 'contain';
   private compatMode = false;
   private hasVideoFrame = false;
 
   private stateTimer: number | null = null;
   private heartbeatTimer: number | null = null;
+  private audioStatsTimer: number | null = null;
   private recoverTimer: number | null = null;
   private compatFallbackTimer: number | null = null;
   private compatFrameTimer: number | null = null;
@@ -55,6 +81,7 @@ export class CarLinkView {
   private videoEl: HTMLVideoElement | null = null;
   private audioEl: HTMLAudioElement | null = null;
   private compatImgEl: HTMLImageElement | null = null;
+  private audioUnlockBtnEl: HTMLButtonElement | null = null;
   private statusOverlayEl: HTMLElement | null = null;
   private statusTitleEl: HTMLElement | null = null;
   private statusSubEl: HTMLElement | null = null;
@@ -93,6 +120,11 @@ export class CarLinkView {
         <audio id="carlinkAudio" autoplay playsinline></audio>
       </div>
 
+      <button class="carlink-audio-unlock-pill" id="carlinkAudioUnlockBtn" style="display:none;" aria-label="点此开启车机声音">
+        ${jyIcon('volUp', 18)}
+        <span>点此开启车机声音</span>
+      </button>
+
       <div class="carlink-status-overlay" id="carlinkStatusOverlay">
         <div class="carlink-status-card">
           <div class="carlink-status-icon">${jyIcon('car', 34)}</div>
@@ -120,6 +152,7 @@ export class CarLinkView {
     this.videoEl = shell.querySelector('#carlinkVideo');
     this.audioEl = shell.querySelector('#carlinkAudio');
     this.compatImgEl = shell.querySelector('#carlinkCompatImg');
+    this.audioUnlockBtnEl = shell.querySelector('#carlinkAudioUnlockBtn');
     this.statusOverlayEl = shell.querySelector('#carlinkStatusOverlay');
     this.statusTitleEl = shell.querySelector('#carlinkStatusTitle');
     this.statusSubEl = shell.querySelector('#carlinkStatusSub');
@@ -135,7 +168,8 @@ export class CarLinkView {
     shell.querySelector('#carlinkCompatBtn')?.addEventListener('click', () => this.enterCompatMode());
     shell.querySelector('#clDisconnectBtn')?.addEventListener('click', () => void this.disconnectAndExit());
 
-    this.audioBtnEl?.addEventListener('click', () => void this.toggleAudioMode());
+    this.audioUnlockBtnEl?.addEventListener('click', () => this.unlockBrowserAudio());
+    this.audioBtnEl?.addEventListener('click', () => this.toggleAudioMode());
     this.fitBtnEl?.addEventListener('click', () => this.toggleFitMode());
     this.fsBtnEl?.addEventListener('click', () => {
       void toggleBrowserFullscreen();
@@ -256,16 +290,17 @@ export class CarLinkView {
         } catch {
           // unsupported in older Chromium
         }
-        const stream = ev.streams[0] || new MediaStream([ev.track]);
+        // 严格按 track 隔离 MediaStream（对齐 CarMode projection.js，避免音视频共用流导致静音/解锁异常）
+        const isolatedStream = new MediaStream([ev.track]);
         if (ev.track.kind === 'video' && this.videoEl) {
-          this.videoEl.srcObject = stream;
+          this.videoEl.srcObject = isolatedStream;
           this.videoEl.muted = true;
           void this.videoEl.play().catch(() => {});
           this.watchFirstVideoFrame(this.videoEl);
         } else if (ev.track.kind === 'audio' && this.audioEl) {
-          this.audioEl.srcObject = stream;
-          this.audioEl.muted = !this.browserAudio;
-          void this.audioEl.play().catch(() => {});
+          this.audioEl.srcObject = isolatedStream;
+          this.audioEl.volume = 1;
+          void this.tryPlayAudio();
         }
       };
 
@@ -273,6 +308,7 @@ export class CarLinkView {
         if (ev.channel.label === 'control') {
           this.controlDc = ev.channel;
           this.startHeartbeat();
+          this.startAudioStatsMonitor();
         }
       };
 
@@ -376,6 +412,130 @@ export class CarLinkView {
     }, 2500);
   }
 
+  private startAudioStatsMonitor(): void {
+    if (this.audioStatsTimer !== null) window.clearInterval(this.audioStatsTimer);
+    this.audioStatsTimer = window.setInterval(() => {
+      void this.sampleAudioStatsAndReport();
+    }, 500);
+  }
+
+  private resetAudioPlaybackState(): void {
+    this.audioAttemptSeq++;
+    this.audioPlaying = false;
+    this.audioUnlocked = false;
+    this.audioBlocked = false;
+    this.audioPackets = 0;
+    this.lastAudioPacketAtMs = 0;
+    this.lastReportedAudioActive = null;
+    if (this.audioEl) {
+      this.audioEl.muted = true;
+      try {
+        this.audioEl.pause();
+      } catch {
+        // ignore
+      }
+    }
+    this.syncAudioBtn();
+  }
+
+  private async tryPlayAudio(): Promise<void> {
+    const el = this.audioEl;
+    if (!el || !this.browserAudio || !el.srcObject) {
+      this.audioPlaying = false;
+      this.audioUnlocked = false;
+      this.audioBlocked = false;
+      if (el) el.muted = true;
+      this.syncAudioBtn();
+      this.reportAudioOwnership(false);
+      return;
+    }
+    const attempt = ++this.audioAttemptSeq;
+    try {
+      el.muted = false;
+      el.volume = 1;
+      await el.play();
+      if (attempt !== this.audioAttemptSeq || this.destroyed || !this.browserAudio) return;
+      this.audioPlaying = true;
+      this.audioUnlocked = true;
+      this.audioBlocked = false;
+      this.syncAudioBtn();
+      void this.sampleAudioStatsAndReport();
+    } catch {
+      if (attempt !== this.audioAttemptSeq || this.destroyed || !this.browserAudio) return;
+      this.audioPlaying = false;
+      this.audioUnlocked = false;
+      this.audioBlocked = true;
+      this.syncAudioBtn();
+      this.reportAudioOwnership(false);
+    }
+  }
+
+  private async sampleAudioStatsAndReport(): Promise<void> {
+    if (this.destroyed || !this.pc) return;
+    let inboundPackets = this.audioPackets;
+    try {
+      const stats = await this.pc.getStats();
+      stats.forEach((report) => {
+        if (report.type === 'inbound-rtp') {
+          const r = report as RTCInboundRtpStreamStats & { mediaType?: string };
+          if ((r.kind || r.mediaType) === 'audio' && typeof r.packetsReceived === 'number') {
+            inboundPackets = r.packetsReceived;
+          }
+        }
+      });
+    } catch {
+      // ignore getStats failure
+    }
+    const now = Date.now();
+    if (inboundPackets > this.audioPackets) {
+      this.audioPackets = inboundPackets;
+      this.lastAudioPacketAtMs = now;
+    }
+    const audioFresh = this.lastAudioPacketAtMs > 0 && now - this.lastAudioPacketAtMs < 2500;
+    const active = computeCarLinkAudioActive({
+      browserAudio: this.browserAudio,
+      playing: this.audioPlaying,
+      unlocked: this.audioUnlocked,
+      fresh: audioFresh,
+      muted: this.audioEl?.muted ?? true,
+      paused: this.audioEl?.paused ?? true
+    });
+    this.sendControlJson({
+      type: 'audio-state',
+      playing: this.audioPlaying,
+      unlocked: this.audioUnlocked,
+      fresh: audioFresh,
+      muted: this.audioEl?.muted ?? true,
+      active
+    });
+    this.reportAudioOwnership(active);
+  }
+
+  private reportAudioOwnership(active: boolean): void {
+    if (this.lastReportedAudioActive === active) return;
+    this.lastReportedAudioActive = active;
+    void authFetch('/api/carlink/media-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'audio_state', audioActive: active })
+    }).catch(() => {});
+  }
+
+  private unlockBrowserAudio(): void {
+    this.browserAudio = true;
+    this.audioBlocked = false;
+    this.syncAudioBtn();
+    // 必须在点击手势同步栈内先调用 play()，不能放在 await 之后（否则 Chromium 仍报 NotAllowedError）
+    void this.tryPlayAudio();
+    this.sendControlJson({ type: 'sound', output: 'browser' });
+    void authFetch('/api/carlink/audio-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ browserAudio: true })
+    }).catch(() => {});
+    this.pokeBar();
+  }
+
   private sendControlJson(obj: Record<string, unknown>): void {
     if (this.controlDc && this.controlDc.readyState === 'open') {
       try {
@@ -386,32 +546,50 @@ export class CarLinkView {
     }
   }
 
-  private async toggleAudioMode(): Promise<void> {
-    this.browserAudio = !this.browserAudio;
-    this.syncAudioBtn();
+  private toggleAudioMode(): void {
+    // 若当前处于车机自动播放被拦截状态，点击按钮直接解锁声音而不是误切静音
+    if (this.browserAudio && this.audioBlocked) {
+      this.unlockBrowserAudio();
+      return;
+    }
+    const next = !this.browserAudio;
+    if (next) {
+      this.unlockBrowserAudio();
+      return;
+    }
+    this.browserAudio = false;
+    this.audioPlaying = false;
+    this.audioUnlocked = false;
+    this.audioBlocked = false;
     if (this.audioEl) {
-      this.audioEl.muted = !this.browserAudio;
-      if (this.browserAudio) {
-        void this.audioEl.play().catch(() => {});
+      this.audioEl.muted = true;
+      try {
+        this.audioEl.pause();
+      } catch {
+        // ignore
       }
     }
-    try {
-      await authFetch('/api/carlink/audio-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ browserAudio: this.browserAudio })
-      });
-    } catch {
-      // non-fatal
-    }
+    this.syncAudioBtn();
+    this.sendControlJson({ type: 'sound', output: 'phone' });
+    this.sendControlJson({ type: 'audio-state', playing: false, unlocked: false, fresh: false, muted: true, active: false });
+    this.reportAudioOwnership(false);
+    void authFetch('/api/carlink/audio-mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ browserAudio: false })
+    }).catch(() => {});
     this.pokeBar();
   }
 
   private syncAudioBtn(): void {
+    if (this.audioUnlockBtnEl) {
+      this.audioUnlockBtnEl.style.display = this.browserAudio && this.audioBlocked ? 'inline-flex' : 'none';
+    }
     if (!this.audioBtnEl) return;
-    const { label } = normalizeCarLinkAudioMode(this.browserAudio);
-    this.audioBtnEl.innerHTML = `${jyIcon(this.browserAudio ? 'volUp' : 'volMute', 20)}<span>${label}</span>`;
-    this.audioBtnEl.classList.toggle('active', this.browserAudio);
+    const { label, route } = normalizeCarLinkAudioMode(this.browserAudio, this.audioBlocked);
+    const iconName = route === 'phone' ? 'volMute' : 'volUp';
+    this.audioBtnEl.innerHTML = `${jyIcon(iconName, 20)}<span>${label}</span>`;
+    this.audioBtnEl.classList.toggle('active', route === 'car' || route === 'unlock');
   }
 
   private toggleFitMode(): void {
@@ -581,8 +759,8 @@ export class CarLinkView {
     };
 
     stage.addEventListener('pointerdown', (ev) => {
-      if (this.audioEl && this.browserAudio && this.audioEl.paused) {
-        void this.audioEl.play().catch(() => {});
+      if (this.audioEl && this.browserAudio && (this.audioBlocked || this.audioEl.paused)) {
+        void this.tryPlayAudio();
       }
       const pt = this.mapPointerToNormalized(ev);
       if (!pt) return;
@@ -743,6 +921,11 @@ export class CarLinkView {
       window.clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+    if (this.audioStatsTimer !== null) {
+      window.clearInterval(this.audioStatsTimer);
+      this.audioStatsTimer = null;
+    }
+    this.resetAudioPlaybackState();
     const id = this.peerId;
     this.peerId = null;
     if (this.controlDc) {
