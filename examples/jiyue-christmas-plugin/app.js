@@ -3,6 +3,8 @@
 
   const canvas = document.getElementById('sceneCanvas');
   const ctx = canvas.getContext('2d', { alpha: false });
+  const frostCanvas = document.getElementById('frostCanvas');
+  const frostCtx = frostCanvas.getContext('2d');
 
   // DOM refs
   const clockTimeEl = document.getElementById('clockTime');
@@ -14,128 +16,148 @@
   const musicPlayBtn = document.getElementById('musicPlayBtn');
   const musicPlayIcon = document.getElementById('musicPlayIcon');
   const musicNextBtn = document.getElementById('musicNextBtn');
+  const hearthBtn = document.getElementById('hearthBtn');
   const musicTitleEl = document.getElementById('musicTitle');
   const musicSubEl = document.getElementById('musicSub');
   const eqSpans = Array.from(document.querySelectorAll('#eqBars span'));
   const btnLightShow = document.getElementById('btnLightShow');
   const btnXray = document.getElementById('btnXray');
+  const btnFrost = document.getElementById('btnFrost');
   const btnSnow = document.getElementById('btnSnow');
   const btnPure = document.getElementById('btnPure');
   const pureHintEl = document.getElementById('pureHint');
-  const giftButtons = Array.from(document.querySelectorAll('.gift-btn'));
   const carButtons = Array.from(document.querySelectorAll('[data-car]'));
   const themeButtons = Array.from(document.querySelectorAll('[data-theme]'));
 
-  // Theme palettes (dark starry + luminous frost day)
-  const THEMES = {
+  // Wish card modal refs
+  const wishModalEl = document.getElementById('wishModal');
+  const wishTitleEl = document.getElementById('wishTitle');
+  const wishBodyEl = document.getElementById('wishBody');
+  const wishShuffleBtn = document.getElementById('wishShuffleBtn');
+  const wishShowBtn = document.getElementById('wishShowBtn');
+  const wishCloseBtn = document.getElementById('wishCloseBtn');
+
+  // 3 cinema-grade photorealistic winter showcase scenes with calibrated image-space anchors
+  const SCENES = {
     violet: {
+      name: '极夜紫金',
       isLight: false,
-      sky: ['#050612', '#0d1028', '#1b1132'],
-      horizonGlow: 'rgba(139, 92, 246, 0.24)',
-      auroraA: 'rgba(168, 85, 247, 0.28)',
-      auroraB: 'rgba(244, 63, 94, 0.16)',
-      auroraC: 'rgba(250, 204, 21, 0.14)',
-      ridgeFar: '#0b0e20',
-      ridgeNear: '#10142b',
-      iceTop: '#131630',
-      iceBot: '#070814',
-      iceSheen: 'rgba(167, 139, 250, 0.18)',
-      treeDark: '#0b2928',
-      treeMid: '#12413b',
-      treeLit: '#1c5a4f',
-      snowTint: 'rgba(244, 247, 255, 0.92)',
-      underglowA: 'rgba(168, 85, 247, 0.50)',
-      underglowB: 'rgba(250, 204, 21, 0.30)',
-      beamColor: [248, 244, 255],
-      ornaments: ['#fbbf24', '#f43f5e', '#c084fc', '#e2e8f0', '#fde68a']
+      bgSrc: './assets/bg_violet_night.webp',
+      cropBiasY: 0.22, // preserves full tree crown + gift boxes on 21:9 (2032x960)
+      treeTip: { u: 0.785, v: 0.105 },
+      treeRect: { u0: 0.66, v0: 0.10, u1: 0.91, v1: 0.73 },
+      giftCenter: { u: 0.790, v: 0.760, rU: 0.125, rV: 0.085 },
+      carAnchor: { u: 0.365, v: 0.760 },
+      envTint: 'rgba(16, 22, 56, 0.27)',
+      rimWarm: 'rgba(255, 198, 110, 0.30)',
+      underglowA: 'rgba(139, 92, 246, 0.34)',
+      underglowB: 'rgba(251, 191, 36, 0.18)',
+      beamRgb: [246, 242, 255],
+      beamTintRgb: [192, 132, 252],
+      snowColor: 'rgba(244, 248, 255, 0.92)',
+      sparkleColors: ['#fde68a', '#fbbf24', '#c084fc', '#f43f5e', '#ffffff']
     },
     aurora: {
+      name: '极光圣诞',
       isLight: false,
-      sky: ['#030d10', '#062024', '#0f1f2d'],
-      horizonGlow: 'rgba(16, 185, 129, 0.24)',
-      auroraA: 'rgba(16, 185, 129, 0.34)',
-      auroraB: 'rgba(56, 189, 248, 0.22)',
-      auroraC: 'rgba(244, 63, 94, 0.16)',
-      ridgeFar: '#071a1d',
-      ridgeNear: '#0b2528',
-      iceTop: '#0d232a',
-      iceBot: '#040d11',
-      iceSheen: 'rgba(52, 211, 153, 0.20)',
-      treeDark: '#072a1e',
-      treeMid: '#0e4733',
-      treeLit: '#186347',
-      snowTint: 'rgba(236, 253, 245, 0.92)',
-      underglowA: 'rgba(16, 185, 129, 0.48)',
-      underglowB: 'rgba(244, 63, 94, 0.32)',
-      beamColor: [240, 255, 250],
-      ornaments: ['#f43f5e', '#fbbf24', '#34d399', '#fef08a', '#ffffff']
+      bgSrc: './assets/bg_aurora_emerald.webp',
+      cropBiasY: 0.08,
+      treeTip: { u: 0.771, v: 0.095 },
+      treeRect: { u0: 0.64, v0: 0.09, u1: 0.91, v1: 0.72 },
+      giftCenter: { u: 0.785, v: 0.765, rU: 0.12, rV: 0.085 },
+      carAnchor: { u: 0.365, v: 0.755 },
+      envTint: 'rgba(10, 44, 48, 0.22)',
+      rimWarm: 'rgba(255, 204, 122, 0.30)',
+      underglowA: 'rgba(16, 185, 129, 0.32)',
+      underglowB: 'rgba(251, 191, 36, 0.20)',
+      beamRgb: [238, 255, 250],
+      beamTintRgb: [52, 211, 153],
+      snowColor: 'rgba(236, 253, 245, 0.92)',
+      sparkleColors: ['#fde047', '#34d399', '#f43f5e', '#e0f2fe', '#ffffff']
     },
     frost: {
+      name: '冰透雪境',
       isLight: true,
-      sky: ['#cfe0f5', '#e4eefb', '#f5f8fe'],
-      horizonGlow: 'rgba(139, 92, 246, 0.16)',
-      auroraA: 'rgba(139, 92, 246, 0.16)',
-      auroraB: 'rgba(56, 189, 248, 0.16)',
-      auroraC: 'rgba(244, 63, 94, 0.11)',
-      ridgeFar: '#b8cbe4',
-      ridgeNear: '#cad9ed',
-      iceTop: '#dde7f6',
-      iceBot: '#eef4fc',
-      iceSheen: 'rgba(107, 33, 217, 0.14)',
-      treeDark: '#16453a',
-      treeMid: '#1f5e4d',
-      treeLit: '#2c7761',
-      snowTint: 'rgba(255, 255, 255, 0.96)',
-      underglowA: 'rgba(107, 33, 217, 0.26)',
-      underglowB: 'rgba(200, 30, 58, 0.20)',
-      beamColor: [255, 248, 225],
-      ornaments: ['#e11d48', '#d97706', '#7c3aed', '#0284c7', '#fbbf24']
+      bgSrc: './assets/bg_alpine_frost.webp',
+      cropBiasY: 0.08, // keeps high sunlit spruce crown unclipped on 21:9
+      treeTip: { u: 0.778, v: 0.062 },
+      treeRect: { u0: 0.65, v0: 0.06, u1: 0.91, v1: 0.71 },
+      giftCenter: { u: 0.790, v: 0.755, rU: 0.115, rV: 0.085 },
+      carAnchor: { u: 0.365, v: 0.735 },
+      envTint: 'rgba(206, 224, 248, 0.08)',
+      rimWarm: 'rgba(255, 226, 178, 0.20)',
+      underglowA: 'rgba(107, 33, 217, 0.14)',
+      underglowB: 'rgba(200, 30, 58, 0.10)',
+      beamRgb: [255, 250, 232],
+      beamTintRgb: [251, 191, 36],
+      snowColor: 'rgba(255, 255, 255, 0.96)',
+      sparkleColors: ['#e11d48', '#d97706', '#7c3aed', '#0284c7', '#fbbf24']
     }
   };
 
-  // Car asset metadata (headlight & badge anchor ratios in image space)
+  // Official Jiyue vehicle specs with calibrated headlight & DRL coordinates
   const CAR_SPECS = {
     '07': {
       name: '极越 07',
       src: './assets/jiyue_07.webp',
       xraySrc: './assets/xray_07.webp',
-      // Precisely calibrated to jiyue_07.webp Y-headlights & front DRL lip
       headlights: [
-        { x: 0.196, y: 0.712, dirX: -0.92, dirY: 0.34, spread: 0.38 },
-        { x: 0.089, y: 0.552, dirX: -0.96, dirY: 0.26, spread: 0.32 }
+        { x: 0.202, y: 0.708, dirX: -0.92, dirY: 0.33, spread: 0.34 },
+        { x: 0.092, y: 0.556, dirX: -0.96, dirY: 0.24, spread: 0.28 }
       ],
       drl: [
         { x: 0.088, y: 0.548 },
         { x: 0.132, y: 0.652 },
-        { x: 0.205, y: 0.706 }
+        { x: 0.208, y: 0.704 }
       ],
-      scale: 0.45,
-      yOffset: 0.025
+      wheelFront: { x: 0.278, y: 0.855 },
+      wheelRear: { x: 0.812, y: 0.755 },
+      scaleW: 0.44
     },
     '01': {
       name: '极越 01',
       src: './assets/jiyue_01.webp',
       xraySrc: null,
-      // Precisely calibrated to jiyue_01.webp robotic Y-headlight clusters & front DRL bar
       headlights: [
-        { x: 0.278, y: 0.592, dirX: -0.94, dirY: 0.22, spread: 0.36 },
-        { x: 0.106, y: 0.556, dirX: -0.97, dirY: 0.16, spread: 0.30 }
+        { x: 0.280, y: 0.588, dirX: -0.94, dirY: 0.21, spread: 0.32 },
+        { x: 0.108, y: 0.554, dirX: -0.97, dirY: 0.15, spread: 0.26 }
       ],
       drl: [
         { x: 0.106, y: 0.542 },
         { x: 0.186, y: 0.562 },
         { x: 0.292, y: 0.570 }
       ],
-      scale: 0.43,
-      yOffset: 0.015
+      wheelFront: { x: 0.345, y: 0.780 },
+      wheelRear: { x: 0.855, y: 0.725 },
+      scaleW: 0.42
     }
   };
 
-  // Built-in offline polyphonic Christmas Music Box tracks (MIDI note numbers, 0 = rest)
+  // Curated Jiyue holiday wishes for the interactive gift card
+  const WISHES = [
+    {
+      title: '星夜赴约，圣诞快乐',
+      body: '愿每一次出发都有星光引路，每一次归途皆有暖意相伴。极越伴你穿越凛冬，奔赴热爱。'
+    },
+    {
+      title: '极光之下，一路坦途',
+      body: '窗外是瑞雪与北极光，车内是静谧与温暖。祝你新的一年灵感满格，电量长青。'
+    },
+    {
+      title: 'Hi SIMO，点亮冬日惊喜',
+      body: '把世间美好装进后备箱，把温暖灯光留给同行人。祝你平安喜乐，岁岁常欢愉。'
+    },
+    {
+      title: '瑞雪兆丰年，驭光向未来',
+      body: '愿你此刻听见的每一段旋律都轻盈温柔，驶过的每一程风景都自在从容。'
+    }
+  ];
+
+  // Offline polyphonic Celesta Music Box melodies (MIDI notes, 0 = rest)
   const TRACKS = [
     {
       title: '铃儿响叮当',
-      bpm: 138,
+      bpm: 136,
       notes: [
         [76, 1], [76, 1], [76, 2], [76, 1], [76, 1], [76, 2],
         [76, 1], [79, 1], [72, 1.5], [74, 0.5], [76, 4],
@@ -149,7 +171,7 @@
     },
     {
       title: '祝你圣诞快乐',
-      bpm: 132,
+      bpm: 130,
       notes: [
         [67, 1], [72, 1], [72, 0.5], [74, 0.5], [72, 0.5], [71, 0.5], [69, 1], [69, 1],
         [69, 1], [74, 1], [74, 0.5], [76, 0.5], [74, 0.5], [72, 0.5], [71, 1], [67, 1],
@@ -159,7 +181,7 @@
     },
     {
       title: '平安夜',
-      bpm: 92,
+      bpm: 90,
       notes: [
         [79, 1.5], [81, 0.5], [79, 1], [76, 3],
         [79, 1.5], [81, 0.5], [79, 1], [76, 3],
@@ -175,24 +197,28 @@
   const state = {
     car: '07',
     theme: 'violet',
+    prevTheme: null,
+    themeFade: 1,
     lightShow: true,
     xray: false,
     xrayAlpha: 0,
-    snowLevel: 1, // 0 = light, 1 = medium, 2 = blizzard
+    frostActive: false,
+    snowLevel: 1, // 0 = 轻雪, 1 = 瑞雪, 2 = 漫雪
     pureMode: false,
+    wishIdx: 0,
     parallaxX: 0,
     targetParallaxX: 0,
     windBoost: 0,
     carFlashPulse: 0,
     treeWave: 0,
     beatEnergy: 0,
-    eqLevels: [0.15, 0.25, 0.35, 0.25, 0.15],
+    eqLevels: [0.18, 0.24, 0.34, 0.24, 0.18],
     hostNowPlaying: null,
     simoTimer: null,
     pureHintTimer: null
   };
 
-  // Preload official Jiyue images
+  // Preload all scene backdrops and official Jiyue studio renders
   const images = {};
   function loadImage(key, src) {
     const img = new Image();
@@ -200,96 +226,174 @@
     img.src = src;
     images[key] = img;
   }
-  loadImage('07', CAR_SPECS['07'].src);
-  loadImage('01', CAR_SPECS['01'].src);
-  loadImage('xray07', CAR_SPECS['07'].xraySrc);
+  loadImage('bg_violet', SCENES.violet.bgSrc);
+  loadImage('bg_aurora', SCENES.aurora.bgSrc);
+  loadImage('bg_frost', SCENES.frost.bgSrc);
+  loadImage('car_07', CAR_SPECS['07'].src);
+  loadImage('car_01', CAR_SPECS['01'].src);
+  loadImage('xray_07', CAR_SPECS['07'].xraySrc);
 
-  // Viewport & scene geometry cache
-  let W = 1280;
-  let H = 720;
-  let DPR = 1;
-  let carRect = { x: 0, y: 0, w: 0, h: 0 };
-  let treeAnchor = { x: 0, y: 0, h: 0, w: 0 };
-
-  // Offscreen reflection buffer (avoids any hard rectangular mask artifacts on the ice floor)
+  // Offscreen buffers for environmental car tinting & alpha-masked ice reflection
+  const carCompCanvas = document.createElement('canvas');
+  const carCompCtx = carCompCanvas.getContext('2d');
   const reflCanvas = document.createElement('canvas');
   const reflCtx = reflCanvas.getContext('2d');
 
-  // Procedural elements
-  const stars = [];
+  // Viewport & active world-to-screen mapping
+  let W = 1280;
+  let H = 720;
+  let DPR = 1;
+  let bgDrawRect = { x: 0, y: 0, w: 1280, h: 720 };
+  let carScreenRect = { x: 0, y: 0, w: 0, h: 0 };
+  let activeBeamPolys = [];
+
+  // Particle pools
   const snowFlakes = [];
   const sparkles = [];
-  const treeLights = [];
+  const treeTwinkles = [];
 
-  function initStars() {
-    stars.length = 0;
-    for (let i = 0; i < 110; i++) {
-      stars.push({
-        x: Math.random(),
-        y: Math.random() * 0.56,
-        r: 0.7 + Math.random() * 1.6,
+  function initTreeTwinkles() {
+    treeTwinkles.length = 0;
+    for (let i = 0; i < 32; i++) {
+      const f = (i + 0.4) / 32; // 0 top .. 1 base
+      const halfSpread = 0.015 + f * 0.105;
+      treeTwinkles.push({
+        f,
+        du: (Math.random() * 2 - 1) * halfSpread,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.8 + Math.random() * 2.2
-      });
-    }
-  }
-
-  function initTreeLights() {
-    treeLights.length = 0;
-    const count = 48;
-    for (let i = 0; i < count; i++) {
-      const t = (i + 0.5) / count; // 0 = top, 1 = bottom
-      const spiral = t * Math.PI * 8.5;
-      const spread = 0.08 + t * 0.44;
-      treeLights.push({
-        t,
-        relX: Math.sin(spiral) * spread,
-        relY: t,
-        size: 2.6 + (1 - t * 0.3) * 2.4 + (i % 4 === 0 ? 1.8 : 0),
-        colorIdx: i % 5,
-        phase: Math.random() * Math.PI * 2,
-        isBauble: i % 5 === 0
+        speed: 1.8 + Math.random() * 2.8,
+        r: 2.2 + Math.random() * 2.8
       });
     }
   }
 
   function initSnow() {
     snowFlakes.length = 0;
-    const maxFlakes = 240;
-    for (let i = 0; i < maxFlakes; i++) {
-      const layer = i < 120 ? 0 : i < 200 ? 1 : 2;
+    for (let i = 0; i < 240; i++) {
+      const layer = i < 115 ? 0 : i < 205 ? 1 : 2;
       snowFlakes.push({
         x: Math.random() * W,
         y: Math.random() * H,
         layer,
-        r: layer === 0 ? 1.1 + Math.random() * 1.0 : layer === 1 ? 2.1 + Math.random() * 1.4 : 4.2 + Math.random() * 3.4,
-        vy: layer === 0 ? 18 + Math.random() * 16 : layer === 1 ? 36 + Math.random() * 24 : 60 + Math.random() * 36,
-        vx: -10 + Math.random() * 20,
+        r: layer === 0 ? 1.0 + Math.random() * 0.9 : layer === 1 ? 1.9 + Math.random() * 1.4 : 4.5 + Math.random() * 4.5,
+        vy: layer === 0 ? 16 + Math.random() * 15 : layer === 1 ? 34 + Math.random() * 22 : 54 + Math.random() * 34,
+        vx: -12 + Math.random() * 24,
         swayPhase: Math.random() * Math.PI * 2,
-        swaySpeed: 0.8 + Math.random() * 1.4,
-        alpha: layer === 0 ? 0.35 + Math.random() * 0.25 : layer === 1 ? 0.62 + Math.random() * 0.28 : 0.22 + Math.random() * 0.22,
+        swaySpeed: 0.7 + Math.random() * 1.4,
+        alpha: layer === 0 ? 0.30 + Math.random() * 0.22 : layer === 1 ? 0.58 + Math.random() * 0.28 : 0.18 + Math.random() * 0.20,
         rot: Math.random() * Math.PI
       });
     }
   }
 
-  function spawnSparkles(x, y, count = 22, paletteOverride = null) {
-    const theme = THEMES[state.theme];
-    const colors = paletteOverride || theme.ornaments;
+  function spawnSparkles(x, y, count = 28, paletteOverride = null) {
+    const colors = paletteOverride || SCENES[state.theme].sparkleColors;
     for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-      const speed = 45 + Math.random() * 190;
+      const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.38;
+      const spd = 48 + Math.random() * 210;
       sparkles.push({
         x,
         y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 35,
-        size: 1.8 + Math.random() * 3.2,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 45,
+        size: 1.6 + Math.random() * 2.8,
         life: 0,
-        maxLife: 0.65 + Math.random() * 0.65,
+        maxLife: 0.7 + Math.random() * 0.7,
         color: colors[i % colors.length]
       });
     }
+  }
+
+  function spawnTreeCascade(scene) {
+    const tip = imageToScreen(scene.treeTip.u, scene.treeTip.v);
+    const base = imageToScreen(scene.giftCenter.u, scene.treeRect.v1);
+    for (let i = 0; i < 36; i++) {
+      const f = i / 36;
+      const spiral = f * Math.PI * 6;
+      const spread = (1 - f) * (bgDrawRect.w * 0.085);
+      const sx = base.x + (tip.x - base.x) * f + Math.sin(spiral) * spread;
+      const sy = base.y + (tip.y - base.y) * f;
+      sparkles.push({
+        x: sx,
+        y: sy,
+        vx: Math.cos(spiral) * 32,
+        vy: -30 - Math.random() * 45,
+        size: 2.0 + Math.random() * 2.2,
+        life: -f * 0.45, // staggered upward ignition
+        maxLife: 0.85,
+        color: i % 3 === 0 ? '#fde68a' : i % 3 === 1 ? '#ffffff' : '#c084fc'
+      });
+    }
+  }
+
+  // Compute smart cover rect for a 16:9 backdrop with parallax overscan & vertical framing bias
+  function computeBgRect(img, cropBiasY) {
+    const overscan = 1.05; // 5% horizontal headroom for smooth 2.5D parallax
+    const targetW = W * overscan;
+    const targetH = H * overscan;
+    const imgRatio = (img && img.naturalWidth > 0) ? img.naturalWidth / img.naturalHeight : 16 / 9;
+    const viewRatio = targetW / targetH;
+
+    let drawW, drawH;
+    if (viewRatio > imgRatio) {
+      drawW = targetW;
+      drawH = drawW / imgRatio;
+    } else {
+      drawH = targetH;
+      drawW = drawH * imgRatio;
+    }
+    const maxShiftX = (drawW - W) * 0.45;
+    const x = (W - drawW) * 0.5 + state.parallaxX * maxShiftX;
+    const y = (H - drawH) * cropBiasY;
+    return { x, y, w: drawW, h: drawH };
+  }
+
+  function imageToScreen(u, v) {
+    return {
+      x: bgDrawRect.x + u * bgDrawRect.w,
+      y: bgDrawRect.y + v * bgDrawRect.h
+    };
+  }
+
+  // Interactive Frost Condensation Canvas (finger-wipeable ice veil)
+  function seedFrostVeil() {
+    if (!frostCtx) return;
+    frostCtx.clearRect(0, 0, W, H);
+    const isLight = SCENES[state.theme].isLight;
+
+    // Soft translucent frosted glass veil, thicker near viewport borders
+    const veil = frostCtx.createRadialGradient(W * 0.5, H * 0.48, Math.min(W, H) * 0.16, W * 0.5, H * 0.5, Math.max(W, H) * 0.65);
+    veil.addColorStop(0, isLight ? 'rgba(240, 248, 255, 0.34)' : 'rgba(204, 224, 248, 0.26)');
+    veil.addColorStop(0.55, isLight ? 'rgba(226, 239, 255, 0.62)' : 'rgba(186, 214, 245, 0.48)');
+    veil.addColorStop(1, isLight ? 'rgba(210, 230, 252, 0.84)' : 'rgba(165, 200, 240, 0.72)');
+    frostCtx.fillStyle = veil;
+    frostCtx.fillRect(0, 0, W, H);
+
+    // Subtle crystalline frost grain around edges
+    for (let i = 0; i < 420; i++) {
+      const rx = Math.random() * W;
+      const ry = Math.random() * H;
+      const rad = 1.2 + Math.random() * 4.5;
+      frostCtx.fillStyle = `rgba(255, 255, 255, ${(0.08 + Math.random() * 0.16).toFixed(2)})`;
+      frostCtx.beginPath();
+      frostCtx.arc(rx, ry, rad, 0, Math.PI * 2);
+      frostCtx.fill();
+    }
+  }
+
+  function wipeFrostAt(x, y, radius = 64) {
+    if (!frostCtx || !state.frostActive) return;
+    frostCtx.save();
+    frostCtx.globalCompositeOperation = 'destination-out';
+    const g = frostCtx.createRadialGradient(x, y, radius * 0.15, x, y, radius);
+    g.addColorStop(0, 'rgba(0,0,0,0.95)');
+    g.addColorStop(0.6, 'rgba(0,0,0,0.52)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    frostCtx.fillStyle = g;
+    frostCtx.beginPath();
+    frostCtx.arc(x, y, radius, 0, Math.PI * 2);
+    frostCtx.fill();
+    frostCtx.restore();
   }
 
   function resize() {
@@ -299,14 +403,25 @@
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+    frostCanvas.width = Math.round(W * DPR);
+    frostCanvas.height = Math.round(H * DPR);
+    frostCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (state.frostActive) seedFrostVeil();
+
     if (snowFlakes.length === 0) initSnow();
   }
 
-  // Web Audio polyphonic Celesta / Music Box synthesizer (zero external audio files)
-  class ChristmasMusicBox {
+  // =========================================================================
+  // Offline Dual Audio Engine: Celesta Music Box + Cozy Hearth Fireplace
+  // =========================================================================
+  class HolidaySoundscape {
     constructor() {
       this.ctx = null;
       this.playing = false;
+      this.hearthOn = false;
+      this.hearthNodes = null;
+      this.hearthTimer = null;
       this.trackIdx = 0;
       this.noteIdx = 0;
       this.timer = null;
@@ -327,7 +442,7 @@
       return 440 * Math.pow(2, (m - 69) / 12);
     }
 
-    playChime(midi, durationSec = 0.65, gainPeak = 0.12) {
+    playChime(midi, durationSec = 0.65, gainPeak = 0.11) {
       const ac = this.ensureCtx();
       if (!ac) return;
       const now = ac.currentTime;
@@ -335,57 +450,55 @@
 
       const master = ac.createGain();
       master.gain.setValueAtTime(0.0001, now);
-      master.gain.exponentialRampToValueAtTime(gainPeak, now + 0.015);
-      master.gain.exponentialRampToValueAtTime(0.0001, now + durationSec + 0.55);
+      master.gain.exponentialRampToValueAtTime(gainPeak, now + 0.014);
+      master.gain.exponentialRampToValueAtTime(0.0001, now + durationSec + 0.65);
       master.connect(ac.destination);
 
-      // Fundamental warm bell tone
       const osc1 = ac.createOscillator();
       osc1.type = 'sine';
       osc1.frequency.setValueAtTime(freq, now);
       osc1.connect(master);
 
-      // Celesta shimmer harmonic (2x octave + subtle 3x sparkle)
       const osc2 = ac.createOscillator();
       const g2 = ac.createGain();
       osc2.type = 'triangle';
       osc2.frequency.setValueAtTime(freq * 2, now);
-      g2.gain.setValueAtTime(0.24, now);
-      g2.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      g2.gain.setValueAtTime(0.22, now);
+      g2.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
       osc2.connect(g2);
       g2.connect(master);
 
       osc1.start(now);
       osc2.start(now);
-      osc1.stop(now + durationSec + 0.6);
+      osc1.stop(now + durationSec + 0.7);
       osc2.stop(now + 0.35);
     }
 
     playWelcomeChord() {
       [72, 76, 79, 84].forEach((n, idx) => {
-        setTimeout(() => this.playChime(n, 0.5, 0.08), idx * 55);
+        setTimeout(() => this.playChime(n, 0.55, 0.075), idx * 58);
       });
     }
 
-    start() {
+    toggleMusic() {
+      if (this.playing) this.stopMusic();
+      else this.startMusic();
+    }
+
+    startMusic() {
       this.ensureCtx();
       this.playing = true;
       this.scheduleNext();
       syncMusicUi();
     }
 
-    stop() {
+    stopMusic() {
       this.playing = false;
       if (this.timer !== null) {
         clearTimeout(this.timer);
         this.timer = null;
       }
       syncMusicUi();
-    }
-
-    toggle() {
-      if (this.playing) this.stop();
-      else this.start();
     }
 
     nextTrack() {
@@ -406,34 +519,114 @@
       const durMs = Math.max(120, beats * beatMs);
 
       if (midi > 0) {
-        this.playChime(midi, (durMs / 1000) * 1.15, 0.11);
-        // Gentle bass accompaniment on downbeats
+        this.playChime(midi, (durMs / 1000) * 1.15, 0.10);
         if (this.noteIdx % 4 === 0) {
-          this.playChime(midi - 12, (durMs / 1000) * 1.6, 0.045);
+          this.playChime(midi - 12, (durMs / 1000) * 1.7, 0.042);
         }
         state.beatEnergy = 1.0;
-        const normPitch = Math.max(0, Math.min(4, Math.floor((midi - 66) / 4)));
-        state.eqLevels[normPitch] = 1.0;
-        state.eqLevels[(normPitch + 1) % 5] = Math.max(state.eqLevels[(normPitch + 1) % 5], 0.72);
+        const idx = Math.max(0, Math.min(4, Math.floor((midi - 66) / 4)));
+        state.eqLevels[idx] = 1.0;
+        state.eqLevels[(idx + 1) % 5] = Math.max(state.eqLevels[(idx + 1) % 5], 0.72);
       }
 
       this.noteIdx = (this.noteIdx + 1) % track.notes.length;
       this.timer = setTimeout(() => this.scheduleNext(), durMs);
     }
+
+    toggleHearth() {
+      if (this.hearthOn) this.stopHearth();
+      else this.startHearth();
+    }
+
+    startHearth() {
+      const ac = this.ensureCtx();
+      if (!ac || this.hearthOn) return;
+      this.hearthOn = true;
+
+      // Warm brown-noise hearth bed
+      const bufSize = ac.sampleRate * 3;
+      const buffer = ac.createBuffer(1, bufSize, ac.sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.025 * white) / 1.025;
+        lastOut = data[i];
+        data[i] *= 2.4;
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 320;
+
+      const gain = ac.createGain();
+      gain.gain.value = 0.09;
+
+      src.connect(lp);
+      lp.connect(gain);
+      gain.connect(ac.destination);
+      src.start();
+      this.hearthNodes = { src, gain };
+
+      // Organic soft wood crackles
+      const crackle = () => {
+        if (!this.hearthOn || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const popBuf = this.ctx.createBuffer(1, 220, this.ctx.sampleRate);
+        const d = popBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / 35);
+        }
+        const pop = this.ctx.createBufferSource();
+        pop.buffer = popBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1800 + Math.random() * 2200;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.03 + Math.random() * 0.05;
+        pop.connect(bp);
+        bp.connect(g);
+        g.connect(this.ctx.destination);
+        pop.start(now);
+
+        this.hearthTimer = setTimeout(crackle, 240 + Math.random() * 980);
+      };
+      crackle();
+      hearthBtn.classList.add('active');
+      syncMusicUi();
+    }
+
+    stopHearth() {
+      this.hearthOn = false;
+      if (this.hearthTimer !== null) {
+        clearTimeout(this.hearthTimer);
+        this.hearthTimer = null;
+      }
+      if (this.hearthNodes) {
+        try { this.hearthNodes.src.stop(); } catch { /* ignore */ }
+        this.hearthNodes = null;
+      }
+      hearthBtn.classList.remove('active');
+      syncMusicUi();
+    }
   }
 
-  const musicBox = new ChristmasMusicBox();
+  const audio = new HolidaySoundscape();
 
   function syncMusicUi() {
-    const track = TRACKS[musicBox.trackIdx];
-    musicPillEl.classList.toggle('playing', musicBox.playing || Boolean(state.hostNowPlaying?.playing));
-    musicPlayIcon.innerHTML = musicBox.playing
+    const track = TRACKS[audio.trackIdx];
+    const isPlaying = audio.playing || Boolean(state.hostNowPlaying?.playing);
+    musicPillEl.classList.toggle('playing', isPlaying);
+    musicPlayIcon.innerHTML = audio.playing
       ? '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'
       : '<polygon points="8,5 19,12 8,19" />';
 
-    if (musicBox.playing) {
+    if (audio.playing) {
       musicTitleEl.textContent = track.title;
-      musicSubEl.textContent = '圣诞八音盒 · 演奏中';
+      musicSubEl.textContent = audio.hearthOn ? '八音盒 · 炉火伴奏' : '圣诞八音盒';
     } else if (state.hostNowPlaying && state.hostNowPlaying.title) {
       musicTitleEl.textContent = state.hostNowPlaying.title;
       musicSubEl.textContent = state.hostNowPlaying.artist
@@ -441,11 +634,11 @@
         : '手机媒体同步';
     } else {
       musicTitleEl.textContent = track.title;
-      musicSubEl.textContent = '圣诞八音盒 · 轻触播放';
+      musicSubEl.textContent = audio.hearthOn ? '炉火白噪已开启' : '圣诞八音盒';
     }
   }
 
-  function showSimo(message, durationMs = 3600) {
+  function showSimo(message, durationMs = 3400) {
     simoTextEl.textContent = message;
     simoBubbleEl.classList.add('visible');
     if (state.simoTimer !== null) clearTimeout(state.simoTimer);
@@ -454,7 +647,6 @@
     }, durationMs);
   }
 
-  // Real-time clock & holiday status
   function updateClock() {
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
@@ -468,15 +660,13 @@
     if (month === 12 && (day === 24 || day === 25 || day === 26)) {
       holidayPillEl.textContent = day === 24 ? '平安夜快乐' : '圣诞快乐';
     } else {
-      let targetYear = now.getFullYear();
-      const target = new Date(targetYear, 11, 25);
-      if (now > target) target.setFullYear(targetYear + 1);
-      const diffDays = Math.ceil((target.getTime() - now.getTime()) / 86400000);
-      holidayPillEl.textContent = `距圣诞 ${diffDays} 天`;
+      const target = new Date(now.getFullYear(), 11, 25);
+      if (now > target) target.setFullYear(now.getFullYear() + 1);
+      const diff = Math.ceil((target.getTime() - now.getTime()) / 86400000);
+      holidayPillEl.textContent = `距圣诞 ${diff} 天`;
     }
   }
 
-  // Optional JY Cast host now-playing sync (graceful no-op when opened standalone)
   async function pollHostNowPlaying() {
     try {
       const qs = window.location.search || '';
@@ -488,165 +678,115 @@
         syncMusicUi();
       }
     } catch {
-      // Standalone preview or offline mode — silently ignore
+      // Standalone mode — ignore cleanly
     }
   }
 
   // =========================================================================
-  // Canvas Rendering Pipeline (60fps GPU-friendly 2D)
+  // Cinema-Grade Optical Compositing Pipeline (60fps)
   // =========================================================================
 
-  function drawSkyAndAurora(t, theme) {
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, H * 0.72);
-    skyGrad.addColorStop(0, theme.sky[0]);
-    skyGrad.addColorStop(0.55, theme.sky[1]);
-    skyGrad.addColorStop(1, theme.sky[2]);
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, W, H);
+  function drawBackdrop(dt) {
+    const curScene = SCENES[state.theme];
+    const curImg = images[`bg_${state.theme}`];
+    bgDrawRect = computeBgRect(curImg, curScene.cropBiasY);
 
-    // Subtle moon halo on upper left-center
-    const moonX = W * 0.22 - state.parallaxX * 14;
-    const moonY = H * 0.20;
-    const moonHalo = ctx.createRadialGradient(moonX, moonY, 6, moonX, moonY, Math.min(W, H) * 0.28);
-    moonHalo.addColorStop(0, theme.isLight ? 'rgba(255,255,255,0.72)' : 'rgba(241,245,255,0.22)');
-    moonHalo.addColorStop(0.35, theme.horizonGlow);
-    moonHalo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = moonHalo;
-    ctx.fillRect(0, 0, W, H * 0.68);
-
-    // Twinkling stars (visible in dark themes)
-    if (!theme.isLight) {
-      for (let i = 0; i < stars.length; i++) {
-        const s = stars[i];
-        const tw = 0.45 + 0.55 * Math.sin(t * s.speed + s.phase);
-        ctx.fillStyle = `rgba(248, 250, 255, ${(tw * 0.85).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(s.x * W - state.parallaxX * 10, s.y * H, s.r, 0, Math.PI * 2);
-        ctx.fill();
+    if (state.themeFade < 1 && state.prevTheme) {
+      state.themeFade = Math.min(1, state.themeFade + dt * 1.9);
+      const prevScene = SCENES[state.prevTheme];
+      const prevImg = images[`bg_${state.prevTheme}`];
+      if (prevImg && prevImg.complete && prevImg.naturalWidth > 0) {
+        const pr = computeBgRect(prevImg, prevScene.cropBiasY);
+        ctx.drawImage(prevImg, pr.x, pr.y, pr.w, pr.h);
       }
     }
 
-    // Volumetric Nordic Aurora Ribbons (double-curved feathered ribbons, zero horizontal cut lines)
+    if (curImg && curImg.complete && curImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = state.themeFade;
+      ctx.drawImage(curImg, bgDrawRect.x, bgDrawRect.y, bgDrawRect.w, bgDrawRect.h);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = curScene.isLight ? '#dce8f6' : '#080b18';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Subtle cinematic edge vignette (keeps HUD text effortlessly crisp)
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.52, Math.min(W, H) * 0.36, W * 0.5, H * 0.52, Math.max(W, H) * 0.78);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, curScene.isLight ? 'rgba(15, 23, 42, 0.12)' : 'rgba(2, 4, 12, 0.42)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawLivingTreeOpticalLayer(t, scene) {
+    const tip = imageToScreen(scene.treeTip.u, scene.treeTip.v);
+    const treeTop = imageToScreen(scene.treeTip.u, scene.treeRect.v0);
+    const treeBot = imageToScreen(scene.treeTip.u, scene.treeRect.v1);
+    const treeH = treeBot.y - treeTop.y;
+
+    // 1. Subtle animated warm micro-twinkles over the real spruce branches
     ctx.save();
-    ctx.globalCompositeOperation = theme.isLight ? 'source-over' : 'screen';
-    const bands = [
-      { color: theme.auroraA, yBase: H * 0.24, amp: 32, freq: 0.0020, speed: 0.32, halfH: H * 0.14 },
-      { color: theme.auroraB, yBase: H * 0.31, amp: 24, freq: 0.0026, speed: -0.24, halfH: H * 0.12 },
-      { color: theme.auroraC, yBase: H * 0.19, amp: 20, freq: 0.0017, speed: 0.38, halfH: H * 0.09 }
-    ];
-    const boost = 1 + state.beatEnergy * 0.3 + (state.lightShow ? 0.14 : 0);
-    for (let b = 0; b < bands.length; b++) {
-      const band = bands[b];
-      const topY = band.yBase - band.halfH - band.amp * boost;
-      const botY = band.yBase + band.halfH + band.amp * boost;
-      const grad = ctx.createLinearGradient(0, topY, 0, botY);
-      grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.28, band.color);
-      grad.addColorStop(0.55, band.color);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = grad;
+    ctx.globalCompositeOperation = scene.isLight ? 'source-over' : 'screen';
+    for (let i = 0; i < treeTwinkles.length; i++) {
+      const tw = treeTwinkles[i];
+      const waveBoost =
+        state.treeWave > 0 && Math.abs(tw.f - (1 - state.treeWave)) < 0.18
+          ? (1 - Math.abs(tw.f - (1 - state.treeWave)) / 0.18) * 1.4
+          : 0;
+      const pulse = Math.max(0, Math.sin(t * tw.speed + tw.phase));
+      const alpha = Math.min(1, (pulse * pulse * 0.65 + state.beatEnergy * 0.3 + waveBoost) * (scene.isLight ? 0.55 : 0.85));
+      if (alpha < 0.08) continue;
+
+      const sx = bgDrawRect.x + (scene.treeTip.u + tw.du) * bgDrawRect.w;
+      const sy = treeTop.y + tw.f * treeH;
+      const rad = tw.r * (2.2 + alpha * 1.8);
+      const g = ctx.createRadialGradient(sx, sy, 0.4, sx, sy, rad);
+      g.addColorStop(0, `rgba(255, 252, 232, ${alpha.toFixed(3)})`);
+      g.addColorStop(0.4, `rgba(251, 191, 36, ${(alpha * 0.45).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      const step = 48;
-      const topPts = [];
-      const botPts = [];
-      for (let x = 0; x <= W + step; x += step) {
-        const w1 =
-          Math.sin(x * band.freq + t * band.speed + b * 1.4) * band.amp * boost +
-          Math.cos(x * band.freq * 0.55 - t * 0.22) * (band.amp * 0.45);
-        const thickness = band.halfH * (0.78 + 0.24 * Math.sin(x * 0.0016 + t * 0.25 + b));
-        topPts.push([x, band.yBase + w1 - thickness]);
-        botPts.push([x, band.yBase + w1 + thickness]);
-      }
-      ctx.moveTo(topPts[0][0], topPts[0][1]);
-      for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i][0], topPts[i][1]);
-      for (let i = botPts.length - 1; i >= 0; i--) ctx.lineTo(botPts[i][0], botPts[i][1]);
-      ctx.closePath();
+      ctx.arc(sx, sy, rad, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
-  }
 
-  function drawMountainAndFloor(horizonY, theme) {
-    // Distant snow ridge
-    ctx.fillStyle = theme.ridgeFar;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    for (let x = 0; x <= W + 60; x += 60) {
-      const px = x + state.parallaxX * 18;
-      const peak =
-        Math.sin(px * 0.0024) * 34 +
-        Math.cos(px * 0.0061 + 1.1) * 18 +
-        Math.sin(px * 0.011) * 8;
-      ctx.lineTo(x, horizonY - 38 - Math.abs(peak));
-    }
-    ctx.lineTo(W, horizonY);
-    ctx.closePath();
-    ctx.fill();
+    // 2. Luminous 3D-Glass Jiyue Wing Star Topper floating precisely on the real spruce crown
+    const starSize = Math.max(18, Math.min(30, bgDrawRect.w * 0.0145));
+    const starPulse = 0.86 + 0.16 * Math.sin(t * 2.5) + state.beatEnergy * 0.25 + state.treeWave * 0.35;
 
-    // Near pine-silhouette ridge
-    ctx.fillStyle = theme.ridgeNear;
-    ctx.beginPath();
-    ctx.moveTo(0, horizonY);
-    for (let x = 0; x <= W + 24; x += 24) {
-      const px = x + state.parallaxX * 26;
-      const hill = Math.sin(px * 0.0032 + 2.2) * 16 + 14;
-      const spire = ((Math.abs(Math.floor(px / 24)) * 17) % 13) * 1.4;
-      ctx.lineTo(x, horizonY - hill - spire);
-    }
-    ctx.lineTo(W, horizonY);
-    ctx.closePath();
-    ctx.fill();
-
-    // Reflective Frozen Ice Floor
-    const floorGrad = ctx.createLinearGradient(0, horizonY, 0, H);
-    floorGrad.addColorStop(0, theme.iceTop);
-    floorGrad.addColorStop(0.55, theme.iceBot);
-    floorGrad.addColorStop(1, theme.iceBot);
-    ctx.fillStyle = floorGrad;
-    ctx.fillRect(0, horizonY, W, H - horizonY);
-
-    // Subtle horizon frost mist
-    const mistGrad = ctx.createLinearGradient(0, horizonY - 26, 0, horizonY + 42);
-    mistGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    mistGrad.addColorStop(0.5, theme.iceSheen);
-    mistGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = mistGrad;
-    ctx.fillRect(0, horizonY - 26, W, 68);
-  }
-
-  function drawJiyueStarTopper(cx, cy, size, t, theme) {
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(tip.x, tip.y - starSize * 0.15);
 
-    // Warm golden-violet radial crown halo
-    const pulse = 0.85 + 0.18 * Math.sin(t * 2.8) + state.beatEnergy * 0.25;
-    const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 2.6 * pulse);
-    halo.addColorStop(0, 'rgba(255, 250, 220, 0.95)');
-    halo.addColorStop(0.32, 'rgba(250, 204, 21, 0.45)');
-    halo.addColorStop(0.68, theme.isLight ? 'rgba(107, 33, 217, 0.16)' : 'rgba(168, 85, 247, 0.28)');
-    halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo;
+    // Anamorphic horizontal golden-violet lens flare
+    const flareW = starSize * 5.2 * starPulse;
+    const hFlare = ctx.createLinearGradient(-flareW, 0, flareW, 0);
+    hFlare.addColorStop(0, 'rgba(255, 240, 190, 0)');
+    hFlare.addColorStop(0.35, 'rgba(251, 191, 36, 0.26)');
+    hFlare.addColorStop(0.5, 'rgba(255, 253, 240, 0.92)');
+    hFlare.addColorStop(0.65, 'rgba(192, 132, 252, 0.26)');
+    hFlare.addColorStop(1, 'rgba(192, 132, 252, 0)');
+    ctx.fillStyle = hFlare;
+    ctx.fillRect(-flareW, -1.6, flareW * 2, 3.2);
+
+    // Soft radial starlight aura
+    const aura = ctx.createRadialGradient(0, 0, 1, 0, 0, starSize * 2.8 * starPulse);
+    aura.addColorStop(0, 'rgba(255, 252, 235, 0.96)');
+    aura.addColorStop(0.28, 'rgba(251, 191, 36, 0.46)');
+    aura.addColorStop(0.62, scene.isLight ? 'rgba(107, 33, 217, 0.12)' : 'rgba(168, 85, 247, 0.24)');
+    aura.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, size * 2.6 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, starSize * 2.8 * starPulse, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4-point crisp star flare
-    ctx.strokeStyle = 'rgba(255, 248, 220, 0.85)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-size * 1.45, 0);
-    ctx.lineTo(size * 1.45, 0);
-    ctx.moveTo(0, -size * 1.45);
-    ctx.lineTo(0, size * 1.45);
-    ctx.stroke();
+    // Brushed-gold Jiyue V-Wing Crest
+    ctx.globalCompositeOperation = 'source-over';
+    const sc = (starSize * 1.45) / 600;
+    ctx.scale(sc, sc);
+    ctx.translate(-512, -556);
 
-    // Authentic Jiyue Wing Emblem Silhouette as Star Topper
-    const s = (size * 1.4) / 600;
-    ctx.scale(s, s);
-    ctx.translate(-512, -550);
-
-    // Top optical arc
-    ctx.strokeStyle = '#fde68a';
+    ctx.strokeStyle = 'rgba(254, 243, 199, 0.92)';
     ctx.lineWidth = 34;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -654,11 +794,10 @@
     ctx.quadraticCurveTo(512, 248, 652, 338);
     ctx.stroke();
 
-    // Jiyue V-Wing
     const wingGrad = ctx.createLinearGradient(220, 440, 800, 740);
     wingGrad.addColorStop(0, '#fffbeb');
-    wingGrad.addColorStop(0.5, '#fde047');
-    wingGrad.addColorStop(1, '#f59e0b');
+    wingGrad.addColorStop(0.45, '#fde047');
+    wingGrad.addColorStop(1, '#d97706');
     ctx.fillStyle = wingGrad;
     ctx.beginPath();
     ctx.moveTo(216, 446);
@@ -678,199 +817,97 @@
     ctx.beginPath();
     ctx.arc(512, 456, 28, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.restore();
-  }
-
-  function drawChristmasTree(horizonY, t, theme) {
-    const cx = W * 0.77 + state.parallaxX * 36;
-    const baseY = horizonY + H * 0.085;
-    const treeH = Math.min(H * 0.56, W * 0.28);
-    const treeW = treeH * 0.62;
-    const topY = baseY - treeH;
-
-    treeAnchor = { x: cx, y: topY, h: treeH, w: treeW };
-
-    // Soft tree reflection on frozen ice
-    ctx.save();
-    ctx.globalAlpha = theme.isLight ? 0.18 : 0.26;
-    const refGrad = ctx.createLinearGradient(cx, baseY, cx, baseY + treeH * 0.45);
-    refGrad.addColorStop(0, theme.treeMid);
-    refGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = refGrad;
-    ctx.beginPath();
-    ctx.moveTo(cx - treeW * 0.48, baseY + 6);
-    ctx.lineTo(cx + treeW * 0.48, baseY + 6);
-    ctx.lineTo(cx, baseY + treeH * 0.42);
-    ctx.closePath();
-    ctx.fill();
     ctx.restore();
 
-    // Soft feathered warm tree pool light on snow (zero hard oval rim)
-    ctx.save();
-    ctx.translate(cx, baseY + 12);
-    ctx.scale(1, 0.28);
-    const poolR = treeW * 1.15;
-    const pool = ctx.createRadialGradient(0, 0, 8, 0, 0, poolR);
-    pool.addColorStop(0, theme.isLight ? 'rgba(250, 204, 21, 0.22)' : 'rgba(250, 204, 21, 0.24)');
-    pool.addColorStop(0.32, theme.isLight ? 'rgba(139, 92, 246, 0.14)' : 'rgba(139, 92, 246, 0.24)');
-    pool.addColorStop(0.68, theme.isLight ? 'rgba(139, 92, 246, 0.04)' : 'rgba(139, 92, 246, 0.07)');
-    pool.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = pool;
-    ctx.beginPath();
-    ctx.arc(0, 0, poolR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Sculpted Trunk
-    ctx.fillStyle = '#3b2416';
-    ctx.fillRect(cx - treeW * 0.065, baseY - treeH * 0.08, treeW * 0.13, treeH * 0.11);
-
-    // 6 Volumetric Evergreen Tiers with snow-dusted bough tips
-    const tiers = 6;
-    for (let i = 0; i < tiers; i++) {
-      const f0 = i / tiers;
-      const f1 = (i + 1.35) / tiers;
-      const yTop = topY + f0 * treeH * 0.82;
-      const yBot = topY + Math.min(1, f1) * treeH * 0.92;
-      const halfW = treeW * (0.14 + f0 * 0.39);
-
-      const boughGrad = ctx.createLinearGradient(cx - halfW, yTop, cx + halfW, yBot);
-      boughGrad.addColorStop(0, theme.treeDark);
-      boughGrad.addColorStop(0.55, theme.treeMid);
-      boughGrad.addColorStop(1, theme.treeLit);
-
-      ctx.fillStyle = boughGrad;
+    // 3. Whisper-subtle breathing starlight cue over real gift boxes (hidden in Pure Mode)
+    if (!state.pureMode) {
+      const gc = imageToScreen(scene.giftCenter.u, scene.giftCenter.v);
+      const ringPhase = (t * 0.55) % 1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.strokeStyle = scene.isLight
+        ? `rgba(200, 30, 58, ${((1 - ringPhase) * 0.42).toFixed(3)})`
+        : `rgba(253, 224, 71, ${((1 - ringPhase) * 0.48).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(cx, yTop);
-      ctx.quadraticCurveTo(cx - halfW * 0.52, (yTop + yBot) * 0.54, cx - halfW, yBot);
-      // Scalloped pine edge
-      const lobes = 4 + i;
-      for (let k = 0; k < lobes; k++) {
-        const lx1 = cx - halfW + ((k + 0.5) / lobes) * (halfW * 2);
-        const lx2 = cx - halfW + ((k + 1) / lobes) * (halfW * 2);
-        ctx.quadraticCurveTo(lx1, yBot + 10 + (k % 2) * 4, lx2, yBot);
-      }
-      ctx.quadraticCurveTo(cx + halfW * 0.52, (yTop + yBot) * 0.54, cx, yTop);
-      ctx.closePath();
-      ctx.fill();
-
-      // Delicate snow dusting along upper scalloped tips
-      ctx.strokeStyle = theme.isLight ? 'rgba(255,255,255,0.85)' : 'rgba(226, 232, 240, 0.42)';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(cx - halfW * 0.86, yBot - 2);
-      ctx.quadraticCurveTo(cx, yBot + 9, cx + halfW * 0.86, yBot - 2);
+      ctx.arc(gc.x, gc.y, 10 + ringPhase * 26, 0, Math.PI * 2);
       ctx.stroke();
+
+      ctx.fillStyle = scene.isLight ? 'rgba(200, 30, 58, 0.72)' : 'rgba(254, 240, 138, 0.85)';
+      ctx.beginPath();
+      ctx.arc(gc.x, gc.y, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
-    // Golden Silk Ribbon Spiral Garland
-    ctx.save();
-    ctx.strokeStyle = theme.isLight ? 'rgba(217, 119, 6, 0.55)' : 'rgba(253, 224, 71, 0.42)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    for (let step = 0; step <= 80; step++) {
-      const f = step / 80;
-      const ang = f * Math.PI * 5.2;
-      const gx = cx + Math.sin(ang) * treeW * (0.05 + f * 0.41);
-      const gy = topY + f * treeH * 0.88 + Math.cos(ang) * 5;
-      if (step === 0) ctx.moveTo(gx, gy);
-      else ctx.lineTo(gx, gy);
-    }
-    ctx.stroke();
     ctx.restore();
-
-    // Twinkling Fairy Lights & Metallic Baubles
-    for (let i = 0; i < treeLights.length; i++) {
-      const l = treeLights[i];
-      const lx = cx + l.relX * treeW;
-      const ly = topY + 14 + l.relY * (treeH * 0.86);
-      const color = theme.ornaments[l.colorIdx % theme.ornaments.length];
-
-      // Interactive cascade wave from bottom to top
-      let waveGlow = 0;
-      if (state.treeWave > 0) {
-        const wavePos = 1 - state.treeWave; // travels 1 -> 0
-        const dist = Math.abs(l.relY - wavePos);
-        if (dist < 0.16) waveGlow = (1 - dist / 0.16) * 1.4;
-      }
-
-      const twinkle = 0.5 + 0.5 * Math.sin(t * (state.lightShow ? 4.2 : 2.1) + l.phase);
-      const intensity = Math.min(1.6, 0.55 + twinkle * 0.55 + state.beatEnergy * 0.35 + waveGlow);
-
-      // Bokeh halo
-      const rad = l.size * (2.6 + intensity * 1.4);
-      const g = ctx.createRadialGradient(lx, ly, 0.5, lx, ly, rad);
-      g.addColorStop(0, color);
-      g.addColorStop(0.45, color + '55');
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(lx, ly, rad, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Core bulb / glossy ornament
-      ctx.fillStyle = l.isBauble ? color : '#fffbeb';
-      ctx.beginPath();
-      ctx.arc(lx, ly, l.isBauble ? l.size * 1.15 : l.size * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (l.isBauble) {
-        ctx.fillStyle = 'rgba(255,255,255,0.75)';
-        ctx.beginPath();
-        ctx.arc(lx - l.size * 0.35, ly - l.size * 0.35, l.size * 0.32, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Jiyue Signature Wing Star Topper at crown
-    drawJiyueStarTopper(cx, topY - 4, Math.max(18, treeW * 0.088), t, theme);
   }
 
-  function drawJiyueHeroVehicle(horizonY, t, theme) {
+  function drawJiyueHeroVehicle(t, scene) {
+    activeBeamPolys = [];
     const spec = CAR_SPECS[state.car];
-    const img = images[state.car];
+    const img = images[`car_${state.car}`];
     if (!img || !img.complete || img.naturalWidth <= 0) return;
 
-    const targetW = Math.min(W * spec.scale, H * 0.96);
+    const anchor = imageToScreen(scene.carAnchor.u, scene.carAnchor.v);
+    const drawW = Math.min(bgDrawRect.w * spec.scaleW, H * 0.94);
     const aspect = img.naturalHeight / img.naturalWidth;
-    const drawW = targetW;
     const drawH = drawW * aspect;
+    const x = anchor.x - drawW * 0.5;
+    const y = anchor.y - drawH;
+    carScreenRect = { x, y, w: drawW, h: drawH };
 
-    const cx = W * 0.38 + state.parallaxX * 48;
-    const baseY = horizonY + H * (0.145 + spec.yOffset);
-    const x = cx - drawW * 0.5;
-    const y = baseY - drawH;
-    carRect = { x, y, w: drawW, h: drawH };
-
-    // 1. Soft Feathered Festive Underglow (true elliptical radial fade, zero cylindrical edge)
-    const showPulse = state.lightShow
-      ? 0.72 + 0.28 * Math.sin(t * 2.4) + state.beatEnergy * 0.32
-      : 0.55;
-    ctx.save();
-    ctx.translate(cx, baseY - drawH * 0.04);
-    ctx.scale(1, 0.28);
-    ctx.globalAlpha = Math.min(1, showPulse + state.carFlashPulse * 0.45);
-    const underR = drawW * 0.66;
-    const underGrad = ctx.createRadialGradient(0, 0, drawW * 0.06, 0, 0, underR);
-    underGrad.addColorStop(0, theme.underglowA);
-    underGrad.addColorStop(0.42, theme.underglowB);
-    underGrad.addColorStop(0.75, theme.isLight ? 'rgba(107, 33, 217, 0.04)' : 'rgba(168, 85, 247, 0.06)');
-    underGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = underGrad;
-    ctx.beginPath();
-    ctx.arc(0, 0, underR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // 2. Smooth Alpha-Masked Frosted Ice Mirror Reflection (zero rectangular cutout artifacts)
     const targetXray = state.xray && state.car === '07' ? 1 : 0;
     state.xrayAlpha += (targetXray - state.xrayAlpha) * 0.1;
 
-    const rw = Math.max(1, Math.round(drawW));
-    const rh = Math.max(1, Math.round(drawH * 0.42));
-    if (reflCtx && rw > 4 && rh > 4) {
+    // 1. Subtle Ambient Festive Ice Reflection & Underglow (feathered elliptical glow)
+    const glowPulse = state.lightShow
+      ? 0.72 + 0.24 * Math.sin(t * 2.3) + state.beatEnergy * 0.25
+      : 0.55;
+    ctx.save();
+    ctx.translate(anchor.x, anchor.y - drawH * 0.04);
+    ctx.scale(1, 0.24);
+    ctx.globalAlpha = Math.min(1, glowPulse + state.carFlashPulse * 0.4);
+    const ugR = drawW * 0.62;
+    const ug = ctx.createRadialGradient(0, 0, drawW * 0.06, 0, 0, ugR);
+    ug.addColorStop(0, scene.underglowA);
+    ug.addColorStop(0.45, scene.underglowB);
+    ug.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = ug;
+    ctx.beginPath();
+    ctx.arc(0, 0, ugR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 2. Environmentally Color-Graded Vehicle Buffer (integrates naturally into night/aurora/day lighting)
+    const cw = Math.max(1, Math.round(drawW));
+    const ch = Math.max(1, Math.round(drawH));
+    if (carCompCtx && cw > 4 && ch > 4) {
+      if (carCompCanvas.width !== cw || carCompCanvas.height !== ch) {
+        carCompCanvas.width = cw;
+        carCompCanvas.height = ch;
+      }
+      carCompCtx.clearRect(0, 0, cw, ch);
+      carCompCtx.drawImage(img, 0, 0, cw, ch);
+
+      // Apply skylight environmental tint & warm right-side Christmas tree bounce light strictly inside car silhouette
+      carCompCtx.save();
+      carCompCtx.globalCompositeOperation = 'source-atop';
+      carCompCtx.fillStyle = scene.envTint;
+      carCompCtx.fillRect(0, 0, cw, ch);
+
+      const treeBounce = carCompCtx.createLinearGradient(cw * 0.42, 0, cw, ch * 0.6);
+      treeBounce.addColorStop(0, 'rgba(0,0,0,0)');
+      treeBounce.addColorStop(1, scene.rimWarm);
+      carCompCtx.fillStyle = treeBounce;
+      carCompCtx.fillRect(0, 0, cw, ch);
+      carCompCtx.restore();
+    }
+
+    // 3. Alpha-Masked Frozen-Lake Mirror Reflection (zero rectangular cutoff)
+    const rw = cw;
+    const rh = Math.max(1, Math.round(ch * 0.44));
+    if (reflCtx && rw > 4 && rh > 4 && 1 - state.xrayAlpha > 0.05) {
       if (reflCanvas.width !== rw || reflCanvas.height !== rh) {
         reflCanvas.width = rw;
         reflCanvas.height = rh;
@@ -878,70 +915,130 @@
       reflCtx.clearRect(0, 0, rw, rh);
       reflCtx.save();
       reflCtx.translate(0, rh);
-      reflCtx.scale(1, -0.42);
-      reflCtx.globalAlpha = 1;
-      reflCtx.drawImage(img, 0, -drawH * 0.08, rw, drawH);
+      reflCtx.scale(1, -0.44);
+      reflCtx.drawImage(carCompCanvas, 0, -ch * 0.06, rw, ch);
       reflCtx.restore();
 
       reflCtx.globalCompositeOperation = 'destination-in';
-      const alphaGrad = reflCtx.createLinearGradient(0, 0, 0, rh);
-      alphaGrad.addColorStop(0, `rgba(255,255,255,${theme.isLight ? 0.16 : 0.24})`);
-      alphaGrad.addColorStop(0.55, `rgba(255,255,255,${theme.isLight ? 0.04 : 0.07})`);
-      alphaGrad.addColorStop(1, 'rgba(255,255,255,0)');
-      reflCtx.fillStyle = alphaGrad;
+      const fade = reflCtx.createLinearGradient(0, 0, 0, rh);
+      fade.addColorStop(0, `rgba(255,255,255,${scene.isLight ? 0.22 : 0.30})`);
+      fade.addColorStop(0.5, `rgba(255,255,255,${scene.isLight ? 0.06 : 0.09})`);
+      fade.addColorStop(1, 'rgba(255,255,255,0)');
+      reflCtx.fillStyle = fade;
       reflCtx.fillRect(0, 0, rw, rh);
       reflCtx.globalCompositeOperation = 'source-over';
 
       ctx.save();
-      ctx.globalAlpha = 1 - state.xrayAlpha * 0.7;
-      ctx.drawImage(reflCanvas, x, baseY - drawH * 0.08, drawW, drawH * 0.42);
+      ctx.globalAlpha = 1 - state.xrayAlpha;
+      ctx.drawImage(reflCanvas, x, anchor.y - drawH * 0.08, drawW, drawH * 0.44);
       ctx.restore();
     }
 
-    // 3. Soft Ground Contact Shadow (feathered oval)
+    // 4. Dual-Layer Photorealistic Ground & Tire-Contact Ambient Occlusion Shadow
+    // 4a. Soft chassis diffuse shadow
     ctx.save();
-    ctx.translate(cx, baseY - drawH * 0.075);
-    ctx.scale(1, 0.22);
-    const shR = drawW * 0.46;
-    const shadowGrad = ctx.createRadialGradient(0, 0, drawW * 0.08, 0, 0, shR);
-    shadowGrad.addColorStop(0, theme.isLight ? 'rgba(15, 23, 42, 0.30)' : 'rgba(0, 0, 0, 0.66)');
-    shadowGrad.addColorStop(0.65, theme.isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(0, 0, 0, 0.22)');
-    shadowGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = shadowGrad;
+    ctx.translate(anchor.x, anchor.y - drawH * 0.08);
+    ctx.scale(1, 0.21);
+    const shR = drawW * 0.47;
+    const shGrad = ctx.createRadialGradient(0, 0, drawW * 0.08, 0, 0, shR);
+    shGrad.addColorStop(0, scene.isLight ? 'rgba(15, 28, 52, 0.38)' : 'rgba(0, 2, 10, 0.78)');
+    shGrad.addColorStop(0.58, scene.isLight ? 'rgba(15, 28, 52, 0.14)' : 'rgba(0, 2, 10, 0.32)');
+    shGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
     ctx.arc(0, 0, shR, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // 4. Crisp Official Jiyue Vehicle Studio Render (smoothly cross-dissolves into clean X-Ray side showcase when active)
-    if (1 - state.xrayAlpha > 0.01) {
+    // 4b. Tight dark tire-contact AO & angled rocker-panel shadow directly beneath front & rear wheels
+    if (1 - state.xrayAlpha > 0.05) {
       ctx.save();
       ctx.globalAlpha = 1 - state.xrayAlpha;
-      ctx.drawImage(img, x, y, drawW, drawH);
+      const wfX = x + spec.wheelFront.x * drawW;
+      const wfY = y + spec.wheelFront.y * drawH;
+      const wrX = x + spec.wheelRear.x * drawW;
+      const wrY = y + spec.wheelRear.y * drawH;
+      const midX = (wfX + wrX) * 0.5;
+      const midY = (wfY + wrY) * 0.5;
+      const angle = Math.atan2(wrY - wfY, wrX - wfX);
+      const wheelbase = Math.hypot(wrX - wfX, wrY - wfY);
+
+      // Angled underbody shadow aligned to exact wheelbase perspective
+      ctx.save();
+      ctx.translate(midX, midY + drawH * 0.015);
+      ctx.rotate(angle);
+      ctx.scale(1, 0.16);
+      const bodyAo = ctx.createRadialGradient(0, 0, wheelbase * 0.12, 0, 0, wheelbase * 0.66);
+      bodyAo.addColorStop(0, scene.isLight ? 'rgba(12, 22, 42, 0.46)' : 'rgba(0, 2, 10, 0.84)');
+      bodyAo.addColorStop(0.65, scene.isLight ? 'rgba(12, 22, 42, 0.16)' : 'rgba(0, 2, 10, 0.34)');
+      bodyAo.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bodyAo;
+      ctx.beginPath();
+      ctx.arc(0, 0, wheelbase * 0.66, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      [
+        { wx: wfX, wy: wfY },
+        { wx: wrX, wy: wrY }
+      ].forEach(({ wx, wy }) => {
+        ctx.save();
+        ctx.translate(wx, wy + drawH * 0.018);
+        ctx.scale(1, 0.24);
+        const wGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, drawW * 0.14);
+        wGrad.addColorStop(0, scene.isLight ? 'rgba(10, 20, 40, 0.60)' : 'rgba(0, 0, 0, 0.92)');
+        wGrad.addColorStop(0.55, scene.isLight ? 'rgba(10, 20, 40, 0.20)' : 'rgba(0, 0, 0, 0.40)');
+        wGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = wGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, drawW * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
       ctx.restore();
     }
 
-    // 5. Jiyue 07 X-Ray Christmas Energy Showcase (clean standalone side-profile chassis without double-wheel ghosting)
-    if (state.xrayAlpha > 0.01 && images.xray07 && images.xray07.complete && images.xray07.naturalWidth > 0) {
-      const xrAspect = images.xray07.naturalHeight / images.xray07.naturalWidth;
+    // 5. Draw Environmentally Integrated Jiyue Hero Vehicle
+    if (1 - state.xrayAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = 1 - state.xrayAlpha;
+      ctx.drawImage(carCompCanvas, x, y, drawW, drawH);
+      ctx.restore();
+    }
+
+    // 6. Clean Standalone Jiyue 07 X-Ray Energy View
+    if (state.xrayAlpha > 0.01 && images.xray_07 && images.xray_07.complete && images.xray_07.naturalWidth > 0) {
+      const xrAspect = images.xray_07.naturalHeight / images.xray_07.naturalWidth;
       const xrW = drawW * 1.06;
       const xrH = xrW * xrAspect;
-      const xrX = cx - xrW * 0.5;
-      const xrY = baseY - xrH - drawH * 0.04;
+      const xrX = anchor.x - xrW * 0.5;
+      const xrY = anchor.y - xrH - drawH * 0.05;
 
       ctx.save();
       ctx.globalAlpha = state.xrayAlpha;
-      // In dark themes invert-screen / crisp luminous glow; in light theme clean technical illustration
-      if (!theme.isLight) {
+      // Subtle wheel contact shadows under X-Ray side profile
+      [0.245, 0.765].forEach((ux) => {
+        ctx.save();
+        ctx.translate(xrX + xrW * ux, xrY + xrH * 0.93);
+        ctx.scale(1, 0.22);
+        const xw = ctx.createRadialGradient(0, 0, 2, 0, 0, xrW * 0.12);
+        xw.addColorStop(0, scene.isLight ? 'rgba(12, 22, 42, 0.36)' : 'rgba(0, 0, 0, 0.72)');
+        xw.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = xw;
+        ctx.beginPath();
+        ctx.arc(0, 0, xrW * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      if (!scene.isLight) {
         ctx.filter = 'invert(1) brightness(1.08) contrast(1.12)';
         ctx.globalCompositeOperation = 'screen';
       } else {
         ctx.globalCompositeOperation = 'multiply';
       }
-      ctx.drawImage(images.xray07, xrX, xrY, xrW, xrH);
+      ctx.drawImage(images.xray_07, xrX, xrY, xrW, xrH);
       ctx.filter = 'none';
 
-      // Animated Christmas Gold + Jiyue Violet Energy Pulse flowing across the battery pack
       const scanPos = (t * 0.42) % 1;
       const packLeft = xrX + xrW * 0.28;
       const packRight = xrX + xrW * 0.72;
@@ -951,68 +1048,72 @@
       ctx.globalCompositeOperation = 'screen';
       const packBar = ctx.createLinearGradient(packLeft, packY, packRight, packY);
       packBar.addColorStop(0, 'rgba(168, 85, 247, 0.22)');
-      packBar.addColorStop(Math.max(0.05, scanPos - 0.14), 'rgba(168, 85, 247, 0.35)');
-      packBar.addColorStop(scanPos, 'rgba(253, 224, 71, 0.92)');
-      packBar.addColorStop(Math.min(0.95, scanPos + 0.14), 'rgba(244, 63, 94, 0.42)');
+      packBar.addColorStop(Math.max(0.05, scanPos - 0.14), 'rgba(168, 85, 247, 0.36)');
+      packBar.addColorStop(scanPos, 'rgba(253, 224, 71, 0.94)');
+      packBar.addColorStop(Math.min(0.95, scanPos + 0.14), 'rgba(244, 63, 94, 0.44)');
       packBar.addColorStop(1, 'rgba(168, 85, 247, 0.22)');
       ctx.fillStyle = packBar;
       ctx.beginPath();
       ctx.roundRect(packLeft, packY - xrH * 0.075, packRight - packLeft, xrH * 0.14, 12);
       ctx.fill();
 
-      const energyGlow = ctx.createRadialGradient(scanX, packY, 4, scanX, packY, xrW * 0.18);
-      energyGlow.addColorStop(0, 'rgba(253, 224, 71, 0.78)');
-      energyGlow.addColorStop(0.45, 'rgba(168, 85, 247, 0.42)');
-      energyGlow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = energyGlow;
+      const eGlow = ctx.createRadialGradient(scanX, packY, 4, scanX, packY, xrW * 0.18);
+      eGlow.addColorStop(0, 'rgba(253, 224, 71, 0.80)');
+      eGlow.addColorStop(0.45, 'rgba(168, 85, 247, 0.42)');
+      eGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = eGlow;
       ctx.beginPath();
       ctx.ellipse(scanX, packY, xrW * 0.18, xrH * 0.15, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 6. Interactive Jiyue AI Pixel Headlights & Through-Line DRL Beams (fades cleanly during X-Ray view)
+    // 7. Volumetric AI Pixel Headlights + DRL Shimmer (also registers beam cones to illuminate falling snow!)
     if (1 - state.xrayAlpha > 0.05) {
-      const lightIntensity =
-        (state.lightShow ? 0.85 + 0.32 * Math.sin(t * 3.1) : 0.52) +
+      const intensity =
+        (state.lightShow ? 0.82 + 0.28 * Math.sin(t * 3.0) : 0.48) +
         state.carFlashPulse * 0.95 +
         state.beatEnergy * 0.35;
-      const clampedI = Math.min(1.6, lightIntensity);
+      const clampedI = Math.min(1.55, intensity);
+      const [br, bg, bb] = scene.beamRgb;
+      const [tr, tg, tb] = scene.beamTintRgb;
 
       ctx.save();
       ctx.globalAlpha = 1 - state.xrayAlpha;
-      ctx.globalCompositeOperation = theme.isLight ? 'source-over' : 'screen';
-      const [br, bg, bb] = theme.beamColor;
+      ctx.globalCompositeOperation = scene.isLight ? 'source-over' : 'screen';
 
       for (let i = 0; i < spec.headlights.length; i++) {
         const hl = spec.headlights[i];
         const hx = x + hl.x * drawW;
         const hy = y + hl.y * drawH;
-        const beamLen = drawW * (0.46 + clampedI * 0.16);
+        const beamLen = drawW * (0.48 + clampedI * 0.15);
         const endX = hx + hl.dirX * beamLen;
         const endY = hy + hl.dirY * beamLen;
         const spreadPx = beamLen * hl.spread;
 
-        // Volumetric headlight cone
-        const coneGrad = ctx.createLinearGradient(hx, hy, endX, endY);
-        const coneAlpha = (theme.isLight ? 0.16 : 0.38) * Math.min(1.25, clampedI);
-        coneGrad.addColorStop(0, `rgba(${br},${bg},${bb},${coneAlpha.toFixed(3)})`);
-        coneGrad.addColorStop(0.45, `rgba(192,132,252,${(coneAlpha * 0.48).toFixed(3)})`);
-        coneGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        const p1 = { x: endX - hl.dirY * spreadPx, y: endY + hl.dirX * spreadPx * 0.50 };
+        const p2 = { x: endX + hl.dirY * spreadPx * 0.35, y: endY - hl.dirX * spreadPx * 0.30 };
+        activeBeamPolys.push({ hx, hy, endX, endY, beamLen });
 
-        ctx.fillStyle = coneGrad;
+        const cone = ctx.createLinearGradient(hx, hy, endX, endY);
+        const alpha = (scene.isLight ? 0.14 : 0.34) * Math.min(1.2, clampedI);
+        cone.addColorStop(0, `rgba(${br},${bg},${bb},${alpha.toFixed(3)})`);
+        cone.addColorStop(0.45, `rgba(${tr},${tg},${tb},${(alpha * 0.40).toFixed(3)})`);
+        cone.addColorStop(1, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = cone;
         ctx.beginPath();
         ctx.moveTo(hx, hy);
-        ctx.lineTo(endX - hl.dirY * spreadPx, endY + hl.dirX * spreadPx * 0.52);
-        ctx.lineTo(endX + hl.dirY * spreadPx * 0.38, endY - hl.dirX * spreadPx * 0.32);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
         ctx.closePath();
         ctx.fill();
 
-        // Crisp headlight pixel star hotspot
-        const flareR = 18 + clampedI * 18;
+        // Crisp anamorphic headlight pixel hotspot
+        const flareR = 16 + clampedI * 15;
         const flare = ctx.createRadialGradient(hx, hy, 1, hx, hy, flareR);
-        flare.addColorStop(0, `rgba(255,255,255,${Math.min(1, 0.92 * clampedI).toFixed(3)})`);
-        flare.addColorStop(0.32, `rgba(216,180,254,${Math.min(0.9, 0.55 * clampedI).toFixed(3)})`);
+        flare.addColorStop(0, `rgba(255,255,255,${Math.min(1, 0.94 * clampedI).toFixed(3)})`);
+        flare.addColorStop(0.32, `rgba(${tr},${tg},${tb},${Math.min(0.8, 0.45 * clampedI).toFixed(3)})`);
         flare.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = flare;
         ctx.beginPath();
@@ -1020,20 +1121,20 @@
         ctx.fill();
       }
 
-      // Sweeping Jiyue Front DRL Lightbar Shimmer
+      // Sweeping Jiyue Front DRL Lightbar
       if (spec.drl.length >= 2) {
-        const sweep = (Math.sin(t * 2.6) + 1) * 0.5;
+        const sweep = (Math.sin(t * 2.5) + 1) * 0.5;
         const p0 = { x: x + spec.drl[0].x * drawW, y: y + spec.drl[0].y * drawH };
         const p1 = { x: x + spec.drl[1].x * drawW, y: y + spec.drl[1].y * drawH };
         const p2 = { x: x + spec.drl[2].x * drawW, y: y + spec.drl[2].y * drawH };
 
         const drlGrad = ctx.createLinearGradient(p0.x, p0.y, p2.x, p2.y);
-        drlGrad.addColorStop(0, 'rgba(255,255,255,0.34)');
-        drlGrad.addColorStop(Math.max(0.08, Math.min(0.92, sweep)), 'rgba(255,255,255,1)');
-        drlGrad.addColorStop(1, 'rgba(192,132,252,0.38)');
+        drlGrad.addColorStop(0, 'rgba(255,255,255,0.28)');
+        drlGrad.addColorStop(Math.max(0.08, Math.min(0.92, sweep)), 'rgba(255,255,255,0.98)');
+        drlGrad.addColorStop(1, `rgba(${tr},${tg},${tb},0.35)`);
 
         ctx.strokeStyle = drlGrad;
-        ctx.lineWidth = 3.4;
+        ctx.lineWidth = 3.0;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(p0.x, p0.y);
@@ -1044,63 +1145,76 @@
     }
   }
 
-  function drawSnowAndSparkles(dt, t, theme) {
-    const activeCounts = [75, 160, 240];
-    const limit = activeCounts[state.snowLevel] || 160;
-    const speedMult = state.snowLevel === 2 ? 1.55 : state.snowLevel === 0 ? 0.72 : 1.0;
+  // Checks if a falling snowflake is physically inside the Jiyue headlight illumination cone
+  function isInHeadlightBeam(px, py) {
+    for (let i = 0; i < activeBeamPolys.length; i++) {
+      const b = activeBeamPolys[i];
+      if (px > b.hx + 10 || px < b.endX - 30) continue;
+      const t = (b.hx - px) / Math.max(1, b.hx - b.endX);
+      if (t < 0 || t > 1) continue;
+      const centerY = b.hy + (b.endY - b.hy) * t;
+      const halfSpan = 22 + t * 92;
+      if (Math.abs(py - centerY) < halfSpan) return true;
+    }
+    return false;
+  }
 
-    ctx.fillStyle = theme.snowTint;
+  function drawSnowAndSparkles(dt, t, scene) {
+    const counts = [75, 165, 240];
+    const limit = counts[state.snowLevel] || 165;
+    const speedMult = state.snowLevel === 2 ? 1.52 : state.snowLevel === 0 ? 0.72 : 1.0;
+
     for (let i = 0; i < limit; i++) {
       const f = snowFlakes[i];
       f.y += f.vy * speedMult * dt;
       f.x += (f.vx + Math.sin(t * f.swaySpeed + f.swayPhase) * 18 + state.windBoost) * dt;
-      f.rot += dt * 0.6;
+      f.rot += dt * 0.55;
 
-      if (f.y > H + 12) {
-        f.y = -12;
+      if (f.y > H + 16) {
+        f.y = -16;
         f.x = Math.random() * W;
       }
-      if (f.x < -16) f.x = W + 14;
-      if (f.x > W + 16) f.x = -14;
+      if (f.x < -20) f.x = W + 16;
+      if (f.x > W + 20) f.x = -16;
 
-      ctx.globalAlpha = theme.isLight ? Math.min(0.95, f.alpha * 1.15) : f.alpha;
+      const lit = !scene.isLight && f.layer > 0 && isInHeadlightBeam(f.x, f.y);
+      const alpha = lit ? Math.min(1, f.alpha + 0.42) : f.alpha;
 
-      if (f.layer === 1 && f.r > 2.8) {
-        // Crisp 6-spoke crystal snowflake
-        ctx.save();
-        ctx.translate(f.x, f.y);
-        ctx.rotate(f.rot);
-        ctx.strokeStyle = theme.snowTint;
-        ctx.lineWidth = 1.1;
-        for (let a = 0; a < 3; a++) {
-          ctx.beginPath();
-          ctx.moveTo(-f.r, 0);
-          ctx.lineTo(f.r, 0);
-          ctx.stroke();
-          ctx.rotate(Math.PI / 3);
-        }
-        ctx.restore();
-      } else {
+      if (f.layer === 2) {
+        // Soft cinematic foreground lens-bokeh snow orb
+        const g = ctx.createRadialGradient(f.x, f.y, 0.5, f.x, f.y, f.r);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(alpha * 0.85).toFixed(3)})`);
+        g.addColorStop(0.55, `rgba(240, 246, 255, ${(alpha * 0.38).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = lit ? '#fffdf5' : scene.snowColor;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, lit ? f.r * 1.35 : f.r, 0, Math.PI * 2);
         ctx.fill();
       }
     }
     ctx.globalAlpha = 1;
 
-    // Interactive Stardust Sparkles (crisp 4-point star flares + saturated contrast in Light mode)
+    // Interactive Stardust Sparkles
     for (let i = sparkles.length - 1; i >= 0; i--) {
       const p = sparkles[i];
       p.life += dt;
+      if (p.life < 0) continue;
       if (p.life >= p.maxLife) {
         sparkles.splice(i, 1);
         continue;
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 120 * dt;
+      p.vy += 110 * dt;
       const alpha = 1 - p.life / p.maxLife;
-      const r = p.size * alpha + 1.1;
+      const r = p.size * alpha + 1.0;
+
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
@@ -1108,79 +1222,85 @@
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(p.x - r * 2.2, p.y);
-      ctx.lineTo(p.x + r * 2.2, p.y);
-      ctx.moveTo(p.x, p.y - r * 2.2);
-      ctx.lineTo(p.x, p.y + r * 2.2);
+      ctx.moveTo(p.x - r * 2.4, p.y);
+      ctx.lineTo(p.x + r * 2.4, p.y);
+      ctx.moveTo(p.x, p.y - r * 2.4);
+      ctx.lineTo(p.x, p.y + r * 2.4);
       ctx.stroke();
       ctx.restore();
     }
   }
 
-  // Main 60fps loop
   let lastTs = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - lastTs) / 1000);
     lastTs = now;
     const t = now / 1000;
-    const theme = THEMES[state.theme];
+    const scene = SCENES[state.theme];
 
-    // Smooth physics decay
     state.parallaxX += (state.targetParallaxX - state.parallaxX) * 0.08;
     state.windBoost *= Math.pow(0.25, dt);
     state.carFlashPulse = Math.max(0, state.carFlashPulse - dt * 1.45);
     state.beatEnergy = Math.max(0, state.beatEnergy - dt * 2.4);
-    if (state.treeWave > 0) {
-      state.treeWave = Math.max(0, state.treeWave - dt * 0.72);
-    }
+    if (state.treeWave > 0) state.treeWave = Math.max(0, state.treeWave - dt * 0.65);
 
-    // Update subtle music equalizer bars
     for (let i = 0; i < eqSpans.length; i++) {
-      if (musicBox.playing || state.hostNowPlaying?.playing) {
-        const idleRipple = 0.22 + 0.16 * Math.sin(t * 4.5 + i * 1.1);
-        state.eqLevels[i] = Math.max(idleRipple, state.eqLevels[i] - dt * 2.2);
+      if (audio.playing || state.hostNowPlaying?.playing) {
+        const idle = 0.22 + 0.16 * Math.sin(t * 4.5 + i * 1.1);
+        state.eqLevels[i] = Math.max(idle, state.eqLevels[i] - dt * 2.2);
       } else {
-        state.eqLevels[i] += (0.22 - state.eqLevels[i]) * 0.15;
+        state.eqLevels[i] += (0.20 - state.eqLevels[i]) * 0.15;
       }
       eqSpans[i].style.transform = `scaleY(${(0.35 + state.eqLevels[i] * 3.1).toFixed(2)})`;
     }
 
-    const horizonY = H * 0.66;
-    drawSkyAndAurora(t, theme);
-    drawMountainAndFloor(horizonY, theme);
-    drawChristmasTree(horizonY, t, theme);
-    drawJiyueHeroVehicle(horizonY, t, theme);
-    drawSnowAndSparkles(dt, t, theme);
+    drawBackdrop(dt);
+    drawLivingTreeOpticalLayer(t, scene);
+    drawJiyueHeroVehicle(t, scene);
+    drawSnowAndSparkles(dt, t, scene);
 
     requestAnimationFrame(frame);
   }
 
   // =========================================================================
-  // Interactions & Controls
+  // Controls & World-Space Interactions
   // =========================================================================
 
   function setCar(carId) {
     state.car = carId === '01' ? '01' : '07';
-    carButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.car === state.car));
+    carButtons.forEach((b) => b.classList.toggle('active', b.dataset.car === state.car));
     if (state.car !== '07' && state.xray) {
       state.xray = false;
       btnXray.classList.remove('active');
     }
     state.carFlashPulse = 0.9;
     updateClock();
-    showSimo(`已切换至 ${CAR_SPECS[state.car].name} · 圣诞雪夜模式`);
+    showSimo(`已切换至 ${CAR_SPECS[state.car].name}`);
   }
 
   function setTheme(themeId) {
-    if (!THEMES[themeId]) return;
+    if (!SCENES[themeId] || themeId === state.theme) return;
+    state.prevTheme = state.theme;
     state.theme = themeId;
+    state.themeFade = 0;
     document.body.classList.remove('theme-violet', 'theme-aurora', 'theme-frost');
     document.body.classList.add(`theme-${themeId}`);
-    themeButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.theme === themeId));
-    const names = { violet: '极夜紫金', aurora: '极光圣诞', frost: '冰透雪境' };
-    showSimo(`氛围已切换：${names[themeId]}`);
+    themeButtons.forEach((b) => b.classList.toggle('active', b.dataset.theme === themeId));
+    if (state.frostActive) seedFrostVeil();
+    showSimo(`氛围已切换：${SCENES[themeId].name}`);
+  }
+
+  function openWishCard() {
+    const wish = WISHES[state.wishIdx % WISHES.length];
+    wishTitleEl.textContent = wish.title;
+    wishBodyEl.textContent = wish.body;
+    wishModalEl.classList.add('open');
+  }
+
+  function closeWishCard() {
+    wishModalEl.classList.remove('open');
   }
 
   function togglePureMode(force) {
@@ -1188,46 +1308,50 @@
     document.body.classList.toggle('pure-mode', state.pureMode);
     btnPure.classList.toggle('active', state.pureMode);
     if (state.pureMode) {
+      closeWishCard();
       pureHintEl.classList.add('show');
       if (state.pureHintTimer !== null) clearTimeout(state.pureHintTimer);
-      state.pureHintTimer = setTimeout(() => pureHintEl.classList.remove('show'), 2600);
+      state.pureHintTimer = setTimeout(() => pureHintEl.classList.remove('show'), 2400);
     } else {
       pureHintEl.classList.remove('show');
     }
   }
 
-  carButtons.forEach((btn) => {
-    btn.addEventListener('click', () => setCar(btn.dataset.car));
-  });
+  carButtons.forEach((btn) => btn.addEventListener('click', () => setCar(btn.dataset.car)));
+  themeButtons.forEach((btn) => btn.addEventListener('click', () => setTheme(btn.dataset.theme)));
 
-  themeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => setTheme(btn.dataset.theme));
-  });
-
-  btnLightShow.classList.add('active');
   btnLightShow.addEventListener('click', () => {
     state.lightShow = !state.lightShow;
     btnLightShow.classList.toggle('active', state.lightShow);
     if (state.lightShow) {
-      state.carFlashPulse = 1.0;
+      state.carFlashPulse = 1.05;
       state.treeWave = 1.0;
-      musicBox.playWelcomeChord();
-      showSimo('极越圣诞灯语秀已开启');
+      spawnTreeCascade(SCENES[state.theme]);
+      audio.playWelcomeChord();
+      showSimo('极越圣诞灯语秀已点亮');
     } else {
-      showSimo('灯语秀已切换为常亮模式');
+      showSimo('灯语秀已切为常亮模式');
     }
   });
 
   btnXray.addEventListener('click', () => {
-    if (state.car !== '07') {
-      setCar('07');
-    }
+    if (state.car !== '07') setCar('07');
     state.xray = !state.xray;
     btnXray.classList.toggle('active', state.xray);
-    showSimo(state.xray ? '极越 07 透视能量视界已开启' : '已返回外观实景');
+    showSimo(state.xray ? '极越 07 透视能量视界' : '已返回实景外观');
   });
 
-  const snowLabels = ['雪量 · 轻雪', '雪量 · 瑞雪', '雪量 · 漫雪'];
+  btnFrost.addEventListener('click', () => {
+    state.frostActive = !state.frostActive;
+    btnFrost.classList.toggle('active', state.frostActive);
+    document.body.classList.toggle('frost-active', state.frostActive);
+    if (state.frostActive) {
+      seedFrostVeil();
+      showSimo('划动屏幕即可擦除冬日冰霜');
+    }
+  });
+
+  const snowLabels = ['轻雪', '瑞雪', '漫雪'];
   btnSnow.addEventListener('click', () => {
     state.snowLevel = (state.snowLevel + 1) % 3;
     btnSnow.textContent = snowLabels[state.snowLevel];
@@ -1236,58 +1360,45 @@
   btnPure.addEventListener('click', () => togglePureMode(true));
 
   musicPlayBtn.addEventListener('click', () => {
-    musicBox.toggle();
-    if (musicBox.playing) {
-      showSimo(`正在演奏：${TRACKS[musicBox.trackIdx].title}`);
-    }
+    audio.toggleMusic();
+    if (audio.playing) showSimo(`正在演奏：${TRACKS[audio.trackIdx].title}`);
   });
 
   musicNextBtn.addEventListener('click', () => {
-    musicBox.nextTrack();
-    showSimo(`已切换曲目：${TRACKS[musicBox.trackIdx].title}`);
+    audio.nextTrack();
+    showSimo(`已切换：${TRACKS[audio.trackIdx].title}`);
   });
 
-  // Gift Box Easter Eggs
-  const giftSurprises = [
-    () => {
-      state.lightShow = true;
-      btnLightShow.classList.add('active');
-      state.carFlashPulse = 1.1;
-      state.treeWave = 1.0;
-      musicBox.playWelcomeChord();
-      showSimo('礼盒惊喜 · 极越迎宾灯语秀已点亮', 4200);
-    },
-    () => {
-      setTheme('aurora');
-      state.treeWave = 1.0;
-      musicBox.playChime(84, 0.8, 0.11);
-      showSimo('礼盒惊喜 · 北欧极光降临座舱', 4200);
-    },
-    () => {
-      state.snowLevel = 2;
-      btnSnow.textContent = snowLabels[2];
-      musicBox.playChime(79, 0.8, 0.11);
-      if (!musicBox.playing) musicBox.start();
-      showSimo('礼盒惊喜 · 瑞雪漫天与八音盒已开启', 4200);
-    }
-  ];
-
-  giftButtons.forEach((btn) => {
-    btn.addEventListener('click', (ev) => {
-      const idx = Number(btn.dataset.gift || 0);
-      btn.classList.add('opened');
-      setTimeout(() => btn.classList.remove('opened'), 1400);
-      const rect = btn.getBoundingClientRect();
-      const burstColors = THEMES[state.theme].isLight
-        ? ['#e11d48', '#d97706', '#7c3aed', '#059669']
-        : ['#fde047', '#f43f5e', '#c084fc', '#ffffff'];
-      spawnSparkles(rect.left + rect.width / 2, rect.top + 8, 36, burstColors);
-      giftSurprises[idx % giftSurprises.length]();
-      ev.stopPropagation();
-    });
+  hearthBtn.addEventListener('click', () => {
+    audio.toggleHearth();
+    showSimo(audio.hearthOn ? '炉火白噪已开启' : '炉火白噪已关闭');
   });
 
-  // Canvas Pointer Drag (2.5D parallax + wind gusts) & Tap Interactions (car / tree / sky)
+  // Wish Card buttons
+  wishShuffleBtn.addEventListener('click', () => {
+    state.wishIdx = (state.wishIdx + 1) % WISHES.length;
+    openWishCard();
+    audio.playChime(84, 0.55, 0.08);
+  });
+
+  wishShowBtn.addEventListener('click', () => {
+    closeWishCard();
+    state.lightShow = true;
+    btnLightShow.classList.add('active');
+    state.carFlashPulse = 1.2;
+    state.treeWave = 1.0;
+    spawnTreeCascade(SCENES[state.theme]);
+    audio.playWelcomeChord();
+    if (!audio.playing) audio.startMusic();
+    showSimo('全车灯语秀与圣诞八音盒已开启');
+  });
+
+  wishCloseBtn.addEventListener('click', closeWishCard);
+  wishModalEl.addEventListener('click', (ev) => {
+    if (ev.target === wishModalEl) closeWishCard();
+  });
+
+  // Canvas Pointer Drag (2.5D parallax / wind / frost wipe) & Hit-Test on Real Scene Objects
   let dragging = false;
   let dragStartX = 0;
   let dragMoved = false;
@@ -1296,14 +1407,21 @@
     dragging = true;
     dragStartX = ev.clientX;
     dragMoved = false;
+    if (state.frostActive) wipeFrostAt(ev.clientX, ev.clientY, 68);
   });
 
   canvas.addEventListener('pointermove', (ev) => {
     if (!dragging) return;
+    if (state.frostActive) {
+      wipeFrostAt(ev.clientX, ev.clientY, 64);
+      if (Math.random() < 0.35) spawnSparkles(ev.clientX, ev.clientY, 2);
+      dragMoved = true;
+      return;
+    }
     const dx = ev.clientX - dragStartX;
     if (Math.abs(dx) > 8) dragMoved = true;
     state.targetParallaxX = Math.max(-1, Math.min(1, dx / (W * 0.35)));
-    state.windBoost = Math.max(-240, Math.min(240, dx * 0.75));
+    state.windBoost = Math.max(-240, Math.min(240, dx * 0.72));
   });
 
   function endDrag(ev) {
@@ -1318,32 +1436,51 @@
       }
       const x = ev.clientX;
       const y = ev.clientY;
-      const hitCar =
-        x >= carRect.x && x <= carRect.x + carRect.w && y >= carRect.y && y <= carRect.y + carRect.h;
-      const hitTree =
-        x >= treeAnchor.x - treeAnchor.w * 0.55 &&
-        x <= treeAnchor.x + treeAnchor.w * 0.55 &&
-        y >= treeAnchor.y - 24 &&
-        y <= treeAnchor.y + treeAnchor.h + 16;
+      const scene = SCENES[state.theme];
 
-      if (hitCar) {
+      // 1. Check real velvet gift boxes under the tree
+      const gc = imageToScreen(scene.giftCenter.u, scene.giftCenter.v);
+      const gRx = scene.giftCenter.rU * bgDrawRect.w;
+      const gRy = scene.giftCenter.rV * bgDrawRect.h;
+      if (Math.abs(x - gc.x) <= gRx && Math.abs(y - gc.y) <= gRy) {
+        spawnSparkles(gc.x, gc.y, 40);
+        audio.playWelcomeChord();
+        openWishCard();
+        return;
+      }
+
+      // 2. Check Jiyue hero vehicle
+      if (
+        x >= carScreenRect.x &&
+        x <= carScreenRect.x + carScreenRect.w &&
+        y >= carScreenRect.y &&
+        y <= carScreenRect.y + carScreenRect.h
+      ) {
         state.carFlashPulse = 1.15;
         spawnSparkles(x, y, 26);
-        musicBox.playWelcomeChord();
-        const greetings = [
+        audio.playWelcomeChord();
+        const lines = [
           'Hi SIMO · 圣诞快乐，一路平安',
           `${CAR_SPECS[state.car].name} 迎宾灯语已响应`,
-          '愿今晚星光与雪色伴你同行'
+          '星光与雪色，伴你温柔同行'
         ];
-        showSimo(greetings[Math.floor(Math.random() * greetings.length)]);
-      } else if (hitTree) {
-        state.treeWave = 1.0;
-        spawnSparkles(treeAnchor.x, treeAnchor.y, 34, ['#fde047', '#ffffff', '#c084fc']);
-        musicBox.playChime(84, 0.7, 0.1);
-        showSimo('极越星冠圣诞树已点亮');
-      } else {
-        spawnSparkles(x, y, 18);
+        showSimo(lines[Math.floor(Math.random() * lines.length)]);
+        return;
       }
+
+      // 3. Check real photorealistic Christmas tree
+      const t0 = imageToScreen(scene.treeRect.u0, scene.treeRect.v0);
+      const t1 = imageToScreen(scene.treeRect.u1, scene.treeRect.v1);
+      if (x >= t0.x && x <= t1.x && y >= t0.y && y <= t1.y) {
+        state.treeWave = 1.0;
+        spawnTreeCascade(scene);
+        audio.playChime(84, 0.75, 0.10);
+        showSimo('极越星冠圣诞树已点亮');
+        return;
+      }
+
+      // 4. Tap anywhere else -> subtle stardust burst
+      spawnSparkles(x, y, 16);
     }
   }
 
@@ -1354,8 +1491,7 @@
   });
 
   // Boot
-  initStars();
-  initTreeLights();
+  initTreeTwinkles();
   resize();
   window.addEventListener('resize', resize, { passive: true });
   updateClock();
@@ -1363,6 +1499,6 @@
   setInterval(updateClock, 15000);
   void pollHostNowPlaying();
   setInterval(pollHostNowPlaying, 12000);
-  setTimeout(() => showSimo('Hi SIMO · 圣诞快乐，轻触车辆或礼盒体验彩蛋', 4200), 650);
+  setTimeout(() => showSimo('Hi SIMO · 圣诞快乐，轻触车辆或树下礼盒开启彩蛋', 4000), 700);
   requestAnimationFrame(frame);
 })();
