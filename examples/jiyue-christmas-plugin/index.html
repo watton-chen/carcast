@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <title>极越圣诞奇境 · JY Cast</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="theme-violet">
+  <div id="app" class="stage-root">
+    <!-- 60fps 全画幅极越圣诞交互画布（极光、雪景、圣诞树、极越07/01、灯语秀、冰面倒影） -->
+    <canvas id="sceneCanvas" aria-label="极越圣诞奇境交互画布"></canvas>
+
+    <!-- 顶部极简座舱信息层 -->
+    <header class="hud-top" id="hudTop">
+      <div class="hud-brand-group">
+        <div class="jy-emblem" aria-hidden="true">
+          <svg viewBox="0 0 1024 1024" width="38" height="38" fill="none">
+            <defs>
+              <linearGradient id="jyBg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#a855f7" />
+                <stop offset="52%" stop-color="#6b21d9" />
+                <stop offset="100%" stop-color="#c81e3a" />
+              </linearGradient>
+            </defs>
+            <rect width="1024" height="1024" rx="260" fill="url(#jyBg)" />
+            <path d="M352 308 Q512 214 672 308" stroke="#fff" stroke-opacity="0.62" stroke-width="30" stroke-linecap="round" />
+            <path d="M424 374 Q512 318 600 374" stroke="#fff" stroke-opacity="0.94" stroke-width="28" stroke-linecap="round" />
+            <path d="M216 446 L434 446 L512 586 L590 446 L808 446 L732 544 L626 544 L512 746 L398 544 L292 544 Z" fill="#fff" />
+            <circle cx="512" cy="456" r="26" fill="#fff" />
+          </svg>
+        </div>
+        <div class="clock-block">
+          <div class="clock-row">
+            <span id="clockTime" class="clock-time">00:00</span>
+            <span id="holidayPill" class="holiday-pill">圣诞快乐</span>
+          </div>
+          <div id="clockDate" class="clock-date">12月25日 · 极越 07</div>
+        </div>
+      </div>
+
+      <!-- SIMO 轻语气泡（交互时温和浮现） -->
+      <div id="simoBubble" class="simo-bubble" role="status" aria-live="polite">
+        <span class="simo-orb" aria-hidden="true"></span>
+        <span id="simoText" class="simo-text">Hi SIMO · 圣诞快乐</span>
+      </div>
+
+      <!-- 右上角音乐盒 / 手机同步曲目胶囊 -->
+      <div class="hud-music-pill" id="musicPill">
+        <button class="music-toggle-btn" id="musicPlayBtn" type="button" aria-label="播放或暂停八音盒">
+          <svg id="musicPlayIcon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <polygon points="8,5 19,12 8,19" />
+          </svg>
+        </button>
+        <div class="music-meta">
+          <div id="musicTitle" class="music-title">铃儿响叮当</div>
+          <div id="musicSub" class="music-sub">圣诞八音盒 · 轻触播放</div>
+        </div>
+        <div class="eq-bars" id="eqBars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <button class="music-next-btn" id="musicNextBtn" type="button" title="下一首" aria-label="下一首">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none" />
+            <line x1="19" y1="5" x2="19" y2="19" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 极越圣诞礼盒交互热区（对应树下三枚精雕礼盒，键盘/触摸无障碍） -->
+    <div class="gift-layer" id="giftLayer" aria-label="极越圣诞礼盒">
+      <button class="gift-btn gift-1" data-gift="0" type="button" title="打开极越礼盒：灯语秀">
+        <span class="gift-lid"></span>
+        <span class="gift-body"></span>
+        <span class="gift-ribbon-v"></span>
+        <span class="gift-ribbon-h"></span>
+        <span class="gift-bow"></span>
+      </button>
+      <button class="gift-btn gift-2" data-gift="1" type="button" title="打开极越礼盒：极光降临">
+        <span class="gift-lid"></span>
+        <span class="gift-body"></span>
+        <span class="gift-ribbon-v"></span>
+        <span class="gift-ribbon-h"></span>
+        <span class="gift-bow"></span>
+      </button>
+      <button class="gift-btn gift-3" data-gift="2" type="button" title="打开极越礼盒：瑞雪漫天">
+        <span class="gift-lid"></span>
+        <span class="gift-body"></span>
+        <span class="gift-ribbon-v"></span>
+        <span class="gift-ribbon-h"></span>
+        <span class="gift-bow"></span>
+      </button>
+    </div>
+
+    <!-- 底部车规级悬浮控制栏 -->
+    <nav class="hud-dock" id="hudDock" aria-label="圣诞座舱控制栏">
+      <div class="dock-seg" role="group" aria-label="极越车型">
+        <button class="dock-btn active" data-car="07" type="button">极越 07</button>
+        <button class="dock-btn" data-car="01" type="button">极越 01</button>
+      </div>
+
+      <span class="dock-sep" aria-hidden="true"></span>
+
+      <div class="dock-seg" role="group" aria-label="节日氛围">
+        <button class="dock-btn active" data-theme="violet" type="button">极夜紫金</button>
+        <button class="dock-btn" data-theme="aurora" type="button">极光圣诞</button>
+        <button class="dock-btn" data-theme="frost" type="button">冰透雪境</button>
+      </div>
+
+      <span class="dock-sep" aria-hidden="true"></span>
+
+      <button class="dock-btn" id="btnLightShow" type="button">灯语秀</button>
+      <button class="dock-btn" id="btnXray" type="button">透视能量</button>
+      <button class="dock-btn" id="btnSnow" type="button">雪量 · 瑞雪</button>
+      <button class="dock-btn" id="btnPure" type="button">纯净壁纸</button>
+    </nav>
+
+    <!-- 纯净模式轻触退出提示（仅刚进入时短暂浮现） -->
+    <div id="pureHint" class="pure-hint">轻触屏幕任意处恢复控制栏</div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
