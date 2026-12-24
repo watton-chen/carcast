@@ -1,33 +1,44 @@
 :root {
   color-scheme: dark;
   --text-primary: rgba(248, 250, 252, 0.96);
-  --text-secondary: rgba(226, 232, 240, 0.68);
-  --glass-bg: rgba(12, 14, 24, 0.48);
+  --text-secondary: rgba(226, 232, 240, 0.70);
+  --glass-bg: rgba(11, 13, 22, 0.48);
   --glass-border: rgba(255, 255, 255, 0.14);
   --glass-highlight: rgba(255, 255, 255, 0.22);
   --glass-subtle: rgba(255, 255, 255, 0.08);
   --accent-bg: linear-gradient(135deg, #8b5cf6 0%, #c81e3a 100%);
   --accent-text: #ffffff;
   --pill-holiday-bg: rgba(217, 119, 6, 0.22);
-  --pill-holiday-border: rgba(251, 191, 36, 0.40);
+  --pill-holiday-border: rgba(251, 191, 36, 0.42);
   --pill-holiday-text: #fde68a;
   --eq-color: #fbbf24;
-  --card-bg: rgba(14, 16, 28, 0.78);
+  --card-bg: rgba(13, 16, 28, 0.80);
 }
 
-body.theme-aurora {
+body.mood-aurora {
   --glass-bg: rgba(6, 20, 22, 0.50);
   --glass-border: rgba(167, 243, 208, 0.18);
-  --accent-bg: linear-gradient(135deg, #059669 0%, #c81e3a 100%);
+  --accent-bg: linear-gradient(135deg, #059669 0%, #7c3aed 100%);
   --pill-holiday-bg: rgba(16, 185, 129, 0.20);
   --pill-holiday-border: rgba(52, 211, 153, 0.38);
   --pill-holiday-text: #a7f3d0;
   --eq-color: #34d399;
-  --card-bg: rgba(7, 22, 24, 0.80);
+  --card-bg: rgba(7, 22, 24, 0.82);
 }
 
-/* 冰透雪境（高明度瑞士雪山浅色模式，强制关闭 Android 12L+ WebView Force-Dark 反色） */
-body.theme-frost {
+body.mood-hearth {
+  --glass-bg: rgba(22, 16, 14, 0.52);
+  --glass-border: rgba(254, 215, 170, 0.18);
+  --accent-bg: linear-gradient(135deg, #d97706 0%, #b91c3c 100%);
+  --pill-holiday-bg: rgba(217, 119, 6, 0.24);
+  --pill-holiday-border: rgba(251, 191, 36, 0.42);
+  --pill-holiday-text: #fef3c7;
+  --eq-color: #fbbf24;
+  --card-bg: rgba(24, 18, 16, 0.84);
+}
+
+/* 瑞士冰透雪境高明度浅色模式（强制关闭 Android 12L+ WebView Force-Dark 反色） */
+body.mood-light {
   color-scheme: light only !important;
   --text-primary: #0f172a;
   --text-secondary: rgba(15, 23, 42, 0.64);
@@ -41,7 +52,7 @@ body.theme-frost {
   --pill-holiday-border: rgba(200, 30, 58, 0.24);
   --pill-holiday-text: #be123c;
   --eq-color: #c81e3a;
-  --card-bg: rgba(255, 255, 255, 0.86);
+  --card-bg: rgba(255, 255, 255, 0.88);
 }
 
 * {
@@ -63,7 +74,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-body.theme-frost {
+body.mood-light {
   background: #dce8f6;
 }
 
@@ -195,7 +206,7 @@ body.frost-active #frostCanvas {
   transform: translateY(-10px) scale(0.96);
   transition: opacity 0.32s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
-  max-width: 460px;
+  max-width: 480px;
 }
 
 .simo-bubble.visible {
@@ -232,7 +243,7 @@ body.frost-active #frostCanvas {
   text-overflow: ellipsis;
 }
 
-/* 右上角声景胶囊 */
+/* 右上角紧凑声景胶囊（确保为右侧圣诞树尖留出充裕间距） */
 .hud-music-pill {
   display: flex;
   align-items: center;
@@ -240,15 +251,15 @@ body.frost-active #frostCanvas {
   padding: 6px 10px 6px 7px;
   border-radius: 999px;
   pointer-events: auto;
-  min-width: 224px;
-  max-width: 276px;
+  min-width: 222px;
+  max-width: 268px;
 }
 
 .icon-circle-btn {
   appearance: none;
   border: 1px solid transparent;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -261,14 +272,14 @@ body.frost-active #frostCanvas {
 }
 
 .icon-circle-btn.primary {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   background: var(--accent-bg);
   color: var(--accent-text);
 }
 
 .icon-circle-btn.active,
-body.theme-frost .icon-circle-btn.active {
+body.mood-light .icon-circle-btn.active {
   background: linear-gradient(135deg, #d97706 0%, #c81e3a 100%);
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.28);
@@ -281,13 +292,13 @@ body.theme-frost .icon-circle-btn.active {
 .music-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   flex: 1;
 }
 
 .music-title {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -296,7 +307,7 @@ body.theme-frost .icon-circle-btn.active {
 }
 
 .music-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -306,8 +317,8 @@ body.theme-frost .icon-circle-btn.active {
 .eq-bars {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  height: 15px;
+  gap: 2.5px;
+  height: 14px;
   padding: 0 2px;
 }
 
@@ -347,7 +358,7 @@ body.theme-frost .icon-circle-btn.active {
 }
 
 .wish-card {
-  width: min(460px, calc(100vw - 48px));
+  width: min(468px, calc(100vw - 48px));
   padding: 32px 32px 26px;
   border-radius: 28px;
   background: var(--card-bg);
@@ -485,9 +496,9 @@ body.theme-frost .icon-circle-btn.active {
   transform: scale(0.95);
 }
 
-/* 独立高权重 .active 规则，防浅色模式基础样式覆盖选中态 */
+/* 独立高权重 .active 规则，确保浅色模式不覆盖选中态渐变背景 */
 .dock-btn.active,
-body.theme-frost .dock-btn.active {
+body.mood-light .dock-btn.active {
   background: var(--accent-bg);
   color: var(--accent-text);
   border-color: rgba(255, 255, 255, 0.24);
@@ -547,6 +558,7 @@ body.pure-mode .hud-dock {
   .hud-music-pill {
     min-width: 0;
     flex: 1;
+    max-width: none;
   }
   .hud-dock {
     bottom: 20px;

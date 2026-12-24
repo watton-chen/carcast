@@ -4,18 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="color-scheme" content="light dark" />
-  <title>极越圣诞奇境 · JY Cast</title>
+  <title>极越圣诞奇境 · 全系典藏</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
-<body class="theme-violet">
+<body class="mood-dark">
   <div id="app" class="stage-root">
-    <!-- 主 60fps 光学渲染画布（写实 21:9 场景、环境融合极越车体、冰湖倒影、体积大灯照雪、极越星冠、3 层景深雪） -->
-    <canvas id="sceneCanvas" aria-label="极越圣诞奇境交互画布"></canvas>
+    <!-- 60fps 全画幅电影级光学渲染画布（五款极越实车雪境大片、灯语照雪、极越星冠、3 层景深飘雪） -->
+    <canvas id="sceneCanvas" aria-label="极越圣诞奇境五款车型交互画布"></canvas>
 
-    <!-- 独立指尖擦霜画布（开启「冰霜擦屏」时可划屏擦开寒霜） -->
+    <!-- 独立指尖冰霜擦屏画布 -->
     <canvas id="frostCanvas" aria-hidden="true"></canvas>
 
-    <!-- 顶部极简车规级信息栏 -->
+    <!-- 顶部极简座舱信息层 -->
     <header class="hud-top" id="hudTop">
       <div class="hud-brand-group">
         <div class="jy-emblem" aria-hidden="true">
@@ -39,20 +39,20 @@
             <span id="clockTime" class="clock-time">00:00</span>
             <span id="holidayPill" class="holiday-pill">圣诞快乐</span>
           </div>
-          <div id="clockDate" class="clock-date">12月25日 · 极越 07</div>
+          <div id="clockDate" class="clock-date">12月25日 · 极越 07 星际绿</div>
         </div>
       </div>
 
-      <!-- SIMO 节日轻语胶囊 -->
+      <!-- SIMO 轻语气泡（交互时温和浮现，平时保持天空纯净） -->
       <div id="simoBubble" class="simo-bubble" role="status" aria-live="polite">
         <span class="simo-orb" aria-hidden="true"></span>
         <span id="simoText" class="simo-text">Hi SIMO · 圣诞快乐</span>
       </div>
 
-      <!-- 右上角声景胶囊（八音盒 + 炉火白噪 + 手机媒体同步） -->
+      <!-- 右上角紧凑声景胶囊（八音盒 + 炉火白噪 + 手机媒体同步） -->
       <div class="hud-music-pill" id="musicPill">
         <button class="icon-circle-btn primary" id="musicPlayBtn" type="button" aria-label="播放或暂停八音盒">
-          <svg id="musicPlayIcon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <svg id="musicPlayIcon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
             <polygon points="8,5 19,12 8,19" />
           </svg>
         </button>
@@ -64,13 +64,13 @@
           <span></span><span></span><span></span><span></span><span></span>
         </div>
         <button class="icon-circle-btn" id="musicNextBtn" type="button" title="下一首" aria-label="下一首">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none" />
             <line x1="19" y1="5" x2="19" y2="19" />
           </svg>
         </button>
         <button class="icon-circle-btn" id="hearthBtn" type="button" title="炉火白噪" aria-label="开启或关闭炉火白噪">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3c.5 3.2-2.5 5-2.5 8a4.5 4.5 0 0 0 9 0c0-2.5-1.5-4.3-2.4-5.4-.3 1.4-1.2 2.2-2.1 2.4.4-1.8-.3-3.7-2-5z" />
             <path d="M5 20h14" />
           </svg>
@@ -90,13 +90,13 @@
                 <stop offset="100%" stop-color="#d97706" />
               </linearGradient>
             </defs>
-            <path d="M352 308 Q512 214 672 308" stroke="url(#goldCrest)" stroke-opacity="0.7" stroke-width="32" stroke-linecap="round" />
+            <path d="M352 308 Q512 214 672 308" stroke="url(#goldCrest)" stroke-opacity="0.72" stroke-width="32" stroke-linecap="round" />
             <path d="M424 374 Q512 318 600 374" stroke="url(#goldCrest)" stroke-width="30" stroke-linecap="round" />
             <path d="M216 446 L434 446 L512 586 L590 446 L808 446 L732 544 L626 544 L512 746 L398 544 L292 544 Z" fill="url(#goldCrest)" />
             <circle cx="512" cy="456" r="28" fill="#fffbeb" />
           </svg>
         </div>
-        <div class="wish-kicker">JIYUE HOLIDAY EDITION</div>
+        <div id="wishKicker" class="wish-kicker">JIYUE 07 · HOLIDAY EDITION</div>
         <h2 id="wishTitle" class="wish-title">星夜赴约，圣诞快乐</h2>
         <p id="wishBody" class="wish-body">愿每一次出发都有星光引路，每一次归途皆有暖意相伴。</p>
         <div class="wish-actions">
@@ -107,25 +107,20 @@
       </div>
     </div>
 
-    <!-- 底部悬浮玻璃控制栏（避让极越车机底部系统白条） -->
-    <nav class="hud-dock" id="hudDock" aria-label="圣诞座舱控制栏">
-      <div class="dock-seg" role="group" aria-label="极越车型">
-        <button class="dock-btn active" data-car="07" type="button">极越 07</button>
-        <button class="dock-btn" data-car="01" type="button">极越 01</button>
-      </div>
-
-      <span class="dock-sep" aria-hidden="true"></span>
-
-      <div class="dock-seg" role="group" aria-label="节日场景">
-        <button class="dock-btn active" data-theme="violet" type="button">极夜紫金</button>
-        <button class="dock-btn" data-theme="aurora" type="button">极光圣诞</button>
-        <button class="dock-btn" data-theme="frost" type="button">冰透雪境</button>
+    <!-- 底部车规级五车典藏悬浮栏（避让极越车机底部系统白条） -->
+    <nav class="hud-dock" id="hudDock" aria-label="极越五款车型圣诞控制栏">
+      <div class="dock-seg" role="group" aria-label="极越五款车型">
+        <button class="dock-btn active" data-model="07" type="button">极越 07</button>
+        <button class="dock-btn" data-model="01" type="button">极越 01</button>
+        <button class="dock-btn" data-model="07_passion" type="button">07 Passion</button>
+        <button class="dock-btn" data-model="robox" type="button">ROBO X</button>
+        <button class="dock-btn" data-model="01_lunar" type="button">01 探月版</button>
       </div>
 
       <span class="dock-sep" aria-hidden="true"></span>
 
       <button class="dock-btn active" id="btnLightShow" type="button">灯语秀</button>
-      <button class="dock-btn" id="btnXray" type="button">透视能量</button>
+      <button class="dock-btn" id="btnSlideshow" type="button">展厅轮播</button>
       <button class="dock-btn" id="btnFrost" type="button">冰霜擦屏</button>
       <button class="dock-btn" id="btnSnow" type="button">瑞雪</button>
       <button class="dock-btn" id="btnPure" type="button">纯净</button>
