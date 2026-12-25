@@ -101,11 +101,24 @@
         <p id="wishBody" class="wish-body">愿每一次出发都有星光引路，每一次归途皆有暖意相伴。</p>
         <div class="wish-actions">
           <button id="wishShuffleBtn" class="wish-btn secondary" type="button">换一句祝福</button>
+          <button id="wishSleighBtn" class="wish-btn secondary" type="button">召唤驯鹿雪橇</button>
           <button id="wishShowBtn" class="wish-btn primary" type="button">点亮全车灯语</button>
           <button id="wishCloseBtn" class="wish-btn ghost" type="button">收下祝福</button>
         </div>
       </div>
     </div>
+
+    <!-- 两侧极简切车微提示箭头（轻触切换五款车型，纯净模式自动隐藏） -->
+    <button id="navPrevBtn" class="edge-nav-btn left" type="button" aria-label="上一款车型">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6" />
+      </svg>
+    </button>
+    <button id="navNextBtn" class="edge-nav-btn right" type="button" aria-label="下一款车型">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6" />
+      </svg>
+    </button>
 
     <!-- 底部车规级五车典藏悬浮栏（避让极越车机底部系统白条） -->
     <nav class="hud-dock" id="hudDock" aria-label="极越五款车型圣诞控制栏">

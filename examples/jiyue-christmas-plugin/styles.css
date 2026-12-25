@@ -133,12 +133,52 @@ body.frost-active #frostCanvas {
 .hud-brand-group,
 .simo-bubble,
 .hud-music-pill,
-.hud-dock {
+.hud-dock,
+.edge-nav-btn {
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
   backdrop-filter: blur(22px) saturate(1.35);
   -webkit-backdrop-filter: blur(22px) saturate(1.35);
   box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+/* 两侧克制玻璃切车微按钮 */
+.edge-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 64px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  cursor: pointer;
+  z-index: 9;
+  opacity: 0.42;
+  transition: opacity 0.28s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.edge-nav-btn.left {
+  left: 22px;
+}
+
+.edge-nav-btn.right {
+  right: 22px;
+}
+
+.edge-nav-btn:hover {
+  opacity: 0.94;
+}
+
+.edge-nav-btn:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+body.pure-mode .edge-nav-btn {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .hud-brand-group {
