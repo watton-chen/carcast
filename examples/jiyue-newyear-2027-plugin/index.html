@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <title>极越元旦星河 · 2027 全系典藏</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="mood-dark">
+  <div id="app" class="stage-root">
+    <!-- 60fps 全画幅电影级光学渲染画布（2027 五车跨年烟花、流星雨、日出晨曦、灯塔光束与灯语秀） -->
+    <canvas id="sceneCanvas" aria-label="极越 2027 元旦星河五款车型交互画布"></canvas>
+
+    <!-- 顶部极简座舱信息层 -->
+    <header class="hud-top" id="hudTop">
+      <div class="hud-brand-group">
+        <div class="jy-emblem" aria-hidden="true">
+          <svg viewBox="0 0 1024 1024" width="36" height="36" fill="none">
+            <defs>
+              <linearGradient id="jyNyBg" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#6366f1" />
+                <stop offset="52%" stop-color="#4f46e5" />
+                <stop offset="100%" stop-color="#d97706" />
+              </linearGradient>
+            </defs>
+            <rect width="1024" height="1024" rx="260" fill="url(#jyNyBg)" />
+            <path d="M352 308 Q512 214 672 308" stroke="#fff" stroke-opacity="0.65" stroke-width="30" stroke-linecap="round" />
+            <path d="M424 374 Q512 318 600 374" stroke="#fff" stroke-opacity="0.95" stroke-width="28" stroke-linecap="round" />
+            <path d="M216 446 L434 446 L512 586 L590 446 L808 446 L732 544 L626 544 L512 746 L398 544 L292 544 Z" fill="#fff" />
+            <circle cx="512" cy="456" r="26" fill="#fef3c7" />
+          </svg>
+        </div>
+        <div class="clock-block">
+          <div class="clock-row">
+            <span id="clockTime" class="clock-time">00:00</span>
+            <span id="holidayPill" class="holiday-pill">2027 元旦快乐</span>
+          </div>
+          <div id="clockDate" class="clock-date">1月1日 · 极越 07 · 星际绿</div>
+        </div>
+      </div>
+
+      <!-- SIMO 轻语气泡 -->
+      <div id="simoBubble" class="simo-bubble" role="status" aria-live="polite">
+        <span class="simo-orb" aria-hidden="true"></span>
+        <span id="simoText" class="simo-text">Hi SIMO · 2027 新年快乐</span>
+      </div>
+
+      <!-- 右上角紧凑新年音乐会胶囊 -->
+      <div class="hud-music-pill" id="musicPill">
+        <button class="icon-circle-btn primary" id="musicPlayBtn" type="button" aria-label="播放或暂停新年音乐">
+          <svg id="musicPlayIcon" viewBox="0 0 24 24" width="15" height="15" fill="currentColor">
+            <polygon points="8,5 19,12 8,19" />
+          </svg>
+        </button>
+        <div class="music-meta">
+          <div id="musicTitle" class="music-title">友谊地久天长</div>
+          <div id="musicSub" class="music-sub">新年音乐盒</div>
+        </div>
+        <div class="eq-bars" id="eqBars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <button class="icon-circle-btn" id="musicNextBtn" type="button" title="下一首" aria-label="下一首">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none" />
+            <line x1="19" y1="5" x2="19" y2="19" />
+          </svg>
+        </button>
+        <button class="icon-circle-btn" id="ambienceBtn" type="button" title="跨年礼花声景" aria-label="开启或关闭跨年礼花声景">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v3" />
+            <path d="M12 18v3" />
+            <path d="M4.93 4.93l2.12 2.12" />
+            <path d="M16.95 16.95l2.12 2.12" />
+            <path d="M3 12h3" />
+            <path d="M18 12h3" />
+            <path d="M4.93 19.07l2.12-2.12" />
+            <path d="M16.95 7.05l2.12-2.12" />
+            <circle cx="12" cy="12" r="2.2" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2027 新年星愿玻璃态贺卡（轻触右侧地标光点唤出） -->
+    <div id="wishModal" class="wish-modal" role="dialog" aria-modal="true" aria-labelledby="wishTitle">
+      <div class="wish-card">
+        <div class="wish-crest" aria-hidden="true">
+          <svg viewBox="0 0 1024 1024" width="44" height="44" fill="none">
+            <defs>
+              <linearGradient id="nyGoldCrest" x1="200" y1="260" x2="820" y2="760" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#fef3c7" />
+                <stop offset="50%" stop-color="#fbbf24" />
+                <stop offset="100%" stop-color="#818cf8" />
+              </linearGradient>
+            </defs>
+            <path d="M352 308 Q512 214 672 308" stroke="url(#nyGoldCrest)" stroke-opacity="0.78" stroke-width="32" stroke-linecap="round" />
+            <path d="M424 374 Q512 318 600 374" stroke="url(#nyGoldCrest)" stroke-width="30" stroke-linecap="round" />
+            <path d="M216 446 L434 446 L512 586 L590 446 L808 446 L732 544 L626 544 L512 746 L398 544 L292 544 Z" fill="url(#nyGoldCrest)" />
+            <circle cx="512" cy="456" r="28" fill="#fffbeb" />
+          </svg>
+        </div>
+        <div id="wishKicker" class="wish-kicker">JIYUE 07 · NEW YEAR 2027</div>
+        <h2 id="wishTitle" class="wish-title">向新而行，2027 元旦快乐</h2>
+        <p id="wishBody" class="wish-body">愿新年第一缕光照亮前方坦途，每一程远行皆有星河相伴，满电奔赴所爱。</p>
+        <div class="wish-actions">
+          <button id="wishShuffleBtn" class="wish-btn secondary" type="button">换一句新年签</button>
+          <button id="wishFireworkBtn" class="wish-btn secondary" type="button">绽放跨年盛典</button>
+          <button id="wishShowBtn" class="wish-btn primary" type="button">点亮全车灯语</button>
+          <button id="wishCloseBtn" class="wish-btn ghost" type="button">收下祝福</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 两侧极简切车箭头 -->
+    <button id="navPrevBtn" class="edge-nav-btn left" type="button" aria-label="上一款车型">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 18 9 12 15 6" />
+      </svg>
+    </button>
+    <button id="navNextBtn" class="edge-nav-btn right" type="button" aria-label="下一款车型">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6" />
+      </svg>
+    </button>
+
+    <!-- 底部车规级五车典藏悬浮栏（避让车机底部系统白条） -->
+    <nav class="hud-dock" id="hudDock" aria-label="极越五款车型元旦控制栏">
+      <div class="dock-seg" role="group" aria-label="极越五款车型">
+        <button class="dock-btn active" data-model="07" type="button">极越 07</button>
+        <button class="dock-btn" data-model="01" type="button">极越 01</button>
+        <button class="dock-btn" data-model="07_passion" type="button">07 Passion</button>
+        <button class="dock-btn" data-model="robox" type="button">ROBO X</button>
+        <button class="dock-btn" data-model="01_lunar" type="button">01 探月版</button>
+      </div>
+
+      <span class="dock-sep" aria-hidden="true"></span>
+
+      <button class="dock-btn active" id="btnLightShow" type="button">灯语秀</button>
+      <button class="dock-btn" id="btnFireworks" type="button">放烟花</button>
+      <button class="dock-btn" id="btnSlideshow" type="button">展厅轮播</button>
+      <button class="dock-btn" id="btnStars" type="button">星雨</button>
+      <button class="dock-btn" id="btnPure" type="button">纯净</button>
+    </nav>
+
+    <div id="pureHint" class="pure-hint">轻触屏幕任意处恢复控制栏</div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

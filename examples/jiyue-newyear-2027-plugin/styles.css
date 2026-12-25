@@ -1,0 +1,588 @@
+:root {
+  color-scheme: dark;
+  --text-primary: rgba(248, 250, 252, 0.96);
+  --text-secondary: rgba(226, 232, 240, 0.72);
+  --glass-bg: rgba(10, 14, 28, 0.48);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-highlight: rgba(255, 255, 255, 0.22);
+  --glass-subtle: rgba(255, 255, 255, 0.08);
+  --accent-bg: linear-gradient(135deg, #6366f1 0%, #d97706 100%);
+  --accent-text: #ffffff;
+  --pill-holiday-bg: rgba(217, 119, 6, 0.22);
+  --pill-holiday-border: rgba(251, 191, 36, 0.44);
+  --pill-holiday-text: #fef3c7;
+  --eq-color: #fbbf24;
+  --card-bg: rgba(11, 15, 30, 0.82);
+}
+
+body.mood-aurora {
+  --glass-bg: rgba(9, 14, 30, 0.50);
+  --glass-border: rgba(165, 180, 252, 0.18);
+  --accent-bg: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
+  --pill-holiday-bg: rgba(99, 102, 241, 0.24);
+  --pill-holiday-border: rgba(165, 180, 252, 0.42);
+  --pill-holiday-text: #e0e7ff;
+  --eq-color: #818cf8;
+  --card-bg: rgba(10, 15, 34, 0.84);
+}
+
+body.mood-hearth {
+  --glass-bg: rgba(20, 22, 32, 0.50);
+  --glass-border: rgba(254, 215, 170, 0.20);
+  --accent-bg: linear-gradient(135deg, #d97706 0%, #6366f1 100%);
+  --pill-holiday-bg: rgba(217, 119, 6, 0.24);
+  --pill-holiday-border: rgba(253, 224, 71, 0.42);
+  --pill-holiday-text: #fef3c7;
+  --eq-color: #fbbf24;
+  --card-bg: rgba(18, 20, 30, 0.84);
+}
+
+/* 2027 元旦第一缕晨曦高明度浅色模式（强制关闭 Android 12L+ WebView Force-Dark 反色） */
+body.mood-light {
+  color-scheme: light only !important;
+  --text-primary: #0f172a;
+  --text-secondary: rgba(15, 23, 42, 0.66);
+  --glass-bg: rgba(255, 255, 255, 0.70);
+  --glass-border: rgba(15, 23, 42, 0.11);
+  --glass-highlight: rgba(255, 255, 255, 0.94);
+  --glass-subtle: rgba(15, 23, 42, 0.06);
+  --accent-bg: linear-gradient(135deg, #4f46e5 0%, #d97706 100%);
+  --accent-text: #ffffff;
+  --pill-holiday-bg: rgba(217, 119, 6, 0.12);
+  --pill-holiday-border: rgba(217, 119, 6, 0.28);
+  --pill-holiday-text: #b45309;
+  --eq-color: #d97706;
+  --card-bg: rgba(255, 255, 255, 0.90);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #060914;
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  overflow-wrap: anywhere;
+}
+
+body.mood-light {
+  background: #e2ecf5;
+}
+
+.stage-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+#sceneCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 1;
+}
+
+/* 顶部极简玻璃信息层 */
+.hud-top {
+  position: absolute;
+  top: 24px;
+  left: 32px;
+  right: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  pointer-events: none;
+  z-index: 10;
+  transition: opacity 0.36s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-brand-group,
+.simo-bubble,
+.hud-music-pill,
+.hud-dock,
+.edge-nav-btn {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.edge-nav-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 64px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  cursor: pointer;
+  z-index: 9;
+  opacity: 0.42;
+  transition: opacity 0.28s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+.edge-nav-btn.left {
+  left: 22px;
+}
+
+.edge-nav-btn.right {
+  right: 22px;
+}
+
+.edge-nav-btn:hover {
+  opacity: 0.94;
+}
+
+.edge-nav-btn:active {
+  transform: translateY(-50%) scale(0.92);
+}
+
+body.pure-mode .edge-nav-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 9px 18px 9px 11px;
+  border-radius: 20px;
+  pointer-events: auto;
+}
+
+.jy-emblem {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.clock-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.clock-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.clock-time {
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.holiday-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--pill-holiday-bg);
+  border: 1px solid var(--pill-holiday-border);
+  color: var(--pill-holiday-text);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.clock-date {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.simo-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.96);
+  transition: opacity 0.32s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  max-width: 480px;
+}
+
+.simo-bubble.visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.simo-orb {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #818cf8, #fbbf24, #38bdf8);
+  flex-shrink: 0;
+  animation: simoPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes simoPulse {
+  0%, 100% {
+    transform: scale(0.86);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.24);
+    opacity: 1;
+  }
+}
+
+.simo-text {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-music-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 7px;
+  border-radius: 999px;
+  pointer-events: auto;
+  min-width: 222px;
+  max-width: 268px;
+}
+
+.icon-circle-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  color: var(--text-primary);
+  background: var(--glass-subtle);
+  transition: transform 0.16s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.icon-circle-btn.primary {
+  width: 34px;
+  height: 34px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.icon-circle-btn.active,
+body.mood-light .icon-circle-btn.active {
+  background: linear-gradient(135deg, #4f46e5 0%, #d97706 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.icon-circle-btn:active {
+  transform: scale(0.91);
+}
+
+.music-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.music-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eq-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 14px;
+  padding: 0 2px;
+}
+
+.eq-bars span {
+  width: 2.5px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--eq-color);
+  opacity: 0.42;
+  transform-origin: bottom;
+  transition: transform 0.12s linear, opacity 0.2s ease;
+}
+
+.hud-music-pill.playing .eq-bars span {
+  opacity: 0.96;
+}
+
+/* 2027 新年星愿玻璃态贺卡 */
+.wish-modal {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 7, 18, 0.44);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 20;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.wish-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.wish-card {
+  width: min(472px, calc(100vw - 48px));
+  padding: 32px 32px 26px;
+  border-radius: 28px;
+  background: var(--card-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 24px 64px rgba(6, 10, 24, 0.30);
+  backdrop-filter: blur(28px) saturate(1.4);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  text-align: center;
+  transform: translateY(14px) scale(0.96);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wish-modal.open .wish-card {
+  transform: translateY(0) scale(1);
+}
+
+.wish-crest {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.wish-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--eq-color);
+  margin-bottom: 10px;
+}
+
+.wish-title {
+  margin: 0 0 10px;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.wish-body {
+  margin: 0 0 24px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.wish-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wish-btn {
+  appearance: none;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-primary);
+  background: var(--glass-subtle);
+  transition: transform 0.16s ease, opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.wish-btn.primary {
+  background: var(--accent-bg);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.wish-btn.ghost {
+  background: transparent;
+}
+
+.wish-btn:active {
+  transform: scale(0.95);
+}
+
+/* 底部悬浮控制栏（避让车机底部系统白条） */
+.hud-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  z-index: 12;
+  max-width: calc(100vw - 48px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity 0.36s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hud-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--glass-subtle);
+}
+
+.dock-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--glass-border);
+  flex-shrink: 0;
+}
+
+.dock-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 8px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.16s ease, background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.dock-btn:active {
+  transform: scale(0.95);
+}
+
+.dock-btn.active,
+body.mood-light .dock-btn.active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: rgba(255, 255, 255, 0.24);
+  font-weight: 600;
+}
+
+body.pure-mode .hud-top {
+  opacity: 0;
+  transform: translateY(-18px);
+  pointer-events: none;
+}
+
+body.pure-mode .hud-dock {
+  opacity: 0;
+  transform: translate(-50%, 24px);
+  pointer-events: none;
+}
+
+.pure-hint {
+  position: absolute;
+  bottom: 42px;
+  left: 50%;
+  transform: translate(-50%, 10px);
+  padding: 9px 18px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: var(--text-primary);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 15;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.pure-hint.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (max-width: 960px) {
+  .hud-top {
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .simo-bubble {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+  .hud-music-pill {
+    min-width: 0;
+    flex: 1;
+    max-width: none;
+  }
+  .hud-dock {
+    bottom: 20px;
+    padding: 6px 8px;
+  }
+  .dock-btn {
+    font-size: 12.5px;
+    padding: 7px 10px;
+  }
+}
