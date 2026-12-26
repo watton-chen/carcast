@@ -50,4 +50,9 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('width: max-content !important');
     expect(css).toContain('url(#jy-grad-violet)');
   });
+
+  it('pins always-dark PhotoFrame control bar surface under Light mode to prevent white-on-white bleed', () => {
+    expect(css).toContain('body.light .pf-controls-bar');
+    expect(css).toContain('body.light .pf-ctrl-btn');
+  });
 });

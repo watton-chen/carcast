@@ -1824,30 +1824,64 @@ body.light .wp-strip-card.active {
   background: linear-gradient(90deg, #c4b5fd 0%, #8e63fa 100%);
 }
 
-/* 8.3.3 息屏相框底部控制栏：对齐座舱 ROBO OS 悬浮胶囊 Dock */
-.pf-controls-bar {
+/* 8.3.3 息屏相框底部控制栏：始终锁定深空黑曜材质，严防浅色模式白底白字串色 */
+.pf-overlay,
+body.light .pf-overlay {
+  --jy-text: #f5f6fa;
+  --jy-text-sub: rgba(235, 238, 248, 0.70);
+  --jy-dock-bg: rgba(16, 18, 26, 0.92);
+  --jy-dock-border: rgba(255, 255, 255, 0.14);
+}
+
+.pf-controls-bar,
+body.light .pf-controls-bar {
   bottom: var(--jy-dock-bottom-gap);
+  width: max-content;
+  max-width: calc(100vw - 24px);
   padding: 8px 12px;
   gap: 8px;
   border-radius: 999px;
-  background: var(--jy-dock-bg);
-  border: 1px solid var(--jy-dock-border);
-  box-shadow: var(--jy-specular), var(--jy-dock-shadow);
+  background: rgba(16, 18, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 46px rgba(0, 0, 0, 0.56);
 }
 
-.pf-ctrl-btn {
+.pf-ctrl-btn,
+body.light .pf-ctrl-btn {
   min-height: 44px;
   padding: 0 16px;
   border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(242, 246, 255, 0.92);
   font-size: 13.5px;
   font-weight: 500;
   white-space: nowrap;
   transition: transform 0.15s var(--cos-ease-spring), background-color 0.16s ease, color 0.16s ease;
 }
 
-.pf-ctrl-btn:active {
+.pf-ctrl-btn:active,
+body.light .pf-ctrl-btn:active {
   transform: scale(0.94);
+  background: rgba(255, 255, 255, 0.16);
 }
+
+.pf-ctrl-btn.exit,
+body.light .pf-ctrl-btn.exit,
+.pf-ctrl-btn.ia-active,
+body.light .pf-ctrl-btn.ia-active,
+.pf-ctrl-btn.active,
+body.light .pf-ctrl-btn.active {
+  background: var(--jy-violet-grad);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+body.light .pf-overlay .jy-svg.jy-tone-violet { stroke: url(#jy-grad-violet); }
+body.light .pf-overlay .jy-svg.jy-tone-mint { stroke: url(#jy-grad-mint); }
+body.light .pf-overlay .jy-svg.jy-tone-cyan { stroke: url(#jy-grad-cyan); }
+body.light .pf-overlay .jy-svg.jy-tone-amber { stroke: url(#jy-grad-amber); }
+body.light .pf-overlay .jy-svg.jy-tone-rose { stroke: url(#jy-grad-rose); }
 
 /* 8.3.4 内嵌插件/网页悬浮控制胶囊：自适应不溢出 + 独立拖动把手 + 对齐座舱 ROBO OS Dock */
 .web-app-pill {
