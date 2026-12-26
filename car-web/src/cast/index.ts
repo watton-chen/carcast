@@ -648,6 +648,9 @@ export class CastView {
     }
     window.addEventListener('resize', this.handleResizeBound);
     window.addEventListener('pagehide', this.handlePageHideBound);
+    this.videoEl.addEventListener('resize', () => {
+      this.cachedVideoRect = null;
+    });
     document.addEventListener('visibilitychange', this.handleVisibilityBound);
     if (typeof ResizeObserver !== 'undefined') {
       const shell = document.getElementById('castShell');

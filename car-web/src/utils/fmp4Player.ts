@@ -34,6 +34,15 @@ export interface Fmp4PlayerCallbacks {
   onError?: (msg: string) => void;
 }
 
+export function computeInitSignature(bytes: Uint8Array): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bytes.byteLength; i++) {
+    hash ^= bytes[i];
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `${bytes.byteLength}:${hash.toString(16)}`;
+}
+
 export class Fmp4StreamPlayer {
   private videoEl: HTMLVideoElement | null = null;
   private ms: MediaSource | null = null;
@@ -41,6 +50,7 @@ export class Fmp4StreamPlayer {
   private objectUrl: string | null = null;
   private queue: Uint8Array[] = [];
   private hasInit = false;
+  private lastInitSig = '';
   private awaitingKeyframe = true;
   private firstFrameFired = false;
   private codec = 'video/mp4; codecs="avc1.640028"';
@@ -81,13 +91,23 @@ export class Fmp4StreamPlayer {
     this.codec = supported;
 
     const ms = new MediaSource();
+    this.mountMediaSource(ms, videoEl);
+    return true;
+  }
+
+  private mountMediaSource(ms: MediaSource, videoEl: HTMLVideoElement): void {
     this.ms = ms;
+    this.sb = null;
+    const prevUrl = this.objectUrl;
     this.objectUrl = URL.createObjectURL(ms);
     videoEl.srcObject = null;
     videoEl.src = this.objectUrl;
     videoEl.muted = true;
     videoEl.playsInline = true;
     videoEl.disablePictureInPicture = true;
+    if (prevUrl) {
+      try { URL.revokeObjectURL(prevUrl); } catch { /* ignore */ }
+    }
 
     ms.addEventListener('sourceopen', () => {
       if (this.ms !== ms) return;
@@ -103,7 +123,27 @@ export class Fmp4StreamPlayer {
     });
 
     videoEl.play().catch(() => {});
-    return true;
+  }
+
+  /**
+   * iOS 竖屏 ↔ 横屏旋转时会重新下发不同分辨率/SPS 的 ftyp+moov（tfdt 归零）。
+   * 车机 Chromium MSE 复用旧 SourceBuffer 极易卡在旧时间轴末尾或报错，直接热切换新 MediaSource 可在 ~20ms 内丝滑翻转画面。
+   */
+  private reattachForRotation(initPayload: Uint8Array, sig: string): void {
+    const videoEl = this.videoEl;
+    if (!videoEl || typeof MediaSource === 'undefined') return;
+    if (this.ms) {
+      try {
+        if (this.ms.readyState === 'open') this.ms.endOfStream();
+      } catch { /* ignore */ }
+      this.ms = null;
+    }
+    this.sb = null;
+    this.queue = [initPayload];
+    this.hasInit = true;
+    this.lastInitSig = sig;
+    this.awaitingKeyframe = true;
+    this.mountMediaSource(new MediaSource(), videoEl);
   }
 
   pushPacket(buffer: ArrayBuffer): boolean {
@@ -115,8 +155,17 @@ export class Fmp4StreamPlayer {
     const isKey = (parsed.flags & FMP4_FLAG_KEYFRAME) !== 0;
 
     if (isInit) {
+      const sig = computeInitSignature(parsed.payload);
+      if (this.hasInit && this.lastInitSig && sig !== this.lastInitSig) {
+        this.reattachForRotation(parsed.payload, sig);
+        return true;
+      }
+      if (this.hasInit && sig === this.lastInitSig) {
+        return true;
+      }
       this.queue = [parsed.payload];
       this.hasInit = true;
+      this.lastInitSig = sig;
       this.awaitingKeyframe = true;
       this.pumpQueue();
       return true;
@@ -200,6 +249,7 @@ export class Fmp4StreamPlayer {
   destroy(): void {
     this.queue = [];
     this.hasInit = false;
+    this.lastInitSig = '';
     this.awaitingKeyframe = true;
     this.firstFrameFired = false;
     this.bytesCounter = 0;
