@@ -66,4 +66,12 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('/assets/robo-os/cast-portal-halo.webp');
     expect(css).toContain('/assets/robo-os/photoframe-sculpture.webp');
   });
+
+  it('enforces 60fps WebView performance guardrails (content-visibility + offscreen animation pause)', () => {
+    expect(css).toContain('content-visibility: auto;');
+    expect(css).toContain('contain: layout paint style;');
+    expect(css).toContain('animation-play-state: paused !important;');
+    expect(css).toContain('body.route-away .cl-hero-ribbon');
+    expect(css).toContain('body.page-hidden .vinyl-disc');
+  });
 });

@@ -114,9 +114,10 @@ final class SampleHandler: RPBroadcastSampleHandler {
         guard now - lastJpegTs >= 0.45 else { return }
         lastJpegTs = now
         guard let pb = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let orientation = H264Encoder.extractOrientation(from: sampleBuffer)
+        let rawOrientation = H264Encoder.extractOrientation(from: sampleBuffer)
+        let jpegOrientation = H264Encoder.compatJpegOrientation(for: rawOrientation)
         let rawCi = CIImage(cvPixelBuffer: pb)
-        let ci = orientation == .up ? rawCi : rawCi.oriented(orientation)
+        let ci = jpegOrientation == .up ? rawCi : rawCi.oriented(jpegOrientation)
         let scale = min(1.0, 960.0 / max(ci.extent.width, ci.extent.height))
         let scaled = scale < 1.0 ? ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : ci
         guard let cg = ciContext.createCGImage(scaled, from: scaled.extent),

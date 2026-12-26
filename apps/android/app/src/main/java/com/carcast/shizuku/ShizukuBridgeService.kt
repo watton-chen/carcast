@@ -110,8 +110,18 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         // VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT (128)
         // VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL (256)
         // VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)
+        // VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP (2048) -> 脱离手机主屏默认显示组，独立电源/锁屏状态
+        // VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED (4096)   -> 手机物理锁屏/息屏时副屏保持永久解锁
+        // VIRTUAL_DISPLAY_FLAG_OWN_FOCUS (16384)        -> 独立输入焦点，不与主屏争抢焦点
+        val flagOwnGroup = 1 shl 11
+        val flagAlwaysUnlocked = 1 shl 12
+        val flagOwnFocus = 1 shl 14
+        val baseTrusted = 1 or 2 or 8 or 64 or 128 or 256 or 1024
         val flagCandidates = intArrayOf(
-            1 or 2 or 8 or 64 or 128 or 256 or 1024,
+            baseTrusted or flagOwnGroup or flagAlwaysUnlocked or flagOwnFocus,
+            baseTrusted or flagOwnGroup or flagAlwaysUnlocked,
+            baseTrusted or flagOwnGroup or flagOwnFocus,
+            baseTrusted,
             1 or 2 or 8 or 64 or 128 or 256,
             1 or 8 or 64,
             1 or 2
@@ -126,7 +136,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                         virtualWidth = width
                         virtualHeight = height
                         activeVirtualDisplayId = vd.display.displayId
-                        lastErrorMsg = ""
+                        val unlockedOk = (flags and flagAlwaysUnlocked) != 0
+                        val ownGroupOk = (flags and flagOwnGroup) != 0
+                        lastErrorMsg = "flags=$flags ownGroup=$ownGroupOk alwaysUnlocked=$unlockedOk"
                         return activeVirtualDisplayId
                     } else {
                         errors += "dm#$dmIdx(flags=$flags)->null"
@@ -299,8 +311,17 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             return false
         }
         val targetDisplay = if (displayId > 0) displayId else 0
-        if (targetDisplay > 0 && windowingMode == 5) {
-            applyGlobalCarDisplayTuning()
+        if (targetDisplay > 0) {
+            if (windowingMode == 5) {
+                applyGlobalCarDisplayTuning()
+            }
+            // 若手机主屏处于非密码锁屏/息屏态且 ROM 拒绝了 ALWAYS_UNLOCKED，轻量唤醒副屏并解除无密锁屏拦截
+            runCatching {
+                val (kgOk, kgOut) = runCmdWithOutput(listOf("dumpsys", "window", "policy"))
+                if (kgOk && (kgOut.contains("mShowingLockscreen=true") || kgOut.contains("isStatusBarKeyguard=true"))) {
+                    runCmdWithOutput(listOf("wm", "dismiss-keyguard"))
+                }
+            }
         }
 
         val component = resolveLauncherComponent(packageName, activityName)

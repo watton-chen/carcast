@@ -199,9 +199,11 @@ export class Fmp4StreamPlayer {
     if (this.queue.length === 0) return;
     const chunk = this.queue.shift()!;
     try {
-      const copy = new Uint8Array(chunk.byteLength);
-      copy.set(chunk);
-      sb.appendBuffer(copy.buffer);
+      const payloadBuf =
+        chunk.byteOffset === 0 && chunk.byteLength === chunk.buffer.byteLength
+          ? (chunk.buffer as ArrayBuffer)
+          : chunk.slice().buffer;
+      sb.appendBuffer(payloadBuf);
     } catch {
       // 缓冲区满或解码状态异常，清理队列等待下一个关键帧
       this.queue = [];

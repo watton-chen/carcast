@@ -359,6 +359,10 @@ class AndroidScreenRtcEngine(
             stopCapture()
             throw IllegalStateException("创建独立虚拟副屏失败 (displayId=$displayId)${if (detail.isNotBlank()) "：$detail" else ""}")
         }
+        val vdMeta = ShizukuManager.getLastBridgeError()
+        if (vdMeta.isNotBlank()) {
+            LogBook.i("RTC", "Virtual display #$displayId capabilities: $vdMeta")
+        }
 
         vSource.capturerObserver.onCapturerStarted(true)
         helper.startListening { frame ->

@@ -138,8 +138,10 @@ class MdnsResponder(private val context: Context) {
         fun parseQueries(packet: ByteArray, length: Int): List<DnsQuestion> =
             parsePacket(packet, length)?.questions ?: emptyList()
 
+        const val DEFAULT_ANNOUNCE_TTL_SECONDS = 15
+
         /**
-         * 构造标准 RFC 6762 mDNS 响应包（兼容标准 5353 组播应答与 §6.7 传统单播应答，支持 A / ANY 与 AAAA NODATA）。
+         * 构造标准 RFC 6762 mDNS 响应包（兼容标准 5353 组播应答、§6.7 传统单播应答与 TTL=0 Goodbye 清缓存包，支持 A / ANY 与 AAAA NODATA）。
          */
         fun buildResponsePacket(
             hostname: String,
@@ -147,7 +149,7 @@ class MdnsResponder(private val context: Context) {
             ipv4: String?,
             transactionId: Int = 0,
             legacyUnicast: Boolean = false,
-            ttlSeconds: Int = 120
+            ttlSeconds: Int = DEFAULT_ANNOUNCE_TTL_SECONDS
         ): ByteArray? {
             val encodedName = encodeDomainName(hostname)
             val isAaaa = qType == DNS_TYPE_AAAA
@@ -168,7 +170,7 @@ class MdnsResponder(private val context: Context) {
             val id = if (legacyUnicast) (transactionId and 0xFFFF) else 0
             val qdCount = if (legacyUnicast) 1 else 0
             val anCount = if (isAaaa) 0 else 1
-            val effectiveTtl = if (legacyUnicast) ttlSeconds.coerceIn(1, 10) else ttlSeconds.coerceAtLeast(1)
+            val effectiveTtl = if (legacyUnicast) ttlSeconds.coerceIn(0, 10) else ttlSeconds.coerceAtLeast(0)
 
             val out = ByteArrayOutputStream(64)
             // Header: ID, Flags=0x8400 (QR=1 Authoritative), QDCOUNT, ANCOUNT, NSCOUNT=0, ARCOUNT=0
@@ -207,7 +209,7 @@ class MdnsResponder(private val context: Context) {
         /**
          * 构造标准 RFC 6762 mDNS A 记录响应包（含 Authoritative + Cache-Flush 位）。
          */
-        fun buildAResponsePacket(hostname: String, ipv4: String, ttlSeconds: Int = 60): ByteArray? =
+        fun buildAResponsePacket(hostname: String, ipv4: String, ttlSeconds: Int = DEFAULT_ANNOUNCE_TTL_SECONDS): ByteArray? =
             buildResponsePacket(
                 hostname = hostname,
                 qType = DNS_TYPE_A,
@@ -215,6 +217,19 @@ class MdnsResponder(private val context: Context) {
                 transactionId = 0,
                 legacyUnicast = false,
                 ttlSeconds = ttlSeconds
+            )
+
+        /**
+         * 构造 RFC 6762 §10.1 Goodbye 清缓存包（TTL=0），切网时主动驱逐车机 Chromium 遗留的旧 IP 缓存。
+         */
+        fun buildGoodbyePacket(hostname: String, oldIpv4: String): ByteArray? =
+            buildResponsePacket(
+                hostname = hostname,
+                qType = DNS_TYPE_A,
+                ipv4 = oldIpv4,
+                transactionId = 0,
+                legacyUnicast = false,
+                ttlSeconds = 0
             )
 
         fun pickBestIpForSender(senderIp: String?, candidateIps: List<String>): String? {
@@ -289,8 +304,15 @@ class MdnsResponder(private val context: Context) {
             runCatching {
                 val sock = socket ?: return@runCatching
                 val group = InetAddress.getByName(MDNS_GROUP_IP)
-                refreshMulticastMemberships(sock, group)
+                val staleIps = refreshMulticastMemberships(sock, group)
+                if (staleIps.isNotEmpty()) {
+                    sendGoodbyeForIps(sock, group, staleIps)
+                }
                 sendGratuitousAnnouncements(sock, group)
+                Thread.sleep(300)
+                if (running.get()) sendGratuitousAnnouncements(sock, group)
+                Thread.sleep(600)
+                if (running.get()) sendGratuitousAnnouncements(sock, group)
             }
         }, "jycast-mdns-announce").apply { isDaemon = true }.start()
     }
@@ -347,7 +369,7 @@ class MdnsResponder(private val context: Context) {
                         ipv4 = targetIp,
                         transactionId = parsed.transactionId,
                         legacyUnicast = isLegacyUnicast,
-                        ttlSeconds = if (isLegacyUnicast) 10 else 120
+                        ttlSeconds = if (isLegacyUnicast) 10 else DEFAULT_ANNOUNCE_TTL_SECONDS
                     ) ?: continue
 
                     synchronized(sendLock) {
@@ -392,10 +414,11 @@ class MdnsResponder(private val context: Context) {
             } catch (_: SocketTimeoutException) {
                 // 周期重扫网卡（处理服务启动后才打开个人热点 ap0/swlan0 的场景）
                 val now = System.currentTimeMillis()
-                if (now - lastRefreshMs >= 6000L) {
+                if (now - lastRefreshMs >= 5000L) {
                     lastRefreshMs = now
-                    val changed = refreshMulticastMemberships(sock, group)
-                    if (changed) {
+                    val staleIps = refreshMulticastMemberships(sock, group)
+                    if (staleIps.isNotEmpty()) {
+                        sendGoodbyeForIps(sock, group, staleIps)
                         sendGratuitousAnnouncements(sock, group)
                     }
                 }
@@ -420,23 +443,26 @@ class MdnsResponder(private val context: Context) {
         return intfs.firstOrNull()
     }
 
-    private fun refreshMulticastMemberships(sock: MulticastSocket, group: InetAddress): Boolean {
+    private fun refreshMulticastMemberships(sock: MulticastSocket, group: InetAddress): List<String> {
         val groupSockAddr = InetSocketAddress(group, MDNS_PORT)
         val intfs = activeLanInterfaces()
-        var changed = false
+        val staleIps = mutableListOf<String>()
+        var joinedNew = false
         synchronized(joinedInterfaces) {
             val activeNames = intfs.map { it.first.name }.toSet()
             val removed = joinedInterfaces.keys.filter { it !in activeNames }
             for (r in removed) {
-                joinedInterfaces.remove(r)
-                changed = true
+                joinedInterfaces.remove(r)?.let { staleIps += it }
             }
             for ((intf, ip) in intfs) {
                 val prevIp = joinedInterfaces[intf.name]
                 if (prevIp == null || prevIp != ip) {
+                    if (prevIp != null && prevIp != ip) {
+                        staleIps += prevIp
+                    }
                     runCatching { sock.joinGroup(groupSockAddr, intf) }
                     joinedInterfaces[intf.name] = ip
-                    changed = true
+                    joinedNew = true
                     LogBook.i("MDNS", "Joined mDNS multicast on ${intf.name} ($ip)")
                 }
             }
@@ -449,7 +475,30 @@ class MdnsResponder(private val context: Context) {
             active = running.get(),
             joinedInterfaces = intfs.map { "${it.first.name}(${it.second})" }
         )
-        return changed
+        if (joinedNew && staleIps.isEmpty()) {
+            sendGratuitousAnnouncements(sock, group)
+        }
+        return staleIps
+    }
+
+    private fun sendGoodbyeForIps(sock: MulticastSocket, group: InetAddress, oldIps: List<String>) {
+        val intfs = activeLanInterfaces()
+        synchronized(sendLock) {
+            for (oldIp in oldIps.distinct()) {
+                val goodbye = buildGoodbyePacket(MDNS_HOST, oldIp) ?: continue
+                if (intfs.isEmpty()) {
+                    runCatching { sock.send(DatagramPacket(goodbye, goodbye.size, group, MDNS_PORT)) }
+                } else {
+                    for ((intf, _) in intfs) {
+                        runCatching {
+                            sock.networkInterface = intf
+                            sock.send(DatagramPacket(goodbye, goodbye.size, group, MDNS_PORT))
+                        }
+                    }
+                }
+                LogBook.i("MDNS", "Sent RFC 6762 Goodbye (TTL=0) for stale IP $oldIp")
+            }
+        }
     }
 
     /**
@@ -486,12 +535,12 @@ class MdnsResponder(private val context: Context) {
         synchronized(sendLock) {
             if (intfs.isEmpty()) {
                 val ip = NetworkUtils.localIPv4Addresses().firstOrNull() ?: return
-                val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = 120) ?: return
+                val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = DEFAULT_ANNOUNCE_TTL_SECONDS) ?: return
                 runCatching { sock.send(DatagramPacket(response, response.size, group, MDNS_PORT)) }
                 return
             }
             for ((intf, ip) in intfs) {
-                val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = 120) ?: continue
+                val response = buildAResponsePacket(MDNS_HOST, ip, ttlSeconds = DEFAULT_ANNOUNCE_TTL_SECONDS) ?: continue
                 runCatching {
                     sock.networkInterface = intf
                     sock.send(DatagramPacket(response, response.size, group, MDNS_PORT))

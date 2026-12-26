@@ -136,4 +136,20 @@ class MdnsResponderTest {
             com.carcast.util.NetworkUtils.resolvePreferredCarUrl("wifi", 8889, "jycast.local", endpoints)
         )
     }
+
+    @Test
+    fun `buildGoodbyePacket emits TTL 0 to flush stale car browser cache on network switch`() {
+        val goodbye = MdnsResponder.buildGoodbyePacket("jycast.local", "10.79.1.25")
+        assertNotNull(goodbye)
+        val bytes = goodbye!!
+        // TTL bytes (4 bytes before RDLENGTH + IPv4 = size-10..size-7) must be 0
+        assertEquals(0, bytes[bytes.size - 10].toInt() and 0xFF)
+        assertEquals(0, bytes[bytes.size - 9].toInt() and 0xFF)
+        assertEquals(0, bytes[bytes.size - 8].toInt() and 0xFF)
+        assertEquals(0, bytes[bytes.size - 7].toInt() and 0xFF)
+        assertEquals(25, bytes[bytes.size - 1].toInt() and 0xFF)
+
+        val shortTtl = MdnsResponder.buildAResponsePacket("jycast.local", "192.168.43.1")!!
+        assertEquals(MdnsResponder.DEFAULT_ANNOUNCE_TTL_SECONDS, shortTtl[shortTtl.size - 7].toInt() and 0xFF)
+    }
 }

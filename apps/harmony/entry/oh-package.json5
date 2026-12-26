@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "2.3.0",
+  "description": "JY Cast HarmonyOS NEXT Entry Module",
+  "main": "",
+  "dependencies": {
+    "libjycast_capture.so": "file:./src/main/cpp/types/libjycast_capture"
+  }
+}

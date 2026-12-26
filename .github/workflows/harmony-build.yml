@@ -1,0 +1,66 @@
+name: Build HarmonyOS NEXT HAP
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/harmony/**'
+      - 'car-web/**'
+      - '.github/workflows/harmony-build.yml'
+
+jobs:
+  build-hap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js & pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install pnpm
+        run: npm install -g pnpm@9
+
+      - name: Build & sync car-web into HarmonyOS rawfile
+        run: |
+          cd car-web
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm sync
+
+      - name: Validate HarmonyOS Stage Model project structure
+        run: |
+          test -f apps/harmony/AppScope/app.json5
+          test -f apps/harmony/entry/src/main/module.json5
+          test -f apps/harmony/entry/src/main/cpp/screen_capture_napi.cpp
+          test -f apps/harmony/entry/src/main/resources/rawfile/car-web/index.html
+          echo "HarmonyOS project & synced car-web assets verified."
+
+      - name: Build unsigned HAP via HarmonyOS Command Line Tools (when CLT URL configured)
+        env:
+          HARMONY_CLT_URL: ${{ secrets.HARMONY_CLT_URL }}
+        run: |
+          if [ -z "$HARMONY_CLT_URL" ]; then
+            echo "HARMONY_CLT_URL secret not configured — skipping cloud hvigorw compile (open apps/harmony in DevEco Studio 5.0+ to build & sign .hap)."
+            exit 0
+          fi
+          mkdir -p "$HOME/harmony-clt"
+          curl -fsSL "$HARMONY_CLT_URL" -o "$HOME/harmony-clt/clt.zip"
+          unzip -q "$HOME/harmony-clt/clt.zip" -d "$HOME/harmony-clt"
+          CLT_BIN="$(find "$HOME/harmony-clt" -type d -name bin | head -n 1)"
+          export PATH="$CLT_BIN:$PATH"
+          cd apps/harmony
+          ohpm install --all
+          hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
+
+      - name: Upload unsigned HAP artifact (if produced)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: JYCast-HarmonyOS-NEXT-unsigned-hap
+          path: apps/harmony/entry/build/default/outputs/default/*.hap
+          if-no-files-found: ignore

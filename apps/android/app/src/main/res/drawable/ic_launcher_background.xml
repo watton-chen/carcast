@@ -5,16 +5,89 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Deep sapphire-obsidian optical base -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endColor="#430D9A"
-                android:endX="108"
-                android:endY="108"
-                android:centerColor="#6B21D9"
-                android:startColor="#8B46F7"
-                android:startX="0"
-                android:startY="0"
+                android:centerColor="#1E1448"
+                android:endColor="#0D1530"
+                android:endX="100"
+                android:endY="104"
+                android:startColor="#301A72"
+                android:startX="10"
+                android:startY="6"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Upper-left Jiyue Electric Violet internal caustic -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="36"
+                android:centerY="34"
+                android:endColor="#006E3BF2"
+                android:gradientRadius="68"
+                android:startColor="#E89A6BFF"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Lower-right Glacial Cyan + Aurora Mint caustic -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="82"
+                android:centerY="84"
+                android:endColor="#002096F3"
+                android:gradientRadius="56"
+                android:startColor="#D02AE3D6"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Upper-right amethyst specular refraction -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="86"
+                android:centerY="22"
+                android:endColor="#00C084FC"
+                android:gradientRadius="46"
+                android:startColor="#8CC084FC"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Liquid Glass upper meniscus highlight -->
+    <path android:pathData="M14,14h80v34c-22,12 -58,12 -80,0z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#00FFFFFF"
+                android:endX="54"
+                android:endY="54"
+                android:startColor="#48FFFFFF"
+                android:startX="42"
+                android:startY="12"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Inner concentric Liquid Glass Fresnel rim -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M30,17 L78,17 Q91,17 91,30 L91,78 Q91,91 78,91 L30,91 Q17,91 17,78 L17,30 Q17,17 30,17 Z"
+        android:strokeWidth="1.25">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:centerColor="#78C4B5FD"
+                android:endColor="#DD5EEAD4"
+                android:endX="91"
+                android:endY="91"
+                android:startColor="#EBFFFFFF"
+                android:startX="17"
+                android:startY="17"
                 android:type="linear" />
         </aapt:attr>
     </path>

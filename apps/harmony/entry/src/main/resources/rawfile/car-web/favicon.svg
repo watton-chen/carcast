@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- Deep obsidian-sapphire optical glass base -->
+    <linearGradient id="lgBase" x1="12%" y1="4%" x2="88%" y2="96%">
+      <stop offset="0%" stop-color="#2E1A6B"/>
+      <stop offset="48%" stop-color="#1E1448"/>
+      <stop offset="100%" stop-color="#0D1530"/>
+    </linearGradient>
+    <!-- Internal electric-violet caustic pool -->
+    <radialGradient id="lgViolet" cx="34%" cy="32%" r="64%">
+      <stop offset="0%" stop-color="#9A6BFF" stop-opacity="0.92"/>
+      <stop offset="52%" stop-color="#6E3BF2" stop-opacity="0.54"/>
+      <stop offset="100%" stop-color="#6E3BF2" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Lower-right glacial-cyan & aurora-mint refraction -->
+    <radialGradient id="lgCyan" cx="76%" cy="78%" r="54%">
+      <stop offset="0%" stop-color="#2AE3D6" stop-opacity="0.82"/>
+      <stop offset="46%" stop-color="#2096F3" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#2096F3" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Upper-right amethyst glint -->
+    <radialGradient id="lgAmethyst" cx="80%" cy="22%" r="44%">
+      <stop offset="0%" stop-color="#C084FC" stop-opacity="0.56"/>
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Liquid Glass curved meniscus sheen -->
+    <linearGradient id="lgMeniscus" x1="20%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#DCEAFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Directional Fresnel specular rim gradient -->
+    <linearGradient id="lgRim" x1="8%" y1="6%" x2="92%" y2="94%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="36%" stop-color="#C4B5FD" stop-opacity="0.46"/>
+      <stop offset="68%" stop-color="#38BDF8" stop-opacity="0.44"/>
+      <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0.88"/>
+    </linearGradient>
+    <!-- Frosted crystal wing dihedral shading -->
+    <linearGradient id="lgWingLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#E2EEFF" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="lgWingRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E6EFFF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#C7DDFB" stop-opacity="0.86"/>
+    </linearGradient>
+    <linearGradient id="lgHorizon" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.42"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#5EEAD4" stop-opacity="0.52"/>
+    </linearGradient>
+    <filter id="lgShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#060418" flood-opacity="0.58"/>
+    </filter>
+    <clipPath id="innerLensClip">
+      <rect x="86" y="86" width="852" height="852" rx="196"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer obsidian squircle chamber -->
+  <rect x="20" y="20" width="984" height="984" rx="228" fill="url(#lgBase)"/>
+  <rect x="20" y="20" width="984" height="984" rx="228" fill="url(#lgViolet)"/>
+  <rect x="20" y="20" width="984" height="984" rx="228" fill="url(#lgCyan)"/>
+  <rect x="20" y="20" width="984" height="984" rx="228" fill="url(#lgAmethyst)"/>
+
+  <!-- Concentric Liquid Glass floating lens -->
+  <g clip-path="url(#innerLensClip)">
+    <rect x="86" y="86" width="852" height="852" rx="196" fill="#FFFFFF" fill-opacity="0.06"/>
+    <ellipse cx="512" cy="180" rx="520" ry="260" fill="url(#lgMeniscus)"/>
+  </g>
+  <rect x="86" y="86" width="852" height="852" rx="196" fill="none" stroke="url(#lgRim)" stroke-width="11"/>
+
+  <!-- Floating sculpted Liquid Glass Jiyue Wing + Broadcast Waves -->
+  <g filter="url(#lgShadow)">
+    <!-- Outer & inner broadcast signal arcs -->
+    <path d="M 348 292 Q 512 204 676 292" fill="none" stroke="#EAF4FF" stroke-opacity="0.78" stroke-width="28" stroke-linecap="round"/>
+    <path d="M 408 356 Q 512 298 616 356" fill="none" stroke="#FFFFFF" stroke-opacity="0.96" stroke-width="28" stroke-linecap="round"/>
+
+    <!-- Dihedral Jiyue Wing (left facet brighter, right facet cool crystal) -->
+    <path d="M 224 454 L 438 454 L 512 594 L 512 756 L 398 548 L 296 548 Z" fill="url(#lgWingLeft)"/>
+    <path d="M 586 454 L 800 454 L 728 548 L 626 548 L 512 756 L 512 594 Z" fill="url(#lgWingRight)"/>
+    <!-- Crisp glass specular outline around wing -->
+    <path d="M 224 454 L 438 454 L 512 594 L 586 454 L 800 454 L 728 548 L 626 548 L 512 756 L 398 548 L 296 548 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="5" stroke-linejoin="round"/>
+
+    <!-- Aurora-mint plasma core node -->
+    <circle cx="512" cy="446" r="34" fill="#19D3A2" fill-opacity="0.34"/>
+    <circle cx="512" cy="446" r="26" fill="#F0FFFC"/>
+
+    <!-- Horizon glass bar -->
+    <rect x="356" y="786" width="312" height="20" rx="10" fill="url(#lgHorizon)"/>
+  </g>
+</svg>

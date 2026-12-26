@@ -126,6 +126,27 @@ final class H264Encoder {
         lastPtsSeconds = nil
     }
 
+    static func rotationDegrees(for orientation: CGImagePropertyOrientation) -> Int {
+        // ReplayKit RPVideoSampleOrientationKey reports physical device rotation (inverse of EXIF sensor orientation):
+        // .left (device top rotated CCW/left) -> rotate pixel buffer 90° CW to restore upright landscape.
+        // .right (device top rotated CW/right) -> rotate pixel buffer 90° CCW to restore upright landscape.
+        switch orientation {
+        case .left, .leftMirrored: return 90
+        case .right, .rightMirrored: return 270
+        case .down, .downMirrored: return 180
+        default: return 0
+        }
+    }
+
+    static func compatJpegOrientation(for orientation: CGImagePropertyOrientation) -> CGImagePropertyOrientation {
+        switch orientation {
+        case .left, .leftMirrored: return .right
+        case .right, .rightMirrored: return .left
+        case .down, .downMirrored: return .down
+        default: return .up
+        }
+    }
+
     static func extractOrientation(from sampleBuffer: CMSampleBuffer) -> CGImagePropertyOrientation {
         guard let attachment = CMGetAttachment(
             sampleBuffer,
@@ -214,12 +235,12 @@ final class H264Encoder {
         guard let rs = rotationSession else { return nil }
         if rotationSessionOrientation != orientation {
             let vtAngle: CFString
-            switch orientation {
-            case .left:
-                vtAngle = kVTRotation_CCW90
-            case .right:
+            switch Self.rotationDegrees(for: orientation) {
+            case 90:
                 vtAngle = kVTRotation_CW90
-            case .down:
+            case 270:
+                vtAngle = kVTRotation_CCW90
+            case 180:
                 vtAngle = kVTRotation_180
             default:
                 vtAngle = kVTRotation_0

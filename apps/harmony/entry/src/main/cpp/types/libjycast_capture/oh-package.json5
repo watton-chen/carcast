@@ -1,0 +1,6 @@
+{
+  "name": "libjycast_capture.so",
+  "types": "./index.d.ts",
+  "version": "2.3.0",
+  "description": "JY Cast HarmonyOS NEXT NDK screen capture & hardware H.264 encoder bridge"
+}

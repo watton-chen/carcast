@@ -22,4 +22,13 @@ apps/ios/DerivedData/
 *.xcscmblueprint
 *.xccheckout
 
+# HarmonyOS NEXT build & IDE caches
+apps/harmony/.hvigor/
+apps/harmony/.idea/
+apps/harmony/oh_modules/
+apps/harmony/entry/oh_modules/
+apps/harmony/entry/build/
+apps/harmony/entry/.cxx/
+apps/harmony/build/
+
 .DS_Store

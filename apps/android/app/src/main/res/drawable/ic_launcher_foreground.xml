@@ -1,43 +1,104 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Adaptive Icon 安全区 66dp 居中绘制极越紫变形折翼 + 投射光弧 -->
+
+    <!-- Adaptive Icon 安全区居中：iOS 27 液态玻璃浮雕极越折翼 + 投射光弧 -->
     <group
         android:pivotX="54"
         android:pivotY="54"
         android:scaleX="0.68"
         android:scaleY="0.68">
+
+        <!-- 立体阴影层（营造悬浮玻璃 Z 轴厚度） -->
+        <group
+            android:translateX="0"
+            android:translateY="2.2">
+            <path
+                android:fillColor="#4D060418"
+                android:pathData="M22,47.5 L45,47.5 L54,63 L63,47.5 L86,47.5 L78,58 L67,58 L54,80.5 L41,58 L30,58 Z" />
+        </group>
+
         <!-- 外信号弧 -->
         <path
-            android:pathData="M36,33 Q54,23 72,33"
-            android:strokeAlpha="0.58"
+            android:pathData="M35.5,31 Q54,21 72.5,31"
+            android:strokeAlpha="0.78"
+            android:strokeColor="#EAF4FF"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.0" />
+
+        <!-- 内信号弧 -->
+        <path
+            android:pathData="M42.5,38.5 Q54,32 65.5,38.5"
+            android:strokeAlpha="0.96"
             android:strokeColor="#FFFFFF"
             android:strokeLineCap="round"
             android:strokeWidth="3.0" />
-        <!-- 内信号弧 -->
+
+        <!-- 左翼高光折面 -->
+        <path android:pathData="M22,47.5 L45,47.5 L54,63 L54,80.5 L41,58 L30,58 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#EBE2EEFF"
+                    android:endX="54"
+                    android:endY="80.5"
+                    android:startColor="#FAFFFFFF"
+                    android:startX="22"
+                    android:startY="47.5"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+
+        <!-- 右翼冰透水晶折面 -->
+        <path android:pathData="M63,47.5 L86,47.5 L78,58 L67,58 L54,80.5 L54,63 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#DEC7DDFB"
+                    android:endX="86"
+                    android:endY="80.5"
+                    android:startColor="#EBE6EFFF"
+                    android:startX="54"
+                    android:startY="47.5"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+
+        <!-- 液态玻璃锐利高光描边 -->
         <path
-            android:pathData="M43.5,40 Q54,34 64.5,40"
-            android:strokeAlpha="0.90"
+            android:fillColor="#00000000"
+            android:pathData="M22,47.5 L45,47.5 L54,63 L63,47.5 L86,47.5 L78,58 L67,58 L54,80.5 L41,58 L30,58 Z"
+            android:strokeAlpha="0.72"
             android:strokeColor="#FFFFFF"
+            android:strokeLineJoin="round"
+            android:strokeWidth="0.7" />
+
+        <!-- 极光青中心光核外晕 + 核心 -->
+        <path
+            android:fillColor="#5219D3A2"
+            android:pathData="M54,43.2 A3.6,3.6 0 1,0 54,50.4 A3.6,3.6 0 1,0 54,43.2 Z" />
+        <path
+            android:fillColor="#F4FFFC"
+            android:pathData="M54,44.2 A2.6,2.6 0 1,0 54,49.4 A2.6,2.6 0 1,0 54,44.2 Z" />
+
+        <!-- 底部光学地平线 -->
+        <path
+            android:pathData="M36,84.5 L72,84.5"
             android:strokeLineCap="round"
-            android:strokeWidth="2.8" />
-        <!-- 对称极越变形折翼主体 -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M21,47 L45,47 L54,62.5 L63,47 L87,47 L78.5,58 L67,58 L54,80.5 L41,58 L29.5,58 Z" />
-        <!-- 中心光核 -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M54,45.5 A2.6,2.6 0 1,0 54,50.7 A2.6,2.6 0 1,0 54,45.5 Z" />
-        <!-- 底部宽屏底座细线 -->
-        <path
-            android:pathData="M35,84 L73,84"
-            android:strokeAlpha="0.48"
-            android:strokeColor="#FFFFFF"
-            android:strokeLineCap="round"
-            android:strokeWidth="2.2" />
+            android:strokeWidth="2.2">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:centerColor="#EBFFFFFF"
+                    android:endColor="#855EEAD4"
+                    android:endX="72"
+                    android:endY="84.5"
+                    android:startColor="#707DD3FC"
+                    android:startX="36"
+                    android:startY="84.5"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
     </group>
 </vector>

@@ -13,6 +13,7 @@ fi
 
 ANDROID_TARGET="$ROOT_DIR/apps/android/app/src/main/assets/car-web"
 IOS_TARGET="$ROOT_DIR/apps/ios/JYCast/Resources/car-web"
+HARMONY_TARGET="$ROOT_DIR/apps/harmony/entry/src/main/resources/rawfile/car-web"
 
 mkdir -p "$ANDROID_TARGET"
 rm -rf "$ANDROID_TARGET"/*
@@ -26,4 +27,11 @@ if [ -d "$ROOT_DIR/apps/ios/JYCast/Resources" ]; then
   rm -rf "$IOS_TARGET"/*
   cp -R "$DIST_DIR"/* "$IOS_TARGET"/
   echo "  iOS:     $IOS_TARGET"
+fi
+
+if [ -d "$ROOT_DIR/apps/harmony/entry/src/main" ]; then
+  mkdir -p "$HARMONY_TARGET"
+  rm -rf "$HARMONY_TARGET"/*
+  cp -R "$DIST_DIR"/* "$HARMONY_TARGET"/
+  echo "  Harmony: $HARMONY_TARGET"
 fi

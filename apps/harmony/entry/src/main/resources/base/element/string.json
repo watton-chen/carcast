@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "JY Cast 车机座舱与局域网投屏"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "JY Cast 主界面"
+    },
+    {
+      "name": "perm_mic_reason",
+      "value": "用于在投屏时同步采集系统媒体声音并传输到车机浏览器"
+    }
+  ]
+}
