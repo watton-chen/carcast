@@ -55,4 +55,15 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('body.light .pf-controls-bar');
     expect(css).toContain('body.light .pf-ctrl-btn');
   });
+
+  it('strips icon background boxes and wires all studio optical WebP assets', () => {
+    expect(css).toContain('background: transparent !important');
+    expect(css).toContain('/assets/robo-os/cockpit-lightfield-dark.webp');
+    expect(css).toContain('/assets/robo-os/cockpit-lightfield-light.webp');
+    expect(css).toContain('/assets/robo-os/carlink-hero-ribbon-dark.webp');
+    expect(css).toContain('/assets/robo-os/carlink-hero-ribbon-light.webp');
+    expect(css).toContain('/assets/robo-os/vinyl-disc-studio.webp');
+    expect(css).toContain('/assets/robo-os/cast-portal-halo.webp');
+    expect(css).toContain('/assets/robo-os/photoframe-sculpture.webp');
+  });
 });

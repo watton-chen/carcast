@@ -669,11 +669,11 @@ export class PortalView {
         </div>
         <div class="nav-quick-grid">
           <button class="nav-shortcut-btn" id="portalNavHomeBtn">
-            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#7d4cf6')}">${jyIcon('home', 19)}</span>
+            <span class="nav-ico">${jyIcon('home', 24)}</span>
             <span class="nav-meta"><strong>回家</strong><small>${escapeHtml(homeLabel)}</small></span>
           </button>
           <button class="nav-shortcut-btn" id="portalNavWorkBtn">
-            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#19d3a2')}">${jyIcon('building', 19)}</span>
+            <span class="nav-ico">${jyIcon('building', 24)}</span>
             <span class="nav-meta"><strong>去公司</strong><small>${escapeHtml(workLabel)}</small></span>
           </button>
         </div>
@@ -1217,8 +1217,9 @@ export class PortalView {
     card.setAttribute('role', 'button');
     card.tabIndex = 0;
     card.innerHTML = `
+      <span class="cl-hero-ribbon" aria-hidden="true"></span>
       <div class="cl-hero-left">
-        <div class="cl-hero-icon jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('car', 28)}</div>
+        <div class="cl-hero-icon">${jyIcon('car', 34)}</div>
         <div class="cl-hero-copy">
           <div class="cl-hero-title-row">
             <strong>原厂手车互联</strong>
@@ -1244,7 +1245,7 @@ export class PortalView {
     card.tabIndex = 0;
     card.innerHTML = `
       <div class="card-head">
-        <div class="card-icon-squircle sm jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('plus', 23)}</div>
+        <div class="card-icon-squircle sm">${jyIcon('plus', 30)}</div>
       </div>
       <div class="mini-card-foot">
         <div style="min-width:0;">
@@ -1462,7 +1463,7 @@ export class PortalView {
       : '';
     card.innerHTML = `
       <div class="card-head">
-        <div class="card-icon-squircle sm jy-tinted-box" style="${buildIconSquircleStyle(opts.color)}">${jyIcon(opts.icon, 23)}</div>
+        <div class="card-icon-squircle sm">${jyIcon(opts.icon, 30)}</div>
         ${liveBadge}
       </div>
       <div class="mini-card-foot">
