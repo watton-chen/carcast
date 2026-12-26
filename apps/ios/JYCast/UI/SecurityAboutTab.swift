@@ -22,17 +22,17 @@ public struct SecurityAboutTab: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 Text("设置")
-                    .font(.system(size: 27, weight: .bold))
+                    .font(JYBrandAssets.jiduFont(size: 27, weight: .bold))
                     .foregroundColor(palette.textPrimary)
 
-                // 1. 常用设置
-                sectionLabel("常用设置")
+                // 1. 连接与安全
+                sectionLabel("连接与安全")
                 JYCard(palette: palette) {
                     VStack(alignment: .leading, spacing: 14) {
                         JYSwitchRow(
                             title: "访问安全码",
                             subtitle: "防止公共网络下他人误连",
-                            tip: "开启后，车机访问时需要输入 6 位安全码，或使用复制的一键链接自动验证。",
+                            tip: "开启后，车机连接前需输入 6 位安全码，或使用复制的直连链接自动验证。",
                             palette: palette,
                             isOn: Binding(
                                 get: { appState.prefs.pinEnabled },
@@ -59,7 +59,7 @@ public struct SecurityAboutTab: View {
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .background(Capsule().fill(palette.cardSubtle))
-                                Button("换一个") {
+                                Button("换码") {
                                     JYHaptics.confirm()
                                     var next = appState.prefs
                                     next.accessPin = SecurityGuard.generatePin(digits: 6)
@@ -73,12 +73,12 @@ public struct SecurityAboutTab: View {
                             }
                         }
 
-                        Divider().opacity(0.22)
+                        Divider().opacity(0.20)
 
                         JYSwitchRow(
                             title: "投屏时保持常亮",
-                            subtitle: "防止手机息屏中断连接",
-                            tip: "仅在服务运行且 App 位于前台时保持常亮，退出后自动恢复系统锁屏。",
+                            subtitle: "避免手机锁屏中断连接",
+                            tip: "仅在前台互联活跃时生效，退出后自动恢复正常锁屏。",
                             palette: palette,
                             isOn: Binding(
                                 get: { appState.prefs.keepScreenOn },
@@ -94,53 +94,29 @@ public struct SecurityAboutTab: View {
                     .padding(16)
                 }
 
-                // 2. 高级与问题排查（按需展开）
-                sectionLabel("高级与排查")
+                // 2. 高级与排查
+                sectionLabel("能力与排查")
                 JYCard(palette: palette) {
-                    Button {
-                        JYHaptics.tick()
+                    actionRow(icon: "wrench.and.screwdriver", color: palette.accentBright, title: "画面异常兜底", subtitle: "老款车机黑屏时的兼容模式地址") {
                         showAdvancedSheet = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "wrench.and.screwdriver.fill")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(palette.accentBright)
-                                .frame(width: 34, height: 34)
-                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.accent.opacity(0.14)))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("画面异常兜底")
-                                    .font(.system(size: 14.5, weight: .semibold))
-                                    .foregroundColor(palette.textPrimary)
-                                Text("老款车机黑屏时的兼容模式地址")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(palette.textSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(palette.textSecondary)
-                        }
-                        .padding(14)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
                 }
 
                 // 3. 帮助与关于
                 sectionLabel("帮助与关于")
                 JYCard(palette: palette) {
                     VStack(alignment: .leading, spacing: 0) {
-                        actionRow(icon: "book.pages", color: Color.orange, title: "使用指南", subtitle: "固定网址与投屏步骤") {
+                        actionRow(icon: "questionmark.circle", color: palette.cyan, title: "帮助中心", subtitle: "场景速查与故障一键自救") {
                             onShowTutorial()
                         }
-                        Divider().opacity(0.22).padding(.leading, 56)
-                        actionRow(icon: "sparkles", color: palette.accentBright, title: "重温新手引导", subtitle: "重新查看连接与主题引导") {
+                        Divider().opacity(0.20).padding(.leading, 50)
+                        actionRow(icon: "sparkles", color: palette.accentBright, title: "重温新手引导", subtitle: "重新体验 4 步快速配置") {
                             onReplayOnboarding()
                         }
-                        Divider().opacity(0.22)
+                        Divider().opacity(0.20)
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack {
+                            HStack(spacing: 10) {
+                                JYBrandLiquidGlassBadge(size: 32)
                                 Text("JY Cast")
                                     .font(.system(size: 14.5, weight: .bold))
                                     .foregroundColor(palette.textPrimary)
@@ -149,14 +125,11 @@ public struct SecurityAboutTab: View {
                                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                                     .foregroundColor(palette.textSecondary)
                             }
-                            Text("所有画面、照片与本地文件仅在手机和车机之间本地直连，不上传任何云端服务器。")
-                            Text("受 iOS 系统安全限制，暂不支持在车机上反向触控手机其他应用。")
-                            Text("行车期间请勿操作投屏或观看视频，请仅在安全驻车或由副驾使用。")
-                                .foregroundColor(palette.accentBright)
+                            Text("全程本地直连，不上传任何画面与文件。行车期间请勿操作，仅在驻车或由副驾使用。")
+                                .font(.system(size: 12))
+                                .foregroundColor(palette.textSecondary)
+                                .lineSpacing(3)
                         }
-                        .font(.system(size: 12))
-                        .foregroundColor(palette.textSecondary)
-                        .lineSpacing(3)
                         .padding(14)
                     }
                 }
@@ -168,6 +141,8 @@ public struct SecurityAboutTab: View {
         .sheet(isPresented: $showAdvancedSheet) {
             CompatAdvancedSheet(palette: palette)
                 .environmentObject(appState)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -184,15 +159,14 @@ public struct SecurityAboutTab: View {
             JYHaptics.tick()
             action()
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 14) {
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundColor(color)
-                    .frame(width: 34, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(color.opacity(0.14)))
+                    .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(palette.textPrimary)
                     Text(subtitle)
                         .font(.system(size: 12))
@@ -204,7 +178,8 @@ public struct SecurityAboutTab: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(palette.textSecondary)
             }
-            .padding(14)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -219,12 +194,12 @@ private struct CompatAdvancedSheet: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
-                JYCard(palette: palette, cornerRadius: 20) {
+                JYCard(palette: palette, cornerRadius: 22) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("兼容模式直达地址")
                             .font(.system(size: 15.5, weight: .semibold))
                             .foregroundColor(palette.textPrimary)
-                        Text("极少数老款车机浏览器可能无法播放常规投屏流。遇到黑屏时，在车机浏览器打开下方兼容地址即可稳定显示画面。")
+                        Text("老款车机浏览器若投屏黑屏，在车机打开下方地址即可稳定显示画面。")
                             .font(.system(size: 13))
                             .foregroundColor(palette.textSecondary)
                             .lineSpacing(3)
@@ -265,29 +240,273 @@ private struct CompatAdvancedSheet: View {
     }
 }
 
+// MARK: - v2.4 场景化交互式帮助中心（实时搜索 + 场景卡片 + 症状一键自救）
+
+private struct HelpScenario: Identifiable {
+    let id: String
+    let icon: String
+    let title: String
+    let summary: String
+    let steps: [(String, String)]
+}
+
+private struct HelpFaq: Identifiable {
+    let id: String
+    let question: String
+    let answer: String
+    let keywords: String
+    let actionLabel: String?
+    let actionKind: String
+}
+
 public struct TutorialSheetView: View {
+    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
     public let palette: JYPalette
+
+    @State private var query: String = ""
+    @State private var selectedScenario: HelpScenario? = nil
+    @State private var expandedFaqId: String? = nil
 
     public init(palette: JYPalette) {
         self.palette = palette
     }
 
+    private let scenarios: [HelpScenario] = [
+        HelpScenario(
+            id: "connect",
+            icon: "dot.radiowaves.left.and.right",
+            title: "3 步连车",
+            summary: "收藏一次永久直连",
+            steps: [
+                ("开启 iPhone 个人热点（推荐）", "让车机连接 iPhone 个人热点，访问地址永远固定为 http://172.20.10.1:8889，换地点也不变。"),
+                ("同 Wi-Fi 也能固定访问", "手机和车机连同一 Wi-Fi 时，直接用顶部显示的 .local 固定网址访问。"),
+                ("车机浏览器收藏书签", "首次输入请带 http://（不要用 https），收藏后以后上车点一下就进座舱。")
+            ]
+        ),
+        HelpScenario(
+            id: "cast",
+            icon: "rectangle.inset.filled.and.person.filled",
+            title: "60fps 投屏",
+            summary: "横竖屏自动旋转适配",
+            steps: [
+                ("一键发起全屏投屏", "点首页「全屏投屏」，在系统录屏弹窗点「开始直播」即可同步画面到车机。"),
+                ("横竖屏自动旋转", "手机切横屏看视频或导航时，车机画面自动旋转铺满，不再上下颠倒。"),
+                ("声音随心切换", "已连车载蓝牙时点「声音」切为手机/蓝牙，未连蓝牙时切为车机出声。")
+            ]
+        ),
+        HelpScenario(
+            id: "keepalive",
+            icon: "bolt.shield.fill",
+            title: "后台不断连",
+            summary: "切导航锁屏稳在线",
+            steps: [
+                ("开启后台保活", "在首页快捷条点亮「保活」，切去导航、听歌或锁屏时保持车机在线。"),
+                ("切网自动恢复", "切换 Wi-Fi 或热点后，车机页面会自动搜索新地址恢复连接。")
+            ]
+        ),
+        HelpScenario(
+            id: "cockpit",
+            icon: "photo.on.rectangle.angled",
+            title: "相框与影音",
+            summary: "壁纸、本地电影与扩展",
+            steps: [
+                ("自定义壁纸与息屏相框", "在「座舱 → 壁纸与息屏相框」上传照片或视频，叠加雨雾、音乐灯或 3D 效果。"),
+                ("本地影音库", "添加手机「文件」里的电影或无损音乐目录，车机原画流畅播放。"),
+                ("按需添加扩展", "在「座舱 → 扩展与插件」自由添加常用网页或离线插件包。")
+            ]
+        )
+    ]
+
+    private let faqs: [HelpFaq] = [
+        HelpFaq(
+            id: "cannot_open",
+            question: "车机浏览器打不开网址？",
+            answer: "确认首页电源已点亮、手机与车机在同一网络，且首次输入带 http://。连个人热点最稳（http://172.20.10.1:8889），同 Wi-Fi 下可复制备用 IP。",
+            keywords: "打不开 无法访问 域名 热点 105",
+            actionLabel: "复制备用直连地址",
+            actionKind: "copy_ip"
+        ),
+        HelpFaq(
+            id: "audio_echo",
+            question: "没有声音，或有双声回音？",
+            answer: "已连车载蓝牙时建议切为「手机蓝牙」避免回音；未连蓝牙时切为「车机出声」，声音经局域网直出车机音响。",
+            keywords: "声音 没声 回音 蓝牙 静音",
+            actionLabel: "切换声音通道",
+            actionKind: "toggle_audio"
+        ),
+        HelpFaq(
+            id: "bg_drop",
+            question: "切到导航或锁屏后连接断开？",
+            answer: "开启「后台保活」可维持局域网服务与车机心跳，减少系统切后台休眠导致的断连。",
+            keywords: "后台 断连 锁屏 息屏 掉线",
+            actionLabel: "开启后台保活",
+            actionKind: "enable_keepalive"
+        ),
+        HelpFaq(
+            id: "black_screen",
+            question: "老款车机投屏黑屏怎么办？",
+            answer: "个别老车机浏览器不支持标准视频流，复制兼容模式地址在车机打开即可稳定显示。",
+            keywords: "黑屏 兼容 卡顿 老车机",
+            actionLabel: "复制兼容模式地址",
+            actionKind: "copy_compat"
+        )
+    ]
+
     public var body: some View {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filteredScenarios = trimmed.isEmpty ? scenarios : scenarios.filter {
+            $0.title.localizedCaseInsensitiveContains(trimmed) || $0.summary.localizedCaseInsensitiveContains(trimmed)
+        }
+        let filteredFaqs = trimmed.isEmpty ? faqs : faqs.filter {
+            $0.question.localizedCaseInsensitiveContains(trimmed) || $0.answer.localizedCaseInsensitiveContains(trimmed) || $0.keywords.localizedCaseInsensitiveContains(trimmed)
+        }
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    stepCard("1", "用个人热点获得永久固定网址", "打开 iPhone 个人热点并让车机连接。访问地址永远是 http://172.20.10.1:8889，车机浏览器收藏一次后，以后每次上车一点即连。")
-                    stepCard("2", "同 Wi-Fi 下也可收藏固定名称", "如果手机和车机连在同一无线网，直接收藏顶部显示的 .local 网址即可。在手机「设置 → 通用 → 关于本机 → 名称」改为 jycast，就能使用 http://jycast.local:8889。")
-                    stepCard("3", "一键发起全屏投屏", "点击「连接」页的「全屏投屏」卡片，在系统弹窗点击「开始直播」，即可将画面流畅同步到车机大屏，并随时切换车机出声或车载蓝牙。")
-                    stepCard("4", "定制座舱与本地影音", "向左滑动进入「座舱」页：自由切换四套外观主题、上传照片和视频壁纸、开启交互特效，并添加手机里的电影和音乐文件夹在车机直接播放。")
+                    if let active = selectedScenario {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(Array(active.steps.enumerated()), id: \.offset) { idx, step in
+                                JYCard(palette: palette, cornerRadius: 18) {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        HStack(spacing: 8) {
+                                            Text("\(idx + 1)")
+                                                .font(.system(size: 12, weight: .bold))
+                                                .foregroundColor(.white)
+                                                .frame(width: 22, height: 22)
+                                                .background(Circle().fill(JYPalette.brandGradient))
+                                            Text(step.0)
+                                                .font(.system(size: 14.5, weight: .semibold))
+                                                .foregroundColor(palette.textPrimary)
+                                        }
+                                        Text(step.1)
+                                            .font(.system(size: 13))
+                                            .foregroundColor(palette.textSecondary)
+                                            .lineSpacing(3)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
+                                }
+                            }
+                        }
+                    } else {
+                        // 搜索框
+                        HStack(spacing: 8) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundColor(palette.textSecondary)
+                            TextField("搜问题：打不开、没声音、黑屏...", text: $query)
+                                .font(.system(size: 14))
+                                .foregroundColor(palette.textPrimary)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(palette.cardBg))
+                        .overlay(Capsule().strokeBorder(palette.border, lineWidth: 0.9))
+
+                        if !filteredScenarios.isEmpty {
+                            Text("高频场景")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(palette.textSecondary)
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                                ForEach(filteredScenarios) { sc in
+                                    Button {
+                                        JYHaptics.tick()
+                                        selectedScenario = sc
+                                    } label: {
+                                        JYCard(palette: palette, cornerRadius: 18) {
+                                            VStack(alignment: .leading, spacing: 7) {
+                                                Image(systemName: sc.icon)
+                                                    .font(.system(size: 20, weight: .semibold))
+                                                    .foregroundColor(palette.accentBright)
+                                                Text(sc.title)
+                                                    .font(.system(size: 14.5, weight: .semibold))
+                                                    .foregroundColor(palette.textPrimary)
+                                                Text(sc.summary)
+                                                    .font(.system(size: 11.5))
+                                                    .foregroundColor(palette.textSecondary)
+                                                    .lineLimit(1)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(14)
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        if !filteredFaqs.isEmpty {
+                            Text("遇到问题一键自救")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(palette.textSecondary)
+                                .padding(.top, 2)
+                            VStack(spacing: 8) {
+                                ForEach(filteredFaqs) { faq in
+                                    let expanded = expandedFaqId == faq.id || !trimmed.isEmpty
+                                    JYCard(palette: palette, cornerRadius: 18) {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            Button {
+                                                JYHaptics.tick()
+                                                withAnimation(.easeInOut(duration: 0.2)) {
+                                                    expandedFaqId = expandedFaqId == faq.id ? nil : faq.id
+                                                }
+                                            } label: {
+                                                HStack {
+                                                    Text(faq.question)
+                                                        .font(.system(size: 14, weight: .semibold))
+                                                        .foregroundColor(palette.textPrimary)
+                                                        .multilineTextAlignment(.leading)
+                                                    Spacer()
+                                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                                        .font(.system(size: 11.5, weight: .semibold))
+                                                        .foregroundColor(palette.textSecondary)
+                                                }
+                                                .contentShape(Rectangle())
+                                            }
+                                            .buttonStyle(.plain)
+
+                                            if expanded {
+                                                Text(faq.answer)
+                                                    .font(.system(size: 12.5))
+                                                    .foregroundColor(palette.textSecondary)
+                                                    .lineSpacing(3)
+                                                if let label = faq.actionLabel {
+                                                    Button {
+                                                        runFaqAction(faq.actionKind)
+                                                    } label: {
+                                                        Text(label)
+                                                            .font(.system(size: 12, weight: .semibold))
+                                                            .foregroundColor(palette.accentBright)
+                                                            .padding(.horizontal, 14)
+                                                            .padding(.vertical, 7)
+                                                            .background(Capsule().fill(palette.accent.opacity(0.16)))
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
+                                            }
+                                        }
+                                        .padding(14)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 .padding(18)
             }
             .background(LinearGradient(colors: [palette.bgTop, palette.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
-            .navigationTitle("使用指南")
+            .navigationTitle(selectedScenario?.title ?? "帮助中心")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if selectedScenario != nil {
+                        Button("返回") {
+                            JYHaptics.tick()
+                            selectedScenario = nil
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
@@ -295,26 +514,23 @@ public struct TutorialSheetView: View {
         }
     }
 
-    private func stepCard(_ num: String, _ title: String, _ detail: String) -> some View {
-        JYCard(palette: palette, cornerRadius: 18) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(num)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(JYPalette.brandGradient))
-                    Text(title)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(palette.textPrimary)
-                }
-                Text(detail)
-                    .font(.system(size: 13))
-                    .foregroundColor(palette.textSecondary)
-                    .lineSpacing(3)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+    private func runFaqAction(_ kind: String) {
+        JYHaptics.confirm()
+        switch kind {
+        case "copy_ip":
+            appState.copyCarURL(appState.directIPURL, label: "备用直连地址")
+        case "toggle_audio":
+            appState.toggleAudioRoute()
+        case "enable_keepalive":
+            var next = appState.prefs
+            next.keepBackgroundAlive = true
+            appState.updatePrefs(next)
+            appState.showToast("已开启后台保活")
+        case "copy_compat":
+            appState.copyCarURL(appState.compatURL, label: "兼容模式地址")
+        default:
+            break
         }
+        dismiss()
     }
 }

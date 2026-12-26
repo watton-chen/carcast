@@ -101,6 +101,9 @@ public struct MainTabView: View {
         }
         .sheet(isPresented: $showTutorial) {
             TutorialSheetView(palette: palette)
+                .environmentObject(appState)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 
@@ -260,45 +263,45 @@ private struct JYOnboardingView: View {
     }
 
     private func welcomeStep(palette: JYPalette) -> some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 18) {
             Spacer()
-            ZStack {
-                Circle()
-                    .fill(JYPalette.brandPurple.opacity(0.24))
-                    .frame(width: 156, height: 156)
-                    .blur(radius: 24)
-                if let hero = JYBrandAssets.jiyue07HeroImage() {
-                    Image(uiImage: hero)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(maxWidth: 290, maxHeight: 136)
-                        .shadow(color: JYPalette.brandPurple.opacity(0.32), radius: 18, y: 10)
-                } else {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(JYPalette.brandGradient)
-                        .frame(width: 84, height: 84)
-                    BrandWingMark(size: 50)
-                }
+            JYBrandLiquidGlassBadge(size: 72)
+
+            if let hero = JYBrandAssets.jiyue07HeroImage() {
+                Image(uiImage: hero)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 290, maxHeight: 124)
+                    .shadow(color: JYPalette.brandPurple.opacity(0.30), radius: 18, y: 10)
             }
 
-            VStack(spacing: 10) {
-                Text("欢迎来到 JY Cast")
-                    .font(JYBrandAssets.jiduFont(size: 28, weight: .bold))
+            VStack(spacing: 6) {
+                Text("JY Cast")
+                    .font(JYBrandAssets.jiduFont(size: 32, weight: .bold))
                     .foregroundColor(palette.textPrimary)
-                Text("把手机，自然融进车机大屏")
-                    .font(.system(size: 15.5))
+                Text("手机与车机，从此融为一体")
+                    .font(.system(size: 16))
                     .foregroundColor(palette.textSecondary)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                featureLine(icon: "lock.shield.fill", color: palette.emerald, text: "纯本地直连，画面与照片绝不上传云端", palette: palette)
-                featureLine(icon: "bookmark.fill", color: palette.accentBright, text: "收藏一次固定网址，以后上车一点即连", palette: palette)
-                featureLine(icon: "exclamationmark.triangle.fill", color: Color.orange, text: "行车期间请勿操作，仅在安全驻车或由副驾使用", palette: palette)
+            HStack(spacing: 8) {
+                ForEach(["本地直连", "60fps 流畅", "免费开源"], id: \.self) { tag in
+                    Text(tag)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(palette.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(palette.cardBg))
+                        .overlay(Capsule().strokeBorder(palette.border, lineWidth: 0.9))
+                }
             }
-            .padding(18)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(palette.cardBg))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
             .padding(.horizontal, 24)
+
+            Text("画面与文件仅在本地传输 · 请在驻车或由副驾操作")
+                .font(.system(size: 12))
+                .foregroundColor(palette.textSecondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24)
             Spacer()
         }
     }
@@ -388,56 +391,14 @@ private struct JYOnboardingView: View {
                     .foregroundColor(palette.textSecondary)
             }
 
-            // Live miniature car cockpit preview
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(LinearGradient(colors: [currentTheme.2, currentTheme.3], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(height: 164)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(currentTheme.4 ? Color.white.opacity(0.18) : Color.black.opacity(0.08), lineWidth: 1)
-                    )
-
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("09:41")
-                            .font(JYBrandAssets.jiduFont(size: 30, weight: .light))
-                            .foregroundColor(currentTheme.4 ? .white : Color(red: 0.08, green: 0.09, blue: 0.12))
-                        Text("12月23日 · 星期三")
-                            .font(.system(size: 10.5))
-                            .foregroundColor(currentTheme.4 ? Color.white.opacity(0.65) : Color.black.opacity(0.55))
-                        Spacer()
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(JYPalette.brandGradient)
-                                .frame(width: 24, height: 24)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Capsule()
-                                    .fill(currentTheme.4 ? Color.white.opacity(0.75) : Color.black.opacity(0.65))
-                                    .frame(width: 48, height: 5)
-                                Capsule()
-                                    .fill(currentTheme.4 ? Color.white.opacity(0.35) : Color.black.opacity(0.25))
-                                    .frame(width: 32, height: 4)
-                            }
-                        }
-                        .padding(8)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(currentTheme.4 ? Color.white.opacity(0.12) : Color.white.opacity(0.82)))
-                    }
-                    .frame(width: 112, alignment: .leading)
-
-                    VStack(spacing: 8) {
-                        HStack(spacing: 8) {
-                            miniTile(title: "投屏", dark: currentTheme.4, highlight: true)
-                            miniTile(title: "音乐", dark: currentTheme.4, highlight: false)
-                        }
-                        HStack(spacing: 8) {
-                            miniTile(title: "影院", dark: currentTheme.4, highlight: false)
-                            miniTile(title: "相框", dark: currentTheme.4, highlight: false)
-                        }
-                    }
-                }
-                .padding(16)
-            }
+            // 复用高保真 ROBO OS 2.0 实时迷你车机预览窗
+            JYMiniCockpitPreview(
+                themeKey: currentKey,
+                systemIsDark: systemScheme == .dark,
+                wallpaperLabel: "默认光场",
+                overlayLabel: "纯净底图",
+                showClock: appState.prefs.portalConfig.showClock
+            )
 
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(themes, id: \.0) { key, label, top, _, _ in
@@ -490,20 +451,13 @@ private struct JYOnboardingView: View {
 
         return VStack(spacing: 22) {
             Spacer()
-            ZStack {
-                Circle()
-                    .fill(palette.emerald.opacity(0.18))
-                    .frame(width: 96, height: 96)
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 46))
-                    .foregroundColor(palette.emerald)
-            }
+            JYBrandLiquidGlassBadge(size: 76)
 
             VStack(spacing: 8) {
-                Text("一切准备就绪")
-                    .font(.system(size: 26, weight: .bold))
+                Text("一切就绪")
+                    .font(JYBrandAssets.jiduFont(size: 28, weight: .bold))
                     .foregroundColor(palette.textPrimary)
-                Text("点击下方按钮即可启动车机互联，在车机浏览器打开固定网址即可使用。")
+                Text("开启座舱后，在车机浏览器打开下方网址即可。")
                     .font(.system(size: 14))
                     .foregroundColor(palette.textSecondary)
                     .multilineTextAlignment(.center)

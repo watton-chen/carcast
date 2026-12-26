@@ -11,12 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,9 +36,7 @@ import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
 
 /**
- * 连车网络与地址选择弹层：
- * 支持切换首选地址（固定域名 / 手机热点直连 / 车机热点直连）、端口（8889 / 8080 / 9000），
- * 列出全部局域网可用地址并展示实时域名请求状态，解决车机热点拦截或域名打不开的问题。
+ * 连车网络与地址选择底部抽屉（单手拇指友好 + 大字网址展示方便车机输入）
  */
 @Composable
 fun NetworkAddressDialog(
@@ -51,187 +48,219 @@ fun NetworkAddressDialog(
     onApply: (preferredMode: String, port: Int) -> Unit,
 ) {
     val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
     var selectedMode by remember { mutableStateOf(prefs.preferredAddressMode) }
     var selectedPort by remember { mutableIntStateOf(prefs.port) }
 
     val hasHotspot = endpoints.any { it.kind == NetworkUtils.EndpointKind.HOTSPOT }
     val hasWifi = endpoints.any { it.kind == NetworkUtils.EndpointKind.WIFI }
 
+    val previewPair = remember(selectedMode, selectedPort, endpoints) {
+        NetworkUtils.resolvePreferredCarUrl(selectedMode, selectedPort, MdnsResponder.MDNS_HOST, endpoints)
+    }
+
     val modeOptions = listOf(
-        Triple("mdns", "固定域名（推荐）", "http://${MdnsResponder.MDNS_HOST}:$selectedPort · 收藏一次不再变"),
+        Triple("mdns", "固定域名（推荐）", "收藏一次，切换网络自动跟进"),
         Triple(
             "hotspot",
-            "手机热点直连（最稳）",
+            "手机热点直连",
             endpoints.firstOrNull { it.kind == NetworkUtils.EndpointKind.HOTSPOT }
-                ?.let { "http://${it.ip}:$selectedPort · 绕过车机热点拦截" }
-                ?: "开启手机个人热点后自动生成直连地址",
+                ?.let { "http://${it.ip}:$selectedPort" }
+                ?: "开启手机个人热点后自动生效",
         ),
         Triple(
             "wifi",
-            "车机热点 / Wi-Fi 直连",
+            "同 Wi-Fi 直连",
             endpoints.firstOrNull { it.kind == NetworkUtils.EndpointKind.WIFI }
-                ?.let { "http://${it.ip}:$selectedPort · 手机已连 Wi-Fi" }
-                ?: "手机连入车机热点或同局域网 Wi-Fi 后生效",
+                ?.let { "http://${it.ip}:$selectedPort" }
+                ?: "连入车机热点或同局域网后生效",
         ),
     )
 
     val mdnsStatusLine = when {
-        !mdnsDiag.active -> "服务启动后自动开启局域网域名解析"
-        mdnsDiag.queryCount > 0 -> "已收到车机域名解析请求（${mdnsDiag.queryCount} 次）"
-        hasWifi && !hasHotspot -> "尚未收到车机广播。若车机热点打不开，建议改用「车机连手机热点」"
-        else -> "等待车机访问（首次输入请务必带 http://，不要用 https）"
+        !mdnsDiag.active -> "启动互联后自动广播局域网地址"
+        mdnsDiag.queryCount > 0 -> "车机已正常识别固定域名（${mdnsDiag.queryCount} 次）"
+        hasWifi && !hasHotspot -> "若车机热点拦截域名，可改用下方直连地址或手机热点"
+        else -> "车机首次输入请带 http://，收藏后下次一点即开"
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = palette.card,
-        titleContentColor = palette.textPrimary,
-        textContentColor = palette.textSecondary,
-        title = {
-            Text(
-                text = "连车网络与地址",
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                color = palette.textPrimary,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    JiyueBottomSheet(
+        title = "连车网络与地址",
+        subtitle = mdnsStatusLine,
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("首页优先展示地址", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    modeOptions.forEach { (id, title, sub) ->
-                        val active = selectedMode == id
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) palette.accentSoft else palette.cardSubtle)
-                                .border(
-                                    1.dp,
-                                    if (active) JiyueColors.PurpleLight else Color.Transparent,
-                                    RoundedCornerShape(12.dp),
-                                )
-                                .clickable { selectedMode = id }
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                        ) {
-                            Text(
-                                text = title,
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = palette.textPrimary,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = sub,
-                                fontSize = 11.sp,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.weight(0.4f).height(46.dp)
+                ) {
+                    Text("取消", fontSize = 14.sp)
                 }
-
-                Text("服务端口", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(8889, 8080, 9000).forEach { p ->
-                        val active = selectedPort == p
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) palette.accentSoft else palette.cardSubtle)
-                                .border(
-                                    1.dp,
-                                    if (active) JiyueColors.PurpleLight else Color.Transparent,
-                                    RoundedCornerShape(10.dp),
-                                )
-                                .clickable { selectedPort = p }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (p == 8889) "$p (默认)" else "$p",
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (active) JiyueColors.PurpleLight else palette.textPrimary,
-                            )
-                        }
-                    }
+                Button(
+                    onClick = {
+                        haptics.toggle(true)
+                        onApply(selectedMode, selectedPort)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.weight(0.6f).height(46.dp)
+                ) {
+                    Text("应用并生效", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 }
-
-                if (endpoints.isNotEmpty()) {
-                    Text("当前可用直连地址（轻触复制）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        endpoints.forEach { ep ->
-                            val url = "http://${ep.ip}:$selectedPort"
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(palette.cardSubtle)
-                                    .clickable { onCopyUrl(url) }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = url,
-                                        fontSize = 12.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${ep.label} (${ep.interfaceName})",
-                                        fontSize = 11.sp,
-                                        color = palette.textSecondary,
-                                    )
-                                }
-                                Text(
-                                    text = "复制",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = JiyueColors.PurpleLight,
-                                )
-                            }
-                        }
-                    }
+            }
+        }
+    ) {
+        // 大字网址展示区（方便副驾直接照着输入车机浏览器）
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.accentSoft)
+                .border(1.dp, JiyueColors.PurpleLight.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
+                .clickable {
+                    haptics.tick()
+                    onCopyUrl(previewPair.first)
                 }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("车机浏览器输入（轻触复制）", fontSize = 11.5.sp, color = palette.textSecondary)
+                Text("复制", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = JiyueColors.PurpleLight)
+            }
+            Text(
+                text = previewPair.first,
+                fontSize = 19.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-                Box(
+        Text("首页优先显示", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            modeOptions.forEach { (id, title, sub) ->
+                val active = selectedMode == id
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.cardSubtle)
-                        .padding(10.dp),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (active) palette.accentSoft else palette.cardSubtle)
+                        .border(
+                            1.dp,
+                            if (active) JiyueColors.PurpleLight else Color.Transparent,
+                            RoundedCornerShape(16.dp),
+                        )
+                        .clickable {
+                            haptics.tick()
+                            selectedMode = id
+                        }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            fontSize = 14.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = palette.textPrimary,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = sub,
+                            fontSize = 11.5.sp,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (active) {
+                        Text("已选", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = JiyueColors.PurpleLight)
+                    }
+                }
+            }
+        }
+
+        Text("服务端口", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(8889, 8080, 9000).forEach { p ->
+                val active = selectedPort == p
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) JiyueColors.Purple else palette.cardSubtle)
+                        .clickable {
+                            haptics.tick()
+                            selectedPort = p
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = mdnsStatusLine,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        color = palette.textSecondary,
+                        text = if (p == 8889) "$p 默认" else "$p",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (active) Color.White else palette.textPrimary,
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onApply(selectedMode, selectedPort) }) {
-                Text("应用", color = JiyueColors.PurpleLight, fontWeight = FontWeight.Bold)
+        }
+
+        if (endpoints.isNotEmpty()) {
+            Text("本机全部可用地址", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                endpoints.forEach { ep ->
+                    val url = "http://${ep.ip}:$selectedPort"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.cardSubtle)
+                            .clickable {
+                                haptics.tick()
+                                onCopyUrl(url)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = url,
+                                fontSize = 13.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = ep.label,
+                                fontSize = 11.sp,
+                                color = palette.textSecondary,
+                            )
+                        }
+                        Text(
+                            text = "复制",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = JiyueColors.PurpleLight,
+                        )
+                    }
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("关闭", color = palette.textSecondary)
-            }
-        },
-    )
+        }
+    }
 }
