@@ -893,7 +893,10 @@ export class CarLinkView {
   private bindFloatingBarDrag(): void {
     const bar = this.barEl;
     if (!bar) return;
+    let pointerActive = false;
     let dragging = false;
+    let suppressNextClick = false;
+    let pointerId = -1;
     let startX = 0;
     let startY = 0;
     let baseLeft = 0;
@@ -903,11 +906,22 @@ export class CarLinkView {
     let rafId = 0;
     let latestDx = 0;
     let latestDy = 0;
+    const DRAG_THRESHOLD = 16;
+
+    bar.addEventListener('click', (ev) => {
+      if (suppressNextClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressNextClick = false;
+      }
+    }, true);
 
     bar.addEventListener('pointerdown', (ev) => {
       this.pokeBar();
-      if ((ev.target as HTMLElement).closest('button')) return;
-      dragging = true;
+      if (this.barCollapsed) return;
+      pointerActive = true;
+      dragging = false;
+      pointerId = ev.pointerId;
       const rect = bar.getBoundingClientRect();
       startX = ev.clientX;
       startY = ev.clientY;
@@ -915,13 +929,23 @@ export class CarLinkView {
       baseTop = rect.top;
       barW = bar.offsetWidth;
       barH = bar.offsetHeight;
-      bar.setPointerCapture(ev.pointerId);
+      latestDx = 0;
+      latestDy = 0;
     });
 
     bar.addEventListener('pointermove', (ev) => {
-      if (!dragging) return;
-      latestDx = ev.clientX - startX;
-      latestDy = ev.clientY - startY;
+      if (!pointerActive || ev.pointerId !== pointerId) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!dragging) {
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        dragging = true;
+        suppressNextClick = true;
+        bar.classList.add('is-dragging');
+        try { bar.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      }
+      latestDx = dx;
+      latestDy = dy;
       if (!rafId) {
         rafId = window.requestAnimationFrame(() => {
           rafId = 0;
@@ -930,18 +954,27 @@ export class CarLinkView {
       }
     });
 
-    const finish = () => {
+    const finish = (ev: PointerEvent) => {
+      if (!pointerActive || ev.pointerId !== pointerId) return;
+      pointerActive = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       if (!dragging) return;
       dragging = false;
+      bar.classList.remove('is-dragging');
+      try { bar.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
       bar.style.transform = '';
       const cx = baseLeft + latestDx + barW / 2;
       const cy = baseTop + latestDy + barH / 2;
       const shortSide = Math.min(barW, barH);
       const longSide = Math.max(barW, barH);
-      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, shortSide, longSide, 12, 20, 44);
+      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, shortSide, longSide, 14, 20, 58);
       this.dockEdge = snapped.edge;
       this.dockRatio = snapped.ratio;
       this.applyBarSnap();
+      window.setTimeout(() => { suppressNextClick = false; }, 120);
     };
     bar.addEventListener('pointerup', finish);
     bar.addEventListener('pointercancel', finish);
@@ -953,12 +986,12 @@ export class CarLinkView {
     bar.classList.remove('edge-left', 'edge-right', 'edge-top', 'edge-bottom');
     bar.classList.add(`edge-${this.dockEdge}`);
     bar.classList.toggle('collapsed', this.barCollapsed);
-    const w = bar.offsetWidth || (this.barCollapsed ? 22 : 68);
-    const h = bar.offsetHeight || (this.barCollapsed ? 68 : 340);
+    const w = bar.offsetWidth || (this.barCollapsed ? 26 : 82);
+    const h = bar.offsetHeight || (this.barCollapsed ? 86 : 388);
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const bottomSafe = 44;
-    const edgeInset = this.barCollapsed ? 0 : 12;
+    const bottomSafe = 58;
+    const edgeInset = this.barCollapsed ? 0 : 14;
     if (this.dockEdge === 'left' || this.dockEdge === 'right') {
       const x = this.dockEdge === 'left' ? edgeInset : Math.max(0, vw - w - edgeInset);
       const minY = 20;

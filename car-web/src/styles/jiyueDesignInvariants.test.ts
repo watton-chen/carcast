@@ -32,4 +32,19 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('@media (max-height: 780px)');
     expect(css).toContain('@media (max-height: 640px)');
   });
+
+  it('prevents text overflow inside web/extension cards and enforces touch-first ergonomics', () => {
+    expect(css).toContain('max-height: none');
+    expect(css).toContain('-webkit-line-clamp: 2');
+    expect(css).toContain('overflow-wrap: anywhere');
+    expect(css).toContain('touch-action: manipulation');
+    expect(css).toContain('-webkit-tap-highlight-color: transparent');
+  });
+
+  it('unifies Cast, CarLink, and PhotoFrame docks with Jiyue ROBO OS Electric Violet language', () => {
+    expect(css).toContain('.cast-dock-portal');
+    expect(css).toContain('.carlink-float-bar');
+    expect(css).toContain('.pf-controls-bar');
+    expect(css).toContain('.cast-dock-lbl');
+  });
 });

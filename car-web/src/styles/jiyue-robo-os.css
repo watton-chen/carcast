@@ -258,6 +258,21 @@ body.amoled #app {
   background: var(--jy-canvas);
   color: var(--jy-text);
   overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+
+button,
+a,
+input,
+select,
+[role='button'],
+.cos-web-card,
+.portal-app-tile,
+.media-item {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 body.has-wallpaper,
@@ -1258,17 +1273,112 @@ body.amoled .cos-web-card {
   max-width: 100%;
 }
 
+.cos-app-stage {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-bottom: 14px;
+}
+
 .cos-web-cards-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 13px;
+  grid-template-columns: repeat(auto-fill, minmax(min(228px, 100%), 1fr));
+  gap: 14px;
   align-content: start;
 }
 
 .cos-web-card {
-  min-height: 132px;
-  max-height: 162px;
+  height: auto;
+  min-height: clamp(128px, 15.5vh, 152px);
+  max-height: none;
   padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 12px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.cos-web-card:active,
+.portal-app-tile:active,
+.cos-carlink-hero:active,
+.nav-shortcut-btn:active,
+.media-item:active {
+  transform: scale(0.97);
+}
+
+.cos-web-card .mini-card-foot,
+.cos-web-card .web-card-body {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.cos-web-card .mini-card-foot > div {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.cos-web-card .card-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cos-web-card .web-card-title {
+  width: 100%;
+  min-width: 0;
+  font-size: clamp(15px, 1.3vw, 17px);
+  font-weight: 600;
+  line-height: 1.32;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cos-web-card .web-card-sub {
+  width: 100%;
+  min-width: 0;
+  margin-top: 0;
+  font-size: clamp(12px, 1.05vw, 13.5px);
+  line-height: 1.45;
+  color: var(--jy-text-sub);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.cl-hero-text {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cl-hero-sub {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 .cos-add-ext-card,
@@ -1277,6 +1387,24 @@ body.frost .cos-add-ext-card {
   background: var(--jy-well) !important;
   box-shadow: none !important;
   border-style: dashed !important;
+}
+
+/* 车规触摸优化：关键交互热区均 >= 42–48px，避免桌面细小点击区 */
+.cos-chip,
+.stage-tab,
+.wp-cat-pill,
+.wp-strip-act-btn {
+  min-height: 42px;
+}
+
+.vinyl-audio-route-btn {
+  min-height: 38px;
+  padding: 0 13px;
+}
+
+.vinyl-vol-btn {
+  width: 38px;
+  height: 38px;
 }
 
 /* ===== 8. 全视图统一（本地影音 / 壁纸条 / 投屏 / 手车互联 / 欢迎与安全码弹窗 / 息屏相框） ===== */
@@ -1295,8 +1423,19 @@ body.frost .media-player-pane {
 }
 
 .media-item {
-  border-radius: 14px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border-radius: 16px;
   border-color: transparent;
+  overflow: hidden;
+}
+
+.media-item-name,
+.media-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .media-item.active,
@@ -1306,6 +1445,10 @@ body.light .media-item.active {
   color: var(--jy-text);
 }
 
+.media-controls-bar .btn {
+  min-height: 44px;
+}
+
 .media-controls-bar .btn.primary,
 .media-roots .btn.primary {
   background: var(--jy-violet-grad);
@@ -1313,12 +1456,12 @@ body.light .media-item.active {
   color: #ffffff;
 }
 
-/* 8.2 壁纸预览条 & 设置弹窗 */
+/* 8.2 壁纸预览条 & 设置弹窗（与座舱 ROBO OS 悬浮 Dock 视觉及底距完全对齐） */
 .wp-strip-dock {
   bottom: var(--jy-dock-bottom-gap);
   border-radius: 28px;
   background: var(--jy-modal-bg);
-  border: 1px solid var(--jy-border);
+  border: 1px solid var(--jy-dock-border);
   box-shadow: var(--jy-specular), var(--jy-dock-shadow);
 }
 
@@ -1341,7 +1484,7 @@ body.light .wp-strip-card.active {
   background: var(--jy-violet-soft);
 }
 
-/* 8.3 投屏视图与手车互联视图（严格零 backdrop-filter / 零 box-shadow 动画保 60fps 硬解零黑屏） */
+/* 8.3 投屏视图与手车互联视图 Dock（与座舱 ROBO OS Dock 1:1 视觉对齐；严格零 backdrop-filter 保 60fps 硬解零黑屏） */
 .cast-placeholder {
   background:
     radial-gradient(ellipse 52% 54% at 50% 42%, rgba(125, 76, 246, 0.24) 0%, rgba(10, 11, 15, 0.96) 72%),
@@ -1351,30 +1494,345 @@ body.light .wp-strip-card.active {
 .cast-placeholder-logo,
 .carlink-status-icon,
 .carlink-primary-btn,
-.carlink-audio-unlock-pill,
-.cast-dock-fs.active,
-.cast-dock-more.active {
+.carlink-audio-unlock-pill {
   background: var(--jy-violet-grad);
 }
 
-.cast-dock-inner,
+/* 8.3.1 投屏悬浮 Dock：统一极越 ROBO OS 黑曜胶囊、电光紫主按钮、图标+短文案车规触控热区 */
+.cast-dock-bar {
+  width: 82px;
+  height: 424px;
+}
+
+.cast-dock-bar[data-edge='top'],
+.cast-dock-bar[data-edge='bottom'] {
+  width: 424px;
+  height: 68px;
+}
+
+.cast-dock-bar[data-mode='compact'] {
+  width: 82px;
+  height: 218px;
+}
+
+.cast-dock-bar[data-mode='compact'][data-edge='top'],
+.cast-dock-bar[data-mode='compact'][data-edge='bottom'] {
+  width: 268px;
+  height: 68px;
+}
+
+.cast-dock-inner {
+  padding: 9px;
+  border-radius: 30px;
+  gap: 8px;
+  background: rgba(16, 18, 26, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 46px rgba(0, 0, 0, 0.56);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.cast-dock-bar[data-edge='top'] .cast-dock-inner,
+.cast-dock-bar[data-edge='bottom'] .cast-dock-inner {
+  padding: 0 11px;
+  border-radius: 999px;
+  gap: 8px;
+}
+
+.cast-dock-btn {
+  width: 64px;
+  height: 56px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(235, 238, 248, 0.82);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px;
+  transition: transform 0.16s var(--cos-ease-spring), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.cast-dock-btn svg {
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+}
+
+.cast-dock-lbl {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.cast-dock-bar[data-edge='top'] .cast-dock-btn,
+.cast-dock-bar[data-edge='bottom'] .cast-dock-btn {
+  width: auto;
+  min-width: 72px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 999px;
+  flex-direction: row;
+  gap: 6px;
+}
+
+.cast-dock-bar[data-edge='top'] .cast-dock-lbl,
+.cast-dock-bar[data-edge='bottom'] .cast-dock-lbl {
+  font-size: 13.5px;
+}
+
+.cast-dock-btn:active {
+  transform: scale(0.92);
+}
+
+.cast-dock-portal {
+  background: var(--jy-violet-grad) !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(125, 76, 246, 0.36);
+}
+
+.cast-dock-fs,
+.cast-dock-more {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: transparent;
+  color: rgba(235, 238, 248, 0.84);
+}
+
+.cast-dock-fs.active,
+.cast-dock-more.active {
+  background: var(--jy-violet-grad);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(125, 76, 246, 0.36);
+}
+
+.cast-dock-sep {
+  width: 34px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.cast-dock-bar[data-edge='top'] .cast-dock-sep,
+.cast-dock-bar[data-edge='bottom'] .cast-dock-sep {
+  width: 1px;
+  height: 28px;
+}
+
+/* 投屏更多控制气泡：ROBO OS 极简触控卡片 */
 .cast-popover,
-.carlink-status-card,
-.carlink-float-bar {
-  background: rgba(16, 18, 26, 0.95);
-  border-color: rgba(255, 255, 255, 0.13);
+.carlink-status-card {
+  border-radius: 28px;
+  background: rgba(16, 18, 26, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 22px 54px rgba(0, 0, 0, 0.62);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.cast-pop-close {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+}
+
+.cast-tile-btn {
+  min-height: 54px;
+  border-radius: 18px;
 }
 
 .cast-tile-btn.ok,
-.cast-tile-btn.active,
-.cl-bar-btn.active {
-  background: rgba(125, 76, 246, 0.30);
-  border-color: rgba(142, 99, 250, 0.52);
+.cast-tile-btn.active {
+  background: var(--jy-violet-grad);
+  border-color: rgba(255, 255, 255, 0.26);
   color: #ffffff;
 }
 
 .cast-pop-dot {
   background: var(--jy-violet-bright);
+}
+
+/* 8.3.2 原厂手车互联悬浮 Dock：与座舱 ROBO OS Dock 1:1 对齐（竖向圆角胶囊 / 横向全圆角胶囊） */
+.carlink-float-bar {
+  padding: 9px;
+  border-radius: 30px;
+  background: rgba(16, 18, 26, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 46px rgba(0, 0, 0, 0.56);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  cursor: grab;
+}
+
+.carlink-float-bar.is-dragging {
+  cursor: grabbing;
+  border-color: rgba(142, 99, 250, 0.62);
+}
+
+.carlink-float-bar.edge-top,
+.carlink-float-bar.edge-bottom {
+  padding: 8px 11px;
+  border-radius: 999px;
+}
+
+.cl-bar-items {
+  gap: 7px;
+}
+
+.cl-bar-btn {
+  width: 64px;
+  min-height: 54px;
+  padding: 6px 4px;
+  border-radius: 18px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(235, 238, 248, 0.80);
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 0.16s var(--cos-ease-spring), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.carlink-float-bar.edge-top .cl-bar-btn,
+.carlink-float-bar.edge-bottom .cl-bar-btn {
+  width: auto;
+  min-width: 72px;
+  min-height: 46px;
+  padding: 0 15px;
+  border-radius: 999px;
+  flex-direction: row;
+  gap: 7px;
+  font-size: 13.5px;
+}
+
+.cl-bar-btn:active {
+  transform: scale(0.92);
+}
+
+#clBackBtn {
+  background: rgba(125, 76, 246, 0.22);
+  border-color: rgba(142, 99, 250, 0.40);
+  color: #ffffff;
+}
+
+.cl-bar-btn.active {
+  background: var(--jy-violet-grad);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  box-shadow: 0 8px 20px rgba(125, 76, 246, 0.36);
+}
+
+.cl-bar-btn.danger {
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.10);
+}
+
+.cl-bar-btn.danger:active {
+  background: rgba(248, 113, 113, 0.24);
+}
+
+/* 互联自动收起边缘拉手：放大车规触摸热区 + ROBO OS 紫光指示条 */
+.carlink-float-bar.collapsed {
+  opacity: 0.78;
+  background: rgba(16, 18, 26, 0.90);
+  border-color: rgba(142, 99, 250, 0.42);
+}
+
+.carlink-float-bar.collapsed.edge-right,
+.carlink-float-bar.collapsed.edge-left {
+  width: 26px;
+  height: 86px;
+}
+
+.carlink-float-bar.collapsed.edge-top,
+.carlink-float-bar.collapsed.edge-bottom {
+  width: 86px;
+  height: 26px;
+}
+
+.cl-handle-grip {
+  width: 4px;
+  height: 36px;
+  background: linear-gradient(180deg, #c4b5fd 0%, #8e63fa 100%);
+}
+
+.carlink-float-bar.edge-top .cl-handle-grip,
+.carlink-float-bar.edge-bottom .cl-handle-grip {
+  width: 36px;
+  height: 4px;
+  background: linear-gradient(90deg, #c4b5fd 0%, #8e63fa 100%);
+}
+
+/* 8.3.3 息屏相框底部控制栏：对齐座舱 ROBO OS 悬浮胶囊 Dock */
+.pf-controls-bar {
+  bottom: var(--jy-dock-bottom-gap);
+  padding: 8px 12px;
+  gap: 8px;
+  border-radius: 999px;
+  background: var(--jy-dock-bg);
+  border: 1px solid var(--jy-dock-border);
+  box-shadow: var(--jy-specular), var(--jy-dock-shadow);
+}
+
+.pf-ctrl-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: transform 0.15s var(--cos-ease-spring), background-color 0.16s ease, color 0.16s ease;
+}
+
+.pf-ctrl-btn:active {
+  transform: scale(0.94);
+}
+
+/* 8.3.4 内嵌插件/网页悬浮控制胶囊：对齐座舱 ROBO OS Dock */
+.web-app-pill {
+  padding: 7px 10px;
+  gap: 7px;
+  border-radius: 999px;
+  background: rgba(16, 18, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.52);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.web-pill-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(238, 242, 255, 0.88);
+  font-size: 13.5px;
+  font-weight: 500;
+  gap: 6px;
+  transition: transform 0.15s var(--cos-ease-spring), background-color 0.16s ease, color 0.16s ease;
+}
+
+.web-pill-btn:active {
+  transform: scale(0.93);
+}
+
+.web-pill-btn.primary {
+  background: var(--jy-violet-grad);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(125, 76, 246, 0.36);
+}
+
+.web-pill-btn.danger {
+  color: #fca5a5;
+  background: rgba(248, 113, 113, 0.12);
 }
 
 /* 8.4 欢迎卡与安全码弹窗 */
@@ -1395,7 +1853,8 @@ body.light .cos-welcome-card {
   border-color: var(--jy-violet-bright);
 }
 
-.pf-ctrl-btn.ia-active {
+.pf-ctrl-btn.ia-active,
+.pf-ctrl-btn.active {
   background: var(--jy-violet-grad);
   border-color: rgba(255, 255, 255, 0.28);
   color: #ffffff;
@@ -1582,9 +2041,11 @@ body.light .cos-welcome-card {
   }
 
   .cos-web-card {
-    min-height: 104px;
-    max-height: 132px;
-    padding: 13px 15px;
+    height: auto;
+    min-height: 114px;
+    max-height: none;
+    padding: 14px 16px;
+    gap: 10px;
     border-radius: 18px;
   }
 
@@ -1594,6 +2055,7 @@ body.light .cos-welcome-card {
 
   .cos-web-card .web-card-sub {
     font-size: 12px;
+    line-height: 1.42;
   }
 
   .dock-icon-btn,

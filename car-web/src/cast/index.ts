@@ -35,9 +35,10 @@ export interface CastViewOptions {
   navigate: (path: string) => void;
 }
 
-const BAR_SHORT = 72;
-const BAR_LONG_MIRROR = 404;
-const BAR_LONG_COMPACT = 212;
+const BAR_SHORT = 82;
+const BAR_LONG_MIRROR = 424;
+const BAR_LONG_COMPACT = 218;
+const CAST_BOTTOM_SAFE = 58;
 const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
@@ -218,16 +219,16 @@ export class CastView {
         <!-- 菜单展开时的全屏透明挡板：防止点击空白收起气泡时误穿透到底层手机画面 -->
         <div class="cast-hud-shield" id="castHudShield" style="display:none;" aria-hidden="true"></div>
 
-        <!-- 自由拖动 + 四边自动磁吸悬浮控制条：仅主屏镜像时展示手机 3 导航键（6 键），专属副屏与待机自动收敛为 3 键 -->
+        <!-- 自由拖动 + 四边自动磁吸悬浮控制条：统一极越 ROBO OS 悬浮 Dock 设计语言 -->
         <div class="cast-dock-bar" id="castDockBar" data-edge="left" data-mode="compact">
           <div class="cast-dock-inner">
-            <button class="cast-dock-btn cast-nav-only" data-nav="BACK" title="返回" aria-label="返回">${ICON_BACK}</button>
-            <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}</button>
-            <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}</button>
+            <button class="cast-dock-btn cast-nav-only" data-nav="BACK" title="返回" aria-label="返回">${ICON_BACK}<span class="cast-dock-lbl">返回</span></button>
+            <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}<span class="cast-dock-lbl">主页</span></button>
+            <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}<span class="cast-dock-lbl">任务</span></button>
             <span class="cast-dock-sep" aria-hidden="true"></span>
-            <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}</button>
-            <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}</button>
-            <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多控制">${ICON_MORE}</button>
+            <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}<span class="cast-dock-lbl">座舱</span></button>
+            <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}<span class="cast-dock-lbl">全屏</span></button>
+            <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多控制">${ICON_MORE}<span class="cast-dock-lbl">更多</span></button>
           </div>
         </div>
 
@@ -900,7 +901,7 @@ export class CastView {
       const barLong = this.currentBarLong();
       const cx = this.barX + this.barW / 2;
       const cy = this.barY + this.barH / 2;
-      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, barLong);
+      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, barLong, 12, 20, CAST_BOTTOM_SAFE);
       this.dockState = { edge: snapped.edge, ratio: snapped.ratio };
       this.barX = snapped.x;
       this.barY = snapped.y;
@@ -952,7 +953,7 @@ export class CastView {
   private syncFullscreenButtons(): void {
     const active = isFullscreenActive();
     this.dockFsBtnEl.classList.toggle('active', active);
-    this.dockFsBtnEl.innerHTML = active ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN;
+    this.dockFsBtnEl.innerHTML = `${active ? ICON_EXIT_FULLSCREEN : ICON_FULLSCREEN}<span class="cast-dock-lbl">${active ? '退出' : '全屏'}</span>`;
     this.dockFsBtnEl.title = active ? '退出全屏' : '全屏显示';
     const valEl = this.fsBtn.querySelector('.quick-val');
     if (valEl) valEl.textContent = active ? '退出全屏' : '进入全屏';
@@ -961,7 +962,7 @@ export class CastView {
 
   private applyDockedPosition(animate: boolean): void {
     const barLong = this.currentBarLong();
-    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, BAR_SHORT, barLong);
+    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, BAR_SHORT, barLong, 12, 20, CAST_BOTTOM_SAFE);
     this.barX = rect.x;
     this.barY = rect.y;
     const sz = barSizeForEdge(this.dockState.edge, BAR_SHORT, barLong);
