@@ -14,7 +14,7 @@
     "@types/three": "^0.187.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
-    "vitest": "^3.0.5"
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "lottie-web": "^5.13.0",
