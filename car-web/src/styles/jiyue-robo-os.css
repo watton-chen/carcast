@@ -1,0 +1,1646 @@
+/* ==========================================================================
+   JY Cast · 极越 ROBO OS 2.0 × 极越 App 高保真设计系统（Single Source of Truth）
+   --------------------------------------------------------------------------
+   - 字体：全 4 字重官方 JiduSans（300 Light / 400 Regular / 500 Medium / 700 Bold）
+   - 色彩：极越星河紫 #7D4CF6（亮 #8E63FA / 深 #6A3BE8）+ 智驾极光绿 #19D3A2
+          + 曜夜星际黑 #0A0B0F / 极越云控瓷白丝绸光场 #F4F5F9
+   - 布局：可自定义三向悬浮 Dock（bottom 默认 / left 主驾 / right 副驾）+ 无界顶栏
+   - 双态自适应：全屏 2032×960（36px 底部手势安全区）与非全屏 1564×666（带地址栏紧凑态）
+   - 红线守卫：/cast 与 /carlink 视频承载层严格零 backdrop-filter、零 box-shadow 过渡动画
+   ========================================================================== */
+
+/* ===== 1. 全 4 字重官方 JiduSans 字体声明 ===== */
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-light.otf') format('opentype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-medium.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JiduSans';
+  src: url('/fonts/jidu-sans-bold.otf') format('opentype');
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ===== 2. 极越 ROBO OS 2.0 核心语义 Tokens（四主题单一真相源） ===== */
+:root {
+  color-scheme: dark only;
+
+  --jy-violet: #7d4cf6;
+  --jy-violet-bright: #8e63fa;
+  --jy-violet-deep: #6a3be8;
+  --jy-violet-grad: linear-gradient(135deg, #8e63fa 0%, #6a3be8 100%);
+  --jy-violet-soft: rgba(125, 76, 246, 0.16);
+  --jy-violet-border: rgba(142, 99, 250, 0.34);
+
+  --jy-mint: #19d3a2;
+  --jy-mint-soft: rgba(25, 211, 162, 0.16);
+  --jy-mint-border: rgba(25, 211, 162, 0.38);
+
+  --jy-bg: #0a0b0f;
+  --jy-canvas:
+    radial-gradient(ellipse 48% 54% at 14% 8%, rgba(125, 76, 246, 0.14) 0%, rgba(10, 11, 15, 0) 68%),
+    radial-gradient(ellipse 42% 48% at 86% 12%, rgba(25, 211, 162, 0.06) 0%, rgba(10, 11, 15, 0) 66%),
+    radial-gradient(ellipse 52% 46% at 52% 96%, rgba(125, 76, 246, 0.09) 0%, rgba(10, 11, 15, 0) 70%),
+    #0a0b0f;
+
+  --jy-surface: rgba(22, 24, 33, 0.80);
+  --jy-surface-hover: rgba(28, 31, 43, 0.90);
+  --jy-modal-bg: rgba(17, 19, 28, 0.94);
+  --jy-dock-bg: rgba(18, 20, 29, 0.88);
+  --jy-dock-border: rgba(255, 255, 255, 0.13);
+  --jy-well: rgba(255, 255, 255, 0.055);
+  --jy-well-border: rgba(255, 255, 255, 0.088);
+  --jy-border: rgba(255, 255, 255, 0.098);
+  --jy-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  --jy-shadow: 0 16px 40px rgba(0, 0, 0, 0.40);
+  --jy-dock-shadow: 0 18px 46px rgba(0, 0, 0, 0.48);
+
+  --jy-text: #f5f6fa;
+  --jy-text-sub: rgba(235, 238, 248, 0.66);
+  --jy-text-muted: rgba(235, 238, 248, 0.45);
+  --jy-active-bg: var(--jy-violet-grad);
+  --jy-active-text: #ffffff;
+  --jy-active-border: rgba(255, 255, 255, 0.24);
+
+  /* 同步回写旧 --cos-* 语义变量，确保全部遗留子模块自动对齐极越色板 */
+  --cos-accent: var(--jy-violet);
+  --cos-accent-bright: var(--jy-violet-bright);
+  --cos-accent-deep: var(--jy-violet-deep);
+  --cos-accent-soft: var(--jy-violet-soft);
+  --cos-bg: var(--jy-bg);
+  --cos-text: var(--jy-text);
+  --cos-text-sub: var(--jy-text-sub);
+  --cos-text-muted: var(--jy-text-muted);
+  --cos-border: var(--jy-border);
+  --cos-ok: var(--jy-mint);
+
+  /* 自适应布局度量：非全屏默认 12px 底距，全屏态自动提升至避让 36px 系统手势白条 */
+  --jy-dock-h: 64px;
+  --jy-dock-bottom-gap: 14px;
+  --jy-shell-pt: 18px;
+  --jy-shell-px: 30px;
+  --jy-shell-pb: 18px;
+  --jy-topbar-h: 46px;
+  --jy-stage-gap: 18px;
+  --jy-col-gap: 24px;
+}
+
+html.is-fullscreen {
+  --jy-dock-h: 66px;
+  --jy-dock-bottom-gap: calc(var(--car-bottom-safe, 36px) + 8px);
+  --jy-shell-pt: 20px;
+  --jy-shell-px: 34px;
+  --jy-shell-pb: calc(var(--car-bottom-safe, 36px) + 8px);
+}
+
+/* 极越白昼（Light Mode — 1:1 复刻极越云控 App 瓷白丝绸微光 + 强制禁用 Android Force-Dark） */
+html.theme-light,
+body.light {
+  color-scheme: light only !important;
+  --jy-violet: #704ae9;
+  --jy-violet-bright: #855cf6;
+  --jy-violet-deep: #653ee0;
+  --jy-violet-grad: linear-gradient(135deg, #855cf6 0%, #653ee0 100%);
+  --jy-violet-soft: rgba(112, 74, 233, 0.11);
+  --jy-violet-border: rgba(112, 74, 233, 0.26);
+
+  --jy-mint: #0ea885;
+  --jy-mint-soft: rgba(14, 168, 133, 0.12);
+  --jy-mint-border: rgba(14, 168, 133, 0.30);
+
+  --jy-bg: #f4f5f9;
+  --jy-canvas:
+    radial-gradient(ellipse 46% 52% at 28% 0%, rgba(125, 76, 246, 0.10) 0%, rgba(244, 245, 249, 0) 68%),
+    radial-gradient(ellipse 40% 46% at 62% 2%, rgba(56, 189, 248, 0.085) 0%, rgba(244, 245, 249, 0) 66%),
+    linear-gradient(180deg, #f8f9fc 0%, #f1f3f8 58%, #eceef4 100%);
+
+  --jy-surface: rgba(255, 255, 255, 0.90);
+  --jy-surface-hover: rgba(255, 255, 255, 0.98);
+  --jy-modal-bg: rgba(255, 255, 255, 0.96);
+  --jy-dock-bg: rgba(255, 255, 255, 0.90);
+  --jy-dock-border: rgba(17, 19, 24, 0.08);
+  --jy-well: rgba(17, 19, 24, 0.044);
+  --jy-well-border: rgba(17, 19, 24, 0.068);
+  --jy-border: rgba(17, 19, 24, 0.068);
+  --jy-specular: inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --jy-shadow: 0 10px 28px rgba(17, 22, 38, 0.06);
+  --jy-dock-shadow: 0 16px 38px rgba(17, 22, 38, 0.11);
+
+  --jy-text: #111318;
+  --jy-text-sub: rgba(17, 19, 24, 0.62);
+  --jy-text-muted: rgba(17, 19, 24, 0.44);
+  --jy-active-bg: var(--jy-violet-grad);
+  --jy-active-text: #ffffff;
+  --jy-active-border: rgba(255, 255, 255, 0.28);
+
+  --cos-accent: var(--jy-violet);
+  --cos-accent-bright: var(--jy-violet-bright);
+  --cos-accent-deep: var(--jy-violet-deep);
+  --cos-bg: var(--jy-bg);
+  --cos-text: var(--jy-text);
+  --cos-text-sub: var(--jy-text-sub);
+  --cos-text-muted: var(--jy-text-muted);
+  --cos-border: var(--jy-border);
+  --cos-ok: var(--jy-mint);
+}
+
+/* 雾影琉璃（Frost Mode — 高透烟熏毛玻璃 + 亮白激活态，透出壁纸光场） */
+html.theme-frost,
+body.frost {
+  color-scheme: dark only;
+  --jy-bg: #0b0e16;
+  --jy-canvas:
+    radial-gradient(ellipse 66% 56% at 20% 18%, rgba(125, 76, 246, 0.42) 0%, rgba(10, 12, 22, 0) 68%),
+    radial-gradient(ellipse 54% 50% at 84% 26%, rgba(56, 189, 248, 0.22) 0%, rgba(10, 12, 22, 0) 64%),
+    linear-gradient(155deg, #070912 0%, #110d22 52%, #090d18 100%);
+
+  --jy-surface: rgba(14, 17, 28, 0.46);
+  --jy-surface-hover: rgba(18, 22, 36, 0.58);
+  --jy-modal-bg: rgba(14, 17, 28, 0.80);
+  --jy-dock-bg: rgba(14, 17, 28, 0.56);
+  --jy-dock-border: rgba(255, 255, 255, 0.18);
+  --jy-well: rgba(255, 255, 255, 0.085);
+  --jy-well-border: rgba(255, 255, 255, 0.14);
+  --jy-border: rgba(255, 255, 255, 0.16);
+  --jy-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --jy-shadow: 0 16px 36px rgba(0, 0, 0, 0.30);
+  --jy-dock-shadow: 0 18px 42px rgba(0, 0, 0, 0.36);
+
+  --jy-text: #f7f9ff;
+  --jy-text-sub: rgba(238, 242, 255, 0.78);
+  --jy-text-muted: rgba(238, 242, 255, 0.54);
+  --jy-active-bg: rgba(255, 255, 255, 0.92);
+  --jy-active-text: #111318;
+  --jy-active-border: rgba(255, 255, 255, 0.96);
+
+  --cos-text: var(--jy-text);
+  --cos-text-sub: var(--jy-text-sub);
+  --cos-text-muted: var(--jy-text-muted);
+  --cos-border: var(--jy-border);
+}
+
+/* 纯黑护眼（AMOLED Mode — LTPO OLED 极简省电） */
+html.theme-amoled,
+body.amoled {
+  color-scheme: dark only;
+  --jy-bg: #000000;
+  --jy-canvas: #000000;
+  --jy-surface: rgba(14, 16, 22, 0.94);
+  --jy-surface-hover: rgba(20, 23, 32, 0.98);
+  --jy-modal-bg: rgba(10, 12, 18, 0.98);
+  --jy-dock-bg: rgba(12, 14, 20, 0.96);
+  --jy-dock-border: rgba(255, 255, 255, 0.12);
+  --jy-well: rgba(255, 255, 255, 0.05);
+  --jy-well-border: rgba(255, 255, 255, 0.085);
+  --jy-border: rgba(255, 255, 255, 0.10);
+  --jy-specular: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --jy-shadow: none;
+  --jy-dock-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
+
+  --jy-text: #eceef5;
+  --jy-text-sub: rgba(226, 232, 245, 0.66);
+  --jy-text-muted: rgba(226, 232, 245, 0.45);
+  --jy-active-bg: var(--jy-violet-grad);
+  --jy-active-text: #ffffff;
+  --jy-active-border: rgba(255, 255, 255, 0.22);
+
+  --cos-bg: #000000;
+  --cos-text: var(--jy-text);
+  --cos-text-sub: var(--jy-text-sub);
+  --cos-text-muted: var(--jy-text-muted);
+  --cos-border: var(--jy-border);
+}
+
+/* ===== 3. 全局字体与画布背景统一 ===== */
+html,
+body,
+#app,
+button,
+input,
+select,
+textarea {
+  font-family: 'JiduSans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Segoe UI', sans-serif;
+}
+
+html,
+body,
+#app,
+html.theme-light,
+body.light,
+body.light #app,
+html.theme-frost,
+body.frost,
+body.frost #app,
+html.theme-amoled,
+body.amoled,
+body.amoled #app {
+  background: var(--jy-canvas);
+  color: var(--jy-text);
+  overflow-wrap: anywhere;
+}
+
+body.has-wallpaper,
+body.has-wallpaper #app,
+body.light.has-wallpaper,
+body.light.has-wallpaper #app,
+body.frost.has-wallpaper,
+body.frost.has-wallpaper #app,
+body.amoled.has-wallpaper,
+body.amoled.has-wallpaper #app {
+  background: transparent !important;
+}
+
+body.light .cos-edge-vignette {
+  box-shadow: inset 0 0 28px 6px rgba(236, 238, 244, 0.72);
+  background:
+    linear-gradient(to bottom, rgba(244, 245, 249, 0.48) 0%, rgba(244, 245, 249, 0) 20px),
+    linear-gradient(to top, rgba(236, 238, 244, 0.52) 0%, rgba(236, 238, 244, 0) 22px);
+}
+
+/* ===== 4. ROBO OS 2.0 壳层与三向可自定义悬浮 Dock ===== */
+.cos-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding:
+    var(--jy-shell-pt)
+    var(--jy-shell-px)
+    calc(var(--jy-dock-bottom-gap) + var(--jy-dock-h) + 14px);
+  gap: 0;
+  transform: translate3d(var(--ltpo-shift-x, 0px), var(--ltpo-shift-y, 0px), 0);
+}
+
+html[data-dock-pos='left'] .cos-shell {
+  padding:
+    var(--jy-shell-pt)
+    var(--jy-shell-px)
+    var(--jy-shell-pb)
+    calc(84px + 32px);
+}
+
+html[data-dock-pos='right'] .cos-shell {
+  padding:
+    var(--jy-shell-pt)
+    calc(84px + 32px)
+    var(--jy-shell-pb)
+    var(--jy-shell-px);
+}
+
+/* 悬浮 Dock 本体（默认底部居中横条，支持拖拽磁吸至底部 / 左侧 / 右侧） */
+.cos-dock,
+body.light .cos-dock,
+body.frost .cos-dock,
+body.amoled .cos-dock {
+  position: fixed;
+  left: 50%;
+  bottom: var(--jy-dock-bottom-gap);
+  top: auto;
+  right: auto;
+  transform: translate3d(-50%, 0, 0);
+  width: auto;
+  max-width: calc(100vw - 32px);
+  height: var(--jy-dock-h);
+  padding: 0 11px;
+  border-radius: 999px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--jy-dock-bg);
+  border: 1px solid var(--jy-dock-border);
+  box-shadow: var(--jy-specular), var(--jy-dock-shadow);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  z-index: 42;
+  touch-action: none;
+  cursor: grab;
+  transition: transform 0.28s var(--cos-ease-spring), opacity 0.22s ease;
+}
+
+body.amoled .cos-dock {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cos-dock.is-dragging {
+  cursor: grabbing;
+  transition: none !important;
+  z-index: 95;
+}
+
+/* 底部壁纸预览条展开时，底部态 Dock 平滑让位（左/右停靠态互不遮挡） */
+body.wp-strip-open html[data-dock-pos='bottom'] .cos-dock,
+html[data-dock-pos='bottom'] body.wp-strip-open .cos-dock,
+html:not([data-dock-pos]) body.wp-strip-open .cos-dock {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-50%, 28px, 0);
+}
+
+/* 左侧 / 右侧停靠姿态 */
+html[data-dock-pos='left'] .cos-dock,
+html[data-dock-pos='right'] .cos-dock {
+  top: 50%;
+  bottom: auto;
+  transform: translate3d(0, -50%, 0);
+  width: 82px;
+  max-width: none;
+  height: auto;
+  max-height: calc(100vh - 28px);
+  padding: 12px 8px;
+  border-radius: 30px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+html[data-dock-pos='left'] .cos-dock {
+  left: 16px;
+  right: auto;
+}
+
+html[data-dock-pos='right'] .cos-dock {
+  right: 16px;
+  left: auto;
+}
+
+.dock-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--jy-border);
+  flex-shrink: 0;
+}
+
+html[data-dock-pos='left'] .dock-sep,
+html[data-dock-pos='right'] .dock-sep {
+  width: 30px;
+  height: 1px;
+}
+
+.dock-nav,
+.cos-dock.has-carlink .dock-nav {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-dock-pos='left'] .dock-nav,
+html[data-dock-pos='right'] .dock-nav,
+html[data-dock-pos='left'] .cos-dock.has-carlink .dock-nav,
+html[data-dock-pos='right'] .cos-dock.has-carlink .dock-nav {
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dock-icon-btn,
+.cos-dock.has-carlink .dock-icon-btn,
+body.light .dock-icon-btn,
+body.frost .dock-icon-btn {
+  width: auto;
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--jy-text-sub);
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.16s var(--cos-ease-spring), background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+html[data-dock-pos='left'] .dock-icon-btn,
+html[data-dock-pos='right'] .dock-icon-btn,
+html[data-dock-pos='left'] .cos-dock.has-carlink .dock-icon-btn,
+html[data-dock-pos='right'] .cos-dock.has-carlink .dock-icon-btn {
+  width: 64px;
+  height: 54px;
+  padding: 4px;
+  border-radius: 18px;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dock-icon-btn:hover {
+  background: var(--jy-well);
+  color: var(--jy-text);
+}
+
+.dock-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.dock-icon-btn.active,
+.cos-dock .dock-icon-btn.active,
+.cos-dock.has-carlink .dock-icon-btn.active,
+body.light .dock-icon-btn.active,
+body.light .cos-dock.has-carlink .dock-icon-btn.active,
+body.frost .dock-icon-btn.active,
+body.frost .cos-dock.has-carlink .dock-icon-btn.active,
+body.amoled .dock-icon-btn.active,
+body.amoled .cos-dock.has-carlink .dock-icon-btn.active {
+  background: var(--jy-active-bg);
+  border-color: var(--jy-active-border);
+  color: var(--jy-active-text);
+  box-shadow: 0 8px 22px rgba(125, 76, 246, 0.34);
+}
+
+body.frost .dock-icon-btn.active {
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+
+.dock-icon-svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.dock-icon-label {
+  font-size: 14.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+html[data-dock-pos='left'] .dock-icon-label,
+html[data-dock-pos='right'] .dock-icon-label {
+  font-size: 11.5px;
+}
+
+.dock-icon-btn.active .dock-icon-label {
+  font-weight: 600;
+}
+
+.dock-brand-badge,
+body.light .dock-brand-badge,
+body.frost .dock-brand-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: var(--jy-violet-grad);
+  box-shadow: 0 6px 18px rgba(125, 76, 246, 0.36);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.dock-clock-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dock-pulse,
+body.light .dock-pulse,
+body.frost .dock-pulse {
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--jy-well);
+  border: 1px solid var(--jy-well-border);
+  color: var(--jy-text-sub);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+html[data-dock-pos='left'] .dock-pulse,
+html[data-dock-pos='right'] .dock-pulse {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+  gap: 5px;
+}
+
+.dot.on {
+  background: var(--jy-mint);
+  box-shadow: 0 0 8px var(--jy-mint);
+}
+
+.dot.live {
+  background: var(--jy-violet-bright);
+  box-shadow: 0 0 10px var(--jy-violet-bright);
+}
+
+/* 拖拽磁吸边缘光轨预览 */
+.jy-dock-snap-guide {
+  position: fixed;
+  z-index: 90;
+  pointer-events: none;
+  border-radius: 999px;
+  background: rgba(142, 99, 250, 0.24);
+  border: 1.5px solid rgba(142, 99, 250, 0.78);
+  transition: opacity 0.16s ease;
+}
+
+.jy-dock-snap-guide[data-edge='bottom'] {
+  left: 50%;
+  bottom: var(--jy-dock-bottom-gap);
+  transform: translateX(-50%);
+  width: min(560px, 72vw);
+  height: var(--jy-dock-h);
+}
+
+.jy-dock-snap-guide[data-edge='left'] {
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 82px;
+  height: min(440px, 68vh);
+  border-radius: 30px;
+}
+
+.jy-dock-snap-guide[data-edge='right'] {
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 82px;
+  height: min(440px, 68vh);
+  border-radius: 30px;
+}
+
+/* ===== 5. ROBO OS 2.0 极简无界顶部状态栏 ===== */
+.cos-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--jy-stage-gap);
+}
+
+.cos-topbar {
+  height: var(--jy-topbar-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.cos-fluid-cloud,
+body.light .cos-fluid-cloud,
+body.frost .cos-fluid-cloud,
+body.amoled .cos-fluid-cloud {
+  height: 44px;
+  padding: 0 16px 0 10px;
+  border-radius: 999px;
+  background: var(--jy-surface);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  color: var(--jy-text);
+  font-size: 14.5px;
+  font-weight: 500;
+  gap: 10px;
+}
+
+body.amoled .cos-fluid-cloud {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cos-fluid-cloud.live {
+  border-color: var(--jy-violet-border);
+}
+
+.fluid-mark,
+body.light .fluid-mark,
+body.frost .fluid-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  padding: 5px;
+  background: linear-gradient(135deg, #8e63fa 0%, #7d4cf6 56%, #19d3a2 100%);
+  border: none;
+  box-shadow: 0 0 12px rgba(125, 76, 246, 0.36);
+}
+
+.fluid-cta,
+body.light .cos-fluid-cloud .fluid-cta,
+body.frost .fluid-cta {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--jy-violet-grad) !important;
+  border: none !important;
+  color: #ffffff !important;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cos-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cos-chip,
+body.light .cos-chip,
+body.frost .cos-chip,
+body.amoled .cos-chip {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--jy-surface);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  color: var(--jy-text);
+  font-size: 14px;
+  font-weight: 500;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+body.amoled .cos-chip {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cos-pf-launch-chip,
+body.light .cos-pf-launch-chip,
+body.light .cos-chip-btn.active-chip,
+body.frost .cos-pf-launch-chip {
+  background: var(--jy-violet-soft) !important;
+  border-color: var(--jy-violet-border) !important;
+  color: var(--jy-violet-bright) !important;
+  box-shadow: var(--jy-specular) !important;
+}
+
+body.light .cos-pf-launch-chip,
+body.light .cos-chip-btn.active-chip {
+  color: #5b35d5 !important;
+}
+
+body.frost .cos-pf-launch-chip {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.30) !important;
+  color: #ffffff !important;
+}
+
+/* ===== 6. 双区黄金比例座舱主画布（左 36% + 右 64%） ===== */
+.cos-cockpit-grid.cos-cockpit-webfirst {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(410px, 36.5%) minmax(0, 1fr);
+  gap: var(--jy-col-gap);
+  align-items: stretch;
+}
+
+.cos-left-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.cos-left-pillar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 6.1 无界雕塑感 JiduSans 大时钟（直接呼吸于画布之上，零厚重外盒） */
+.cos-flux-card,
+body.light .cos-flux-card,
+body.frost .cos-flux-card,
+body.amoled .cos-flux-card {
+  position: relative;
+  padding: 6px 4px 2px 18px !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  flex-shrink: 0;
+}
+
+.cos-flux-card::before,
+body.light .cos-flux-card::before,
+body.amoled .cos-flux-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: auto;
+  top: 10px;
+  bottom: 6px;
+  width: 3px;
+  height: auto;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--jy-violet-bright) 0%, var(--jy-mint) 100%) !important;
+  opacity: 1 !important;
+}
+
+.flux-row {
+  align-items: baseline;
+}
+
+.flux-left {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.cos-flux-card .flux-time {
+  font-size: clamp(46px, 7.2vh, 74px);
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 0.96;
+  color: var(--jy-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cos-flux-card .flux-date {
+  margin-top: 0;
+  font-size: 15.5px;
+  font-weight: 500;
+  color: var(--jy-text-sub);
+  opacity: 1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 6.2 单层光学亚克力卡片（导航卡 / 黑胶音乐卡 / 正在投屏微条 / 弹窗） */
+.cos-nav-card,
+.cos-now-card,
+.cos-cast-mini-card,
+.cos-modal-card,
+body.light .cos-nav-card,
+body.light .cos-now-card,
+body.light .cos-cast-mini-card,
+body.light .cos-modal-card,
+body.frost .cos-nav-card,
+body.frost .cos-now-card,
+body.frost .cos-cast-mini-card,
+body.frost .cos-modal-card,
+body.amoled .cos-nav-card,
+body.amoled .cos-now-card,
+body.amoled .cos-cast-mini-card,
+body.amoled .cos-modal-card {
+  border-radius: 26px;
+  background: var(--jy-surface);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular), var(--jy-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.cos-modal-card,
+body.light .cos-modal-card,
+body.frost .cos-modal-card,
+body.amoled .cos-modal-card {
+  background: var(--jy-modal-bg);
+}
+
+body.amoled .cos-nav-card,
+body.amoled .cos-now-card,
+body.amoled .cos-cast-mini-card,
+body.amoled .cos-modal-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 6.3 快捷导航卡 */
+.cos-nav-card {
+  padding: 18px 20px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.pillar-card-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--jy-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pillar-ghost-btn,
+body.light .pillar-ghost-btn,
+body.frost .pillar-ghost-btn {
+  min-height: 32px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--jy-well);
+  border: 1px solid var(--jy-well-border);
+  color: var(--jy-text-sub);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.nav-shortcut-btn,
+body.light .nav-shortcut-btn,
+body.frost .nav-shortcut-btn {
+  min-height: 58px;
+  padding: 11px 14px;
+  border-radius: 18px;
+  background: var(--jy-well);
+  border: 1px solid var(--jy-well-border);
+  box-shadow: none;
+}
+
+.nav-shortcut-btn .nav-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-meta strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.nav-meta small {
+  font-size: 12.5px;
+}
+
+.nav-search-input,
+.stage-search-input,
+body.light .nav-search-input,
+body.light .stage-search-input,
+body.frost .nav-search-input,
+body.frost .stage-search-input {
+  height: 44px;
+  border-radius: 999px;
+  background: var(--jy-well);
+  border: 1px solid var(--jy-well-border);
+  color: var(--jy-text);
+  font-size: 14.5px;
+  padding: 0 18px;
+}
+
+.nav-search-input:focus,
+.stage-search-input:focus {
+  border-color: var(--jy-violet-bright);
+}
+
+.nav-go-btn,
+.cos-primary-btn,
+body.light .nav-go-btn,
+body.light .cos-primary-btn,
+body.frost .nav-go-btn,
+body.frost .cos-primary-btn {
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: none;
+  background: var(--jy-violet-grad);
+  color: #ffffff;
+  font-size: 14.5px;
+  font-weight: 600;
+  box-shadow: 0 8px 22px rgba(125, 76, 246, 0.34);
+}
+
+body.frost .nav-go-btn,
+body.frost .cos-primary-btn {
+  background: var(--jy-violet-grad);
+  color: #ffffff;
+}
+
+/* 6.4 黑胶唱臂音乐卡（极越星河紫→智驾极光绿进度弧 + 居中极越紫播放键） */
+.cos-now-card.vinyl-card {
+  flex: 1 1 auto;
+  min-height: 196px;
+  max-height: 274px;
+  padding: 18px 22px;
+  border-radius: 26px;
+  gap: 18px;
+}
+
+.vinyl-prog-track,
+body.light .vinyl-prog-track {
+  stroke: rgba(128, 136, 160, 0.16);
+}
+
+.vinyl-prog-dot {
+  fill: var(--jy-mint);
+  stroke: var(--jy-mint);
+}
+
+.vinyl-title {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--jy-text);
+}
+
+.vinyl-artist {
+  font-size: 13.5px;
+  color: var(--jy-text-sub);
+}
+
+.vinyl-transport-pill,
+body.light .vinyl-transport-pill,
+body.frost .vinyl-transport-pill {
+  background: var(--jy-well);
+  border: 1px solid var(--jy-well-border);
+  box-shadow: none;
+}
+
+.vinyl-play-btn,
+body.light .vinyl-play-btn,
+body.frost .vinyl-play-btn {
+  background: var(--jy-violet-grad) !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: 0 8px 20px rgba(125, 76, 246, 0.38) !important;
+}
+
+.vinyl-audio-route-btn,
+body.light .vinyl-audio-route-btn {
+  background: var(--jy-well);
+  border-color: var(--jy-well-border);
+  color: var(--jy-text-sub);
+}
+
+.vinyl-audio-route-btn.is-car,
+body.light .vinyl-audio-route-btn.is-car {
+  background: var(--jy-mint-soft);
+  border-color: var(--jy-mint-border);
+  color: var(--jy-mint);
+}
+
+.vinyl-vol-btn,
+body.light .vinyl-vol-btn,
+body.frost .vinyl-vol-btn {
+  background: var(--jy-well);
+  border: 1px solid var(--jy-well-border);
+  color: var(--jy-text);
+  box-shadow: none;
+}
+
+/* 6.5 正在投屏微条 */
+.cos-cast-mini-card {
+  margin-top: 0;
+  padding: 12px 16px;
+  border-radius: 22px;
+  flex-shrink: 0;
+}
+
+.cos-cast-mini-card.live {
+  border-color: var(--jy-violet-border);
+}
+
+.cos-cast-mini-card.live .cast-mini-go,
+body.light .cos-cast-mini-card.live .cast-mini-go {
+  background: var(--jy-violet-grad);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* ===== 7. 右侧 ROBO OS 主舞台（64%，零外层套盒） ===== */
+.cos-app-stage {
+  gap: 16px;
+  min-height: 0;
+}
+
+.stage-tabs,
+body.light .stage-tabs,
+body.frost .stage-tabs,
+body.amoled .stage-tabs {
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--jy-surface);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular);
+  gap: 4px;
+}
+
+.stage-tab,
+body.light .stage-tab,
+body.frost .stage-tab {
+  min-height: 38px;
+  padding: 7px 20px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--jy-text-sub);
+  white-space: nowrap;
+}
+
+.stage-tab-slider {
+  background: var(--jy-active-bg);
+  box-shadow: 0 6px 18px rgba(125, 76, 246, 0.30);
+}
+
+body.frost .stage-tab-slider {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+}
+
+.stage-tabs .stage-tab.active,
+body.light .stage-tabs .stage-tab.active {
+  color: var(--jy-active-text) !important;
+  font-weight: 600;
+}
+
+.stage-sub-pill,
+.stage-dpi-btn,
+.stage-mode-btn,
+body.light .stage-sub-pill,
+body.light .stage-dpi-btn,
+body.light .stage-mode-btn {
+  background: var(--jy-well);
+  border-color: var(--jy-well-border);
+  color: var(--jy-text-sub);
+}
+
+.stage-sub-pill.active,
+.stage-dpi-btn.active,
+.stage-mode-btn.active,
+body.light .stage-sub-pill.active,
+body.light .stage-dpi-btn.active,
+body.light .stage-mode-btn.active,
+body.frost .stage-sub-pill.active,
+body.frost .stage-dpi-btn.active,
+body.frost .stage-mode-btn.active {
+  background: var(--jy-active-bg);
+  border-color: var(--jy-active-border);
+  color: var(--jy-active-text);
+}
+
+.stage-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+
+.stage-body::-webkit-scrollbar {
+  display: none;
+}
+
+.stage-featured-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stage-sec-head {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--jy-text-sub);
+  margin-bottom: -4px;
+}
+
+/* 7.1 原厂手车互联 Hero 旗舰卡（顶部极越紫→极光绿微光灯带） */
+.cos-carlink-hero,
+body.light .cos-carlink-hero,
+body.frost .cos-carlink-hero,
+body.amoled .cos-carlink-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 20px 24px;
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse 52% 110% at 6% 50%, rgba(125, 76, 246, 0.20) 0%, rgba(125, 76, 246, 0) 70%),
+    var(--jy-surface);
+  border: 1px solid var(--jy-violet-border);
+  box-shadow: var(--jy-specular), var(--jy-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+body.light .cos-carlink-hero {
+  background:
+    radial-gradient(ellipse 46% 120% at 8% 50%, rgba(112, 74, 233, 0.10) 0%, rgba(255, 255, 255, 0) 72%),
+    var(--jy-surface);
+}
+
+body.amoled .cos-carlink-hero {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.cos-carlink-hero::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 28px;
+  right: 28px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent 0%, rgba(142, 99, 250, 0.85) 36%, rgba(25, 211, 162, 0.65) 70%, transparent 100%);
+  pointer-events: none;
+}
+
+.cl-hero-icon,
+body.light .cl-hero-icon,
+body.frost .cl-hero-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 17px;
+  background: var(--jy-violet-grad) !important;
+  border: none !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 24px rgba(125, 76, 246, 0.34);
+}
+
+.cl-hero-title-row strong {
+  font-size: 19.5px;
+  font-weight: 600;
+}
+
+.cl-hero-pill,
+body.light .cl-hero-pill,
+body.frost .cl-hero-pill {
+  background: var(--jy-violet-soft);
+  border-color: var(--jy-violet-border);
+  color: var(--jy-violet-bright);
+}
+
+body.light .cl-hero-pill {
+  color: #5b35d5;
+}
+
+.cl-hero-pill.live,
+body.light .cl-hero-pill.live,
+body.frost .cl-hero-pill.live {
+  background: var(--jy-mint-soft);
+  border-color: var(--jy-mint-border);
+  color: var(--jy-mint);
+}
+
+.cl-hero-cta {
+  height: 44px;
+  padding: 0 24px;
+  background: var(--jy-violet-grad);
+  box-shadow: 0 8px 22px rgba(125, 76, 246, 0.34);
+}
+
+/* 7.2 手机车机应用方圆矩阵 & 本地影音/扩展磁贴 */
+.cos-app-matrix.compact {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+}
+
+.portal-app-tile,
+.cos-web-card,
+body.light .portal-app-tile,
+body.light .cos-web-card,
+body.frost .portal-app-tile,
+body.frost .cos-web-card,
+body.amoled .portal-app-tile,
+body.amoled .cos-web-card {
+  background: var(--jy-surface);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular), var(--jy-shadow) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-radius: 22px;
+  color: var(--jy-text);
+}
+
+body.amoled .portal-app-tile,
+body.amoled .cos-web-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.portal-app-tile:hover,
+.cos-web-card:hover {
+  background: var(--jy-surface-hover);
+  border-color: var(--jy-violet-border);
+}
+
+.portal-app-badge {
+  border-radius: 22%;
+}
+
+.portal-app-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.cos-web-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px;
+  align-content: start;
+}
+
+.cos-web-card {
+  min-height: 132px;
+  max-height: 162px;
+  padding: 18px 20px;
+}
+
+.cos-add-ext-card,
+body.light .cos-add-ext-card,
+body.frost .cos-add-ext-card {
+  background: var(--jy-well) !important;
+  box-shadow: none !important;
+  border-style: dashed !important;
+}
+
+/* ===== 8. 全视图统一（本地影音 / 壁纸条 / 投屏 / 手车互联 / 欢迎与安全码弹窗 / 息屏相框） ===== */
+
+/* 8.1 本地影音 */
+.media-sidebar,
+.media-player-pane,
+body.light .media-sidebar,
+body.light .media-player-pane,
+body.frost .media-sidebar,
+body.frost .media-player-pane {
+  background: var(--jy-surface);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular), var(--jy-shadow);
+  border-radius: 26px;
+}
+
+.media-item {
+  border-radius: 14px;
+  border-color: transparent;
+}
+
+.media-item.active,
+body.light .media-item.active {
+  background: var(--jy-violet-soft);
+  border-color: var(--jy-violet-border);
+  color: var(--jy-text);
+}
+
+.media-controls-bar .btn.primary,
+.media-roots .btn.primary {
+  background: var(--jy-violet-grad);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* 8.2 壁纸预览条 & 设置弹窗 */
+.wp-strip-dock {
+  bottom: var(--jy-dock-bottom-gap);
+  border-radius: 28px;
+  background: var(--jy-modal-bg);
+  border: 1px solid var(--jy-border);
+  box-shadow: var(--jy-specular), var(--jy-dock-shadow);
+}
+
+.wp-cat-pill.active,
+body.light .wp-cat-pill.active,
+.wp-strip-act-btn.primary,
+body.light .wp-strip-act-btn.primary,
+.wp-modal-tab.active,
+.wp-pill-btn.active,
+body.light .wp-pill-btn.active,
+body.frost .wp-pill-btn.active {
+  background: var(--jy-violet-grad);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.wp-strip-card.active,
+body.light .wp-strip-card.active {
+  border-color: var(--jy-violet-bright);
+  background: var(--jy-violet-soft);
+}
+
+/* 8.3 投屏视图与手车互联视图（严格零 backdrop-filter / 零 box-shadow 动画保 60fps 硬解零黑屏） */
+.cast-placeholder {
+  background:
+    radial-gradient(ellipse 52% 54% at 50% 42%, rgba(125, 76, 246, 0.24) 0%, rgba(10, 11, 15, 0.96) 72%),
+    #0a0b0f;
+}
+
+.cast-placeholder-logo,
+.carlink-status-icon,
+.carlink-primary-btn,
+.carlink-audio-unlock-pill,
+.cast-dock-fs.active,
+.cast-dock-more.active {
+  background: var(--jy-violet-grad);
+}
+
+.cast-dock-inner,
+.cast-popover,
+.carlink-status-card,
+.carlink-float-bar {
+  background: rgba(16, 18, 26, 0.95);
+  border-color: rgba(255, 255, 255, 0.13);
+}
+
+.cast-tile-btn.ok,
+.cast-tile-btn.active,
+.cl-bar-btn.active {
+  background: rgba(125, 76, 246, 0.30);
+  border-color: rgba(142, 99, 250, 0.52);
+  color: #ffffff;
+}
+
+.cast-pop-dot {
+  background: var(--jy-violet-bright);
+}
+
+/* 8.4 欢迎卡与安全码弹窗 */
+.cos-welcome-card {
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 0%, rgba(125, 76, 246, 0.22) 0%, rgba(125, 76, 246, 0) 70%),
+    var(--jy-modal-bg) !important;
+}
+
+body.light .cos-welcome-card {
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 0%, rgba(112, 74, 233, 0.12) 0%, rgba(112, 74, 233, 0) 70%),
+    var(--jy-modal-bg) !important;
+}
+
+.pin-dot.filled {
+  background: var(--jy-violet-bright);
+  border-color: var(--jy-violet-bright);
+}
+
+.pf-ctrl-btn.ia-active {
+  background: var(--jy-violet-grad);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+/* ===== 9. 非全屏与紧凑高度阶梯自适应（彻底根治 1564×666 带地址栏遮挡与失真） ===== */
+@media (max-width: 1480px) {
+  .cos-app-matrix.compact,
+  .cos-web-cards-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 780px) {
+  :root {
+    --jy-dock-h: 54px;
+    --jy-shell-pt: 12px;
+    --jy-shell-px: 22px;
+    --jy-shell-pb: 12px;
+    --jy-topbar-h: 40px;
+    --jy-stage-gap: 12px;
+    --jy-col-gap: 18px;
+  }
+
+  .cos-fluid-cloud,
+  .cos-chip {
+    height: 38px;
+    font-size: 13px;
+  }
+
+  .cos-left-pillar {
+    gap: 11px;
+  }
+
+  .cos-flux-card .flux-time {
+    font-size: clamp(40px, 6.4vh, 54px);
+  }
+
+  .cos-flux-card .flux-date {
+    font-size: 13.5px;
+  }
+
+  .cos-nav-card {
+    padding: 13px 15px;
+    gap: 9px;
+    border-radius: 22px;
+  }
+
+  .nav-shortcut-btn {
+    min-height: 46px;
+    padding: 8px 12px;
+    border-radius: 15px;
+  }
+
+  .nav-shortcut-btn .nav-ico {
+    width: 32px;
+    height: 32px;
+  }
+
+  .nav-meta strong {
+    font-size: 14px;
+  }
+
+  .nav-meta small {
+    font-size: 11.5px;
+  }
+
+  .nav-search-input,
+  .nav-go-btn {
+    height: 38px;
+    font-size: 13.5px;
+  }
+
+  /* 黑胶唱臂卡等比微缩：1564×666 非全屏下零裁切、不变形 */
+  .cos-now-card.vinyl-card {
+    min-height: 148px;
+    max-height: 196px;
+    padding: 13px 16px;
+    gap: 14px;
+    border-radius: 22px;
+  }
+
+  .vinyl-deck {
+    width: 120px;
+    height: 114px;
+  }
+
+  .vinyl-progress-svg {
+    width: 114px;
+    height: 114px;
+  }
+
+  .vinyl-disc-wrap {
+    left: 11px;
+    top: 11px;
+    width: 92px;
+    height: 92px;
+  }
+
+  .vinyl-label-default {
+    width: 38px;
+    height: 38px;
+    margin-left: -19px;
+    margin-top: -19px;
+  }
+
+  .vinyl-cover-img {
+    width: 64px;
+    height: 64px;
+    margin-left: -32px;
+    margin-top: -32px;
+  }
+
+  .vinyl-tonearm-svg {
+    left: 74px;
+    right: auto;
+    top: 2px;
+    width: 42px;
+    height: 88px;
+  }
+
+  .vinyl-title {
+    font-size: 16px;
+  }
+
+  .vinyl-artist {
+    font-size: 12px;
+  }
+
+  .vinyl-transport-pill {
+    height: 50px;
+    padding: 4px 10px;
+  }
+
+  .vinyl-play-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .vinyl-ctrl-btn {
+    width: 100%;
+    height: 38px;
+  }
+
+  .stage-featured-wrap {
+    gap: 11px;
+  }
+
+  .stage-tab {
+    min-height: 34px;
+    padding: 5px 16px;
+    font-size: 13.5px;
+  }
+
+  .cos-carlink-hero {
+    padding: 14px 18px;
+    border-radius: 22px;
+  }
+
+  .cl-hero-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+  }
+
+  .cl-hero-title-row strong {
+    font-size: 17px;
+  }
+
+  .cl-hero-sub {
+    font-size: 12.5px;
+  }
+
+  .cl-hero-cta {
+    height: 38px;
+    padding: 0 18px;
+    font-size: 13.5px;
+  }
+
+  .portal-app-tile {
+    padding: 11px 12px;
+    border-radius: 18px;
+  }
+
+  .cos-web-card {
+    min-height: 104px;
+    max-height: 132px;
+    padding: 13px 15px;
+    border-radius: 18px;
+  }
+
+  .cos-web-card .web-card-title {
+    font-size: 15px;
+  }
+
+  .cos-web-card .web-card-sub {
+    font-size: 12px;
+  }
+
+  .dock-icon-btn,
+  .cos-dock.has-carlink .dock-icon-btn {
+    height: 40px;
+    padding: 0 15px;
+  }
+
+  .dock-brand-badge {
+    width: 38px;
+    height: 38px;
+    padding: 7px;
+  }
+
+  .dock-pulse {
+    height: 32px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  html[data-dock-pos='left'] .dock-icon-btn,
+  html[data-dock-pos='right'] .dock-icon-btn,
+  html[data-dock-pos='left'] .cos-dock.has-carlink .dock-icon-btn,
+  html[data-dock-pos='right'] .cos-dock.has-carlink .dock-icon-btn {
+    width: 60px;
+    height: 48px;
+    padding: 4px;
+  }
+}
+
+@media (max-height: 640px) {
+  .cos-cockpit-grid.cos-cockpit-webfirst {
+    grid-template-columns: minmax(360px, 37%) minmax(0, 1fr);
+  }
+
+  .cos-flux-card .flux-time {
+    font-size: 38px;
+  }
+}
+
+@media (max-width: 960px) {
+  .cos-cockpit-grid.cos-cockpit-webfirst {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+
+  .cos-app-matrix.compact,
+  .cos-web-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

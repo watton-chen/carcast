@@ -6,6 +6,13 @@ import {
 } from '../store/cockpitStore';
 import type { AmbientOverlayId, HostInfo, PortalConfig, WallpaperAlbumItem, WallpaperPresetId } from '../types';
 import { authFetch } from '../utils/auth';
+import {
+  applyDockPosition,
+  DOCK_POSITIONS,
+  getActiveDockPosition,
+  subscribeDockPosition,
+  type DockPosition
+} from '../utils/dockPosition';
 import { jyIcon } from '../utils/icons';
 import {
   CAR_COLOR_OPTIONS,
@@ -74,6 +81,7 @@ export class WallpaperDockController {
   private activeSettingsTab: SettingsTab = 'wallpaper';
   private unsubStrip: (() => void) | null = null;
   private unsubSettings: (() => void) | null = null;
+  private unsubDockPos: (() => void) | null = null;
   private lastAlbumSig = '';
 
   constructor(opts: WallpaperDockOptions) {
@@ -148,6 +156,7 @@ export class WallpaperDockController {
     `;
 
     document.body.appendChild(wrap);
+    document.body.classList.add('wp-strip-open');
     this.stripBackdrop = wrap;
 
     this.buildStaticRails(wrap);
@@ -179,6 +188,7 @@ export class WallpaperDockController {
   closeStrip(animated = true): void {
     this.unsubStrip?.();
     this.unsubStrip = null;
+    document.body.classList.remove('wp-strip-open');
     const el = this.stripBackdrop;
     this.stripBackdrop = null;
     if (!el) return;
@@ -626,6 +636,14 @@ export class WallpaperDockController {
                 </div>
               </div>
               <div class="wp-ctrl-group">
+                <span class="wp-ctrl-label">${jyIcon('portal', 15)}<span>悬浮栏位置（也可直接拖动停靠）</span></span>
+                <div class="wp-dim-pills">
+                  ${DOCK_POSITIONS.map(
+                    (p) => `<button class="wp-pill-btn" data-set-dockpos="${p.id}" type="button">${escapeHtml(p.label)}</button>`
+                  ).join('')}
+                </div>
+              </div>
+              <div class="wp-ctrl-group">
                 <span class="wp-ctrl-label">背景压暗蒙层</span>
                 <div class="wp-dim-pills">
                   <button class="wp-pill-btn" data-set-dim="30" type="button">清透 30%</button>
@@ -735,6 +753,14 @@ export class WallpaperDockController {
         return;
       }
 
+      const dockPosBtn = t.closest<HTMLButtonElement>('[data-set-dockpos]');
+      if (dockPosBtn?.dataset.setDockpos) {
+        const nextPos = dockPosBtn.dataset.setDockpos as DockPosition;
+        applyDockPosition(nextPos, true);
+        this.patchSettingsModal();
+        return;
+      }
+
       const dimBtn = t.closest<HTMLButtonElement>('[data-set-dim]');
       if (dimBtn?.dataset.setDim) {
         this.opts.onUpdateWallpaper?.({ wallpaperDim: Number(dimBtn.dataset.setDim) });
@@ -816,11 +842,15 @@ export class WallpaperDockController {
     this.patchSettingsModal();
     this.unsubSettings?.();
     this.unsubSettings = cockpitStore.subscribe(['theme', 'wallpaper'], () => this.patchSettingsModal());
+    this.unsubDockPos?.();
+    this.unsubDockPos = subscribeDockPosition(() => this.patchSettingsModal());
   }
 
   closeSettings(animated = true): void {
     this.unsubSettings?.();
     this.unsubSettings = null;
+    this.unsubDockPos?.();
+    this.unsubDockPos = null;
     const el = this.settingsModal;
     this.settingsModal = null;
     if (!el) return;
@@ -847,6 +877,10 @@ export class WallpaperDockController {
 
     el.querySelectorAll<HTMLButtonElement>('[data-set-theme]').forEach((b) => {
       b.classList.toggle('active', b.dataset.setTheme === activeTheme);
+    });
+    const activeDockPos = getActiveDockPosition();
+    el.querySelectorAll<HTMLButtonElement>('[data-set-dockpos]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.setDockpos === activeDockPos);
     });
     el.querySelectorAll<HTMLButtonElement>('[data-set-dim]').forEach((b) => {
       const d = Number(b.dataset.setDim);

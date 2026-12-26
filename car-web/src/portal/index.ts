@@ -3,6 +3,7 @@ import type { HostInfo, LaunchableApp, NowPlayingInfo, PortalConfig, PortalWidge
 import { appendPinQuery, authFetch, WEB_APP_VERSION } from '../utils/auth';
 import { carAudioBridge } from '../utils/carAudioBridge';
 import { getVisibleWidgets } from '../utils/config';
+import { bindDockDragSnap, getDockPositionLabel } from '../utils/dockPosition';
 import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
 import { closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
@@ -76,6 +77,7 @@ export class PortalView {
   private toastTimer: number | null = null;
   private idleFrameTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
+  private unsubDockDrag: (() => void) | null = null;
   private unsubStore: (() => void)[] = [];
   private readonly photoFrame: PhotoFrameController;
   private readonly wallpaperDock: WallpaperDockController;
@@ -452,6 +454,8 @@ export class PortalView {
     applyWebTheme(activeTheme, false);
 
     const root = this.opts.container;
+    this.unsubDockDrag?.();
+    this.unsubDockDrag = null;
     this.fluidLottie?.destroy();
     this.fluidLottie = null;
     this.vinylWaveLottie?.destroy();
@@ -461,42 +465,48 @@ export class PortalView {
     const shell = document.createElement('div');
     shell.className = 'cos-shell';
 
-    // ===== 1. 左侧常驻悬浮 Dock（Android 端一级直达「互联」，全端保留高频核心入口） =====
+    // ===== 1. ROBO OS 2.0 可自定义位置悬浮全局 Dock（默认底部居中，支持拖拽磁吸或设置切至左/右侧） =====
     const dock = document.createElement('aside');
     dock.className = `cos-dock${carLinkReady ? ' has-carlink' : ''}`;
+    dock.setAttribute('aria-label', '全局悬浮导航栏（可拖动停靠底部/左侧/右侧）');
     const isAnyLive = Boolean(info?.carLinkActive || info?.casting);
     const dotClass = !wsOk ? 'dot' : isAnyLive ? 'dot live' : 'dot on';
     dock.innerHTML = `
-      <div class="dock-clock-wrap">
-        <div class="dock-pulse"><span class="${dotClass}" id="dockStatusDot"></span><span id="dockStatusTxt">${info?.carLinkActive ? '互联' : info?.casting ? 'LIVE' : wsOk ? '在线' : '离线'}</span></div>
-      </div>
+      <button class="dock-brand-badge" id="dockAboutBtn" title="关于 JY Cast · 连接地址与帮助">${BRAND_WING_SVG}</button>
+      <span class="dock-sep" aria-hidden="true"></span>
       <div class="dock-nav">
         <button class="dock-icon-btn active" id="dockHomeBtn" title="座舱主页">
-          ${jyIcon('portal', 25, 'dock-icon-svg')}
+          ${jyIcon('portal', 21, 'dock-icon-svg')}
           <span class="dock-icon-label">桌面</span>
         </button>
         ${carLinkReady ? `
           <button class="dock-icon-btn dock-carlink-btn ${info?.carLinkActive ? 'live-ring' : ''}" id="dockCarLinkBtn" title="原厂手车互联">
-            ${jyIcon('car', 25, 'dock-icon-svg')}
+            ${jyIcon('car', 21, 'dock-icon-svg')}
             <span class="dock-icon-label">互联</span>
           </button>
         ` : ''}
         <button class="dock-icon-btn ${info?.casting ? 'live-ring' : ''}" id="dockCastBtn" title="实时投屏">
-          ${jyIcon('cast', 25, 'dock-icon-svg')}
+          ${jyIcon('cast', 21, 'dock-icon-svg')}
           <span class="dock-icon-label">投屏</span>
         </button>
         <button class="dock-icon-btn" id="dockMediaBtn" title="本地影院与无损音乐">
-          ${jyIcon('media', 25, 'dock-icon-svg')}
+          ${jyIcon('media', 21, 'dock-icon-svg')}
           <span class="dock-icon-label">影音</span>
         </button>
         <button class="dock-icon-btn" id="dockFsBtn" title="全屏显示">
-          ${jyIcon('fullscreen', 25, 'dock-icon-svg')}
+          ${jyIcon('fullscreen', 21, 'dock-icon-svg')}
           <span class="dock-icon-label">全屏</span>
         </button>
       </div>
-      <button class="dock-brand-badge" id="dockAboutBtn" title="关于 JY Cast · 连接地址与帮助">${BRAND_WING_SVG}</button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <div class="dock-clock-wrap">
+        <div class="dock-pulse"><span class="${dotClass}" id="dockStatusDot"></span><span id="dockStatusTxt">${info?.carLinkActive ? '互联' : info?.casting ? 'LIVE' : wsOk ? '在线' : '离线'}</span></div>
+      </div>
     `;
     shell.appendChild(dock);
+    this.unsubDockDrag = bindDockDragSnap(dock, (pos) => {
+      this.showToast(`悬浮栏已停靠至${getDockPositionLabel(pos)}`);
+    });
 
     // ===== 2. 主工作区 =====
     const main = document.createElement('main');
@@ -659,11 +669,11 @@ export class PortalView {
         </div>
         <div class="nav-quick-grid">
           <button class="nav-shortcut-btn" id="portalNavHomeBtn">
-            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('home', 19)}</span>
+            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#7d4cf6')}">${jyIcon('home', 19)}</span>
             <span class="nav-meta"><strong>回家</strong><small>${escapeHtml(homeLabel)}</small></span>
           </button>
           <button class="nav-shortcut-btn" id="portalNavWorkBtn">
-            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#0284c7')}">${jyIcon('building', 19)}</span>
+            <span class="nav-ico jy-tinted-box" style="${buildIconSquircleStyle('#19d3a2')}">${jyIcon('building', 19)}</span>
             <span class="nav-meta"><strong>去公司</strong><small>${escapeHtml(workLabel)}</small></span>
           </button>
         </div>
@@ -718,9 +728,9 @@ export class PortalView {
           <svg class="vinyl-progress-svg" viewBox="0 0 136 136">
             <defs>
               <linearGradient id="vinylProgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#38bdf8"/>
-                <stop offset="52%" stop-color="#2dd4bf"/>
-                <stop offset="100%" stop-color="#7dd3fc"/>
+                <stop offset="0%" stop-color="#8e63fa"/>
+                <stop offset="56%" stop-color="#7d4cf6"/>
+                <stop offset="100%" stop-color="#19d3a2"/>
               </linearGradient>
               <filter id="vinylDotGlow" x="-80%" y="-80%" width="260%" height="260%">
                 <feGaussianBlur stdDeviation="2.6" result="blur"/>
@@ -2056,6 +2066,8 @@ export class PortalView {
     this.vinylWaveLottie = null;
     this.wallpaperDock.closeAll(false);
     this.closeWallpaperClockScreen(false);
+    this.unsubDockDrag?.();
+    this.unsubDockDrag = null;
     this.unsubFs?.();
     // 故意保留 keepAliveWebApps 后台运行，离开座舱也不中断背景音乐
     document.getElementById('portalLaunchingOverlay')?.remove();

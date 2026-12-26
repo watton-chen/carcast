@@ -27,10 +27,10 @@ export const WALLPAPER_PRESETS: ReadonlyArray<WallpaperPresetMeta> = [
     ltpoBadge: '随主题',
     backgroundCss: '',
     previewCss:
-      'radial-gradient(circle at 28% 24%, rgba(139,70,247,0.45), transparent 60%), linear-gradient(145deg, #0a0f1c 0%, #151b2e 100%)',
+      'radial-gradient(circle at 28% 24%, rgba(125,76,246,0.46), transparent 60%), linear-gradient(145deg, #0a0b0f 0%, #141722 100%)',
     lightBackgroundCss: '',
     lightPreviewCss:
-      'radial-gradient(circle at 28% 24%, rgba(139,70,247,0.22), transparent 62%), linear-gradient(145deg, #f3f5fc 0%, #e7ecf8 100%)'
+      'radial-gradient(circle at 28% 24%, rgba(112,74,233,0.18), transparent 62%), linear-gradient(145deg, #f8f9fc 0%, #eceef4 100%)'
   },
   {
     id: 'nebula',

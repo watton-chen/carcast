@@ -90,12 +90,12 @@ export function applyWebTheme(theme: WebTheme, persist = false): void {
   if (metaColor) {
     metaColor.content =
       normalized === 'light'
-        ? '#e7f0fa'
+        ? '#f4f5f9'
         : normalized === 'amoled'
           ? '#000000'
           : normalized === 'frost'
-            ? '#0a0e18'
-            : '#080b12';
+            ? '#0b0e16'
+            : '#0a0b0f';
   }
   syncAllLottieMicroGuards();
 }

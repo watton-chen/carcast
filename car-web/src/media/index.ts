@@ -1,5 +1,6 @@
 import type { MediaItem, MediaListResponse, MediaRoot } from '../types';
 import { appendPinQuery, authFetch } from '../utils/auth';
+import { bindDockDragSnap } from '../utils/dockPosition';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
 
@@ -34,6 +35,7 @@ export class MediaView {
   private speedBtn!: HTMLButtonElement;
   private loopBtn!: HTMLButtonElement;
   private unsubFs: (() => void) | null = null;
+  private unsubDockDrag: (() => void) | null = null;
 
   constructor(opts: MediaViewOptions) {
     this.opts = opts;
@@ -45,33 +47,36 @@ export class MediaView {
   private buildDom(): void {
     this.opts.container.innerHTML = `
       <div class="cos-shell">
-        <aside class="cos-dock">
-          <div class="dock-clock-wrap">
-            <div class="dock-clock" style="font-size:17px;">影音</div>
-            <div class="dock-pulse"><span class="dot on"></span><span>60fps</span></div>
-          </div>
+        <aside class="cos-dock" id="mediaDock">
+          <button class="dock-brand-badge" id="mediaBrandHomeBtn" title="返回桌面">
+            <svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none"><path d="M352 308 Q512 214 672 308" stroke="#fff" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M424 374 Q512 318 600 374" stroke="#fff" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M216 446 L434 446 L512 586 L590 446 L808 446 L732 544 L626 544 L512 746 L398 544 L292 544 Z" fill="#fff"/><circle cx="512" cy="456" r="28" fill="#fff"/></svg>
+          </button>
+          <span class="dock-sep" aria-hidden="true"></span>
           <div class="dock-nav">
             <button class="dock-icon-btn" id="mediaBackBtn" title="返回桌面">
-              <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+              ${jyIcon('portal', 21, 'dock-icon-svg')}
               <span class="dock-icon-label">桌面</span>
             </button>
             <button class="dock-icon-btn" id="mediaUpBtn" title="上级目录">
-              <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+              ${jyIcon('chevronUp', 21, 'dock-icon-svg')}
               <span class="dock-icon-label">上级</span>
             </button>
             <button class="dock-icon-btn" id="mediaFsBtn" title="全屏播放">
-              <svg class="dock-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+              ${jyIcon('fullscreen', 21, 'dock-icon-svg')}
               <span class="dock-icon-label">全屏</span>
             </button>
           </div>
-          <div style="font-size:10px;color:rgba(255,255,255,0.45);letter-spacing:0.6px;">H.264</div>
+          <span class="dock-sep" aria-hidden="true"></span>
+          <div class="dock-clock-wrap">
+            <div class="dock-pulse"><span class="dot on"></span><span>影音</span></div>
+          </div>
         </aside>
         <main class="cos-main">
           <div class="cos-topbar">
             <div class="cos-fluid-cloud" style="cursor:default;">
-              <div class="fluid-text-group" style="padding-left:6px;">
+              <div class="fluid-text-group" style="padding-left:4px;">
                 <span class="dot on"></span>
-                <span>本地车机影院 & 无损音乐台 · 60fps 原画直放</span>
+                <span>本地影音</span>
               </div>
             </div>
             <div class="cos-top-right">
@@ -126,7 +131,12 @@ export class MediaView {
     this.speedBtn = document.getElementById('mediaSpeedBtn') as HTMLButtonElement;
     this.loopBtn = document.getElementById('mediaLoopBtn') as HTMLButtonElement;
 
+    document.getElementById('mediaBrandHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     document.getElementById('mediaBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
+    const mediaDock = document.getElementById('mediaDock');
+    if (mediaDock) {
+      this.unsubDockDrag = bindDockDragSnap(mediaDock);
+    }
     document.getElementById('mediaUpBtn')?.addEventListener('click', () => this.goUp());
     const fsBtn = document.getElementById('mediaFsBtn');
     const syncMediaFs = () => {
@@ -373,6 +383,8 @@ export class MediaView {
 
   destroy(): void {
     this.saveCurrentProgress(true);
+    this.unsubDockDrag?.();
+    this.unsubDockDrag = null;
     this.unsubFs?.();
     this.videoEl.pause();
     this.videoEl.removeAttribute('src');

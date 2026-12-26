@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+// @ts-expect-error Node fs is available in Vitest runtime without @types/node in tsconfig
+import { readFileSync } from 'node:fs';
+
+const css: string = readFileSync(new URL('./jiyue-robo-os.css', import.meta.url), 'utf-8');
+
+describe('Jiyue ROBO OS 2.0 design system invariants', () => {
+  it('declares all 4 official JiduSans weights including Medium (500)', () => {
+    expect(css).toContain('jidu-sans-light.otf');
+    expect(css).toContain('jidu-sans-regular.otf');
+    expect(css).toContain('jidu-sans-medium.otf');
+    expect(css).toContain('jidu-sans-bold.otf');
+  });
+
+  it('enforces color-scheme: light only !important to block Android 12L Force-Dark inversion', () => {
+    expect(css).toMatch(/body\.light[\s\S]*color-scheme:\s*light only !important/);
+  });
+
+  it('defines Jiyue Electric Violet accent and Aurora Mint status tokens', () => {
+    expect(css).toContain('--jy-violet: #7d4cf6');
+    expect(css).toContain('--jy-mint: #19d3a2');
+  });
+
+  it('supports bottom, left, and right customizable Dock positions and fullscreen safe area', () => {
+    expect(css).toContain("html[data-dock-pos='left']");
+    expect(css).toContain("html[data-dock-pos='right']");
+    expect(css).toContain('html.is-fullscreen');
+    expect(css).toContain('--car-bottom-safe');
+  });
+
+  it('includes non-fullscreen compact height tiers (<= 780px) to prevent 1564x666 overlap', () => {
+    expect(css).toContain('@media (max-height: 780px)');
+    expect(css).toContain('@media (max-height: 640px)');
+  });
+});

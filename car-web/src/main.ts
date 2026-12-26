@@ -1,4 +1,5 @@
 import './styles.css';
+import './styles/jiyue-robo-os.css';
 import { CarLinkView } from './carlink';
 import { CastView } from './cast';
 import { MediaView } from './media';
@@ -7,8 +8,9 @@ import { cockpitStore, resolveInitialRoute, type CockpitRoute } from './store/co
 import type { HostInfo, PortalConfig, WallpaperAlbumItem } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { carAudioBridge } from './utils/carAudioBridge';
+import { applyDockPosition, loadDockPosition } from './utils/dockPosition';
 import { jyIcon } from './utils/icons';
-import { enterBrowserFullscreen } from './utils/fullscreen';
+import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange } from './utils/fullscreen';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
 import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHostMeta, setWallpaperAlbum } from './utils/wallpaper';
@@ -325,6 +327,12 @@ function ensureDrivingSafetyNotice(): void {
 
 async function bootstrap(): Promise<void> {
   absorbPinFromUrl();
+  applyDockPosition(loadDockPosition(), false);
+  const syncFullscreenRoot = () => {
+    document.documentElement.classList.toggle('is-fullscreen', isFullscreenActive());
+  };
+  syncFullscreenRoot();
+  onFullscreenChange(syncFullscreenRoot);
   const savedTheme = loadSavedWebTheme();
   if (savedTheme) applyWebTheme(savedTheme, false);
   startLtpoPixelShift();
