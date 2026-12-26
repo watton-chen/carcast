@@ -95,23 +95,23 @@
   --cos-border: var(--jy-border);
   --cos-ok: var(--jy-mint);
 
-  /* 自适应布局度量：非全屏默认 12px 底距，全屏态自动提升至避让 36px 系统手势白条 */
-  --jy-dock-h: 64px;
-  --jy-dock-bottom-gap: 14px;
+  /* 始终主动避让极越等车机底部原生系统手势白条（全屏与非全屏均生效，与相框控制条 60px 对齐） */
+  --jy-dock-h: 62px;
+  --jy-dock-bottom-gap: calc(var(--car-bottom-safe, 36px) + 22px);
   --jy-shell-pt: 18px;
   --jy-shell-px: 30px;
-  --jy-shell-pb: 18px;
+  --jy-shell-pb: calc(var(--car-bottom-safe, 36px) + 18px);
   --jy-topbar-h: 46px;
   --jy-stage-gap: 18px;
   --jy-col-gap: 24px;
 }
 
 html.is-fullscreen {
-  --jy-dock-h: 66px;
-  --jy-dock-bottom-gap: calc(var(--car-bottom-safe, 36px) + 8px);
+  --jy-dock-h: 64px;
+  --jy-dock-bottom-gap: calc(var(--car-bottom-safe, 36px) + 24px);
   --jy-shell-pt: 20px;
   --jy-shell-px: 34px;
-  --jy-shell-pb: calc(var(--car-bottom-safe, 36px) + 8px);
+  --jy-shell-pb: calc(var(--car-bottom-safe, 36px) + 20px);
 }
 
 /* 极越白昼（Light Mode — 1:1 复刻极越云控 App 瓷白丝绸微光 + 强制禁用 Android Force-Dark） */
@@ -1411,71 +1411,72 @@ body.light .cos-welcome-card {
 
 @media (max-height: 780px) {
   :root {
-    --jy-dock-h: 54px;
-    --jy-shell-pt: 12px;
+    --jy-dock-h: 52px;
+    --jy-dock-bottom-gap: calc(var(--car-bottom-safe, 36px) + 18px);
+    --jy-shell-pt: 10px;
     --jy-shell-px: 22px;
-    --jy-shell-pb: 12px;
-    --jy-topbar-h: 40px;
-    --jy-stage-gap: 12px;
+    --jy-shell-pb: calc(var(--car-bottom-safe, 36px) + 14px);
+    --jy-topbar-h: 38px;
+    --jy-stage-gap: 10px;
     --jy-col-gap: 18px;
   }
 
   .cos-fluid-cloud,
   .cos-chip {
-    height: 38px;
+    height: 36px;
     font-size: 13px;
   }
 
   .cos-left-pillar {
-    gap: 11px;
+    gap: 10px;
   }
 
   .cos-flux-card .flux-time {
-    font-size: clamp(40px, 6.4vh, 54px);
+    font-size: clamp(38px, 6.2vh, 52px);
   }
 
   .cos-flux-card .flux-date {
-    font-size: 13.5px;
+    font-size: 13px;
   }
 
   .cos-nav-card {
-    padding: 13px 15px;
-    gap: 9px;
-    border-radius: 22px;
+    padding: 11px 14px;
+    gap: 8px;
+    border-radius: 20px;
   }
 
   .nav-shortcut-btn {
-    min-height: 46px;
-    padding: 8px 12px;
-    border-radius: 15px;
+    min-height: 44px;
+    padding: 7px 12px;
+    border-radius: 14px;
   }
 
   .nav-shortcut-btn .nav-ico {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
   }
 
   .nav-meta strong {
-    font-size: 14px;
+    font-size: 13.5px;
   }
 
   .nav-meta small {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 
   .nav-search-input,
   .nav-go-btn {
-    height: 38px;
-    font-size: 13.5px;
+    height: 36px;
+    font-size: 13px;
   }
 
-  /* 黑胶唱臂卡等比微缩：1564×666 非全屏下零裁切、不变形 */
+  /* 黑胶唱臂卡等比微缩：1564×666 非全屏下同时避让底部车机白条与零裁切 */
   .cos-now-card.vinyl-card {
-    min-height: 148px;
-    max-height: 196px;
-    padding: 13px 16px;
+    min-height: 140px;
+    max-height: 184px;
+    padding: 11px 15px;
     gap: 14px;
-    border-radius: 22px;
+    border-radius: 20px;
   }
 
   .vinyl-deck {

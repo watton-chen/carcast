@@ -21,11 +21,11 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('--jy-mint: #19d3a2');
   });
 
-  it('supports bottom, left, and right customizable Dock positions and fullscreen safe area', () => {
+  it('supports bottom, left, and right customizable Dock positions and always clears car bottom bar', () => {
     expect(css).toContain("html[data-dock-pos='left']");
     expect(css).toContain("html[data-dock-pos='right']");
     expect(css).toContain('html.is-fullscreen');
-    expect(css).toContain('--car-bottom-safe');
+    expect(css).toMatch(/:root\s*\{[\s\S]*--jy-dock-bottom-gap:\s*calc\(var\(--car-bottom-safe/);
   });
 
   it('includes non-fullscreen compact height tiers (<= 780px) to prevent 1564x666 overlap', () => {
