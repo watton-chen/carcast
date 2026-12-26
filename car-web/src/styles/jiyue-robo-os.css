@@ -1498,33 +1498,27 @@ body.light .wp-strip-card.active {
   background: var(--jy-violet-grad);
 }
 
-/* 8.3.1 投屏悬浮 Dock：统一极越 ROBO OS 黑曜胶囊、电光紫主按钮、图标+短文案车规触控热区 */
-.cast-dock-bar {
-  width: 82px;
-  height: 424px;
-}
-
+/* 8.3.1 投屏悬浮 Dock：自适应尺寸杜绝溢出 + 独立拖动把手 + 极越 ROBO OS 黑曜胶囊 */
+.cast-dock-bar,
 .cast-dock-bar[data-edge='top'],
-.cast-dock-bar[data-edge='bottom'] {
-  width: 424px;
-  height: 68px;
-}
-
-.cast-dock-bar[data-mode='compact'] {
-  width: 82px;
-  height: 218px;
-}
-
+.cast-dock-bar[data-edge='bottom'],
+.cast-dock-bar[data-mode='compact'],
 .cast-dock-bar[data-mode='compact'][data-edge='top'],
 .cast-dock-bar[data-mode='compact'][data-edge='bottom'] {
-  width: 268px;
-  height: 68px;
+  width: max-content !important;
+  height: max-content !important;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
 }
 
 .cast-dock-inner {
+  width: max-content;
+  height: max-content;
+  max-width: 100%;
   padding: 9px;
   border-radius: 30px;
   gap: 8px;
+  justify-content: center;
   background: rgba(16, 18, 26, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 18px 46px rgba(0, 0, 0, 0.56);
@@ -1534,9 +1528,64 @@ body.light .wp-strip-card.active {
 
 .cast-dock-bar[data-edge='top'] .cast-dock-inner,
 .cast-dock-bar[data-edge='bottom'] .cast-dock-inner {
-  padding: 0 11px;
+  padding: 8px 11px;
   border-radius: 999px;
   gap: 8px;
+}
+
+/* 独立车规防误触拖动区（投屏 / 互联 / 内嵌插件悬浮栏共用） */
+.jy-dock-drag-handle {
+  width: 64px;
+  height: 26px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.065);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
+  touch-action: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s var(--cos-ease-spring);
+}
+
+.jy-dock-drag-handle:active,
+.cast-dock-bar.dragging .jy-dock-drag-handle,
+.carlink-float-bar.is-dragging .jy-dock-drag-handle,
+.web-app-pill.is-dragging .jy-dock-drag-handle {
+  cursor: grabbing;
+  background: rgba(142, 99, 250, 0.28);
+  border-color: rgba(167, 139, 250, 0.55);
+  transform: scale(0.95);
+}
+
+.jy-drag-grip {
+  width: 24px;
+  height: 10px;
+  background-image: radial-gradient(circle, rgba(226, 232, 248, 0.72) 1.7px, transparent 1.9px);
+  background-size: 8px 5px;
+  background-position: center;
+  pointer-events: none;
+}
+
+.cast-dock-bar[data-edge='top'] .jy-dock-drag-handle,
+.cast-dock-bar[data-edge='bottom'] .jy-dock-drag-handle,
+.carlink-float-bar.edge-top .jy-dock-drag-handle,
+.carlink-float-bar.edge-bottom .jy-dock-drag-handle,
+.jy-dock-drag-handle.is-horizontal {
+  width: 32px;
+  height: 44px;
+  border-radius: 999px;
+}
+
+.cast-dock-bar[data-edge='top'] .jy-drag-grip,
+.cast-dock-bar[data-edge='bottom'] .jy-drag-grip,
+.carlink-float-bar.edge-top .jy-drag-grip,
+.carlink-float-bar.edge-bottom .jy-drag-grip,
+.jy-dock-drag-handle.is-horizontal .jy-drag-grip {
+  width: 10px;
+  height: 22px;
+  background-size: 5px 7.3px;
 }
 
 .cast-dock-btn {
@@ -1656,7 +1705,14 @@ body.light .wp-strip-card.active {
   background: var(--jy-violet-bright);
 }
 
-/* 8.3.2 原厂手车互联悬浮 Dock：与座舱 ROBO OS Dock 1:1 对齐（竖向圆角胶囊 / 横向全圆角胶囊） */
+/* 8.3.2 原厂手车互联悬浮 Dock：自适应不溢出 + 独立拖动区 + 与座舱 ROBO OS Dock 1:1 对齐 */
+.carlink-float-bar:not(.collapsed) {
+  width: max-content;
+  height: max-content;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+}
+
 .carlink-float-bar {
   padding: 9px;
   border-radius: 30px;
@@ -1793,8 +1849,10 @@ body.light .wp-strip-card.active {
   transform: scale(0.94);
 }
 
-/* 8.3.4 内嵌插件/网页悬浮控制胶囊：对齐座舱 ROBO OS Dock */
+/* 8.3.4 内嵌插件/网页悬浮控制胶囊：自适应不溢出 + 独立拖动把手 + 对齐座舱 ROBO OS Dock */
 .web-app-pill {
+  width: max-content;
+  max-width: calc(100vw - 24px);
   padding: 7px 10px;
   gap: 7px;
   border-radius: 999px;
@@ -1803,6 +1861,86 @@ body.light .wp-strip-card.active {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 16px 40px rgba(0, 0, 0, 0.52);
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+  touch-action: none;
+}
+
+.web-app-pill.is-dragging {
+  border-color: rgba(142, 99, 250, 0.62);
+}
+
+/* ===== 8.5 极越 ROBO OS 霓光渐变图标系统（日夜双色梯度 + 实心激活态自动切纯白高对比） ===== */
+.jy-svg.jy-tone-violet {
+  stroke: url(#jy-grad-violet);
+}
+
+.jy-svg.jy-tone-mint {
+  stroke: url(#jy-grad-mint);
+}
+
+.jy-svg.jy-tone-cyan {
+  stroke: url(#jy-grad-cyan);
+}
+
+.jy-svg.jy-tone-amber {
+  stroke: url(#jy-grad-amber);
+}
+
+.jy-svg.jy-tone-rose {
+  stroke: url(#jy-grad-rose);
+}
+
+.jy-svg.jy-svg-dots.jy-tone-cyan {
+  stroke: none;
+  fill: url(#jy-grad-cyan);
+}
+
+body.light .jy-svg.jy-tone-violet {
+  stroke: url(#jy-grad-violet-light);
+}
+
+body.light .jy-svg.jy-tone-mint {
+  stroke: url(#jy-grad-mint-light);
+}
+
+body.light .jy-svg.jy-tone-cyan {
+  stroke: url(#jy-grad-cyan-light);
+}
+
+body.light .jy-svg.jy-tone-amber {
+  stroke: url(#jy-grad-amber-light);
+}
+
+body.light .jy-svg.jy-tone-rose {
+  stroke: url(#jy-grad-rose-light);
+}
+
+/* 实心电光紫 / 亮白激活态按键上图标自动回归 currentColor，确保极高对比度与可读性 */
+.dock-icon-btn.active .jy-svg,
+.stage-tab.active .jy-svg,
+.cl-hero-icon .jy-svg,
+.cast-dock-portal .jy-svg,
+.cast-dock-fs.active .jy-svg,
+.cast-dock-more.active .jy-svg,
+.cast-tile-btn.active .jy-svg,
+.cast-tile-btn.ok .jy-svg,
+.cl-bar-btn.active .jy-svg,
+.web-pill-btn.primary .jy-svg,
+.carlink-status-icon .jy-svg,
+.carlink-audio-unlock-pill .jy-svg,
+.wp-cat-pill.active .jy-svg,
+.wp-strip-act-btn.primary .jy-svg,
+.pillar-primary-chip .jy-svg,
+.cos-primary-btn .jy-svg,
+.vinyl-play-btn .jy-svg,
+.media-controls-bar .btn.primary .jy-svg,
+.pf-ctrl-btn.active .jy-svg,
+.pf-ctrl-btn.ia-active .jy-svg {
+  stroke: currentColor !important;
+}
+
+.cast-dock-more.active .jy-svg-dots {
+  fill: currentColor !important;
+  stroke: none !important;
 }
 
 .web-pill-btn {

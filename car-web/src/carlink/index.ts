@@ -163,6 +163,9 @@ export class CarLinkView {
           <span class="cl-handle-grip"></span>
         </button>
         <div class="cl-bar-items" id="clBarItems">
+          <div class="jy-dock-drag-handle" data-drag-handle="1" title="按住拖动位置" aria-label="按住拖动控制栏">
+            <span class="jy-drag-grip" aria-hidden="true"></span>
+          </div>
           <button class="cl-bar-btn" id="clBackBtn" title="返回座舱">${jyIcon('portal', 20)}<span>座舱</span></button>
           <button class="cl-bar-btn" id="clAudioBtn" title="切换声音输出">${jyIcon('volUp', 20)}<span>车机出声</span></button>
           <button class="cl-bar-btn" id="clFitBtn" title="切换画面适应/铺满">${jyIcon('tune', 20)}<span>适应</span></button>
@@ -895,6 +898,7 @@ export class CarLinkView {
     if (!bar) return;
     let pointerActive = false;
     let dragging = false;
+    let startedOnHandle = false;
     let suppressNextClick = false;
     let pointerId = -1;
     let startX = 0;
@@ -906,7 +910,6 @@ export class CarLinkView {
     let rafId = 0;
     let latestDx = 0;
     let latestDy = 0;
-    const DRAG_THRESHOLD = 16;
 
     bar.addEventListener('click', (ev) => {
       if (suppressNextClick) {
@@ -921,6 +924,7 @@ export class CarLinkView {
       if (this.barCollapsed) return;
       pointerActive = true;
       dragging = false;
+      startedOnHandle = Boolean((ev.target as HTMLElement).closest('[data-drag-handle="1"]'));
       pointerId = ev.pointerId;
       const rect = bar.getBoundingClientRect();
       startX = ev.clientX;
@@ -937,8 +941,9 @@ export class CarLinkView {
       if (!pointerActive || ev.pointerId !== pointerId) return;
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
+      const threshold = startedOnHandle ? 4 : 16;
       if (!dragging) {
-        if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+        if (Math.hypot(dx, dy) < threshold) return;
         dragging = true;
         suppressNextClick = true;
         bar.classList.add('is-dragging');

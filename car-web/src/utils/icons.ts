@@ -198,9 +198,129 @@ const ICON_PATHS: Record<JiyueIconName, string> = {
     '<polyline points="3.5 6 5.5 6 20.5 6"/><path d="M18.5 6l-1 13.2a2 2 0 0 1-2 1.8h-7a2 2 0 0 1-2-1.8L5.5 6"/><path d="M9 6V4.2a1.2 1.2 0 0 1 1.2-1.2h3.6a1.2 1.2 0 0 1 1.2 1.2V6"/>'
 };
 
+export type IconGradientTone = 'violet' | 'mint' | 'cyan' | 'amber' | 'rose';
+
+const ICON_TONE: Partial<Record<JiyueIconName, IconGradientTone>> = {
+  portal: 'violet',
+  car: 'violet',
+  cast: 'violet',
+  fullscreen: 'violet',
+  exitFullscreen: 'violet',
+  home: 'violet',
+  sparkle: 'violet',
+  shield: 'violet',
+  lock: 'violet',
+  puzzle: 'violet',
+  plus: 'violet',
+  media: 'mint',
+  film: 'mint',
+  building: 'mint',
+  compass: 'mint',
+  refresh: 'mint',
+  volUp: 'mint',
+  volDown: 'mint',
+  touch: 'mint',
+  disc: 'cyan',
+  music: 'cyan',
+  musicDouble: 'cyan',
+  musicWave: 'cyan',
+  soda: 'cyan',
+  headphones: 'cyan',
+  radio: 'cyan',
+  globe: 'cyan',
+  phone: 'cyan',
+  tune: 'cyan',
+  folder: 'cyan',
+  code: 'cyan',
+  keyboard: 'cyan',
+  sun: 'amber',
+  moon: 'amber',
+  amoled: 'amber',
+  wallpaper: 'amber',
+  clock: 'amber',
+  camera: 'amber',
+  star: 'amber',
+  starFilled: 'amber',
+  stop: 'rose',
+  trash: 'rose',
+  volMute: 'rose'
+};
+
 export function jyIcon(name: JiyueIconName, size = 18, extraClass = ''): string {
-  const cls = extraClass ? `jy-svg ${extraClass}` : 'jy-svg';
+  const tone = ICON_TONE[name] || 'violet';
+  const cls = extraClass ? `jy-svg jy-tone-${tone} ${extraClass}` : `jy-svg jy-tone-${tone}`;
   return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.92" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
+}
+
+/**
+ * Inject shared SVG <linearGradient> definitions once into document.body so every
+ * icon across Dock, Cards, Cast, CarLink, Media & PhotoFrame renders crisp Jiyue luminous gradients.
+ */
+export function ensureIconGradientDefs(): void {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (document.getElementById('jyIconGradientDefs')) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.id = 'jyIconGradientDefs';
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;';
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="jy-grad-violet" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#c4b5fd"/>
+        <stop offset="52%" stop-color="#8e63fa"/>
+        <stop offset="100%" stop-color="#38bdf8"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-mint" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#34d399"/>
+        <stop offset="55%" stop-color="#19d3a2"/>
+        <stop offset="100%" stop-color="#38bdf8"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#67e8f9"/>
+        <stop offset="52%" stop-color="#38bdf8"/>
+        <stop offset="100%" stop-color="#818cf8"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-amber" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#fcd34d"/>
+        <stop offset="55%" stop-color="#f59e0b"/>
+        <stop offset="100%" stop-color="#fb7185"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-rose" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#fda4af"/>
+        <stop offset="52%" stop-color="#fb7185"/>
+        <stop offset="100%" stop-color="#c084fc"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-violet-light" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#7c3aed"/>
+        <stop offset="58%" stop-color="#6d28d9"/>
+        <stop offset="100%" stop-color="#0284c7"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-mint-light" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#059669"/>
+        <stop offset="58%" stop-color="#0ea885"/>
+        <stop offset="100%" stop-color="#0284c7"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-cyan-light" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#0284c7"/>
+        <stop offset="58%" stop-color="#2563eb"/>
+        <stop offset="100%" stop-color="#7c3aed"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-amber-light" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#d97706"/>
+        <stop offset="58%" stop-color="#ea580c"/>
+        <stop offset="100%" stop-color="#e11d48"/>
+      </linearGradient>
+      <linearGradient id="jy-grad-rose-light" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#e11d48"/>
+        <stop offset="58%" stop-color="#db2777"/>
+        <stop offset="100%" stop-color="#7c3aed"/>
+      </linearGradient>
+    </defs>
+  `;
+  document.body.prepend(svg);
 }
 
 /**

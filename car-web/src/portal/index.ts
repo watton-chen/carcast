@@ -1575,9 +1575,12 @@ export class PortalView {
       </div>
       <iframe class="web-shell-frame" src="${escapeHtml(url)}" allow="autoplay; fullscreen; encrypted-media"></iframe>
       <div class="web-app-pill" id="webAppPill_${escapeHtml(key)}">
-        <button class="web-pill-btn primary" data-shell-act="minimize" title="返回座舱（保持后台播歌）">${jyIcon('portal', 15)}<span>座舱</span></button>
-        <button class="web-pill-btn" data-shell-act="fs" title="全屏显示">${jyIcon('fullscreen', 15)}</button>
-        <a class="web-pill-btn" href="${escapeHtml(url)}" target="jycast_music_window" title="独立标签页打开">${jyIcon('arrowUpRight', 15)}</a>
+        <div class="jy-dock-drag-handle is-horizontal" data-drag-handle="1" title="按住拖动位置" aria-label="按住拖动控制栏">
+          <span class="jy-drag-grip" aria-hidden="true"></span>
+        </div>
+        <button class="web-pill-btn primary" data-shell-act="minimize" title="返回座舱（保持后台播歌）">${jyIcon('portal', 16)}<span>座舱</span></button>
+        <button class="web-pill-btn" data-shell-act="fs" title="全屏显示">${jyIcon('fullscreen', 16)}</button>
+        <a class="web-pill-btn" href="${escapeHtml(url)}" target="jycast_music_window" title="独立标签页打开">${jyIcon('arrowUpRight', 16)}</a>
         <button class="web-pill-btn danger" data-shell-act="close" title="关闭应用并停止播放">✕</button>
       </div>
     `;
@@ -1587,7 +1590,7 @@ export class PortalView {
     const fsBtn = overlay.querySelector('[data-shell-act="fs"]') as HTMLButtonElement | null;
     const syncShellFs = () => {
       if (fsBtn) {
-        fsBtn.innerHTML = isFullscreenActive() ? jyIcon('exitFullscreen', 15) : jyIcon('fullscreen', 15);
+        fsBtn.innerHTML = isFullscreenActive() ? jyIcon('exitFullscreen', 16) : jyIcon('fullscreen', 16);
       }
     };
     const offFs = onFullscreenChange(syncShellFs);
@@ -1601,7 +1604,92 @@ export class PortalView {
         pillEl.classList.add('dim');
       }, 3200);
     };
-    pillEl.addEventListener('pointerdown', schedulePillDim);
+
+    // 内嵌插件/网页悬浮控制栏支持独立拖动区自由拖拽定位（60fps rAF + 自动避让底部白条）
+    let pillPtrActive = false;
+    let pillDragging = false;
+    let pillSuppressClick = false;
+    let pillPointerId = -1;
+    let pillStartX = 0;
+    let pillStartY = 0;
+    let pillBaseLeft = 0;
+    let pillBaseTop = 0;
+    let pillW = 0;
+    let pillH = 0;
+    let pillDx = 0;
+    let pillDy = 0;
+    let pillRaf = 0;
+    let pillOnHandle = false;
+
+    pillEl.addEventListener('click', (ev) => {
+      if (pillSuppressClick) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        pillSuppressClick = false;
+      }
+    }, true);
+
+    pillEl.addEventListener('pointerdown', (ev) => {
+      schedulePillDim();
+      pillPtrActive = true;
+      pillDragging = false;
+      pillOnHandle = Boolean((ev.target as HTMLElement).closest('[data-drag-handle="1"]'));
+      pillPointerId = ev.pointerId;
+      const rect = pillEl.getBoundingClientRect();
+      pillStartX = ev.clientX;
+      pillStartY = ev.clientY;
+      pillBaseLeft = rect.left;
+      pillBaseTop = rect.top;
+      pillW = pillEl.offsetWidth;
+      pillH = pillEl.offsetHeight;
+      pillDx = 0;
+      pillDy = 0;
+    });
+
+    pillEl.addEventListener('pointermove', (ev) => {
+      if (!pillPtrActive || ev.pointerId !== pillPointerId) return;
+      const dx = ev.clientX - pillStartX;
+      const dy = ev.clientY - pillStartY;
+      if (!pillDragging) {
+        if (Math.hypot(dx, dy) < (pillOnHandle ? 4 : 16)) return;
+        pillDragging = true;
+        pillSuppressClick = true;
+        pillEl.classList.add('is-dragging');
+        try { pillEl.setPointerCapture(ev.pointerId); } catch { /* ignore */ }
+      }
+      pillDx = dx;
+      pillDy = dy;
+      if (!pillRaf) {
+        pillRaf = window.requestAnimationFrame(() => {
+          pillRaf = 0;
+          pillEl.style.transform = `translate3d(${pillDx}px, ${pillDy}px, 0)`;
+        });
+      }
+    });
+
+    const endPillDrag = (ev: PointerEvent) => {
+      if (!pillPtrActive || ev.pointerId !== pillPointerId) return;
+      pillPtrActive = false;
+      if (pillRaf) {
+        window.cancelAnimationFrame(pillRaf);
+        pillRaf = 0;
+      }
+      if (!pillDragging) return;
+      pillDragging = false;
+      pillEl.classList.remove('is-dragging');
+      try { pillEl.releasePointerCapture(ev.pointerId); } catch { /* ignore */ }
+      const nextLeft = Math.max(12, Math.min(window.innerWidth - pillW - 12, pillBaseLeft + pillDx));
+      const nextTop = Math.max(12, Math.min(window.innerHeight - pillH - 58, pillBaseTop + pillDy));
+      pillEl.style.left = `${Math.round(nextLeft)}px`;
+      pillEl.style.top = `${Math.round(nextTop)}px`;
+      pillEl.style.right = 'auto';
+      pillEl.style.bottom = 'auto';
+      pillEl.style.transform = '';
+      window.setTimeout(() => { pillSuppressClick = false; }, 120);
+    };
+
+    pillEl.addEventListener('pointerup', endPillDrag);
+    pillEl.addEventListener('pointercancel', endPillDrag);
     pillEl.addEventListener('pointerenter', schedulePillDim);
     schedulePillDim();
 

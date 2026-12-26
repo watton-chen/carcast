@@ -43,13 +43,13 @@ const FAB_STORAGE_KEY = 'carcast_fab_dock_v2';
 
 const BRAND_WING_SVG = `<svg viewBox="0 0 1024 1024" width="100%" height="100%" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M 352 308 Q 512 214 672 308" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="34" stroke-linecap="round"/><path d="M 424 374 Q 512 318 600 374" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="30" stroke-linecap="round"/><path d="M 216 446 L 434 446 L 512 586 L 590 446 L 808 446 L 732 544 L 626 544 L 512 746 L 398 544 L 292 544 Z" fill="#FFFFFF"/><circle cx="512" cy="456" r="28" fill="#FFFFFF"/></svg>`;
 
-const ICON_BACK = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
-const ICON_HOME = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="7"/></svg>`;
-const ICON_RECENTS = `<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`;
-const ICON_PORTAL = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>`;
-const ICON_FULLSCREEN = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`;
-const ICON_EXIT_FULLSCREEN = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`;
-const ICON_MORE = `<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`;
+const ICON_BACK = `<svg class="jy-svg jy-tone-cyan" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>`;
+const ICON_HOME = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/></svg>`;
+const ICON_RECENTS = `<svg class="jy-svg jy-tone-mint" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`;
+const ICON_PORTAL = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>`;
+const ICON_FULLSCREEN = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`;
+const ICON_EXIT_FULLSCREEN = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`;
+const ICON_MORE = `<svg class="jy-svg jy-tone-cyan jy-svg-dots" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`;
 
 export class CastView {
   private readonly opts: CastViewOptions;
@@ -219,9 +219,12 @@ export class CastView {
         <!-- 菜单展开时的全屏透明挡板：防止点击空白收起气泡时误穿透到底层手机画面 -->
         <div class="cast-hud-shield" id="castHudShield" style="display:none;" aria-hidden="true"></div>
 
-        <!-- 自由拖动 + 四边自动磁吸悬浮控制条：统一极越 ROBO OS 悬浮 Dock 设计语言 -->
+        <!-- 自由拖动 + 四边自动磁吸悬浮控制条：统一极越 ROBO OS 悬浮 Dock 设计语言 + 独立防误触拖动区 -->
         <div class="cast-dock-bar" id="castDockBar" data-edge="left" data-mode="compact">
           <div class="cast-dock-inner">
+            <div class="jy-dock-drag-handle" data-drag-handle="1" title="按住拖动位置" aria-label="按住拖动控制栏">
+              <span class="jy-drag-grip" aria-hidden="true"></span>
+            </div>
             <button class="cast-dock-btn cast-nav-only" data-nav="BACK" title="返回" aria-label="返回">${ICON_BACK}<span class="cast-dock-lbl">返回</span></button>
             <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}<span class="cast-dock-lbl">主页</span></button>
             <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}<span class="cast-dock-lbl">任务</span></button>
@@ -833,6 +836,7 @@ export class CastView {
   private bindDraggableDockBar(): void {
     let dragging = false;
     let moved = false;
+    let startedOnHandle = false;
     let suppressNextClick = false;
     let startClientX = 0;
     let startClientY = 0;
@@ -845,6 +849,7 @@ export class CastView {
         suppressNextClick = false;
         return;
       }
+      if ((ev.target as HTMLElement).closest('[data-drag-handle="1"]')) return;
       const btn = (ev.target as HTMLElement).closest('button') as HTMLButtonElement | null;
       this.wakeDockBar();
       this.handleBarButtonClick(btn);
@@ -855,9 +860,12 @@ export class CastView {
       this.wakeDockBar();
       dragging = true;
       moved = false;
+      startedOnHandle = Boolean((ev.target as HTMLElement).closest('[data-drag-handle="1"]'));
       suppressNextClick = false;
       startClientX = ev.clientX;
       startClientY = ev.clientY;
+      this.barW = this.barEl.offsetWidth || this.barW;
+      this.barH = this.barEl.offsetHeight || this.barH;
       originX = this.barX;
       originY = this.barY;
       this.barEl.classList.remove('snapping');
@@ -867,7 +875,8 @@ export class CastView {
       if (!dragging) return;
       const dx = ev.clientX - startClientX;
       const dy = ev.clientY - startClientY;
-      if (!moved && Math.hypot(dx, dy) >= 18) {
+      const threshold = startedOnHandle ? 4 : 18;
+      if (!moved && Math.hypot(dx, dy) >= threshold) {
         moved = true;
         suppressNextClick = true;
         this.barEl.setPointerCapture?.(ev.pointerId);
@@ -901,19 +910,12 @@ export class CastView {
         return;
       }
 
-      const barLong = this.currentBarLong();
       const cx = this.barX + this.barW / 2;
       const cy = this.barY + this.barH / 2;
-      const snapped = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, barLong, 12, 20, CAST_BOTTOM_SAFE);
-      this.dockState = { edge: snapped.edge, ratio: snapped.ratio };
-      this.barX = snapped.x;
-      this.barY = snapped.y;
-      this.barW = snapped.width;
-      this.barH = snapped.height;
+      const probe = snapFabToNearestEdge(cx, cy, window.innerWidth, window.innerHeight, BAR_SHORT, this.currentBarLong(), 12, 20, CAST_BOTTOM_SAFE);
+      this.dockState = { edge: probe.edge, ratio: probe.ratio };
       saveDockState(this.dockState);
-      this.barEl.dataset.edge = snapped.edge;
-      this.barEl.classList.add('snapping');
-      this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
+      this.applyDockedPosition(true);
       window.setTimeout(() => { suppressNextClick = false; }, 120);
     };
 
@@ -964,14 +966,23 @@ export class CastView {
   }
 
   private applyDockedPosition(animate: boolean): void {
-    const barLong = this.currentBarLong();
-    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, BAR_SHORT, barLong, 12, 20, CAST_BOTTOM_SAFE);
+    // 先切换 data-edge 再读取真实 offsetWidth/offsetHeight，彻底杜绝横竖向尺寸误差导致溢出或偏移
+    this.barEl.dataset.edge = this.dockState.edge;
+    const measuredW = this.barEl.offsetWidth;
+    const measuredH = this.barEl.offsetHeight;
+    const isHoriz = this.dockState.edge === 'top' || this.dockState.edge === 'bottom';
+    const shortSide = isHoriz
+      ? (measuredH > 0 ? measuredH : BAR_SHORT)
+      : (measuredW > 0 ? measuredW : BAR_SHORT);
+    const longSide = isHoriz
+      ? (measuredW > 0 ? measuredW : this.currentBarLong())
+      : (measuredH > 0 ? measuredH : this.currentBarLong());
+    const rect = resolveFabPosition(this.dockState, window.innerWidth, window.innerHeight, shortSide, longSide, 12, 20, CAST_BOTTOM_SAFE);
     this.barX = rect.x;
     this.barY = rect.y;
-    const sz = barSizeForEdge(this.dockState.edge, BAR_SHORT, barLong);
+    const sz = barSizeForEdge(this.dockState.edge, shortSide, longSide);
     this.barW = sz.width;
     this.barH = sz.height;
-    this.barEl.dataset.edge = this.dockState.edge;
     this.barEl.classList.toggle('snapping', animate);
     this.barEl.style.transform = `translate3d(${this.barX}px, ${this.barY}px, 0)`;
     if (this.hudOpen) {

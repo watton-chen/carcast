@@ -46,5 +46,8 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('.carlink-float-bar');
     expect(css).toContain('.pf-controls-bar');
     expect(css).toContain('.cast-dock-lbl');
+    expect(css).toContain('.jy-dock-drag-handle');
+    expect(css).toContain('width: max-content !important');
+    expect(css).toContain('url(#jy-grad-violet)');
   });
 });

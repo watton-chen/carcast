@@ -9,7 +9,7 @@ import type { HostInfo, PortalConfig, WallpaperAlbumItem } from './types';
 import { absorbPinFromUrl, authFetch, setSessionPin, WEB_APP_VERSION } from './utils/auth';
 import { carAudioBridge } from './utils/carAudioBridge';
 import { applyDockPosition, loadDockPosition } from './utils/dockPosition';
-import { jyIcon } from './utils/icons';
+import { ensureIconGradientDefs, jyIcon } from './utils/icons';
 import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange } from './utils/fullscreen';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
@@ -17,6 +17,7 @@ import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHostMeta,
 import { CarCastWsClient } from './utils/wsClient';
 
 (window as unknown as { __JYCAST_BOOT_OK__?: boolean }).__JYCAST_BOOT_OK__ = true;
+ensureIconGradientDefs();
 
 const appEl = document.getElementById('app') as HTMLElement;
 const ws = new CarCastWsClient();
