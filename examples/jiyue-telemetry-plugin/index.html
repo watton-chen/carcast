@@ -895,8 +895,9 @@
 
     .tool-btn:active { transform: scale(0.95); }
 
-    /* 3D 摆放姿态标定弹层 */
-    .mount-popover {
+    /* 车型切换与 3D 摆放姿态标定弹层 */
+    .mount-popover,
+    .model-popover {
       position: fixed;
       right: clamp(20px, 2.2vw, 36px);
       bottom: clamp(114px, 12.5vh, 130px);
@@ -914,10 +915,62 @@
       transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
     }
 
-    .mount-popover.open {
+    .mount-popover.open,
+    .model-popover.open {
       opacity: 1;
       transform: translateY(0) scale(1);
       pointer-events: auto;
+    }
+
+    .model-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(126px, 154px));
+      gap: 10px;
+    }
+
+    .model-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 10px 9px;
+      border-radius: 14px;
+      border: 1px solid var(--hud-line);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font: inherit;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
+    }
+
+    :root[data-theme="light"] .model-card {
+      background: rgba(15, 23, 42, 0.04);
+    }
+
+    .model-card.active {
+      border-color: var(--mint);
+      background: var(--mint-soft);
+    }
+
+    .model-card:active { transform: scale(0.96); }
+
+    .model-thumb {
+      width: 112px;
+      height: 52px;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .model-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .model-tag {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
     }
 
     .toast {
@@ -1025,7 +1078,7 @@
               <div class="wheel-glow wg-fr" id="wgFR"></div>
               <div class="wheel-glow wg-rl" id="wgRL"></div>
               <div class="wheel-glow wg-rr" id="wgRR"></div>
-              <img class="hero-car-img" src="./assets/car-chase-hero.webp" alt="极越实时姿态车体" />
+              <img class="hero-car-img" id="pilotHeroImg" src="./assets/model-07-chase.webp" alt="极越实时姿态车体" />
               <div class="brake-flare" id="pilotBrakeFlare"></div>
             </div>
           </div>
@@ -1121,7 +1174,7 @@
               <path d="M 38 66 A 102 102 0 0 0 38 174" fill="none" stroke="#f59e0b" stroke-width="4" opacity="0.55" />
               <path d="M 202 66 A 102 102 0 0 1 202 174" fill="none" stroke="#f59e0b" stroke-width="4" opacity="0.55" />
             </svg>
-            <img class="ov-car-img" id="ovPitchCar" src="./assets/car-side-studio.webp" alt="3D 侧面坡度" />
+            <img class="ov-car-img" id="ovPitchCar" src="./assets/model-07-side.webp" alt="3D 侧面坡度" />
           </div>
           <div style="text-align:center;">
             <div class="ov-angle-big" id="ovPitchNum">+0.0°</div>
@@ -1139,7 +1192,7 @@
               <line x1="22" y1="120" x2="218" y2="120" stroke="var(--cyan)" stroke-width="1.4" opacity="0.55" />
               <path d="M 66 38 A 102 102 0 0 1 174 38" fill="none" stroke="#ff2a54" stroke-width="4" opacity="0.55" />
             </svg>
-            <img class="ov-car-img ov-car-rear" id="ovRollCar" src="./assets/car-rear-studio.webp" alt="3D 车尾侧倾" />
+            <img class="ov-car-img ov-car-rear" id="ovRollCar" src="./assets/model-07-chase.webp" alt="3D 车尾侧倾" />
           </div>
           <div style="text-align:center;">
             <div class="ov-angle-big" id="ovRollNum">0.0°</div>
@@ -1210,7 +1263,7 @@
         <!-- 中央：Plaid 超大斜体时速核 + 3D 英雄车双道等离子尾灯拖尾 + 偏航稳定条 -->
         <div class="boost-center-stage">
           <div class="boost-speed-header">
-            <span class="eyebrow" style="color:#ff4d73;letter-spacing:0.26em;">PLAID · HYPER BOOST</span>
+            <span class="eyebrow" id="boostBrandTag" style="color:#ff4d73;letter-spacing:0.26em;">JIYUE 07 · HYPER BOOST</span>
             <div class="boost-super-num" id="bSpeedNum">0</div>
             <div class="boost-g-pill" id="bLiveGPill">+0.00 G · 澎湃待命</div>
           </div>
@@ -1219,7 +1272,7 @@
             <div class="boost-hero-car-rig" id="boostCarRig">
               <div class="wheel-glow wg-rl" id="bwRL" style="opacity:0.6;"></div>
               <div class="wheel-glow wg-rr" id="bwRR" style="opacity:0.6;"></div>
-              <img class="hero-car-img" src="./assets/car-chase-hero.webp" alt="BOOST 3D 英雄车体" />
+              <img class="hero-car-img" id="boostHeroImg" src="./assets/model-07-chase.webp" alt="BOOST 3D 英雄车体" />
               <div class="brake-flare" id="boostBrakeFlare"></div>
             </div>
           </div>
@@ -1284,7 +1337,8 @@
       </div>
 
       <div class="dock-tools">
-        <button class="tool-btn" id="btnMountToggle" type="button">车身标定</button>
+        <button class="tool-btn" id="btnModelToggle" type="button">车型 · 极越 07</button>
+        <button class="tool-btn" id="btnMountToggle" type="button">标定</button>
         <button class="tool-btn" id="btnResetPeaks" type="button">重置</button>
         <button class="tool-btn" id="btnDemo" type="button">演示</button>
         <button class="tool-btn" id="btnNvh" type="button">NVH</button>
@@ -1292,6 +1346,28 @@
         <button class="tool-btn" id="btnTheme" type="button">明暗</button>
       </div>
     </footer>
+  </div>
+
+  <!-- 车型切换弹层（极越 01 / 极越 07 / ROBO X） -->
+  <div class="model-popover" id="modelPopover" role="dialog" aria-label="选择车辆模型">
+    <span class="stat-k">选择座舱 3D 实时车模（自动记忆，支持巡航 / 越野 / BOOST 全视图）</span>
+    <div class="model-grid">
+      <button class="model-card" data-car-model="01" type="button">
+        <img class="model-thumb" src="./assets/model-01-side.webp" alt="极越 01" />
+        <span class="model-name">极越 01</span>
+        <span class="model-tag">AI 智能纯电 SUV</span>
+      </button>
+      <button class="model-card active" data-car-model="07" type="button">
+        <img class="model-thumb" src="./assets/model-07-side.webp" alt="极越 07" />
+        <span class="model-name">极越 07</span>
+        <span class="model-tag">AI 纯电大溜背轿跑</span>
+      </button>
+      <button class="model-card" data-car-model="robox" type="button">
+        <img class="model-thumb" src="./assets/model-robox-side.webp" alt="ROBO X" />
+        <span class="model-name">ROBO X</span>
+        <span class="model-tag">AI 碳纤纯电超跑</span>
+      </button>
+    </div>
   </div>
 
   <!-- 3D 摆放姿态标定弹层 -->
@@ -1314,6 +1390,35 @@
       const initTheme = q.get('theme');
       const initDemo = q.get('demo') === '1';
       const initMode = q.get('mode') || (q.get('boost') === '1' ? 'boost' : 'pilot');
+      const initModelParam = (q.get('model') || '').toLowerCase();
+
+      const CAR_MODELS = {
+        '01': {
+          id: '01',
+          name: '极越 01',
+          enTag: 'JIYUE 01',
+          chase: './assets/model-01-chase.webp',
+          side: './assets/model-01-side.webp'
+        },
+        '07': {
+          id: '07',
+          name: '极越 07',
+          enTag: 'JIYUE 07',
+          chase: './assets/model-07-chase.webp',
+          side: './assets/model-07-side.webp'
+        },
+        'robox': {
+          id: 'robox',
+          name: 'ROBO X',
+          enTag: 'ROBO X',
+          chase: './assets/model-robox-chase.webp',
+          side: './assets/model-robox-side.webp'
+        }
+      };
+
+      let savedModel = '07';
+      try { savedModel = localStorage.getItem('jy_telemetry_model') || '07'; } catch {}
+      let currentModel = CAR_MODELS[initModelParam] ? initModelParam : (CAR_MODELS[savedModel] ? savedModel : '07');
 
       function hostFetch(path, options = {}) {
         const headers = new Headers(options.headers || {});
@@ -1676,7 +1781,7 @@
         pilotMountLabel: $('pilotMountLabel'), pilotSpeedNum: $('pilotSpeedNum'), pilotSpeedUnit: $('pilotSpeedUnit'),
         pilotStateBadge: $('pilotStateBadge'),
         pPitchVal: $('pPitchVal'), pRollVal: $('pRollVal'), pYawVal: $('pYawVal'),
-        pilotCarRig: $('pilotCarRig'), pilotBrakeFlare: $('pilotBrakeFlare'),
+        pilotCarRig: $('pilotCarRig'), pilotHeroImg: $('pilotHeroImg'), pilotBrakeFlare: $('pilotBrakeFlare'),
         wgFL: $('wgFL'), wgFR: $('wgFR'), wgRL: $('wgRL'), wgRR: $('wgRR'),
         miniPfdRoll: $('miniPfdRoll'), miniPfdPitch: $('miniPfdPitch'),
         pRoadTxt: $('pRoadTxt'), pLonLatTxt: $('pLonLatTxt'), pPeakTxt: $('pPeakTxt'),
@@ -1692,15 +1797,15 @@
         bLaunchPhase: $('bLaunchPhase'), bStopwatch: $('bStopwatch'),
         bSplit60: $('bSplit60'), bSplit100: $('bSplit100'), bBest60: $('bBest60'), bBest100: $('bBest100'),
         overboostTxt: $('overboostTxt'), overboostFill: $('overboostFill'),
-        bSpeedNum: $('bSpeedNum'), bLiveGPill: $('bLiveGPill'),
-        boostCarRig: $('boostCarRig'), boostBrakeFlare: $('boostBrakeFlare'),
+        bSpeedNum: $('bSpeedNum'), bLiveGPill: $('bLiveGPill'), boostBrandTag: $('boostBrandTag'),
+        boostCarRig: $('boostCarRig'), boostHeroImg: $('boostHeroImg'), boostBrakeFlare: $('boostBrakeFlare'),
         bwRL: $('bwRL'), bwRR: $('bwRR'),
         bYawTxt: $('bYawTxt'), bYawDot: $('bYawDot'),
         bPeakGTag: $('bPeakGTag'), bEnvPoly: $('bEnvPoly'), bGDot: $('bGDot'),
         bMaxA: $('bMaxA'), bMaxB: $('bMaxB'), bMaxL: $('bMaxL'), bMaxR: $('bMaxR'),
         dockSuspLabel: $('dockSuspLabel'),
-        btnDemo: $('btnDemo'), btnNvh: $('btnNvh'), btnSound: $('btnSound'), btnTheme: $('btnTheme'),
-        mountPopover: $('mountPopover'), toast: $('toast')
+        btnModelToggle: $('btnModelToggle'), btnDemo: $('btnDemo'), btnNvh: $('btnNvh'), btnSound: $('btnSound'), btnTheme: $('btnTheme'),
+        modelPopover: $('modelPopover'), mountPopover: $('mountPopover'), toast: $('toast')
       };
 
       function showToast(msg) {
@@ -1715,6 +1820,24 @@
       }
       if (manualTheme) applyTheme(manualTheme);
 
+      function applyCarModel(modelId, persist = true) {
+        const spec = CAR_MODELS[modelId] || CAR_MODELS['07'];
+        currentModel = spec.id;
+        els.pilotHeroImg.src = spec.chase;
+        els.boostHeroImg.src = spec.chase;
+        els.ovRollCar.src = spec.chase;
+        els.ovPitchCar.src = spec.side;
+        els.btnModelToggle.textContent = `车型 · ${spec.name}`;
+        els.boostBrandTag.textContent = `${spec.enTag} · HYPER BOOST`;
+        els.modelPopover.querySelectorAll('[data-car-model]').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.carModel === spec.id);
+        });
+        if (persist) {
+          try { localStorage.setItem('jy_telemetry_model', spec.id); } catch {}
+        }
+      }
+      applyCarModel(currentModel, false);
+
       function setMode(mode) {
         currentMode = mode;
         document.body.dataset.mode = mode;
@@ -1722,6 +1845,7 @@
           b.classList.toggle('active', b.dataset.setMode === mode);
         });
         els.mountPopover.classList.remove('open');
+        els.modelPopover.classList.remove('open');
         els.btnSound.style.display = mode === 'boost' ? '' : 'none';
         els.btnTheme.style.display = mode === 'boost' ? 'none' : '';
         if (mode === 'boost') {
@@ -1810,7 +1934,8 @@
         els.smoothTag.className = sc >= 85 ? 'tele-tag live' : 'tele-tag warn';
 
         // PILOT 模式数据
-        els.pilotMountLabel.textContent = `PILOT · ${d.mountModeLabel || '中控平放'}`;
+        const activeModelSpec = CAR_MODELS[currentModel] || CAR_MODELS['07'];
+        els.pilotMountLabel.textContent = `${activeModelSpec.name} · ${d.mountModeLabel || '中控平放'}`;
         if (typeof d.gpsSpeedKmh === 'number') {
           els.pilotSpeedNum.textContent = Math.round(d.gpsSpeedKmh).toString();
           els.pilotSpeedUnit.textContent = 'KM/H · GPS';
@@ -2146,13 +2271,31 @@
       document.querySelectorAll('[data-set-mode]').forEach((b) => {
         b.addEventListener('click', () => setMode(b.dataset.setMode));
       });
+      $('btnModelToggle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        els.mountPopover.classList.remove('open');
+        els.modelPopover.classList.toggle('open');
+      });
+      els.modelPopover.querySelectorAll('[data-car-model]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.carModel;
+          applyCarModel(id, true);
+          els.modelPopover.classList.remove('open');
+          showToast(`已切换车模：${CAR_MODELS[id].name}`);
+          pollOnce();
+        });
+      });
       $('btnMountToggle').addEventListener('click', (e) => {
         e.stopPropagation();
+        els.modelPopover.classList.remove('open');
         els.mountPopover.classList.toggle('open');
       });
       document.addEventListener('click', (e) => {
         if (!els.mountPopover.contains(e.target) && e.target.id !== 'btnMountToggle') {
           els.mountPopover.classList.remove('open');
+        }
+        if (!els.modelPopover.contains(e.target) && e.target.id !== 'btnModelToggle') {
+          els.modelPopover.classList.remove('open');
         }
       });
       els.mountPopover.querySelectorAll('[data-mount]').forEach((btn) => {

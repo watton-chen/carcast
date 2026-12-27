@@ -1,6 +1,6 @@
-# 极越态势仪 Hyper-Cockpit v3.0（`jiyue-telemetry`）
+# 极越态势仪 Hyper-Cockpit v3.1（`jiyue-telemetry`）
 
-对标 **兰博基尼 Revuelto × 保时捷 Taycan × 小米 SU7 Ultra Boost × 极氪 001 FR × Tesla Plaid × 仰望 U8 / Rivian** 打造的零卡片、21:9 全景一体车机态势座舱插件。
+对标 **兰博基尼 Revuelto × 保时捷 Taycan × 小米 SU7 Ultra Boost × 极氪 001 FR × Tesla Plaid × 仰望 U8 / Rivian** 打造的零卡片、21:9 全景一体车机态势座舱插件，支持一键切换 **极越 01 / 极越 07 / ROBO X** 官方造型 3D 车模（自动记忆，巡航 / 越野 / BOOST 三模式全同步）。
 
 ## 三大车厂级专精视图
 1. **`PILOT` 飞行巡航（默认）**：顶部 F-35 风格 360° 水平滚动航向带、左右对称激光弧形双翼表、中央 60fps **3D 透视动态弯道路面** 与 **3D 英雄追尾车体**（随加速下蹲、刹车亮红、过弯侧倾，底部同步点亮四轮动态载荷热力光晕）。
