@@ -1,17 +1,17 @@
 {
   "id": "jiyue-telemetry",
   "name": "极越态势仪 Hyper",
-  "subtitle": "官网原车 01/07/ROBO X · 官方车漆改色 · Liquid Glass 越野 · BOOST 性能",
+  "subtitle": "风洞 3D 车模 · 实车刹车灯 · Liquid Glass 越野 · BOOST 仪式 · F1 声浪",
   "entry": "index.html",
   "openMode": "embed",
   "color": "#7d4cf6",
   "icon": "compass",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "author": "watton-chen",
   "license": "MIT",
   "category": "drive-utility",
-  "tags": ["3D全景", "指南针", "海拔", "气压计", "越野倾角", "G值", "BOOST", "离线"],
-  "minHostVersion": "2.5.0",
+  "tags": ["风洞3D", "航位推算", "实车刹车灯", "LiquidGlass", "BOOST", "F1声浪", "离线"],
+  "minHostVersion": "2.5.1",
   "supportsLightMode": true,
   "offlineReady": true
 }

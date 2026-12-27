@@ -108,5 +108,48 @@ class VehicleTelemetryMathTest {
                 VehicleTelemetryMath.RawMotionSample(-0.30f, 0.01f, 0.05f, 0f, 35f)
             )
         )
+        // 调低灵敏度后，轻微 0.14G 波动不再误触发加速/制动
+        assertEquals(
+            VehicleTelemetryMath.DrivingState.CRUISING,
+            VehicleTelemetryMath.inferDrivingState(
+                VehicleTelemetryMath.RawMotionSample(0.14f, 0.14f, 0.04f, 2f, 65f)
+            )
+        )
+    }
+
+    @Test
+    fun complementarySpeedFusion_bridgesTunnelOutageAndAppliesZupt() {
+        val fusion = VehicleTelemetryMath.ComplementarySpeedFusion()
+        // 1. 初始 60 km/h GPS 锁定
+        var snap = fusion.correctWithGps(nowMs = 1000L, gpsSpeedKmh = 60f, accuracyMeters = 4f)
+        assertEquals("gps_fused", snap.source)
+        assertEquals(60f, snap.speedKmh!!, 0.2f)
+
+        // 2. 随后 1s 内无 GPS 刷新，以 +0.25G 加速预测 100ms 步进（Δv ≈ 0.25*9.80665*1*3.6 ≈ +8.8 km/h）
+        for (i in 1..10) {
+            snap = fusion.predict(nowMs = 1000L + i * 100L, longitudinalG = 0.25f, lateralG = 0f, verticalRmsG = 0.04f)
+        }
+        assertTrue("Expected smooth IMU prediction ~68.8 km/h, got ${snap.speedKmh}", snap.speedKmh!! in 66f..72f)
+
+        // 3. 进入隧道丢星 5 秒，持续匀速滑行（不归零、自动切为 dead_reckoning）
+        for (i in 1..50) {
+            snap = fusion.predict(nowMs = 2000L + i * 100L, longitudinalG = 0.01f, lateralG = 0f, verticalRmsG = 0.03f, inTunnel = true)
+        }
+        assertEquals("dead_reckoning", snap.source)
+        assertNotNull(snap.speedKmh)
+        assertTrue("Speed should hold steady during 5s tunnel, got ${snap.speedKmh}", snap.speedKmh!! in 64f..72f)
+        assertTrue("Dead reckoning duration should be ~6s, got ${snap.deadReckoningSec}", snap.deadReckoningSec >= 5.5f)
+
+        // 4. 出隧道重新锁星 66 km/h，平滑收敛回 gps_fused
+        snap = fusion.correctWithGps(nowMs = 7200L, gpsSpeedKmh = 66f, accuracyMeters = 5f, inTunnel = false)
+        assertEquals("gps_fused", snap.source)
+        assertTrue(abs(snap.speedKmh!! - 66f) < 3.5f)
+
+        // 5. 停稳进入 ZUPT 零速锁止
+        fusion.correctWithGps(nowMs = 8000L, gpsSpeedKmh = 2.0f, accuracyMeters = 4f)
+        for (i in 1..25) {
+            snap = fusion.predict(nowMs = 8000L + i * 100L, longitudinalG = 0.01f, lateralG = 0f, verticalRmsG = 0.01f)
+        }
+        assertTrue("ZUPT should damp low-speed drift to ~0, got ${snap.speedKmh}", snap.speedKmh!! < 0.6f)
     }
 }

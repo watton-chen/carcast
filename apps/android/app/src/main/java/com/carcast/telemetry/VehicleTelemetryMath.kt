@@ -245,20 +245,20 @@ object VehicleTelemetryMath {
         val speed = sample.speedKmh
 
         val isStationary = if (speed != null) {
-            speed < 1.5f && totalPlanarG < 0.08f
+            speed < 1.8f && totalPlanarG < 0.08f
         } else {
-            totalPlanarG < 0.045f && sample.verticalRmsG < 0.035f
+            totalPlanarG < 0.055f && sample.verticalRmsG < 0.04f
         }
         if (isStationary) return DrivingState.PARKED
 
-        if (lon <= -0.14f) return DrivingState.BRAKING
-        if (lon >= 0.14f) return DrivingState.ACCELERATING
-        if (abs(lat) >= 0.14f) {
+        if (lon <= -0.18f) return DrivingState.BRAKING
+        if (lon >= 0.18f) return DrivingState.ACCELERATING
+        if (abs(lat) >= 0.20f) {
             return if (lat > 0f) DrivingState.CORNERING_LEFT else DrivingState.CORNERING_RIGHT
         }
         if (sample.inTunnel) return DrivingState.TUNNEL
-        if (sample.pitchDeg >= 3.5f) return DrivingState.CLIMBING
-        if (sample.pitchDeg <= -3.5f) return DrivingState.DESCENDING
+        if (sample.pitchDeg >= 4.5f) return DrivingState.CLIMBING
+        if (sample.pitchDeg <= -4.5f) return DrivingState.DESCENDING
 
         return DrivingState.CRUISING
     }
@@ -293,6 +293,160 @@ object VehicleTelemetryMath {
 
     fun round1(v: Float): Float = (v * 10f).roundToInt() / 10f
     fun round2(v: Float): Float = (v * 100f).roundToInt() / 100f
+
+    /**
+     * GPS + 线性加速度计互补滤波与短时航位推算（Dead Reckoning）：
+     * - 正常行驶（1Hz GPS）：在每次 50Hz IMU 回调时用纵向加速度积分预测车速，GPS 到达时按精度权重互补纠偏并缓慢学习加速度零偏（抵消坡度/支架微偏），消除 1Hz 阶梯跳变；
+     * - 隧道/高架丢星瞬间（GPS 超 1.5s 未更新）：无缝切入短时航位推算（最长 18s，8s 后渐进施加轻微滚动阻力防发散），保证 100ms 级顺滑车速与 0–60 / 0–100 弹射计时不掉帧、不归零；
+     * - 停车静止（ZUPT）：连续 1.2s 低 G 且低抖动时柔和归零，避免等红灯漂移。
+     */
+    data class FusedSpeedSnapshot(
+        val speedKmh: Float? = null,
+        val source: String = "none", // "gps_fused" | "dead_reckoning" | "none"
+        val deadReckoningSec: Float = 0f,
+        val accelBiasG: Float = 0f
+    )
+
+    class ComplementarySpeedFusion {
+        private var initialized = false
+        private var fusedSpeedKmh = 0f
+        private var accelBiasG = 0f
+        private var lastPredictMs = 0L
+        private var lastGpsFixMs = 0L
+        private var stationarySinceMs = 0L
+        private var lastGpsSpeedKmh = 0f
+
+        fun reset() {
+            initialized = false
+            fusedSpeedKmh = 0f
+            accelBiasG = 0f
+            lastPredictMs = 0L
+            lastGpsFixMs = 0L
+            stationarySinceMs = 0L
+            lastGpsSpeedKmh = 0f
+        }
+
+        fun predict(
+            nowMs: Long,
+            longitudinalG: Float,
+            lateralG: Float,
+            verticalRmsG: Float,
+            inTunnel: Boolean = false
+        ): FusedSpeedSnapshot {
+            if (!initialized) {
+                lastPredictMs = nowMs
+                return FusedSpeedSnapshot()
+            }
+            val dtSec = if (lastPredictMs > 0L) {
+                ((nowMs - lastPredictMs) / 1000f).coerceIn(0f, 0.25f)
+            } else {
+                0f
+            }
+            lastPredictMs = nowMs
+
+            val gpsAgeMs = if (lastGpsFixMs > 0L) (nowMs - lastGpsFixMs).coerceAtLeast(0L) else Long.MAX_VALUE
+            if (gpsAgeMs > MAX_DEAD_RECKONING_MS) {
+                // 超长无星（>18s）平缓退回未知，避免长隧道积分漂移
+                initialized = false
+                fusedSpeedKmh = 0f
+                return FusedSpeedSnapshot()
+            }
+
+            // 1. 零速锁止检测（ZUPT）
+            val planarG = hypot(longitudinalG.toDouble(), lateralG.toDouble()).toFloat()
+            val seemsStill = planarG < 0.032f && verticalRmsG < 0.028f && fusedSpeedKmh < 8f
+            if (seemsStill) {
+                if (stationarySinceMs == 0L) stationarySinceMs = nowMs
+                if (nowMs - stationarySinceMs >= ZUPT_HOLD_MS) {
+                    fusedSpeedKmh *= 0.72f
+                    if (fusedSpeedKmh < 0.3f) fusedSpeedKmh = 0f
+                    accelBiasG = (accelBiasG * 0.94f + longitudinalG * 0.06f).coerceIn(-0.18f, 0.18f)
+                }
+            } else {
+                stationarySinceMs = 0L
+            }
+
+            // 2. 扣除零偏与微振死区后执行 50Hz 航位积分
+            val correctedG = longitudinalG - accelBiasG
+            val cleanG = if (abs(correctedG) < 0.025f) 0f else correctedG
+            if (dtSec > 0f && !(seemsStill && stationarySinceMs > 0L && nowMs - stationarySinceMs >= ZUPT_HOLD_MS)) {
+                fusedSpeedKmh = (fusedSpeedKmh + cleanG * 9.80665f * dtSec * 3.6f).coerceIn(0f, 280f)
+                // 丢星超过 8 秒后施加极轻阻尼防止长隧道速度发散
+                if (gpsAgeMs > 8000L && abs(cleanG) < 0.05f) {
+                    val decay = (1f - 0.015f * dtSec).coerceIn(0.95f, 1f)
+                    fusedSpeedKmh *= decay
+                }
+            }
+
+            return snapshot(nowMs, inTunnel)
+        }
+
+        fun correctWithGps(
+            nowMs: Long,
+            gpsSpeedKmh: Float,
+            accuracyMeters: Float? = null,
+            launchRunning: Boolean = false,
+            inTunnel: Boolean = false
+        ): FusedSpeedSnapshot {
+            val cleanGps = gpsSpeedKmh.coerceIn(0f, 280f)
+            val acc = accuracyMeters ?: 8f
+            if (acc > 35f && initialized) {
+                // 极差漂移定位直接忽略，继续用短时航位推算过渡
+                return snapshot(nowMs, inTunnel)
+            }
+            if (!initialized) {
+                initialized = true
+                fusedSpeedKmh = cleanGps
+                lastGpsSpeedKmh = cleanGps
+                lastGpsFixMs = nowMs
+                lastPredictMs = nowMs
+                return snapshot(nowMs, inTunnel)
+            }
+
+            val dtGpsSec = ((nowMs - lastGpsFixMs) / 1000f).coerceIn(0.2f, 5.0f)
+            val errKmh = fusedSpeedKmh - cleanGps
+            // 弹射计时进行中降低 GPS 阶梯权重，避免 1Hz 延迟拖慢实时速度曲线
+            val baseAlpha = when {
+                launchRunning -> 0.24f
+                acc <= 6f -> 0.48f
+                acc <= 15f -> 0.36f
+                else -> 0.22f
+            }
+            // 若误差超过 12 km/h（例如刚出长隧道重新锁星），加快平滑收敛
+            val alpha = if (abs(errKmh) > 12f) maxOf(baseAlpha, 0.55f) else baseAlpha
+            fusedSpeedKmh = (fusedSpeedKmh * (1f - alpha) + cleanGps * alpha).coerceIn(0f, 280f)
+
+            // 缓慢自适应加速度零偏（抵消路面微坡或手机安装角偏移）
+            val impliedBiasG = (errKmh / 3.6f) / (9.80665f * dtGpsSec)
+            accelBiasG = (accelBiasG + impliedBiasG * 0.06f).coerceIn(-0.18f, 0.18f)
+
+            lastGpsSpeedKmh = cleanGps
+            lastGpsFixMs = nowMs
+            return snapshot(nowMs, inTunnel)
+        }
+
+        fun snapshot(nowMs: Long, inTunnel: Boolean = false): FusedSpeedSnapshot {
+            if (!initialized) return FusedSpeedSnapshot()
+            val gpsAgeMs = if (lastGpsFixMs > 0L) (nowMs - lastGpsFixMs).coerceAtLeast(0L) else Long.MAX_VALUE
+            if (gpsAgeMs > MAX_DEAD_RECKONING_MS) {
+                return FusedSpeedSnapshot()
+            }
+            val isDr = inTunnel || gpsAgeMs > GPS_DR_THRESHOLD_MS
+            val drSec = if (gpsAgeMs > GPS_DR_THRESHOLD_MS) round1(gpsAgeMs / 1000f) else 0f
+            return FusedSpeedSnapshot(
+                speedKmh = round1(fusedSpeedKmh),
+                source = if (isDr) "dead_reckoning" else "gps_fused",
+                deadReckoningSec = drSec,
+                accelBiasG = round2(accelBiasG)
+            )
+        }
+
+        companion object {
+            private const val GPS_DR_THRESHOLD_MS = 1500L
+            private const val MAX_DEAD_RECKONING_MS = 18_000L
+            private const val ZUPT_HOLD_MS = 1200L
+        }
+    }
 
     /**
      * BOOST 模式 0–60 / 0–100 km/h 自动弹射起步状态机（纯状态机，可在 JVM 单测中逐帧验证）。
