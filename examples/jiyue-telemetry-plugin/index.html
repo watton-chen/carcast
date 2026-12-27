@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <title>极越态势仪 · JY Cast</title>
+  <style>
+    @font-face {
+      font-family: 'JiduSans';
+      src: url('/fonts/jidu-sans-light.otf') format('opentype');
+      font-weight: 300;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'JiduSans';
+      src: url('/fonts/jidu-sans-regular.otf') format('opentype');
+      font-weight: 400;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'JiduSans';
+      src: url('/fonts/jidu-sans-medium.otf') format('opentype');
+      font-weight: 500;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'JiduSans';
+      src: url('/fonts/jidu-sans-bold.otf') format('opentype');
+      font-weight: 700;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: dark only;
+      --bg: #07080d;
+      --bg-mesh:
+        radial-gradient(ellipse 60% 55% at 18% 18%, rgba(125, 76, 246, 0.22), transparent 65%),
+        radial-gradient(ellipse 52% 48% at 84% 82%, rgba(25, 211, 162, 0.14), transparent 64%),
+        radial-gradient(ellipse 40% 35% at 50% 50%, rgba(56, 189, 248, 0.06), transparent 70%);
+      --panel: rgba(18, 20, 30, 0.86);
+      --panel-border: rgba(255, 255, 255, 0.095);
+      --panel-top-edge: rgba(255, 255, 255, 0.14);
+      --well: rgba(255, 255, 255, 0.045);
+      --well-border: rgba(255, 255, 255, 0.08);
+      --text: #f5f7fc;
+      --sub: rgba(235, 239, 250, 0.66);
+      --muted: rgba(235, 239, 250, 0.44);
+      --ring-line: rgba(255, 255, 255, 0.12);
+      --ring-major: rgba(255, 255, 255, 0.34);
+      --violet: #7d4cf6;
+      --violet-bright: #9570ff;
+      --violet-soft: rgba(125, 76, 246, 0.18);
+      --mint: #19d3a2;
+      --mint-soft: rgba(25, 211, 162, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --rose: #f43f5e;
+      --rose-soft: rgba(244, 63, 94, 0.18);
+      --accent-grad: linear-gradient(135deg, #8e63fa 0%, #6a3be8 100%);
+      --btn-bg: rgba(255, 255, 255, 0.06);
+      --btn-border: rgba(255, 255, 255, 0.11);
+      --toast-bg: rgba(22, 25, 38, 0.94);
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light only !important;
+      --bg: #f3f5fa;
+      --bg-mesh:
+        radial-gradient(ellipse 62% 55% at 16% 14%, rgba(125, 76, 246, 0.13), transparent 64%),
+        radial-gradient(ellipse 52% 48% at 86% 84%, rgba(14, 168, 132, 0.12), transparent 62%),
+        radial-gradient(ellipse 40% 35% at 50% 50%, rgba(14, 165, 233, 0.06), transparent 70%);
+      --panel: rgba(255, 255, 255, 0.88);
+      --panel-border: rgba(15, 23, 42, 0.08);
+      --panel-top-edge: rgba(255, 255, 255, 0.96);
+      --well: rgba(15, 23, 42, 0.036);
+      --well-border: rgba(15, 23, 42, 0.075);
+      --text: #111827;
+      --sub: rgba(17, 24, 39, 0.64);
+      --muted: rgba(17, 24, 39, 0.44);
+      --ring-line: rgba(15, 23, 42, 0.12);
+      --ring-major: rgba(15, 23, 42, 0.34);
+      --violet: #6a3be8;
+      --violet-bright: #7d4cf6;
+      --violet-soft: rgba(106, 59, 232, 0.12);
+      --mint: #0ea884;
+      --mint-soft: rgba(14, 168, 132, 0.13);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.13);
+      --rose: #e11d48;
+      --rose-soft: rgba(225, 29, 72, 0.13);
+      --accent-grad: linear-gradient(135deg, #8e63fa 0%, #6a3be8 100%);
+      --btn-bg: rgba(15, 23, 42, 0.045);
+      --btn-border: rgba(15, 23, 42, 0.09);
+      --toast-bg: rgba(255, 255, 255, 0.96);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-mesh), var(--bg);
+      color: var(--text);
+      font-family: 'JiduSans', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+      overflow-wrap: anywhere;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 整屏单画布布局：顶部预留宿主悬浮胶囊避让，底部预留原生手势白条安全区 */
+    .shell {
+      width: 100%;
+      height: 100%;
+      padding: clamp(58px, 6.8vh, 76px) clamp(20px, 2.4vw, 40px) clamp(56px, 6.4vh, 66px);
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      gap: clamp(10px, 1.5vh, 18px);
+    }
+
+    .grid {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.16fr) minmax(0, 1.02fr);
+      gap: clamp(14px, 1.6vw, 24px);
+      align-items: stretch;
+    }
+
+    .panel {
+      min-height: 0;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-top-color: var(--panel-top-edge);
+      border-radius: clamp(22px, 2vw, 30px);
+      padding: clamp(14px, 1.8vh, 26px) clamp(16px, 1.8vw, 28px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: clamp(8px, 1.2vh, 16px);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-size: clamp(13px, 1.1vw, 16px);
+      font-weight: 500;
+      color: var(--sub);
+      letter-spacing: 0.01em;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: clamp(11px, 0.95vw, 13px);
+      font-weight: 500;
+      background: var(--well);
+      border: 1px solid var(--well-border);
+      color: var(--sub);
+      white-space: nowrap;
+    }
+
+    .badge.live {
+      background: var(--mint-soft);
+      border-color: rgba(25, 211, 162, 0.34);
+      color: var(--mint);
+    }
+
+    .badge.demo {
+      background: var(--violet-soft);
+      border-color: rgba(125, 76, 246, 0.34);
+      color: var(--violet-bright);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* ===== 左栏：指南针 + 坡度/侧倾姿态 ===== */
+    .compass-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .compass-svg {
+      width: min(100%, clamp(195px, 38vh, 390px));
+      height: min(100%, clamp(195px, 38vh, 390px));
+      overflow: visible;
+    }
+
+    #compassRingGroup {
+      transform-origin: 150px 150px;
+      will-change: transform;
+    }
+
+    .compass-readout {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .heading-deg {
+      font-size: clamp(32px, 4.4vh, 54px);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .heading-dir {
+      margin-top: 4px;
+      font-size: clamp(13px, 1.5vh, 17px);
+      font-weight: 500;
+      color: var(--mint);
+    }
+
+    .attitude-row {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-top: clamp(8px, 1vh, 12px);
+      border-top: 1px solid var(--well-border);
+    }
+
+    .att-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .att-viz {
+      width: clamp(44px, 5.2vh, 58px);
+      height: clamp(44px, 5.2vh, 58px);
+      flex-shrink: 0;
+    }
+
+    .att-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .metric-label {
+      font-size: clamp(11px, 1.15vh, 13px);
+      color: var(--muted);
+    }
+
+    .metric-val {
+      font-size: clamp(18px, 2.3vh, 25px);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .metric-sub {
+      font-size: clamp(11px, 1.1vh, 12px);
+      color: var(--sub);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== 中栏：车辆实时状态主控 + 2D G 值圆盘 ===== */
+    .state-hero {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: clamp(10px, 1.3vh, 16px) clamp(14px, 1.4vw, 20px);
+      border-radius: 20px;
+      background: var(--well);
+      border: 1px solid var(--well-border);
+    }
+
+    .state-left {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .state-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: clamp(20px, 2.6vh, 30px);
+      font-weight: 700;
+      line-height: 1.15;
+    }
+
+    .state-pill.st-parked { color: var(--sub); }
+    .state-pill.st-cruising { color: var(--mint); }
+    .state-pill.st-accelerating { color: var(--violet-bright); }
+    .state-pill.st-braking { color: var(--rose); }
+    .state-pill.st-cornering { color: var(--amber); }
+    .state-pill.st-slope { color: #38bdf8; }
+
+    .road-text {
+      font-size: clamp(12px, 1.25vh, 14px);
+      color: var(--sub);
+    }
+
+    .speed-box {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .speed-val {
+      font-size: clamp(32px, 4.4vh, 52px);
+      font-weight: 600;
+      line-height: 0.98;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .speed-unit {
+      font-size: clamp(11px, 1.15vh, 13px);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .gmeter-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .gmeter-svg {
+      width: min(100%, clamp(180px, 35vh, 350px));
+      height: min(100%, clamp(180px, 35vh, 350px));
+      overflow: visible;
+    }
+
+    .g-stats {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding-top: clamp(8px, 1vh, 12px);
+      border-top: 1px solid var(--well-border);
+      text-align: center;
+    }
+
+    /* ===== 右栏：海拔曲线 + 气压计 ===== */
+    .alt-block {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: clamp(8px, 1vh, 14px);
+    }
+
+    .big-stat-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .big-num {
+      font-size: clamp(36px, 5.2vh, 62px);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .big-unit {
+      font-size: clamp(14px, 1.5vh, 18px);
+      font-weight: 400;
+      color: var(--sub);
+      margin-left: 5px;
+    }
+
+    .alt-spark-box {
+      flex: 1;
+      min-height: clamp(60px, 11vh, 128px);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .spark-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .alt-sub-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .baro-section {
+      flex-shrink: 0;
+      padding-top: clamp(10px, 1.3vh, 16px);
+      border-top: 1px solid var(--well-border);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(8px, 1.1vh, 14px);
+    }
+
+    .baro-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .baro-num {
+      font-size: clamp(26px, 3.6vh, 42px);
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .qnh-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .qnh-label {
+      font-size: clamp(12px, 1.2vh, 14px);
+      color: var(--sub);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .qnh-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .qnh-btn {
+      min-width: 48px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+
+    .qnh-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* ===== 底部极简控制条（全部 ≥50px 触控热区） ===== */
+    .dock {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .dock-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: nowrap;
+    }
+
+    .act-btn {
+      min-height: 50px;
+      padding: 0 clamp(16px, 1.6vw, 24px);
+      border-radius: 999px;
+      border: 1px solid var(--btn-border);
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      font-size: clamp(13px, 1.05vw, 15px);
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .act-btn.primary {
+      background: var(--accent-grad);
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    .act-btn.active {
+      background: var(--mint-soft);
+      border-color: rgba(25, 211, 162, 0.42);
+      color: var(--mint);
+    }
+
+    .act-btn:active {
+      transform: scale(0.96);
+    }
+
+    .dock-note {
+      font-size: clamp(12px, 0.95vw, 14px);
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: clamp(56px, 6.4vh, 66px);
+      transform: translateX(-50%) translateY(10px);
+      padding: 11px 22px;
+      border-radius: 999px;
+      background: var(--toast-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 紧凑矮屏（1564×666 非全屏）精准微调 */
+    @media (max-height: 720px) {
+      .shell {
+        padding: 56px 20px 54px;
+        gap: 10px;
+      }
+      .panel {
+        padding: 12px 16px;
+        gap: 8px;
+      }
+      .act-btn {
+        min-height: 48px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <main class="grid">
+      <!-- 左栏：指南针与车辆倾角姿态 -->
+      <section class="panel" aria-label="指南针与车身姿态">
+        <div class="panel-head">
+          <span class="panel-title">指南针 · 车身姿态</span>
+          <span class="badge" id="calBadge">未归零</span>
+        </div>
+
+        <div class="compass-wrap">
+          <svg class="compass-svg" viewBox="0 0 300 300" aria-hidden="true">
+            <defs>
+              <linearGradient id="northArrowGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#19d3a2" />
+                <stop offset="100%" stop-color="#7d4cf6" />
+              </linearGradient>
+            </defs>
+            <!-- 固定顶指针（车头方向） -->
+            <polygon points="150,8 142,24 158,24" fill="url(#northArrowGrad)" />
+            <circle cx="150" cy="150" r="118" fill="none" stroke="var(--ring-line)" stroke-width="1.5" />
+            <circle cx="150" cy="150" r="84" fill="none" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="3 5" />
+            <!-- 旋转刻度盘 -->
+            <g id="compassRingGroup">
+              <g id="compassTicks"></g>
+              <text x="150" y="54" text-anchor="middle" fill="#f43f5e" font-size="18" font-weight="700">N</text>
+              <text x="248" y="156" text-anchor="middle" fill="var(--sub)" font-size="16" font-weight="600">E</text>
+              <text x="150" y="256" text-anchor="middle" fill="var(--sub)" font-size="16" font-weight="600">S</text>
+              <text x="52" y="156" text-anchor="middle" fill="var(--sub)" font-size="16" font-weight="600">W</text>
+            </g>
+          </svg>
+          <div class="compass-readout">
+            <div class="heading-deg" id="headingDeg">000°</div>
+            <div class="heading-dir" id="headingDir">正北</div>
+          </div>
+        </div>
+
+        <div class="attitude-row">
+          <div class="att-cell">
+            <svg class="att-viz" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="28" fill="var(--well)" stroke="var(--ring-line)" stroke-width="1.5" />
+              <line x1="8" y1="32" x2="56" y2="32" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="3 3" />
+              <g id="pitchCarGroup" style="transform-origin:32px 32px;">
+                <!-- 侧面极简车影 -->
+                <path d="M14 36 L18 28 Q24 23 35 23 L46 28 L50 35 L14 35 Z" fill="none" stroke="var(--violet-bright)" stroke-width="2.2" stroke-linejoin="round" />
+                <circle cx="22" cy="37" r="3.4" fill="var(--mint)" />
+                <circle cx="43" cy="37" r="3.4" fill="var(--mint)" />
+              </g>
+            </svg>
+            <div class="att-meta">
+              <span class="metric-label">俯仰坡度</span>
+              <span class="metric-val" id="pitchVal">0.0°</span>
+              <span class="metric-sub" id="gradeVal">0.0% 水平</span>
+            </div>
+          </div>
+
+          <div class="att-cell">
+            <svg class="att-viz" viewBox="0 0 64 64" aria-hidden="true">
+              <circle cx="32" cy="32" r="28" fill="var(--well)" stroke="var(--ring-line)" stroke-width="1.5" />
+              <line x1="8" y1="32" x2="56" y2="32" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="3 3" />
+              <g id="rollCarGroup" style="transform-origin:32px 32px;">
+                <!-- 车尾极简轮廓 -->
+                <rect x="17" y="25" width="30" height="12" rx="4" fill="none" stroke="var(--mint)" stroke-width="2.2" />
+                <path d="M21 25 L24 20 L40 20 L43 25" fill="none" stroke="var(--mint)" stroke-width="2" stroke-linejoin="round" />
+                <line x1="21" y1="31" x2="26" y2="31" stroke="#f43f5e" stroke-width="2.4" stroke-linecap="round" />
+                <line x1="38" y1="31" x2="43" y2="31" stroke="#f43f5e" stroke-width="2.4" stroke-linecap="round" />
+              </g>
+            </svg>
+            <div class="att-meta">
+              <span class="metric-label">车身侧倾</span>
+              <span class="metric-val" id="rollVal">0.0°</span>
+              <span class="metric-sub" id="rollHint">居中平稳</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 中栏：实时行驶状态推算 + 2D G 值圆盘 -->
+      <section class="panel" aria-label="车辆实时状态与 G 值">
+        <div class="panel-head">
+          <span class="panel-title">实时状态推算 · G 值</span>
+          <span class="badge live" id="sourceBadge"><span class="dot"></span><span id="sourceText">连接中</span></span>
+        </div>
+
+        <div class="state-hero">
+          <div class="state-left">
+            <div class="state-pill st-parked" id="drivingState">停驻待机</div>
+            <div class="road-text" id="roadSurface">路面平稳 · 抖动 0.00 G</div>
+          </div>
+          <div class="speed-box">
+            <div class="speed-val" id="primaryHeroVal">0.00</div>
+            <div class="speed-unit" id="primaryHeroUnit">综合 G 值</div>
+          </div>
+        </div>
+
+        <div class="gmeter-wrap">
+          <svg class="gmeter-svg" viewBox="0 0 280 280" aria-hidden="true">
+            <defs>
+              <radialGradient id="gBallGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#19d3a2" stop-opacity="0.95" />
+                <stop offset="55%" stop-color="#7d4cf6" stop-opacity="0.55" />
+                <stop offset="100%" stop-color="#7d4cf6" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <!-- 0.25G / 0.5G / 1.0G 同心圆 -->
+            <circle cx="140" cy="140" r="112" fill="var(--well)" stroke="var(--ring-line)" stroke-width="1.5" />
+            <circle cx="140" cy="140" r="75" fill="none" stroke="var(--ring-line)" stroke-width="1.2" stroke-dasharray="4 4" />
+            <circle cx="140" cy="140" r="38" fill="none" stroke="var(--ring-line)" stroke-width="1" />
+            <line x1="28" y1="140" x2="252" y2="140" stroke="var(--ring-line)" stroke-width="1" />
+            <line x1="140" y1="28" x2="140" y2="252" stroke="var(--ring-line)" stroke-width="1" />
+            <text x="140" y="20" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500">加速</text>
+            <text x="140" y="271" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500">制动</text>
+            <text x="14" y="144" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500">左</text>
+            <text x="266" y="144" text-anchor="middle" fill="var(--muted)" font-size="12" font-weight="500">右</text>
+            <text x="146" y="69" fill="var(--muted)" font-size="10">0.5G</text>
+            <text x="146" y="34" fill="var(--muted)" font-size="10">1.0G</text>
+
+            <!-- 运动尾迹 -->
+            <polyline id="gTrail" fill="none" stroke="var(--violet-bright)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" points="140,140" />
+            <!-- 实时 G 值光球 -->
+            <g id="gDotGroup" style="transform:translate(140px,140px);will-change:transform;">
+              <circle cx="0" cy="0" r="22" fill="url(#gBallGlow)" />
+              <circle cx="0" cy="0" r="7.5" fill="#19d3a2" stroke="#ffffff" stroke-width="2" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="g-stats">
+          <div>
+            <div class="metric-label">纵向加减速</div>
+            <div class="metric-val" id="lonGVal">0.00 G</div>
+          </div>
+          <div>
+            <div class="metric-label">横向离心力</div>
+            <div class="metric-val" id="latGVal">0.00 G</div>
+          </div>
+          <div>
+            <div class="metric-label">本次峰值</div>
+            <div class="metric-val" id="peakGVal">0.00 G</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 右栏：海拔曲线 + 气压计 -->
+      <section class="panel" aria-label="海拔与气压计">
+        <div class="panel-head">
+          <span class="panel-title">海拔 · 气压计</span>
+          <span class="badge" id="altSrcBadge">气压推算</span>
+        </div>
+
+        <div class="alt-block">
+          <div class="big-stat-row">
+            <div>
+              <span class="big-num" id="altVal">--</span><span class="big-unit">m</span>
+            </div>
+            <div class="metric-sub" id="vSpeedVal">0 m/min</div>
+          </div>
+
+          <div class="alt-spark-box">
+            <svg class="spark-svg" viewBox="0 0 320 100" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="altAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#19d3a2" stop-opacity="0.34" />
+                  <stop offset="100%" stop-color="#19d3a2" stop-opacity="0.01" />
+                </linearGradient>
+              </defs>
+              <line x1="0" y1="25" x2="320" y2="25" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="4 4" />
+              <line x1="0" y1="70" x2="320" y2="70" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="4 4" />
+              <path id="altAreaPath" fill="url(#altAreaGrad)" d="M0 80 L320 80 L320 100 L0 100 Z" />
+              <path id="altLinePath" fill="none" stroke="#19d3a2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M0 80 L320 80" />
+            </svg>
+          </div>
+
+          <div class="alt-sub-grid">
+            <div>
+              <div class="metric-label">最高海拔</div>
+              <div class="metric-val" id="altMaxVal">--</div>
+            </div>
+            <div>
+              <div class="metric-label">最低海拔</div>
+              <div class="metric-val" id="altMinVal">--</div>
+            </div>
+            <div>
+              <div class="metric-label">累计爬升</div>
+              <div class="metric-val" id="altGainVal">0 m</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="baro-section">
+          <div class="baro-head">
+            <div>
+              <span class="baro-num" id="pressureVal">--</span><span class="big-unit">hPa</span>
+            </div>
+            <span class="badge" id="pressureTrendBadge">气压稳定</span>
+          </div>
+
+          <div class="qnh-row">
+            <span class="qnh-label" id="qnhLabel">基准气压 1013.3 hPa</span>
+            <div class="qnh-btns">
+              <button class="qnh-btn" id="qnhMinus" type="button" aria-label="降低基准气压">-0.5</button>
+              <button class="qnh-btn" id="qnhReset" type="button" aria-label="重置标准气压">标准</button>
+              <button class="qnh-btn" id="qnhPlus" type="button" aria-label="升高基准气压">+0.5</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部极简控制栏 -->
+    <footer class="dock">
+      <div class="dock-actions">
+        <button class="act-btn primary" id="btnCalibrate" type="button">水平归零</button>
+        <button class="act-btn" id="btnResetPeaks" type="button">重置峰值</button>
+        <button class="act-btn" id="btnDemo" type="button">演示模式</button>
+        <button class="act-btn" id="btnTheme" type="button">切换明暗</button>
+      </div>
+      <div class="dock-note" id="dockNote">将手机稳固放于中控台或支架，点「水平归零」即可校准姿态</div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const pin = new URLSearchParams(location.search).get('pin') || '';
+      const q = new URLSearchParams(location.search);
+      const initialTheme = q.get('theme');
+      const initialDemo = q.get('demo') === '1';
+
+      function hostFetch(path, options = {}) {
+        const headers = new Headers(options.headers || {});
+        if (pin) headers.set('X-CarCast-Pin', pin);
+        const url = pin
+          ? `${path}${path.includes('?') ? '&' : '?'}pin=${encodeURIComponent(pin)}`
+          : path;
+        return fetch(url, { ...options, headers });
+      }
+
+      // 构建指南针 72 格刻度
+      const ticksRoot = document.getElementById('compassTicks');
+      let ticksSvg = '';
+      for (let deg = 0; deg < 360; deg += 5) {
+        const major = deg % 45 === 0;
+        const mid = deg % 15 === 0;
+        const r1 = major ? 118 : mid ? 116 : 114;
+        const r2 = major ? 104 : mid ? 107 : 109;
+        const rad = ((deg - 90) * Math.PI) / 180;
+        const x1 = (150 + r1 * Math.cos(rad)).toFixed(1);
+        const y1 = (150 + r1 * Math.sin(rad)).toFixed(1);
+        const x2 = (150 + r2 * Math.cos(rad)).toFixed(1);
+        const y2 = (150 + r2 * Math.sin(rad)).toFixed(1);
+        const stroke = deg === 0 ? '#f43f5e' : major ? 'var(--ring-major)' : 'var(--ring-line)';
+        const width = major ? 2.2 : mid ? 1.4 : 1;
+        ticksSvg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
+      }
+      ticksRoot.innerHTML = ticksSvg;
+
+      // UI 状态
+      let manualTheme = initialTheme === 'light' || initialTheme === 'dark' ? initialTheme : null;
+      let demoMode = initialDemo;
+      let hostAvailable = false;
+      let hostFailCount = 0;
+      let qnhHpa = 1013.25;
+      let displayAzimuth = 0;
+      let targetAzimuth = 0;
+      let smoothLonG = 0;
+      let smoothLatG = 0;
+      let targetLonG = 0;
+      let targetLatG = 0;
+      let smoothPitch = 0;
+      let smoothRoll = 0;
+      let targetPitch = 0;
+      let targetRoll = 0;
+
+      const gTrailPoints = [];
+      const altHistory = [];
+      let altMin = null;
+      let altMax = null;
+      let altGain = 0;
+      let lastAltForGain = null;
+
+      let pollTimer = null;
+      let rafId = null;
+      let toastTimer = null;
+      let demoPhase = 0;
+
+      const els = {
+        compassRing: document.getElementById('compassRingGroup'),
+        headingDeg: document.getElementById('headingDeg'),
+        headingDir: document.getElementById('headingDir'),
+        calBadge: document.getElementById('calBadge'),
+        pitchCar: document.getElementById('pitchCarGroup'),
+        rollCar: document.getElementById('rollCarGroup'),
+        pitchVal: document.getElementById('pitchVal'),
+        gradeVal: document.getElementById('gradeVal'),
+        rollVal: document.getElementById('rollVal'),
+        rollHint: document.getElementById('rollHint'),
+        sourceBadge: document.getElementById('sourceBadge'),
+        sourceText: document.getElementById('sourceText'),
+        drivingState: document.getElementById('drivingState'),
+        roadSurface: document.getElementById('roadSurface'),
+        primaryHeroVal: document.getElementById('primaryHeroVal'),
+        primaryHeroUnit: document.getElementById('primaryHeroUnit'),
+        gTrail: document.getElementById('gTrail'),
+        gDotGroup: document.getElementById('gDotGroup'),
+        lonGVal: document.getElementById('lonGVal'),
+        latGVal: document.getElementById('latGVal'),
+        peakGVal: document.getElementById('peakGVal'),
+        altSrcBadge: document.getElementById('altSrcBadge'),
+        altVal: document.getElementById('altVal'),
+        vSpeedVal: document.getElementById('vSpeedVal'),
+        altAreaPath: document.getElementById('altAreaPath'),
+        altLinePath: document.getElementById('altLinePath'),
+        altMaxVal: document.getElementById('altMaxVal'),
+        altMinVal: document.getElementById('altMinVal'),
+        altGainVal: document.getElementById('altGainVal'),
+        pressureVal: document.getElementById('pressureVal'),
+        pressureTrendBadge: document.getElementById('pressureTrendBadge'),
+        qnhLabel: document.getElementById('qnhLabel'),
+        btnDemo: document.getElementById('btnDemo'),
+        dockNote: document.getElementById('dockNote'),
+        toast: document.getElementById('toast')
+      };
+
+      function showToast(msg) {
+        els.toast.textContent = msg;
+        els.toast.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2200);
+      }
+
+      function applyTheme(t) {
+        document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark';
+      }
+      if (manualTheme) applyTheme(manualTheme);
+
+      function cardinalFromDeg(deg) {
+        const norm = ((deg % 360) + 360) % 360;
+        const names = ['正北', '东北', '正东', '东南', '正南', '西南', '正西', '西北'];
+        return names[Math.floor((norm + 22.5) / 45) % 8];
+      }
+
+      function stateClass(code) {
+        switch (code) {
+          case 'cruising': return 'st-cruising';
+          case 'accelerating': return 'st-accelerating';
+          case 'braking': return 'st-braking';
+          case 'cornering_left':
+          case 'cornering_right': return 'st-cornering';
+          case 'climbing':
+          case 'descending': return 'st-slope';
+          default: return 'st-parked';
+        }
+      }
+
+      function updateAltSparkline(alt) {
+        if (typeof alt !== 'number' || !Number.isFinite(alt)) return;
+        altHistory.push(alt);
+        if (altHistory.length > 60) altHistory.shift();
+        if (altMin === null || alt < altMin) altMin = alt;
+        if (altMax === null || alt > altMax) altMax = alt;
+        if (lastAltForGain !== null && alt - lastAltForGain > 0.6) {
+          altGain += (alt - lastAltForGain);
+          lastAltForGain = alt;
+        } else if (lastAltForGain === null || alt < lastAltForGain - 0.6) {
+          lastAltForGain = alt;
+        }
+
+        els.altMaxVal.textContent = `${Math.round(altMax)} m`;
+        els.altMinVal.textContent = `${Math.round(altMin)} m`;
+        els.altGainVal.textContent = `${Math.round(altGain)} m`;
+
+        if (altHistory.length < 2) return;
+        const minV = Math.min(...altHistory);
+        const maxV = Math.max(...altHistory);
+        const span = Math.max(maxV - minV, 8);
+        const pts = altHistory.map((v, idx) => {
+          const x = (idx / (altHistory.length - 1)) * 320;
+          const y = 86 - ((v - minV) / span) * 68;
+          return [x.toFixed(1), y.toFixed(1)];
+        });
+        const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
+        const areaD = `${lineD} L320 100 L0 100 Z`;
+        els.altLinePath.setAttribute('d', lineD);
+        els.altAreaPath.setAttribute('d', areaD);
+      }
+
+      function renderTelemetry(data, isDemo) {
+        targetAzimuth = data.azimuthDeg || 0;
+        targetPitch = data.pitchDeg || 0;
+        targetRoll = data.rollDeg || 0;
+        targetLonG = data.longitudinalG || 0;
+        targetLatG = data.lateralG || 0;
+
+        els.sourceBadge.className = `badge ${isDemo ? 'demo' : 'live'}`;
+        els.sourceText.textContent = isDemo ? '模拟演示中' : '手机传感实时';
+        els.btnDemo.classList.toggle('active', isDemo);
+
+        els.calBadge.textContent = data.calibrated ? '已水平归零' : '未归零';
+        els.calBadge.className = data.calibrated ? 'badge live' : 'badge';
+
+        // 俯仰与侧倾读数
+        const pSign = data.pitchDeg > 0.05 ? '+' : '';
+        els.pitchVal.textContent = `${pSign}${data.pitchDeg.toFixed(1)}°`;
+        const gradeAbs = Math.abs(data.gradePercent || 0).toFixed(1);
+        els.gradeVal.textContent =
+          data.pitchDeg > 1.2 ? `${gradeAbs}% 上坡` :
+          data.pitchDeg < -1.2 ? `${gradeAbs}% 下坡` : `${gradeAbs}% 水平`;
+
+        const rSign = data.rollDeg > 0.05 ? '+' : '';
+        els.rollVal.textContent = `${rSign}${data.rollDeg.toFixed(1)}°`;
+        els.rollHint.textContent =
+          data.rollDeg > 1.8 ? '向右倾斜' :
+          data.rollDeg < -1.8 ? '向左倾斜' : '居中平稳';
+
+        // 主状态与速度/G值
+        els.drivingState.textContent = data.drivingStateLabel || '停驻待机';
+        els.drivingState.className = `state-pill ${stateClass(data.drivingState)}`;
+        const rms = (data.verticalRmsG || 0).toFixed(2);
+        els.roadSurface.textContent = `${data.roadSurfaceLabel || '路面平稳'} · 垂直抖动 ${rms} G`;
+
+        if (typeof data.gpsSpeedKmh === 'number' && Number.isFinite(data.gpsSpeedKmh)) {
+          els.primaryHeroVal.textContent = Math.round(data.gpsSpeedKmh).toString();
+          els.primaryHeroUnit.textContent = 'GPS 车速 km/h';
+        } else {
+          els.primaryHeroVal.textContent = (data.totalG || 0).toFixed(2);
+          els.primaryHeroUnit.textContent = '综合 G 值';
+        }
+
+        els.lonGVal.textContent = `${(data.longitudinalG || 0) >= 0 ? '+' : ''}${(data.longitudinalG || 0).toFixed(2)} G`;
+        els.latGVal.textContent = `${(data.lateralG || 0) >= 0 ? '+' : ''}${(data.lateralG || 0).toFixed(2)} G`;
+        els.peakGVal.textContent = `${(data.peakG || 0).toFixed(2)} G`;
+
+        // 海拔与气压
+        if (typeof data.altitudeMeters === 'number' && Number.isFinite(data.altitudeMeters)) {
+          els.altVal.textContent = Math.round(data.altitudeMeters).toString();
+          updateAltSparkline(data.altitudeMeters);
+        } else {
+          els.altVal.textContent = '--';
+        }
+        els.altSrcBadge.textContent =
+          data.altitudeSource === 'gps' ? 'GPS 海拔' :
+          data.altitudeSource === 'barometer' ? '气压推算' : '无气压计';
+        const vs = data.verticalSpeedMpm || 0;
+        els.vSpeedVal.textContent = `${vs >= 0 ? '+' : ''}${Math.round(vs)} m/min`;
+
+        if (typeof data.pressureHpa === 'number' && Number.isFinite(data.pressureHpa)) {
+          els.pressureVal.textContent = data.pressureHpa.toFixed(1);
+        } else {
+          els.pressureVal.textContent = '--';
+        }
+        els.pressureTrendBadge.textContent = data.pressureTrendLabel || '气压稳定';
+        if (typeof data.seaLevelPressureHpa === 'number') {
+          qnhHpa = data.seaLevelPressureHpa;
+        }
+        els.qnhLabel.textContent = `基准气压 ${qnhHpa.toFixed(1)} hPa`;
+      }
+
+      // 物理真实的山路驾驶演示模拟器（用于桌面验证或驻车体验）
+      let demoPeakG = 0.34;
+      function generateDemoSnapshot() {
+        demoPhase += 0.14;
+        const az = ((42 + demoPhase * 9 + Math.sin(demoPhase * 0.45) * 34) % 360 + 360) % 360;
+        const lon = Math.sin(demoPhase * 0.72) * 0.26;
+        const lat = Math.cos(demoPhase * 0.54) * 0.28;
+        const total = Math.hypot(lon, lat);
+        if (total > demoPeakG) demoPeakG = total;
+        const pitch = Math.sin(demoPhase * 0.31) * 4.8 + 1.4;
+        const roll = -lat * 9.5;
+        const alt = 542 + Math.sin(demoPhase * 0.22) * 28 + demoPhase * 1.1;
+        const pressure = qnhHpa * Math.pow(1 - alt / 44330, 5.255);
+        const speed = Math.max(0, 68 + Math.sin(demoPhase * 0.72) * 24);
+        const vRms = 0.03 + Math.abs(Math.sin(demoPhase * 1.3)) * 0.045;
+
+        let stCode = 'cruising', stLabel = '平稳巡航';
+        if (lon <= -0.15) { stCode = 'braking'; stLabel = '制动减速'; }
+        else if (lon >= 0.15) { stCode = 'accelerating'; stLabel = '加速推进'; }
+        else if (lat >= 0.16) { stCode = 'cornering_left'; stLabel = '左转过弯'; }
+        else if (lat <= -0.16) { stCode = 'cornering_right'; stLabel = '右转过弯'; }
+        else if (pitch >= 3.5) { stCode = 'climbing'; stLabel = '上坡攀升'; }
+        else if (pitch <= -3.5) { stCode = 'descending'; stLabel = '下坡滑行'; }
+
+        return {
+          azimuthDeg: az,
+          cardinal: cardinalFromDeg(az),
+          pressureHpa: pressure,
+          seaLevelPressureHpa: qnhHpa,
+          pressureTrend: 'steady',
+          pressureTrendLabel: '气压稳定',
+          altitudeMeters: alt,
+          altitudeSource: 'barometer',
+          verticalSpeedMpm: Math.cos(demoPhase * 0.22) * 18 + 6,
+          pitchDeg: pitch,
+          rollDeg: roll,
+          gradePercent: Math.tan((pitch * Math.PI) / 180) * 100,
+          longitudinalG: lon,
+          lateralG: lat,
+          totalG: total,
+          peakG: demoPeakG,
+          verticalRmsG: vRms,
+          roadSurface: vRms > 0.06 ? 'moderate' : 'smooth',
+          roadSurfaceLabel: vRms > 0.06 ? '轻微起伏' : '路面平稳',
+          drivingState: stCode,
+          drivingStateLabel: stLabel,
+          gpsSpeedKmh: speed,
+          calibrated: true
+        };
+      }
+
+      // 60fps 丝滑动画插值循环（仅写 transform，零布局抖动）
+      function animateLoop() {
+        if (document.hidden) {
+          rafId = null;
+          return;
+        }
+        // 最短弧航向插值，359° <-> 1° 绝不倒转
+        let dAz = (targetAzimuth - displayAzimuth) % 360;
+        if (dAz > 180) dAz -= 360;
+        if (dAz < -180) dAz += 360;
+        displayAzimuth = ((displayAzimuth + dAz * 0.16) % 360 + 360) % 360;
+
+        els.compassRing.style.transform = `rotate(${(-displayAzimuth).toFixed(2)}deg)`;
+        els.headingDeg.textContent = `${String(Math.round(displayAzimuth) % 360).padStart(3, '0')}°`;
+        els.headingDir.textContent = cardinalFromDeg(displayAzimuth);
+
+        smoothPitch += (targetPitch - smoothPitch) * 0.16;
+        smoothRoll += (targetRoll - smoothRoll) * 0.16;
+        els.pitchCar.style.transform = `rotate(${(-Math.max(-25, Math.min(25, smoothPitch))).toFixed(2)}deg)`;
+        els.rollCar.style.transform = `rotate(${Math.max(-25, Math.min(25, smoothRoll)).toFixed(2)}deg)`;
+
+        smoothLonG += (targetLonG - smoothLonG) * 0.22;
+        smoothLatG += (targetLatG - smoothLatG) * 0.22;
+        // 1.0G = 104px 半径
+        const gx = Math.max(-104, Math.min(104, smoothLatG * 104));
+        const gy = Math.max(-104, Math.min(104, -smoothLonG * 104));
+        const px = 140 + gx;
+        const py = 140 + gy;
+        els.gDotGroup.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+
+        gTrailPoints.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+        if (gTrailPoints.length > 18) gTrailPoints.shift();
+        els.gTrail.setAttribute('points', gTrailPoints.join(' '));
+
+        rafId = requestAnimationFrame(animateLoop);
+      }
+
+      async function syncThemeFromHost() {
+        if (manualTheme) return;
+        try {
+          const res = await hostFetch('/api/config');
+          if (res.ok) {
+            const cfg = await res.json();
+            applyTheme(cfg.theme === 'light' ? 'light' : 'dark');
+          }
+        } catch {}
+      }
+
+      async function pollOnce() {
+        if (document.hidden) return;
+        if (demoMode) {
+          renderTelemetry(generateDemoSnapshot(), true);
+          return;
+        }
+        try {
+          const res = await hostFetch('/api/telemetry');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const snap = await res.json();
+          hostAvailable = true;
+          hostFailCount = 0;
+          renderTelemetry(snap, false);
+        } catch {
+          hostFailCount += 1;
+          // 本地浏览器独立打开或旧版宿主尚未提供 /api/telemetry 时，自动切演示模式避免空白
+          if (!hostAvailable && hostFailCount >= 2) {
+            demoMode = true;
+            els.dockNote.textContent = '未检测到新版手机传感接口，已切入演示模式（升级 JY Cast v2.4.2+ 自动直连实车）';
+            renderTelemetry(generateDemoSnapshot(), true);
+          }
+        }
+      }
+
+      async function adjustQnh(nextHpa) {
+        qnhHpa = Math.max(850, Math.min(1100, nextHpa));
+        els.qnhLabel.textContent = `基准气压 ${qnhHpa.toFixed(1)} hPa`;
+        if (!demoMode && hostAvailable) {
+          try {
+            const res = await hostFetch('/api/telemetry/calibrate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ seaLevelPressureHpa: qnhHpa })
+            });
+            if (res.ok) renderTelemetry(await res.json(), false);
+          } catch {}
+        }
+        showToast(`基准气压已设为 ${qnhHpa.toFixed(1)} hPa`);
+      }
+
+      // 绑定交互事件
+      document.getElementById('btnCalibrate').addEventListener('click', async () => {
+        if (demoMode || !hostAvailable) {
+          showToast('已完成当前水平姿态归零');
+          return;
+        }
+        try {
+          const res = await hostFetch('/api/telemetry/calibrate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ seaLevelPressureHpa: qnhHpa })
+          });
+          if (res.ok) {
+            renderTelemetry(await res.json(), false);
+            showToast('已完成水平姿态归零');
+          }
+        } catch {
+          showToast('归零失败，请确认手机连接正常');
+        }
+      });
+
+      document.getElementById('btnResetPeaks').addEventListener('click', async () => {
+        altHistory.length = 0;
+        altMin = null;
+        altMax = null;
+        altGain = 0;
+        lastAltForGain = null;
+        demoPeakG = 0;
+        gTrailPoints.length = 0;
+        if (!demoMode && hostAvailable) {
+          try {
+            const res = await hostFetch('/api/telemetry/reset-peaks', { method: 'POST' });
+            if (res.ok) renderTelemetry(await res.json(), false);
+          } catch {}
+        }
+        showToast('已重置 G 值峰值与海拔记录');
+      });
+
+      els.btnDemo.addEventListener('click', () => {
+        demoMode = !demoMode;
+        hostFailCount = 0;
+        if (!demoMode) {
+          els.dockNote.textContent = '将手机稳固放于中控台或支架，点「水平归零」即可校准姿态';
+          showToast('已切换为手机实时传感');
+        } else {
+          showToast('已开启实车模拟演示');
+        }
+        pollOnce();
+      });
+
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+        manualTheme = next;
+        applyTheme(next);
+      });
+
+      document.getElementById('qnhMinus').addEventListener('click', () => adjustQnh(qnhHpa - 0.5));
+      document.getElementById('qnhPlus').addEventListener('click', () => adjustQnh(qnhHpa + 0.5));
+      document.getElementById('qnhReset').addEventListener('click', () => adjustQnh(1013.25));
+
+      function start() {
+        syncThemeFromHost();
+        pollOnce();
+        if (!pollTimer) pollTimer = setInterval(pollOnce, 160);
+        if (!rafId) rafId = requestAnimationFrame(animateLoop);
+      }
+
+      function stop() {
+        if (pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) stop();
+        else start();
+      });
+
+      start();
+    })();
+  </script>
+</body>
+</html>

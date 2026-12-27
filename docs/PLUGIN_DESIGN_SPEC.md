@@ -155,6 +155,8 @@ async function hostFetch(path, options = {}) {
 | 宿主信息 | `GET /api/info` | 获取版本号、主机机型、当前投屏/副屏/互联状态、自定义站点状态 |
 | 座舱配置 | `GET /api/config` | 读取当前主题（`theme`：`dark`/`light`/`frosted`/`amoled`）、名称与组件列表 |
 | 正在播放 | `GET /api/now-playing` | 获取手机当前播放曲目、歌手、播放状态（适合做歌词/氛围灯/黑胶唱片插件） |
+| 手机传感遥测 | `GET /api/telemetry` | 按需读取手机实时传感推算数据：指南针、气压计（`hPa`）、海拔、坡度/侧倾、纵横向 G 值、路面抖动、车辆状态与可选 GPS 车速（8 秒无请求自动休眠省电，v2.4.2+） |
+| 姿态与气压校准 | `POST /api/telemetry/calibrate` / `reset-peaks` | 水平归零校准车身俯仰/侧倾、自定义海平面基准气压（`seaLevelPressureHpa`）或已知海拔反推 QNH，以及重置 G 值峰值 |
 | 媒体控制 | `POST /api/media-control` | 播放/暂停、上一首、下一首、音量调节 |
 | 本地媒体库 | `GET /api/media/roots` / `list` / `stream` | 读取用户授权的本地视频/无损音乐目录并进行 HTTP 206 Range 流式播放 |
 | 一键导航 | `POST /api/apps/navigate` | 联动手机端地图 App 发起目的地导航（需手机端支持） |
@@ -378,6 +380,7 @@ JY Cast 坚持 **100% 本地局域网、零数据外传** 原则，社区共创�
 - `examples/jiyue-christmas-plugin/`
 - `examples/jiyue-newyear-2027-plugin/`
 - `examples/jiyue-cny-2027-plugin/`
+- `examples/jiyue-telemetry-plugin/`（手机传感实时车辆态势仪：指南针 / 海拔 / 气压 / G 值）
 
 ### 提交前自检清单
 - [ ] **目录规范**：`manifest.json` 与 `index.html` 位于 ZIP 根层级，无多余外层目录、无 `../` 路径穿越、总解压体积 ≤ 50MB。

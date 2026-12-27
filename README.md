@@ -158,7 +158,7 @@ gradle testDebugUnitTest assembleDebug --no-daemon
 
 - **设计规范与协议**：阅读 **[插件与扩展设计规范 (docs/PLUGIN_DESIGN_SPEC.md)](docs/PLUGIN_DESIGN_SPEC.md)**，涵盖 `.jyplugin.json` / `.html` / `.zip` 三种形态、`manifest.json` 字段、同源宿主 API、双视口（`2032×960` / `1564×666`）安全区与 60fps 触控红线。
 - **开箱即用脚手架**：直接复制 **[examples/plugin-starter/](examples/plugin-starter/)**，内置深浅双主题、PIN 码透传、媒体联动与一键打 ZIP 包脚本（`./pack.sh`）。
-- **官方标杆示例**：[圣诞奇境](examples/jiyue-christmas-plugin/) · [元旦星河](examples/jiyue-newyear-2027-plugin/) · [羊年新春](examples/jiyue-cny-2027-plugin/)。
+- **官方标杆示例**：[极越态势仪（指南针/海拔/气压/G值）](examples/jiyue-telemetry-plugin/) · [圣诞奇境](examples/jiyue-christmas-plugin/) · [元旦星河](examples/jiyue-newyear-2027-plugin/) · [羊年新春](examples/jiyue-cny-2027-plugin/)。
 
 ---
 

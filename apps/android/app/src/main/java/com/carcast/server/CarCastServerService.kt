@@ -55,6 +55,7 @@ import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
 import com.carcast.shizuku.VirtualDisplayPowerPolicy
+import com.carcast.telemetry.PhoneTelemetryEngine
 import com.carcast.util.LogBook
 import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
@@ -109,6 +110,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -243,6 +245,7 @@ class CarCastServerService : Service() {
     private lateinit var mdnsResponder: MdnsResponder
     private lateinit var keepAliveManager: BackgroundKeepAliveManager
     private lateinit var carLinkController: CarLinkController
+    private lateinit var telemetryEngine: PhoneTelemetryEngine
 
     @Volatile
     private var dataSyncTimedOut = false
@@ -416,6 +419,7 @@ class CarCastServerService : Service() {
         configStore = ConfigStore(applicationContext)
         mdnsResponder = MdnsResponder(applicationContext)
         keepAliveManager = BackgroundKeepAliveManager(applicationContext)
+        telemetryEngine = PhoneTelemetryEngine(applicationContext)
         _localIps.value = NetworkUtils.localIPv4Addresses()
         val initRoute = normalizeAudioRoute(configStore.load().castAudioRoute)
         preferredAudioRoute = initRoute
@@ -940,6 +944,9 @@ class CarCastServerService : Service() {
         if (::carLinkController.isInitialized) {
             carLinkController.stop()
         }
+        if (::telemetryEngine.isInitialized) {
+            telemetryEngine.stop()
+        }
         stopCastingInternal()
         stopHttpServer()
         if (::keepAliveManager.isInitialized) {
@@ -1016,6 +1023,31 @@ class CarCastServerService : Service() {
                 get("/api/info") {
                     if (!ensureAuthorized(call)) return@get
                     call.respondText(json.encodeToString(buildHostInfo()), ContentType.Application.Json)
+                }
+
+                get("/api/telemetry") {
+                    if (!ensureAuthorized(call)) return@get
+                    val snap = telemetryEngine.getSnapshot()
+                    call.respondText(json.encodeToString(snap), ContentType.Application.Json)
+                }
+
+                post("/api/telemetry/calibrate") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val seaLevelHpa = obj?.get("seaLevelPressureHpa")?.jsonPrimitive?.floatOrNull
+                    val knownAlt = obj?.get("knownAltitudeMeters")?.jsonPrimitive?.floatOrNull
+                    val snap = telemetryEngine.calibrateLevel(
+                        seaLevelHpaOverride = seaLevelHpa,
+                        knownAltitudeMeters = knownAlt
+                    )
+                    call.respondText(json.encodeToString(snap), ContentType.Application.Json)
+                }
+
+                post("/api/telemetry/reset-peaks") {
+                    if (!ensureAuthorized(call)) return@post
+                    val snap = telemetryEngine.resetPeaks()
+                    call.respondText(json.encodeToString(snap), ContentType.Application.Json)
                 }
 
                 get("/api/config") {

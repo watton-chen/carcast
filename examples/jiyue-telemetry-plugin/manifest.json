@@ -1,0 +1,17 @@
+{
+  "id": "jiyue-telemetry",
+  "name": "极越态势仪",
+  "subtitle": "手机传感推算车辆姿态 · 指南针 · 海拔 · 气压 · G值",
+  "entry": "index.html",
+  "openMode": "embed",
+  "color": "#19d3a2",
+  "icon": "compass",
+  "version": "1.0.0",
+  "author": "watton-chen",
+  "license": "MIT",
+  "category": "drive-utility",
+  "tags": ["指南针", "海拔", "气压计", "G值", "车身姿态", "离线"],
+  "minHostVersion": "2.4.2",
+  "supportsLightMode": true,
+  "offlineReady": true
+}
