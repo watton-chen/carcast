@@ -4,10 +4,11 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
-OUT_ZIP="jiyue-telemetry.zip"
-rm -f "$OUT_ZIP"
+OUT_ZIP="jiyue-telemetry-pro.zip"
+rm -f "$OUT_ZIP" jiyue-telemetry.zip
 
-zip -r -9 "$OUT_ZIP" manifest.json index.html
+zip -r -9 "$OUT_ZIP" manifest.json index.html assets/ \
+  -x "*.DS_Store" "*/.DS_Store" "__MACOSX/*"
 
 python3 - "$OUT_ZIP" <<'PY'
 import sys, zipfile

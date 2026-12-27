@@ -1035,11 +1035,28 @@ class CarCastServerService : Service() {
                     if (!ensureAuthorized(call)) return@post
                     val body = runCatching { call.receiveText() }.getOrDefault("")
                     val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val mountMode = obj?.get("mountMode")?.jsonPrimitive?.content
                     val seaLevelHpa = obj?.get("seaLevelPressureHpa")?.jsonPrimitive?.floatOrNull
                     val knownAlt = obj?.get("knownAltitudeMeters")?.jsonPrimitive?.floatOrNull
+                    val syncQnhFromGps = obj?.get("syncQnhFromGps")?.jsonPrimitive?.booleanOrNull ?: false
                     val snap = telemetryEngine.calibrateLevel(
+                        mountModeCode = mountMode,
                         seaLevelHpaOverride = seaLevelHpa,
-                        knownAltitudeMeters = knownAlt
+                        knownAltitudeMeters = knownAlt,
+                        syncQnhFromGps = syncQnhFromGps
+                    )
+                    call.respondText(json.encodeToString(snap), ContentType.Application.Json)
+                }
+
+                post("/api/telemetry/options") {
+                    if (!ensureAuthorized(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val nvhEnabled = obj?.get("nvhEnabled")?.jsonPrimitive?.booleanOrNull
+                    val armLaunch = obj?.get("armLaunch")?.jsonPrimitive?.booleanOrNull ?: false
+                    val snap = telemetryEngine.updateOptions(
+                        nvhEnabled = nvhEnabled,
+                        armLaunch = armLaunch
                     )
                     call.respondText(json.encodeToString(snap), ContentType.Application.Json)
                 }

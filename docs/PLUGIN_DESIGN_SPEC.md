@@ -155,8 +155,8 @@ async function hostFetch(path, options = {}) {
 | 宿主信息 | `GET /api/info` | 获取版本号、主机机型、当前投屏/副屏/互联状态、自定义站点状态 |
 | 座舱配置 | `GET /api/config` | 读取当前主题（`theme`：`dark`/`light`/`frosted`/`amoled`）、名称与组件列表 |
 | 正在播放 | `GET /api/now-playing` | 获取手机当前播放曲目、歌手、播放状态（适合做歌词/氛围灯/黑胶唱片插件） |
-| 手机传感遥测 | `GET /api/telemetry` | 按需读取手机实时传感推算数据：指南针、气压计（`hPa`）、海拔、坡度/侧倾、纵横向 G 值、路面抖动、车辆状态与可选 GPS 车速（8 秒无请求自动休眠省电，v2.4.2+） |
-| 姿态与气压校准 | `POST /api/telemetry/calibrate` / `reset-peaks` | 水平归零校准车身俯仰/侧倾、自定义海平面基准气压（`seaLevelPressureHpa`）或已知海拔反推 QNH，以及重置 G 值峰值 |
+| 手机传感遥测 | `GET /api/telemetry` | 按需读取手机全传感实时态势：指南针与磁场强度（`µT`）、陀螺仪偏航率（`°/s`）与转弯半径、气压计（`hPa`）与隧道压差、海拔与爬升、3D 姿态坡度/侧倾、4 向峰值 G 包络、Jerk 平顺分、Z 轴悬架波形与颠簸计数、环境光（`Lux`）隧道识别、舱温（`°C`）、0–60/0–100 弹射计时及可选 GPS / 按需 NVH 分贝（8 秒无请求自动休眠，v2.5.0+） |
+| 姿态与传感配置 | `POST /api/telemetry/calibrate` / `options` / `reset-peaks` | 3D 摆放姿态（`flat`/`portrait`/`landscape`）水平归零、GPS 自动校准 QNH 气压、按需开关 NVH 分贝与弹射待命（`armLaunch`）、重置峰值记录 |
 | 媒体控制 | `POST /api/media-control` | 播放/暂停、上一首、下一首、音量调节 |
 | 本地媒体库 | `GET /api/media/roots` / `list` / `stream` | 读取用户授权的本地视频/无损音乐目录并进行 HTTP 206 Range 流式播放 |
 | 一键导航 | `POST /api/apps/navigate` | 联动手机端地图 App 发起目的地导航（需手机端支持） |

@@ -3,6 +3,8 @@ package com.carcast.telemetry
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -11,6 +13,10 @@ import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -19,6 +25,7 @@ import com.carcast.util.LogBook
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.log10
 import kotlin.math.sqrt
 
 @Serializable
@@ -26,36 +33,75 @@ data class TelemetrySnapshot(
     val timestampMs: Long,
     val active: Boolean,
     val source: String = "phone_sensors",
-    // 指南针
+    // 安装姿态
+    val mountMode: String = "flat",
+    val mountModeLabel: String = "中控平放",
+    // 指南针与地磁健康度
     val hasCompass: Boolean = false,
     val azimuthDeg: Float = 0f,
     val cardinal: String = "正北",
+    val headingSource: String = "magnetic", // "magnetic" | "gps_fused"
+    val magneticFieldUt: Float? = null,
+    val magneticHealth: String = "normal",
+    val magneticHealthLabel: String = "磁场正常",
     // 气压计与海拔
     val hasBarometer: Boolean = false,
     val pressureHpa: Float? = null,
     val seaLevelPressureHpa: Float = VehicleTelemetryMath.STANDARD_SEA_LEVEL_HPA,
     val pressureTrend: String = "steady",
     val pressureTrendLabel: String = "气压稳定",
+    val pressurePulseHpa: Float = 0f,
     val altitudeMeters: Float? = null,
     val altitudeSource: String = "none", // "barometer" | "gps" | "none"
     val verticalSpeedMpm: Float = 0f,
-    // 车辆姿态（相对水平归零）
+    // 车辆姿态 + 陀螺仪偏航
     val hasAttitude: Boolean = false,
     val pitchDeg: Float = 0f,
     val rollDeg: Float = 0f,
     val gradePercent: Float = 0f,
-    // 实时 G 值与路面状态
+    val hasGyro: Boolean = false,
+    val yawRateDegPerSec: Float = 0f,
+    val turnRadiusMeters: Float? = null,
+    // 实时 G 值、4 向包络、平顺度与悬架波形
     val hasMotion: Boolean = false,
     val longitudinalG: Float = 0f,
     val lateralG: Float = 0f,
     val totalG: Float = 0f,
     val peakG: Float = 0f,
+    val peakAccelG: Float = 0f,
+    val peakBrakeG: Float = 0f,
+    val peakLeftG: Float = 0f,
+    val peakRightG: Float = 0f,
+    val jerkMps3: Float = 0f,
+    val smoothnessScore: Int = 100,
     val verticalRmsG: Float = 0f,
+    val bumpCount: Int = 0,
+    val suspensionWave: List<Float> = emptyList(),
     val roadSurface: String = "smooth",
     val roadSurfaceLabel: String = "路面平稳",
+    // 环境光与隧道场景
+    val hasLight: Boolean = false,
+    val ambientLux: Float? = null,
+    val lightingScene: String = "indoor",
+    val lightingSceneLabel: String = "柔和光线",
+    val inTunnel: Boolean = false,
+    // 舱内热环境（手机电池温度）
+    val deviceTempC: Float? = null,
+    val deviceCharging: Boolean = false,
+    // 可选车厢 NVH 噪音分贝（默认关闭，仅按需算 RMS）
+    val nvhEnabled: Boolean = false,
+    val cabinNoiseDb: Float? = null,
     // 推算车辆实时状态
     val drivingState: String = "parked",
     val drivingStateLabel: String = "停驻待机",
+    // BOOST 弹射起步计时
+    val launchPhase: String = "idle",
+    val launchPhaseLabel: String = "行驶中",
+    val launchElapsedSec: Float = 0f,
+    val launch0To60Sec: Float? = null,
+    val launch0To100Sec: Float? = null,
+    val best0To60Sec: Float? = null,
+    val best0To100Sec: Float? = null,
     // 可选 GPS（需定位权限，未授权时自动为 null）
     val hasGps: Boolean = false,
     val gpsSpeedKmh: Float? = null,
@@ -66,10 +112,10 @@ data class TelemetrySnapshot(
 )
 
 /**
- * 手机端按需传感器遥测引擎：
- * - 零后台常驻耗电：仅在收到车机插件 `/api/telemetry` 请求时启动，连续 8 秒无请求自动注销全部传感器。
- * - 免危险权限即用：指南针、气压计、海拔、坡度、侧倾、纵横向 G 值与路面颠簸度 100% 无需弹窗权限。
- * - 定位增强：若用户授予了定位权限，自动叠加真实 GPS 车速与 GPS 海拔校验。
+ * 手机端全传感器按需遥测引擎（v2.5.0）：
+ * - 零后台常驻耗电：仅在收到 `/api/telemetry` 轮询时启动，连续 8 秒无请求自动注销所有传感器、GPS 与 NVH 采集；
+ * - 深度传感器融合：9 轴旋转矢量 + 陀螺仪偏航 + 线性加速度（4 向包络 / Jerk / 悬架波形 / 颠簸计数）
+ *   + 磁力计干扰告警 + 气压计与隧道压差 + 环境光隧道感知 + 电池温度 + 可选 GPS & 按需 NVH 声压分贝。
  */
 class PhoneTelemetryEngine(context: Context) : SensorEventListener {
 
@@ -89,34 +135,66 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
     private var hasBarometer = false
     private var hasAttitude = false
     private var hasMotion = false
+    private var hasGyro = false
+    private var hasLight = false
     private var hasGpsPermission = false
 
     private var azimuthInit = false
     private var azimuthDeg = 0f
     private var rawPitchDeg = 0f
     private var rawRollDeg = 0f
+    private var yawRateDegPerSec = 0f
     private var gravityVec = floatArrayOf(0f, 0f, 9.80665f)
     private var magVec = FloatArray(3)
+    private var magneticFieldUt: Float? = null
     private var hasGravity = false
     private var hasMag = false
     private var hasRotationVector = false
 
     private var pressureHpa: Float? = null
     private var baselinePressureHpa: Float? = null
+    private var shortTermPressureHpa: Float? = null
+    private var pressurePulseHpa: Float = 0f
     private var lastAltitudeSampleMeters: Float? = null
     private var lastAltitudeSampleMs: Long = 0L
     private var verticalSpeedMpm: Float = 0f
 
+    private var ambientLux: Float? = null
+
     private var lonG = 0f
     private var latG = 0f
+    private var prevLonG = 0f
+    private var prevLatG = 0f
+    private var lastMotionElapsedMs = 0L
+    private var jerkEma = 0f
     private var peakG = 0f
+    private var peakAccelG = 0f
+    private var peakBrakeG = 0f
+    private var peakLeftG = 0f
+    private var peakRightG = 0f
     private var verticalVarianceEma = 0f
+    private var bumpCount = 0
+    private var lastBumpElapsedMs = 0L
+    private val suspensionRing = ArrayDeque<Float>(WAVE_CAPACITY)
+
+    private val launchTimer = VehicleTelemetryMath.LaunchTimerStateMachine()
 
     private var gpsSpeedKmh: Float? = null
     private var gpsAltitudeMeters: Float? = null
     private var gpsBearingDeg: Float? = null
     private var gpsAccuracyMeters: Float? = null
     private var gpsUpdatedElapsedMs = 0L
+
+    private var cachedTempC: Float? = null
+    private var cachedCharging = false
+    private var lastBatteryReadElapsedMs = 0L
+
+    @Volatile
+    private var nvhRequested = false
+    @Volatile
+    private var nvhThread: Thread? = null
+    @Volatile
+    private var cabinNoiseDb: Float? = null
 
     private var calibration = VehicleTelemetryMath.Calibration()
     private var calibratedByUser = false
@@ -148,17 +226,36 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
         touchAndEnsureStarted()
         val now = System.currentTimeMillis()
         val nowElapsed = SystemClock.elapsedRealtime()
+        maybeRefreshBatteryThermal(nowElapsed)
+
         synchronized(lock) {
             val pitch = rawPitchDeg - calibration.pitchZeroDeg
             val roll = rawRollDeg - calibration.rollZeroDeg
             val grade = VehicleTelemetryMath.pitchDegToGradePercent(pitch)
             val totalG = hypot(lonG.toDouble(), latG.toDouble()).toFloat()
             if (totalG > peakG) peakG = totalG
+            if (lonG > peakAccelG) peakAccelG = lonG
+            if (-lonG > peakBrakeG) peakBrakeG = -lonG
+            if (latG > peakLeftG) peakLeftG = latG
+            if (-latG > peakRightG) peakRightG = -latG
+
             val verticalRms = sqrt(verticalVarianceEma.coerceAtLeast(0f))
+            val smoothScore = VehicleTelemetryMath.computeSmoothnessScore(jerkEma, verticalRms)
 
             val gpsFresh = gpsUpdatedElapsedMs > 0L && (nowElapsed - gpsUpdatedElapsedMs) < 12_000L
             val effectiveSpeed = if (gpsFresh) gpsSpeedKmh else null
             val effectiveGpsAlt = if (gpsFresh) gpsAltitudeMeters else null
+            val effectiveGpsBearing = if (gpsFresh) gpsBearingDeg else null
+
+            // 高速行车（>15 km/h）时自动采用 GPS 真北航向融合，抵消车内无线充/电机磁干扰
+            val (effectiveHeading, headingSrc) = if (effectiveSpeed != null && effectiveSpeed >= 15f && effectiveGpsBearing != null) {
+                effectiveGpsBearing to "gps_fused"
+            } else {
+                azimuthDeg to "magnetic"
+            }
+
+            val magUt = magneticFieldUt
+            val magHealth = if (magUt != null) VehicleTelemetryMath.inferMagneticHealth(magUt) else VehicleTelemetryMath.MagneticHealth.NORMAL
 
             val baro = pressureHpa
             val (altMeters, altSource) = when {
@@ -184,6 +281,11 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
 
             val pDelta = if (baro != null && baselinePressureHpa != null) baro - baselinePressureHpa!! else 0f
             val pTrend = VehicleTelemetryMath.inferPressureTrend(pDelta)
+            val lightScene = VehicleTelemetryMath.inferLightingScene(ambientLux, pressurePulseHpa)
+            val inTunnel = lightScene == VehicleTelemetryMath.LightingScene.TUNNEL
+
+            val turnRadius = VehicleTelemetryMath.yawRateToTurnRadiusMeters(effectiveSpeed, yawRateDegPerSec)
+            val launchSnap = launchTimer.update(now, lonG, effectiveSpeed)
 
             val drivingState = VehicleTelemetryMath.inferDrivingState(
                 VehicleTelemetryMath.RawMotionSample(
@@ -191,7 +293,8 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                     lateralG = latG,
                     verticalRmsG = verticalRms,
                     pitchDeg = pitch,
-                    speedKmh = effectiveSpeed
+                    speedKmh = effectiveSpeed,
+                    inTunnel = inTunnel
                 )
             )
             val road = VehicleTelemetryMath.inferRoadSurface(verticalRms)
@@ -199,14 +302,21 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
             return TelemetrySnapshot(
                 timestampMs = now,
                 active = running,
-                hasCompass = hasCompass,
-                azimuthDeg = VehicleTelemetryMath.round1(azimuthDeg),
-                cardinal = VehicleTelemetryMath.cardinalDirection(azimuthDeg),
+                mountMode = calibration.mountMode.code,
+                mountModeLabel = calibration.mountMode.label,
+                hasCompass = hasCompass || effectiveGpsBearing != null,
+                azimuthDeg = VehicleTelemetryMath.round1(effectiveHeading),
+                cardinal = VehicleTelemetryMath.cardinalDirection(effectiveHeading),
+                headingSource = headingSrc,
+                magneticFieldUt = magUt?.let { VehicleTelemetryMath.round1(it) },
+                magneticHealth = magHealth.code,
+                magneticHealthLabel = magHealth.label,
                 hasBarometer = hasBarometer && baro != null,
                 pressureHpa = baro?.let { VehicleTelemetryMath.round2(it) },
                 seaLevelPressureHpa = VehicleTelemetryMath.round2(calibration.seaLevelPressureHpa),
                 pressureTrend = pTrend.code,
                 pressureTrendLabel = pTrend.label,
+                pressurePulseHpa = VehicleTelemetryMath.round2(pressurePulseHpa),
                 altitudeMeters = altMeters?.let { VehicleTelemetryMath.round1(it) },
                 altitudeSource = altSource,
                 verticalSpeedMpm = VehicleTelemetryMath.round1(verticalSpeedMpm),
@@ -214,42 +324,94 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                 pitchDeg = VehicleTelemetryMath.round1(pitch),
                 rollDeg = VehicleTelemetryMath.round1(roll),
                 gradePercent = VehicleTelemetryMath.round1(grade),
+                hasGyro = hasGyro,
+                yawRateDegPerSec = VehicleTelemetryMath.round1(yawRateDegPerSec),
+                turnRadiusMeters = turnRadius?.let { VehicleTelemetryMath.round1(it) },
                 hasMotion = hasMotion,
                 longitudinalG = VehicleTelemetryMath.round2(lonG),
                 lateralG = VehicleTelemetryMath.round2(latG),
                 totalG = VehicleTelemetryMath.round2(totalG),
                 peakG = VehicleTelemetryMath.round2(peakG),
+                peakAccelG = VehicleTelemetryMath.round2(peakAccelG),
+                peakBrakeG = VehicleTelemetryMath.round2(peakBrakeG),
+                peakLeftG = VehicleTelemetryMath.round2(peakLeftG),
+                peakRightG = VehicleTelemetryMath.round2(peakRightG),
+                jerkMps3 = VehicleTelemetryMath.round2(jerkEma),
+                smoothnessScore = smoothScore,
                 verticalRmsG = VehicleTelemetryMath.round2(verticalRms),
+                bumpCount = bumpCount,
+                suspensionWave = suspensionRing.toList(),
                 roadSurface = road.code,
                 roadSurfaceLabel = road.label,
+                hasLight = hasLight && ambientLux != null,
+                ambientLux = ambientLux?.let { VehicleTelemetryMath.round1(it) },
+                lightingScene = lightScene.code,
+                lightingSceneLabel = lightScene.label,
+                inTunnel = inTunnel,
+                deviceTempC = cachedTempC?.let { VehicleTelemetryMath.round1(it) },
+                deviceCharging = cachedCharging,
+                nvhEnabled = nvhRequested && nvhThread != null,
+                cabinNoiseDb = if (nvhRequested) cabinNoiseDb?.let { VehicleTelemetryMath.round1(it) } else null,
                 drivingState = drivingState.code,
                 drivingStateLabel = drivingState.label,
+                launchPhase = launchSnap.phase.code,
+                launchPhaseLabel = launchSnap.phase.label,
+                launchElapsedSec = launchSnap.elapsedSec,
+                launch0To60Sec = launchSnap.split0To60Sec,
+                launch0To100Sec = launchSnap.split0To100Sec,
+                best0To60Sec = launchSnap.best0To60Sec,
+                best0To100Sec = launchSnap.best0To100Sec,
                 hasGps = hasGpsPermission && gpsFresh,
                 gpsSpeedKmh = effectiveSpeed?.let { VehicleTelemetryMath.round1(it) },
                 gpsAltitudeMeters = effectiveGpsAlt?.let { VehicleTelemetryMath.round1(it) },
-                gpsBearingDeg = if (gpsFresh) gpsBearingDeg?.let { VehicleTelemetryMath.round1(it) } else null,
+                gpsBearingDeg = effectiveGpsBearing?.let { VehicleTelemetryMath.round1(it) },
                 gpsAccuracyMeters = if (gpsFresh) gpsAccuracyMeters?.let { VehicleTelemetryMath.round1(it) } else null,
                 calibrated = calibratedByUser
             )
         }
     }
 
-    fun calibrateLevel(seaLevelHpaOverride: Float? = null, knownAltitudeMeters: Float? = null): TelemetrySnapshot {
+    fun calibrateLevel(
+        mountModeCode: String? = null,
+        seaLevelHpaOverride: Float? = null,
+        knownAltitudeMeters: Float? = null,
+        syncQnhFromGps: Boolean = false
+    ): TelemetrySnapshot {
         touchAndEnsureStarted()
         synchronized(lock) {
+            val nextMode = if (!mountModeCode.isNullOrBlank()) {
+                VehicleTelemetryMath.MountMode.fromCode(mountModeCode)
+            } else {
+                calibration.mountMode
+            }
+            // 若切换了摆放模式，立即基于当前重力向量重新计算原始俯仰/侧倾作为新零点
+            if (hasGravity) {
+                val vg = VehicleTelemetryMath.mapPhoneVectorToVehicle(gravityVec[0], gravityVec[1], gravityVec[2], nextMode)
+                val (p, r) = VehicleTelemetryMath.vehicleGravityToPitchRollDeg(vg.forward, vg.right, vg.up)
+                rawPitchDeg = p
+                rawRollDeg = r
+            }
+            val gpsAlt = gpsAltitudeMeters
             val nextSeaLevel = when {
+                syncQnhFromGps && gpsAlt != null && pressureHpa != null ->
+                    VehicleTelemetryMath.seaLevelPressureFromKnownAltitude(pressureHpa!!, gpsAlt)
                 seaLevelHpaOverride != null -> seaLevelHpaOverride.coerceIn(850f, 1100f)
                 knownAltitudeMeters != null && pressureHpa != null ->
                     VehicleTelemetryMath.seaLevelPressureFromKnownAltitude(pressureHpa!!, knownAltitudeMeters)
                 else -> calibration.seaLevelPressureHpa
             }
             calibration = VehicleTelemetryMath.Calibration(
+                mountMode = nextMode,
                 pitchZeroDeg = rawPitchDeg,
                 rollZeroDeg = rawRollDeg,
                 seaLevelPressureHpa = nextSeaLevel
             )
             calibratedByUser = true
             peakG = 0f
+            peakAccelG = 0f
+            peakBrakeG = 0f
+            peakLeftG = 0f
+            peakRightG = 0f
             baselinePressureHpa = pressureHpa
         }
         return getSnapshot()
@@ -258,10 +420,115 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
     fun resetPeaks(): TelemetrySnapshot {
         synchronized(lock) {
             peakG = 0f
+            peakAccelG = 0f
+            peakBrakeG = 0f
+            peakLeftG = 0f
+            peakRightG = 0f
+            bumpCount = 0
             baselinePressureHpa = pressureHpa
             verticalSpeedMpm = 0f
+            launchTimer.resetAll()
         }
         return getSnapshot()
+    }
+
+    fun updateOptions(nvhEnabled: Boolean? = null, armLaunch: Boolean = false): TelemetrySnapshot {
+        touchAndEnsureStarted()
+        if (armLaunch) {
+            synchronized(lock) { launchTimer.arm() }
+        }
+        if (nvhEnabled != null) {
+            setNvhEnabled(nvhEnabled)
+        }
+        return getSnapshot()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun setNvhEnabled(enable: Boolean) {
+        if (!enable) {
+            nvhRequested = false
+            stopNvhSampler()
+            cabinNoiseDb = null
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            nvhRequested = false
+            cabinNoiseDb = null
+            return
+        }
+        nvhRequested = true
+        if (nvhThread != null) return
+        val thread = Thread({
+            var recorder: AudioRecord? = null
+            try {
+                val sampleRate = 16000
+                val minBuf = AudioRecord.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(2048)
+                recorder = AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    minBuf * 2
+                )
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) return@Thread
+                recorder.startRecording()
+                val buf = ShortArray(1024)
+                var smoothDb = 48f
+                while (running && nvhRequested && !Thread.currentThread().isInterrupted) {
+                    val read = recorder.read(buf, 0, buf.size)
+                    if (read > 0) {
+                        var sumSq = 0.0
+                        for (i in 0 until read) {
+                            val s = buf[i].toDouble()
+                            sumSq += s * s
+                        }
+                        val rms = sqrt(sumSq / read).coerceAtLeast(1.0)
+                        // 将 16-bit PCM RMS 粗略映射到车厢常见声压范围 30–105 dBA
+                        val rawDb = (20.0 * log10(rms) + 12.0).toFloat().coerceIn(28f, 108f)
+                        smoothDb = smoothDb * 0.72f + rawDb * 0.28f
+                        cabinNoiseDb = smoothDb
+                    }
+                    Thread.sleep(140L)
+                }
+            } catch (_: Throwable) {
+                // 静默退出
+            } finally {
+                runCatching { recorder?.stop() }
+                runCatching { recorder?.release() }
+                if (nvhThread === Thread.currentThread()) {
+                    nvhThread = null
+                }
+            }
+        }, "JYCastNvhMeter")
+        thread.isDaemon = true
+        nvhThread = thread
+        thread.start()
+    }
+
+    private fun stopNvhSampler() {
+        val t = nvhThread
+        nvhThread = null
+        runCatching { t?.interrupt() }
+    }
+
+    private fun maybeRefreshBatteryThermal(nowElapsed: Long) {
+        if (nowElapsed - lastBatteryReadElapsedMs < 4000L) return
+        lastBatteryReadElapsedMs = nowElapsed
+        runCatching {
+            val intent = appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
+            if (tempTenths != Int.MIN_VALUE && tempTenths > -100 && tempTenths < 1200) {
+                cachedTempC = tempTenths / 10f
+            }
+            val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+            cachedCharging = plugged != 0
+        }
     }
 
     private fun touchAndEnsureStarted() {
@@ -282,27 +549,32 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
             val grav = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
             val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
             val mag = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+            val gyro = sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
             val linAccel = sm.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
             val pressure = sm.getDefaultSensor(Sensor.TYPE_PRESSURE)
+            val light = sm.getDefaultSensor(Sensor.TYPE_LIGHT)
 
             hasRotationVector = rotVec != null
             if (rotVec != null) {
                 sm.registerListener(this, rotVec, SensorManager.SENSOR_DELAY_GAME)
                 hasCompass = true
                 hasAttitude = true
-            } else {
-                if (accel != null) {
-                    sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME)
-                    hasAttitude = true
-                }
-                if (mag != null) {
-                    sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_GAME)
-                    hasCompass = accel != null
-                }
+            } else if (accel != null) {
+                sm.registerListener(this, accel, SensorManager.SENSOR_DELAY_GAME)
+                hasAttitude = true
             }
             if (grav != null) {
                 sm.registerListener(this, grav, SensorManager.SENSOR_DELAY_GAME)
                 hasAttitude = true
+            }
+            // 始终独立注册磁力计以实时读取环境地磁强度 µT（识别无线充强磁干扰）
+            if (mag != null) {
+                sm.registerListener(this, mag, SensorManager.SENSOR_DELAY_NORMAL)
+                if (!hasCompass && accel != null) hasCompass = true
+            }
+            if (gyro != null) {
+                sm.registerListener(this, gyro, SensorManager.SENSOR_DELAY_GAME)
+                hasGyro = true
             }
             if (linAccel != null) {
                 sm.registerListener(this, linAccel, SensorManager.SENSOR_DELAY_GAME)
@@ -312,8 +584,12 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                 hasMotion = true
             }
             if (pressure != null) {
-                sm.registerListener(this, pressure, SensorManager.SENSOR_DELAY_NORMAL)
+                sm.registerListener(this, pressure, SensorManager.SENSOR_DELAY_UI)
                 hasBarometer = true
+            }
+            if (light != null) {
+                sm.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL)
+                hasLight = true
             }
 
             val fineOk = ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -332,7 +608,7 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                     if (provider != null) {
                         lm.requestLocationUpdates(
                             provider,
-                            1000L,
+                            800L,
                             0f,
                             locationListener,
                             Looper.getMainLooper()
@@ -343,7 +619,10 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
 
             mainHandler.removeCallbacks(idleShutdownTask)
             mainHandler.postDelayed(idleShutdownTask, 3000L)
-            LogBook.i("TELEMETRY", "Started phone sensors (compass=$hasCompass baro=$hasBarometer motion=$hasMotion gps=$hasGpsPermission)")
+            LogBook.i(
+                "TELEMETRY",
+                "Started sensors (compass=$hasCompass gyro=$hasGyro baro=$hasBarometer light=$hasLight motion=$hasMotion gps=$hasGpsPermission)"
+            )
         }
     }
 
@@ -351,6 +630,8 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
         synchronized(lock) {
             if (!running) return
             running = false
+            nvhRequested = false
+            stopNvhSampler()
             mainHandler.removeCallbacks(idleShutdownTask)
             runCatching { sensorManager?.unregisterListener(this) }
             runCatching { locationManager?.removeUpdates(locationListener) }
@@ -374,21 +655,35 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                         azimuthInit = true
                         deg
                     }
-                    // orient[1] = pitch (rad), orient[2] = roll (rad)
-                    val pDeg = (-Math.toDegrees(orient[1].toDouble())).toFloat()
-                    val rDeg = Math.toDegrees(orient[2].toDouble()).toFloat()
-                    rawPitchDeg = rawPitchDeg * 0.78f + pDeg * 0.22f
-                    rawRollDeg = rawRollDeg * 0.78f + rDeg * 0.22f
+                    // 若没有独立重力传感器，则从旋转矩阵最后一行推导重力向量并按摆放姿态换算 Pitch/Roll
+                    if (!hasGravity) {
+                        val gx = rot[6] * GRAVITY_EARTH
+                        val gy = rot[7] * GRAVITY_EARTH
+                        val gz = rot[8] * GRAVITY_EARTH
+                        val vg = VehicleTelemetryMath.mapPhoneVectorToVehicle(gx, gy, gz, calibration.mountMode)
+                        val (pDeg, rDeg) = VehicleTelemetryMath.vehicleGravityToPitchRollDeg(vg.forward, vg.right, vg.up)
+                        rawPitchDeg = rawPitchDeg * 0.78f + pDeg * 0.22f
+                        rawRollDeg = rawRollDeg * 0.78f + rDeg * 0.22f
+                    }
                 }
 
                 Sensor.TYPE_GRAVITY -> {
                     gravityVec = ev.values.clone()
                     hasGravity = true
-                    if (!hasRotationVector) {
-                        val (p, r) = VehicleTelemetryMath.gravityToPitchRollDeg(gravityVec[0], gravityVec[1], gravityVec[2])
-                        rawPitchDeg = rawPitchDeg * 0.78f + p * 0.22f
-                        rawRollDeg = rawRollDeg * 0.78f + r * 0.22f
-                    }
+                    val vg = VehicleTelemetryMath.mapPhoneVectorToVehicle(
+                        gravityVec[0], gravityVec[1], gravityVec[2], calibration.mountMode
+                    )
+                    val (p, r) = VehicleTelemetryMath.vehicleGravityToPitchRollDeg(vg.forward, vg.right, vg.up)
+                    rawPitchDeg = rawPitchDeg * 0.78f + p * 0.22f
+                    rawRollDeg = rawRollDeg * 0.78f + r * 0.22f
+                }
+
+                Sensor.TYPE_GYROSCOPE -> {
+                    val yaw = VehicleTelemetryMath.mapGyroToYawRateDegPerSec(
+                        ev.values[0], ev.values[1], ev.values[2], calibration.mountMode
+                    )
+                    val cleanYaw = if (abs(yaw) < 0.8f) 0f else yaw
+                    yawRateDegPerSec = yawRateDegPerSec * 0.72f + cleanYaw * 0.28f
                 }
 
                 Sensor.TYPE_ACCELEROMETER -> {
@@ -397,13 +692,13 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                     gravityVec[1] = alpha * gravityVec[1] + (1f - alpha) * ev.values[1]
                     gravityVec[2] = alpha * gravityVec[2] + (1f - alpha) * ev.values[2]
                     hasGravity = true
-                    if (!hasRotationVector) {
-                        val (p, r) = VehicleTelemetryMath.gravityToPitchRollDeg(gravityVec[0], gravityVec[1], gravityVec[2])
-                        rawPitchDeg = rawPitchDeg * 0.78f + p * 0.22f
-                        rawRollDeg = rawRollDeg * 0.78f + r * 0.22f
-                        if (hasMag) updateCompassFromAccelMag()
-                    }
-                    // 若设备无硬件 TYPE_LINEAR_ACCELERATION，则用高通滤波估算线性加速度
+                    val vg = VehicleTelemetryMath.mapPhoneVectorToVehicle(
+                        gravityVec[0], gravityVec[1], gravityVec[2], calibration.mountMode
+                    )
+                    val (p, r) = VehicleTelemetryMath.vehicleGravityToPitchRollDeg(vg.forward, vg.right, vg.up)
+                    rawPitchDeg = rawPitchDeg * 0.78f + p * 0.22f
+                    rawRollDeg = rawRollDeg * 0.78f + r * 0.22f
+                    if (!hasRotationVector && hasMag) updateCompassFromAccelMag()
                     if (sensorManager?.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) == null) {
                         val lx = (ev.values[0] - gravityVec[0]) / GRAVITY_EARTH
                         val ly = (ev.values[1] - gravityVec[1]) / GRAVITY_EARTH
@@ -415,6 +710,10 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                 Sensor.TYPE_MAGNETIC_FIELD -> {
                     magVec = ev.values.clone()
                     hasMag = true
+                    val magTotal = sqrt(
+                        magVec[0] * magVec[0] + magVec[1] * magVec[1] + magVec[2] * magVec[2]
+                    )
+                    magneticFieldUt = if (magneticFieldUt == null) magTotal else (magneticFieldUt!! * 0.8f + magTotal * 0.2f)
                     if (!hasRotationVector && hasGravity) {
                         updateCompassFromAccelMag()
                     }
@@ -430,9 +729,17 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
                 Sensor.TYPE_PRESSURE -> {
                     val hpa = ev.values[0]
                     if (hpa in 300f..1150f) {
+                        val prevShort = shortTermPressureHpa ?: hpa
+                        pressurePulseHpa = pressurePulseHpa * 0.65f + (hpa - prevShort) * 0.35f
+                        shortTermPressureHpa = prevShort * 0.92f + hpa * 0.08f
                         pressureHpa = if (pressureHpa == null) hpa else (pressureHpa!! * 0.75f + hpa * 0.25f)
                         if (baselinePressureHpa == null) baselinePressureHpa = hpa
                     }
+                }
+
+                Sensor.TYPE_LIGHT -> {
+                    val lx = ev.values[0].coerceAtLeast(0f)
+                    ambientLux = if (ambientLux == null) lx else (ambientLux!! * 0.65f + lx * 0.35f)
                 }
             }
         }
@@ -457,16 +764,40 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
     }
 
     private fun updateLinearMotion(lxG: Float, lyG: Float, lzG: Float) {
-        // 死区抑制微小底噪，EMA 低通滤波保持仪表盘丝滑稳定
-        val cleanLat = if (abs(lxG) < 0.015f) 0f else lxG
-        val cleanLon = if (abs(lyG) < 0.015f) 0f else lyG
-        latG = latG * 0.72f + cleanLat * 0.28f
+        val veh = VehicleTelemetryMath.mapPhoneVectorToVehicle(lxG, lyG, lzG, calibration.mountMode)
+        val cleanLon = if (abs(veh.forward) < 0.015f) 0f else veh.forward
+        val cleanLat = if (abs(veh.right) < 0.015f) 0f else veh.right
+        val cleanUp = veh.up
+
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (lastMotionElapsedMs > 0L) {
+            val dtSec = ((nowElapsed - lastMotionElapsedMs) / 1000f).coerceIn(0.015f, 0.5f)
+            val dLon = (cleanLon - prevLonG) * GRAVITY_EARTH
+            val dLat = (cleanLat - prevLatG) * GRAVITY_EARTH
+            val instJerk = (hypot(dLon.toDouble(), dLat.toDouble()).toFloat() / dtSec).coerceIn(0f, 30f)
+            jerkEma = jerkEma * 0.88f + instJerk * 0.12f
+        }
+        lastMotionElapsedMs = nowElapsed
+        prevLonG = cleanLon
+        prevLatG = cleanLat
+
         lonG = lonG * 0.72f + cleanLon * 0.28f
-        verticalVarianceEma = verticalVarianceEma * 0.85f + (lzG * lzG) * 0.15f
+        latG = latG * 0.72f + cleanLat * 0.28f
+        verticalVarianceEma = verticalVarianceEma * 0.85f + (cleanUp * cleanUp) * 0.15f
+
+        if (abs(cleanUp) >= 0.34f && nowElapsed - lastBumpElapsedMs >= 650L) {
+            bumpCount += 1
+            lastBumpElapsedMs = nowElapsed
+        }
+        if (suspensionRing.size >= WAVE_CAPACITY) {
+            suspensionRing.removeFirst()
+        }
+        suspensionRing.addLast(VehicleTelemetryMath.round2(cleanUp.coerceIn(-1.2f, 1.2f)))
     }
 
     companion object {
         private const val GRAVITY_EARTH = 9.80665f
         private const val IDLE_TIMEOUT_MS = 8000L
+        private const val WAVE_CAPACITY = 32
     }
 }
