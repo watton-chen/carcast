@@ -1,0 +1,17 @@
+{
+  "id": "my-cockpit-plugin",
+  "name": "光场仪表",
+  "subtitle": "极简车机时钟与媒体联动模板",
+  "entry": "index.html",
+  "openMode": "embed",
+  "color": "#7d4cf6",
+  "icon": "sparkle",
+  "version": "1.0.0",
+  "author": "your-github-handle",
+  "license": "MIT",
+  "category": "drive-utility",
+  "tags": ["模板", "离线", "双主题"],
+  "minHostVersion": "2.4.0",
+  "supportsLightMode": true,
+  "offlineReady": true
+}

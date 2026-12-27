@@ -26,8 +26,13 @@ carcast/
 │           ├── shell/               # 内置无线调试引擎 & UID 2000 守护进程
 │           ├── ui/                  # 光场流体 Compose 组件、震动与长按 Tips
 │           └── MainActivity.kt      # 三 Tab 渐进式主界面
+├── docs/
+│   └── PLUGIN_DESIGN_SPEC.md        # 座舱插件与扩展对外共创设计规范
 ├── protocol/api-spec.md             # HTTP / Range / WS / WebRTC 协议规范
-├── examples/custom-site-demo/       # 自定义车机 HTML 站点示例
+├── examples/
+│   ├── plugin-starter/              # 官方共创插件脚手架（含一键打包脚本）
+│   ├── custom-site-demo/            # 自定义车机 HTML 站点示例
+│   └── jiyue-*-plugin/              # 官方节日主题座舱插件示例
 └── .github/workflows/               # PR 门禁、持续构建、Tag 自动 Release & Packages
 ```
 
@@ -66,6 +71,12 @@ pnpm sync             # 同时同步 dist 到 Android 与 iOS 静态资源目录
 ```
 
 > **重要**：只要修改了 `car-web/src/`，提交 PR 前必须执行 `pnpm sync`，PR CI 会校验 `apps/android/app/src/main/assets/car-web` 与 `apps/ios/JYCast/Resources/car-web` 与源码完全一致。
+
+### 插件与扩展共创（免搭建 Android / iOS 环境）
+如果你只想开发车机座舱插件、主题场景或智能家居面板，**无需安装 Android SDK 或 Xcode**：
+1. 阅读 **[docs/PLUGIN_DESIGN_SPEC.md](docs/PLUGIN_DESIGN_SPEC.md)** 了解 `manifest.json` 协议、宿主同源 API 与车机双视口/触控规范。
+2. 复制 **[examples/plugin-starter/](examples/plugin-starter/)** 为 `examples/<your-plugin-id>/`，改完后运行 `./pack.sh` 一键生成可导入 JY Cast 的 `.zip` 插件包。
+3. 在手机端「座舱 → 扩展与插件 → 导入插件包」验证效果，并通过「提交座舱插件」Issue 或 PR 提交至仓库。
 
 ### Android 端开发与构建
 - **本地有 Android SDK**：

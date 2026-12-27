@@ -1,0 +1,9 @@
+{
+  "id": "home-assistant-panel",
+  "name": "智能家居",
+  "subtitle": "车家互联 · 离家回家一键控制",
+  "url": "http://192.168.1.10:8123/lovelace/car",
+  "openMode": "embed",
+  "color": "#19d3a2",
+  "icon": "home"
+}

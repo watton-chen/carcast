@@ -7,6 +7,7 @@
 ## 变更类型
 
 - [ ] 新功能 (`feat`)
+- [ ] 座舱插件 / 扩展共创 (`plugin`)
 - [ ] 缺陷修复 (`fix`)
 - [ ] 性能 / 动效优化 (`perf`)
 - [ ] 文档 / 工程基建 (`docs` / `chore`)
@@ -18,6 +19,7 @@
 - [ ] 严守 `/cast` 零黑屏合成红线（未给 `.cast-shell` / `<video>` 及其祖先增加 `contain` / `backdrop-filter` / 持久 `transform`）
 - [ ] 未引入冗余大型依赖或破坏 `arm64-v8a` APK 体积与安全基线（未提交任何 `*.jks` 密钥）
 - [ ] 涉及发版时已同步更新 `VERSION`、`car-web/package.json`、`auth.ts`、`build.gradle.kts`、`Models.kt` 与 `CHANGELOG.md`
+- [ ] 若为座舱插件/扩展 PR，已符合 [docs/PLUGIN_DESIGN_SPEC.md](docs/PLUGIN_DESIGN_SPEC.md)（`2032×960` / `1564×666` 双视口、离线可用、零遥测、素材合规）
 
 ## 截图 / 日志佐证（可选）
 

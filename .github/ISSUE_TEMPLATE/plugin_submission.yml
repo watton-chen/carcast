@@ -1,0 +1,64 @@
+name: 提交座舱插件 / 扩展 (Plugin Submission)
+description: 分享或提交你为 JY Cast 共创的车机插件、主题场景或智能家居扩展
+title: "[Plugin]: "
+labels: ["plugin", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢参与 **JY Cast** 座舱生态共创！提交前请先阅读 [插件与扩展设计规范](https://github.com/watton-chen/carcast/blob/main/docs/PLUGIN_DESIGN_SPEC.md)。
+  - type: input
+    id: plugin_name
+    attributes:
+      label: 插件名称与 ID
+      placeholder: "例如：极越智家 (jiyue-smart-home)"
+    validations:
+      required: true
+  - type: dropdown
+    id: package_type
+    attributes:
+      label: 扩展形态
+      options:
+        - "离线插件包 (.zip)"
+        - "单文件离线插件 (.html)"
+        - "清单扩展 (.jyplugin.json)"
+        - "HTML 交互活壁纸 (/wp-html/)"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 插件分类
+      options:
+        - "主题座舱 / 节日场景 (cockpit-theme)"
+        - "车家互联 / 智能家居 (smart-home)"
+        - "影音与氛围 (media-audio)"
+        - "行车工具 / 仪表盘 (drive-utility)"
+        - "副驾娱乐 / 互动 (passenger-fun)"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 功能介绍与使用方式
+      placeholder: "简述你的插件能做什么、是否需要额外配置（如局域网地址或本地 Token）..."
+    validations:
+      required: true
+  - type: textarea
+    id: link_and_preview
+    attributes:
+      label: 仓库 / 下载链接与实景截图
+      placeholder: "贴入 PR 编号、仓库地址或下载链接，并拖入 2032×960 深/浅色预览图..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 共创合规自检
+      options:
+        - label: 已通过 2032×960（全屏）与 1564×666（非全屏）双视口排版检查，避开顶部胶囊与底部手势白条
+          required: true
+        - label: 离线插件 0 公网 CDN 依赖，解压体积 ≤ 50MB 且无路径穿越
+          required: true
+        - label: 零遥测上报、零硬编码密钥，所有素材版权合规且可开源分享
+          required: true

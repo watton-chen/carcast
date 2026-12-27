@@ -13,7 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android%2010%2B%20%7C%20iOS%2016%2B%20%7C%20Car%20Web-38BDF8.svg)](#快速上手)
 
-[下载最新 Release (APK / IPA)](https://github.com/watton-chen/carcast/releases/latest) · [核心特性](#核心特性) · [架构概览](#架构概览) · [快速上手](#快速上手) · [参与协作](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
+[下载最新 Release (APK / IPA)](https://github.com/watton-chen/carcast/releases/latest) · [核心特性](#核心特性) · [架构概览](#架构概览) · [快速上手](#快速上手) · [插件共创](docs/PLUGIN_DESIGN_SPEC.md) · [参与协作](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
 
 </div>
 
@@ -152,8 +152,19 @@ gradle testDebugUnitTest assembleDebug --no-daemon
 
 ---
 
+## 插件与扩展共创
+
+欢迎开发者、设计师与车友一起为 JY Cast 座舱共创离线插件、节日场景、智能家居面板与车机 Web 工具：
+
+- **设计规范与协议**：阅读 **[插件与扩展设计规范 (docs/PLUGIN_DESIGN_SPEC.md)](docs/PLUGIN_DESIGN_SPEC.md)**，涵盖 `.jyplugin.json` / `.html` / `.zip` 三种形态、`manifest.json` 字段、同源宿主 API、双视口（`2032×960` / `1564×666`）安全区与 60fps 触控红线。
+- **开箱即用脚手架**：直接复制 **[examples/plugin-starter/](examples/plugin-starter/)**，内置深浅双主题、PIN 码透传、媒体联动与一键打 ZIP 包脚本（`./pack.sh`）。
+- **官方标杆示例**：[圣诞奇境](examples/jiyue-christmas-plugin/) · [元旦星河](examples/jiyue-newyear-2027-plugin/) · [羊年新春](examples/jiyue-cny-2027-plugin/)。
+
+---
+
 ## 安全与合规文档
 
+- [插件与扩展设计规范 (docs/PLUGIN_DESIGN_SPEC.md)](docs/PLUGIN_DESIGN_SPEC.md)
 - [贡献指南 (CONTRIBUTING.md)](CONTRIBUTING.md)
 - [版本更新日志 (CHANGELOG.md)](CHANGELOG.md)
 - [隐私政策 (PRIVACY_POLICY.md)](PRIVACY_POLICY.md)
