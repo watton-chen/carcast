@@ -121,12 +121,14 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
     private var calibration = VehicleTelemetryMath.Calibration()
     private var calibratedByUser = false
 
-    private val idleShutdownTask = Runnable {
-        val idleMs = SystemClock.elapsedRealtime() - lastAccessElapsedMs
-        if (running && idleMs >= IDLE_TIMEOUT_MS) {
-            stop()
-        } else if (running) {
-            mainHandler.postDelayed(idleShutdownTask, 3000L)
+    private val idleShutdownTask: Runnable = object : Runnable {
+        override fun run() {
+            val idleMs = SystemClock.elapsedRealtime() - lastAccessElapsedMs
+            if (running && idleMs >= IDLE_TIMEOUT_MS) {
+                stop()
+            } else if (running) {
+                mainHandler.postDelayed(this, 3000L)
+            }
         }
     }
 
@@ -319,15 +321,16 @@ class PhoneTelemetryEngine(context: Context) : SensorEventListener {
             val coarseOk = ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_COARSE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
             hasGpsPermission = fineOk || coarseOk
-            if (hasGpsPermission && locationManager != null) {
+            val lm = locationManager
+            if (hasGpsPermission && lm != null) {
                 runCatching {
                     val provider = when {
-                        locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-                        locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                        lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                        lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
                         else -> null
                     }
                     if (provider != null) {
-                        locationManager.requestLocationUpdates(
+                        lm.requestLocationUpdates(
                             provider,
                             1000L,
                             0f,
