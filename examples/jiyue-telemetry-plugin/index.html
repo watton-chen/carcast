@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <title>极越态势仪 Pro · JY Cast</title>
+  <title>极越态势仪 Hyper · JY Cast</title>
   <style>
     @font-face {
       font-family: 'JiduSans';
@@ -33,72 +33,67 @@
 
     :root {
       color-scheme: dark only;
-      --bg-color: #05070d;
-      --bg-image: url('./assets/bg-cruise-dark.webp');
-      --panel: rgba(13, 16, 26, 0.78);
-      --panel-border: rgba(255, 255, 255, 0.095);
-      --panel-top: rgba(255, 255, 255, 0.16);
-      --well: rgba(255, 255, 255, 0.048);
-      --well-border: rgba(255, 255, 255, 0.085);
-      --dial-core: #070912;
-      --text: #f5f7fc;
-      --sub: rgba(235, 240, 252, 0.68);
-      --muted: rgba(235, 240, 252, 0.44);
-      --ring-line: rgba(255, 255, 255, 0.13);
-      --ring-major: rgba(255, 255, 255, 0.40);
-      --violet: #7d4cf6;
-      --violet-bright: #9b7bff;
-      --violet-soft: rgba(125, 76, 246, 0.20);
+      --bg-color: #04060c;
+      --bg-image: url('./assets/bg-hyper-dark.webp');
+      --hud-glass: rgba(8, 11, 20, 0.54);
+      --hud-line: rgba(255, 255, 255, 0.11);
+      --hud-line-strong: rgba(255, 255, 255, 0.24);
+      --text: #f7f9ff;
+      --sub: rgba(226, 234, 252, 0.78);
+      --muted: rgba(226, 234, 252, 0.58);
+      --violet: #8b5cf6;
+      --violet-soft: rgba(139, 92, 246, 0.20);
+      --cyan: #22d3ee;
       --mint: #19d3a2;
-      --mint-soft: rgba(25, 211, 162, 0.17);
-      --cyan: #38bdf8;
+      --mint-soft: rgba(25, 211, 162, 0.18);
       --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.18);
-      --rose: #ff2e58;
-      --rose-soft: rgba(255, 46, 88, 0.18);
-      --accent-grad: linear-gradient(135deg, #8e63fa 0%, #6a3be8 100%);
-      --boost-grad: linear-gradient(135deg, #ff2e58 0%, #a855f7 100%);
-      --btn-bg: rgba(255, 255, 255, 0.06);
-      --btn-border: rgba(255, 255, 255, 0.12);
-      --toast-bg: rgba(16, 20, 34, 0.94);
-      --sky-top: rgba(56, 189, 248, 0.22);
-      --sky-bot: rgba(125, 76, 246, 0.14);
-      --ground-top: rgba(25, 211, 162, 0.10);
-      --ground-bot: rgba(7, 9, 18, 0.92);
+      --amber-soft: rgba(245, 158, 11, 0.20);
+      --crimson: #ff2a54;
+      --crimson-soft: rgba(255, 42, 84, 0.22);
+      --accent-grad: linear-gradient(135deg, #9570ff 0%, #6a3be8 100%);
+      --boost-grad: linear-gradient(135deg, #ff2a54 0%, #a855f7 100%);
+      --toast-bg: rgba(12, 16, 28, 0.94);
     }
 
     :root[data-theme="light"] {
       color-scheme: light only !important;
-      --bg-color: #f3f5fa;
-      --bg-image: url('./assets/bg-cruise-light.webp');
-      --panel: rgba(255, 255, 255, 0.84);
-      --panel-border: rgba(15, 23, 42, 0.085);
-      --panel-top: rgba(255, 255, 255, 0.98);
-      --well: rgba(15, 23, 42, 0.038);
-      --well-border: rgba(15, 23, 42, 0.08);
-      --dial-core: #eef2f9;
-      --text: #0f172a;
-      --sub: rgba(15, 23, 42, 0.65);
+      --bg-color: #edf1f7;
+      --bg-image: url('./assets/bg-hyper-light.webp');
+      --hud-glass: rgba(255, 255, 255, 0.62);
+      --hud-line: rgba(15, 23, 42, 0.11);
+      --hud-line-strong: rgba(15, 23, 42, 0.24);
+      --text: #0b1220;
+      --sub: rgba(15, 23, 42, 0.68);
       --muted: rgba(15, 23, 42, 0.45);
-      --ring-line: rgba(15, 23, 42, 0.13);
-      --ring-major: rgba(15, 23, 42, 0.38);
-      --violet: #6a3be8;
-      --violet-bright: #7d4cf6;
-      --violet-soft: rgba(106, 59, 232, 0.12);
-      --mint: #0d9e7b;
-      --mint-soft: rgba(13, 158, 123, 0.13);
+      --violet: #6d28d9;
+      --violet-soft: rgba(109, 40, 217, 0.12);
       --cyan: #0284c7;
+      --mint: #0d9488;
+      --mint-soft: rgba(13, 148, 136, 0.13);
       --amber: #d97706;
       --amber-soft: rgba(217, 119, 6, 0.14);
-      --rose: #e11d48;
-      --rose-soft: rgba(225, 29, 72, 0.14);
-      --btn-bg: rgba(15, 23, 42, 0.048);
-      --btn-border: rgba(15, 23, 42, 0.10);
+      --crimson: #e11d48;
+      --crimson-soft: rgba(225, 29, 72, 0.14);
       --toast-bg: rgba(255, 255, 255, 0.96);
-      --sky-top: rgba(56, 189, 248, 0.24);
-      --sky-bot: rgba(125, 76, 246, 0.12);
-      --ground-top: rgba(15, 23, 42, 0.06);
-      --ground-bot: rgba(15, 23, 42, 0.14);
+    }
+
+    /* BOOST 性能模式强制独立暗夜赛道作用域（浅色模式下切入绝不串色） */
+    body[data-mode="boost"] {
+      color-scheme: dark only !important;
+      --bg-color: #030308;
+      --bg-image: url('./assets/bg-boost-plaid.webp');
+      --hud-glass: rgba(12, 8, 22, 0.56);
+      --hud-line: rgba(255, 42, 84, 0.24);
+      --hud-line-strong: rgba(255, 255, 255, 0.30);
+      --text: #ffffff;
+      --sub: rgba(240, 236, 255, 0.80);
+      --muted: rgba(240, 236, 255, 0.58);
+      --violet: #a855f7;
+      --cyan: #38bdf8;
+      --mint: #19d3a2;
+      --amber: #f59e0b;
+      --crimson: #ff2a54;
+      --toast-bg: rgba(16, 10, 26, 0.94);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -118,86 +113,66 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* ===== CRUISE 巡航专业态势主画布 ===== */
-    .shell {
-      position: relative;
+    /* ===== 全屏 60fps 底层 3D 透视路面 / 地形 / Plaid 跃迁画布 ===== */
+    #stageCanvas {
+      position: fixed;
+      inset: 0;
       width: 100%;
       height: 100%;
-      padding: clamp(12px, 1.4vh, 18px) clamp(18px, 2.1vw, 34px) clamp(54px, 6.2vh, 64px);
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      gap: clamp(8px, 1.2vh, 14px);
-      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
-    }
-
-    body.boost-active .shell {
-      opacity: 0;
-      transform: scale(0.965);
+      display: block;
+      z-index: 1;
       pointer-events: none;
     }
 
-    /* 顶部左右分列环境遥测条（中间预留 290px 避让宿主悬浮控制胶囊） */
-    .top-strip {
+    /* ===== 无边界 21:9 全景 HUD 主结构 ===== */
+    .cockpit {
+      position: relative;
+      z-index: 5;
+      width: 100%;
+      height: 100%;
+      padding: clamp(10px, 1.3vh, 16px) clamp(18px, 2vw, 34px) clamp(54px, 6vh, 64px);
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      gap: clamp(4px, 0.7vh, 10px);
+    }
+
+    /* 1. 顶部左右边缘极简环境遥测（中间留空 300px 给宿主悬浮胶囊） */
+    .top-rail {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      min-height: 36px;
+      gap: 10px;
+      min-height: 30px;
     }
 
-    .strip-side {
+    .rail-group {
       display: flex;
       align-items: center;
-      gap: 8px;
-      max-width: calc(50% - 148px);
+      gap: 14px;
+      max-width: calc(50% - 155px);
       overflow: hidden;
     }
 
-    .strip-side.right {
-      justify-content: flex-end;
-    }
+    .rail-group.right { justify-content: flex-end; }
 
-    .chip {
+    .tele-tag {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 32px;
-      padding: 0 12px;
-      border-radius: 999px;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      color: var(--sub);
-      font-size: clamp(11px, 0.92vw, 13px);
+      font-size: clamp(11px, 0.9vw, 13px);
       font-weight: 500;
+      color: var(--sub);
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
+      letter-spacing: 0.02em;
     }
 
-    .chip.ok {
-      background: var(--mint-soft);
-      border-color: rgba(25, 211, 162, 0.34);
-      color: var(--mint);
-    }
+    .tele-tag.live { color: var(--mint); }
+    .tele-tag.violet { color: var(--violet); }
+    .tele-tag.warn { color: var(--amber); }
+    .tele-tag.danger { color: var(--crimson); }
 
-    .chip.violet {
-      background: var(--violet-soft);
-      border-color: rgba(125, 76, 246, 0.36);
-      color: var(--violet-bright);
-    }
-
-    .chip.warn {
-      background: var(--amber-soft);
-      border-color: rgba(245, 158, 11, 0.42);
-      color: var(--amber);
-    }
-
-    .chip.danger {
-      background: var(--rose-soft);
-      border-color: rgba(255, 46, 88, 0.42);
-      color: var(--rose);
-    }
-
-    .dot {
+    .pulse-dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
@@ -205,533 +180,734 @@
       flex-shrink: 0;
     }
 
-    /* 主三栏仪表台 */
-    .grid {
+    /* 2. 战斗机水平航向标尺带 <-> F1 15 颗 G-Load LED 灯带 */
+    .horizon-header {
+      position: relative;
+      height: clamp(38px, 4.8vh, 48px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .heading-tape-shell {
+      position: relative;
+      width: min(760px, 56vw);
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.26s ease, transform 0.26s ease;
+    }
+
+    body[data-mode="boost"] .heading-tape-shell {
+      opacity: 0;
+      transform: scaleY(0.6);
+      pointer-events: none;
+      position: absolute;
+    }
+
+    #headingCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .heading-center-pill {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 3px 14px;
+      border-radius: 6px;
+      background: var(--bg-color);
+      border: 1px solid var(--mint);
+      color: var(--text);
+      font-size: clamp(14px, 1.5vh, 18px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    /* F1 15 颗 G-Load LED 灯带（仅 BOOST 模式显现） */
+    .f1-led-bar {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(6px, 0.9vw, 12px);
+      opacity: 0;
+      transform: scaleX(0.82);
+      pointer-events: none;
+      transition: opacity 0.3s ease, transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body[data-mode="boost"] .f1-led-bar {
+      opacity: 1;
+      transform: scaleX(1);
+    }
+
+    .f1-led {
+      width: clamp(22px, 2.2vw, 34px);
+      height: clamp(9px, 1.1vh, 12px);
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* 3. 中央三大模式无缝主舞台 */
+    .stage-deck {
+      position: relative;
       min-height: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .mode-view {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transform: scale(0.975);
+      pointer-events: none;
+      transition: opacity 0.34s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body[data-mode="pilot"] .view-pilot,
+    body[data-mode="overland"] .view-overland,
+    body[data-mode="boost"] .view-boost {
+      opacity: 1;
+      transform: scale(1);
+      pointer-events: auto;
+    }
+
+    /* ==================== MODE 1: PILOT 飞行巡航（无框双翼弧表 + 中央3D英雄车） ==================== */
+    .view-pilot {
       display: grid;
-      grid-template-columns: minmax(0, 1.04fr) minmax(0, 1.18fr) minmax(0, 1.04fr);
-      gap: clamp(12px, 1.4vw, 22px);
+      grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.28fr) minmax(0, 0.86fr);
+      gap: clamp(8px, 1.4vw, 22px);
       align-items: stretch;
     }
 
-    .panel {
-      min-height: 0;
-      background: var(--panel);
-      border: 1px solid var(--panel-border);
-      border-top-color: var(--panel-top);
-      border-radius: clamp(20px, 1.8vw, 28px);
-      padding: clamp(12px, 1.6vh, 22px) clamp(14px, 1.6vw, 24px);
+    .wing-col {
+      position: relative;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: clamp(8px, 1.1vh, 14px);
-      overflow: hidden;
+      padding: clamp(8px, 1.2vh, 18px) clamp(6px, 0.8vw, 14px);
+      min-height: 0;
     }
 
-    .panel-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .panel-title {
-      font-size: clamp(12px, 1vw, 15px);
-      font-weight: 500;
-      color: var(--sub);
-      letter-spacing: 0.02em;
-      white-space: nowrap;
-    }
-
-    .mini-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: clamp(11px, 0.86vw, 12px);
-      font-weight: 500;
-      background: var(--well);
-      border: 1px solid var(--well-border);
-      color: var(--sub);
-      white-space: nowrap;
-    }
-
-    .mini-tag.ok {
-      background: var(--mint-soft);
-      border-color: rgba(25, 211, 162, 0.34);
-      color: var(--mint);
-    }
-
-    .mini-tag.warn {
-      background: var(--amber-soft);
-      border-color: rgba(245, 158, 11, 0.38);
-      color: var(--amber);
-    }
-
-    /* ===== 左栏：钛金罗盘 + PFD 人工地平线 + 3D 车身姿态 ===== */
-    .pfd-wrap {
+    .wing-arc-wrap {
+      position: relative;
       flex: 1;
       min-height: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      position: relative;
     }
 
-    .pfd-stage {
-      position: relative;
-      width: min(100%, clamp(184px, 37vh, 360px));
-      aspect-ratio: 1 / 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .bezel-img {
+    .wing-svg {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
-      object-fit: contain;
-      pointer-events: none;
-      opacity: 0.94;
-    }
-
-    .pfd-svg {
-      position: relative;
-      width: 86%;
-      height: 86%;
-      z-index: 2;
       overflow: visible;
+      pointer-events: none;
     }
 
-    #compassRingGroup,
-    #horizonRollGroup {
-      transform-origin: 150px 150px;
-      will-change: transform;
-    }
-
-    #horizonPitchGroup {
-      will-change: transform;
-    }
-
-    .pfd-readout {
-      position: absolute;
-      inset: 0;
+    .wing-core {
+      position: relative;
+      z-index: 2;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      z-index: 3;
-      pointer-events: none;
+      gap: clamp(4px, 0.8vh, 10px);
     }
 
-    .heading-deg {
-      font-size: clamp(30px, 4.2vh, 48px);
-      font-weight: 700;
-      line-height: 1;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.42);
+    .wing-core.left-align {
+      align-items: flex-start;
+      padding-left: clamp(28px, 3.6vw, 58px);
+      width: 100%;
     }
 
-    :root[data-theme="light"] .heading-deg {
-      text-shadow: 0 1px 10px rgba(255, 255, 255, 0.9);
+    .wing-core.right-align {
+      align-items: flex-end;
+      text-align: right;
+      padding-right: clamp(28px, 3.6vw, 58px);
+      width: 100%;
     }
 
-    .heading-dir {
-      margin-top: 3px;
-      font-size: clamp(12px, 1.4vh, 16px);
+    .eyebrow {
+      font-size: clamp(10px, 0.9vw, 12px);
       font-weight: 600;
-      color: var(--mint);
+      letter-spacing: 0.16em;
+      color: var(--muted);
+      text-transform: uppercase;
+      white-space: nowrap;
     }
 
-    .attitude-strip {
-      flex-shrink: 0;
-      display: grid;
-      grid-template-columns: 1.08fr 1.02fr 0.9fr;
-      gap: 8px;
-      padding-top: clamp(8px, 1vh, 12px);
-      border-top: 1px solid var(--well-border);
+    .monument-num {
+      font-size: clamp(54px, 9.2vh, 108px);
+      font-weight: 700;
+      font-style: italic;
+      line-height: 0.92;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .monument-unit {
+      font-size: clamp(12px, 1.3vh, 16px);
+      font-weight: 500;
+      color: var(--sub);
+      letter-spacing: 0.08em;
+    }
+
+    .state-laser {
+      display: inline-flex;
       align-items: center;
+      gap: 8px;
+      padding: 5px 14px;
+      border-radius: 4px;
+      border-left: 3px solid var(--mint);
+      background: linear-gradient(90deg, var(--mint-soft), transparent);
+      font-size: clamp(15px, 1.85vh, 21px);
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
     }
 
-    .att-item {
+    .state-laser.st-accel { border-left-color: var(--violet); background: linear-gradient(90deg, var(--violet-soft), transparent); }
+    .state-laser.st-brake { border-left-color: var(--crimson); background: linear-gradient(90deg, var(--crimson-soft), transparent); }
+    .state-laser.st-turn { border-left-color: var(--amber); background: linear-gradient(90deg, var(--amber-soft), transparent); }
+
+    .wing-foot {
       display: flex;
       align-items: center;
-      gap: 8px;
-      min-width: 0;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--hud-line);
     }
 
-    .car-stage {
-      width: clamp(54px, 6.8vh, 76px);
-      height: clamp(42px, 5.2vh, 56px);
-      border-radius: 14px;
-      background: var(--well);
-      border: 1px solid var(--well-border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-      overflow: hidden;
-      flex-shrink: 0;
-    }
-
-    .car-stage::after {
-      content: '';
-      position: absolute;
-      left: 6px;
-      right: 6px;
-      bottom: 8px;
-      height: 1px;
-      background: var(--ring-line);
-    }
-
-    .car-3d-img {
-      width: 86%;
-      height: 82%;
-      object-fit: contain;
-      position: relative;
-      z-index: 2;
-      will-change: transform;
-    }
-
-    .car-3d-rear {
-      width: 74%;
-      height: 80%;
-    }
-
-    .m-col {
-      min-width: 0;
+    .stat-pair {
       display: flex;
       flex-direction: column;
       gap: 1px;
+      min-width: 0;
     }
 
-    .m-label {
+    .stat-k {
       font-size: clamp(10px, 1.05vh, 12px);
       color: var(--muted);
       white-space: nowrap;
     }
 
-    .m-val {
-      font-size: clamp(16px, 2.1vh, 22px);
+    .stat-v {
+      font-size: clamp(16px, 2.1vh, 23px);
       font-weight: 600;
-      line-height: 1.12;
       font-variant-numeric: tabular-nums;
+      line-height: 1.1;
       white-space: nowrap;
     }
 
-    .m-sub {
-      font-size: clamp(10px, 1.05vh, 12px);
-      color: var(--sub);
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    /* ===== 中栏：车辆态势主控 + 3D俯视车体4向G圆 + Z轴悬架示波器 ===== */
-    .state-hero {
-      flex-shrink: 0;
+    /* 中央 3D 英雄车体动态舞台 */
+    .hero-stage {
+      position: relative;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: clamp(9px, 1.15vh, 14px) clamp(12px, 1.3vw, 18px);
-      border-radius: 18px;
-      background: var(--well);
-      border: 1px solid var(--well-border);
+      padding: clamp(4px, 0.8vh, 10px) 0;
+      min-height: 0;
     }
 
-    .state-title {
-      font-size: clamp(19px, 2.5vh, 28px);
-      font-weight: 700;
-      line-height: 1.15;
-      white-space: nowrap;
-    }
-
-    .st-parked { color: var(--sub); }
-    .st-cruising { color: var(--mint); }
-    .st-accelerating { color: var(--violet-bright); }
-    .st-braking { color: var(--rose); }
-    .st-cornering { color: var(--amber); }
-    .st-slope { color: var(--cyan); }
-    .st-tunnel { color: #a78bfa; }
-
-    .state-sub {
-      margin-top: 3px;
-      font-size: clamp(11px, 1.15vh, 13px);
-      color: var(--sub);
-      white-space: nowrap;
-    }
-
-    .hero-metric {
-      text-align: right;
-      flex-shrink: 0;
-    }
-
-    .hero-num {
-      font-size: clamp(30px, 4.2vh, 48px);
-      font-weight: 700;
-      line-height: 0.96;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .hero-unit {
-      font-size: clamp(10px, 1.05vh, 12px);
-      color: var(--muted);
-      margin-top: 2px;
-    }
-
-    .gmeter-wrap {
+    .hero-car-wrap {
+      position: relative;
       flex: 1;
+      width: 100%;
       min-height: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      position: relative;
     }
 
-    .gmeter-box {
+    .hero-car-rig {
       position: relative;
-      width: min(100%, clamp(168px, 31vh, 310px));
+      width: min(82%, clamp(260px, 46vh, 470px));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform;
+    }
+
+    .hero-car-img {
+      width: 100%;
+      height: auto;
+      display: block;
+      position: relative;
+      z-index: 3;
+      filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.55));
+    }
+
+    /* 急刹贯穿尾灯增亮光晕层 */
+    .brake-flare {
+      position: absolute;
+      left: 14%;
+      right: 14%;
+      top: 50%;
+      height: 14%;
+      border-radius: 999px;
+      background: radial-gradient(ellipse at center, rgba(255, 32, 72, 0.95) 0%, rgba(255, 32, 72, 0.35) 55%, transparent 78%);
+      z-index: 4;
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity;
+    }
+
+    /* 极氪 001 FR 同款四轮动态载荷热力光晕 */
+    .wheel-glow {
+      position: absolute;
+      width: 24%;
+      height: 18%;
+      border-radius: 50%;
+      z-index: 2;
+      opacity: 0.25;
+      pointer-events: none;
+      will-change: opacity, transform;
+    }
+    .wg-fl { left: 10%; top: 38%; background: radial-gradient(circle, rgba(34,211,238,0.85), transparent 70%); }
+    .wg-fr { right: 10%; top: 38%; background: radial-gradient(circle, rgba(34,211,238,0.85), transparent 70%); }
+    .wg-rl { left: 4%; bottom: 6%; background: radial-gradient(circle, rgba(139,92,246,0.92), transparent 70%); }
+    .wg-rr { right: 4%; bottom: 6%; background: radial-gradient(circle, rgba(139,92,246,0.92), transparent 70%); }
+
+    /* 中央车体下方极简 G 菱形与姿态微条 */
+    .center-hud-strip {
+      width: min(94%, 560px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 6px 18px;
+      border-top: 1px solid var(--hud-line);
+      border-bottom: 1px solid var(--hud-line);
+      background: linear-gradient(90deg, transparent, var(--hud-glass) 20%, var(--hud-glass) 80%, transparent);
+    }
+
+    .mini-g-svg {
+      width: clamp(56px, 7vh, 76px);
+      height: clamp(56px, 7vh, 76px);
+      flex-shrink: 0;
+    }
+
+    .mini-pfd-svg {
+      width: clamp(56px, 7vh, 76px);
+      height: clamp(56px, 7vh, 76px);
+      flex-shrink: 0;
+    }
+
+    .spark-mini {
+      width: 100%;
+      height: clamp(46px, 7.5vh, 84px);
+      display: block;
+    }
+
+    .qnh-inline {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .mini-btn {
+      min-width: 44px;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--hud-line-strong);
+      background: var(--hud-glass);
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.14s ease;
+    }
+
+    .mini-btn:active { transform: scale(0.94); }
+
+    /* ==================== MODE 2: OVERLAND 越野地形（仰望 U8 × Rivian 风格） ==================== */
+    .view-overland {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.92fr);
+      gap: clamp(14px, 1.8vw, 28px);
+      align-items: stretch;
+      padding: clamp(6px, 1vh, 14px) 0;
+    }
+
+    .ov-dial {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: clamp(10px, 1.4vh, 20px) 10px;
+    }
+
+    .ov-ring-stage {
+      position: relative;
+      width: min(100%, clamp(210px, 42vh, 390px));
       aspect-ratio: 1 / 1;
       display: flex;
       align-items: center;
       justify-content: center;
     }
 
-    .topdown-car {
+    .ov-bezel {
       position: absolute;
-      width: 24%;
-      height: auto;
-      opacity: 0.78;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      opacity: 0.92;
       pointer-events: none;
-      z-index: 1;
-      filter: drop-shadow(0 0 10px rgba(125, 76, 246, 0.28));
     }
 
-    .gmeter-svg {
-      position: relative;
-      width: 100%;
-      height: 100%;
+    .ov-arc-svg {
+      position: absolute;
+      inset: 7%;
+      width: 86%;
+      height: 86%;
       z-index: 2;
-      overflow: visible;
+      pointer-events: none;
     }
 
-    .susp-bar {
-      flex-shrink: 0;
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 12px;
-      padding-top: clamp(7px, 0.9vh, 10px);
-      border-top: 1px solid var(--well-border);
-    }
-
-    .susp-canvas-wrap {
-      height: clamp(34px, 4.4vh, 46px);
-      border-radius: 12px;
-      background: var(--well);
-      border: 1px solid var(--well-border);
-      overflow: hidden;
+    .ov-car-img {
       position: relative;
+      z-index: 3;
+      width: 66%;
+      height: auto;
+      object-fit: contain;
+      will-change: transform;
+      filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
     }
 
-    #suspCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
+    .ov-car-rear { width: 52%; }
+
+    .ov-angle-big {
+      font-size: clamp(32px, 4.8vh, 54px);
+      font-weight: 700;
+      font-style: italic;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
     }
 
-    .g-mini-stats {
+    .ov-terrain-col {
       display: flex;
-      align-items: center;
-      gap: 14px;
-      text-align: right;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: clamp(10px, 1.4vh, 18px);
+      padding: clamp(10px, 1.4vh, 20px) clamp(12px, 1.4vw, 20px);
+      border-left: 1px solid var(--hud-line);
     }
 
-    /* ===== 右栏：海拔剖面 + 弧形气压计 ===== */
-    .alt-section {
+    /* ==================== MODE 3: BOOST 超跑跃迁（Tesla Plaid × 小米 SU7 Ultra） ==================== */
+    .view-boost {
+      display: grid;
+      grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.32fr) minmax(0, 0.84fr);
+      gap: clamp(10px, 1.5vw, 24px);
+      align-items: stretch;
+    }
+
+    .boost-wing {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: clamp(10px, 1.6vh, 22px) clamp(12px, 1.4vw, 20px);
+      border-top: 2px solid var(--crimson);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      background: linear-gradient(180deg, rgba(255, 42, 84, 0.10) 0%, rgba(10, 6, 20, 0.48) 38%, rgba(10, 6, 20, 0.62) 100%);
+      min-height: 0;
+    }
+
+    .boost-wing.left {
+      clip-path: polygon(0 0, 94% 0, 100% 6%, 100% 100%, 0 100%);
+    }
+
+    .boost-wing.right {
+      clip-path: polygon(6% 0, 100% 0, 100% 100%, 0 100%, 0 6%);
+    }
+
+    .boost-center-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 0;
+      padding: clamp(4px, 0.8vh, 10px) 0;
+    }
+
+    .boost-speed-header {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .boost-super-num {
+      font-size: clamp(68px, 11.8vh, 136px);
+      font-weight: 700;
+      font-style: italic;
+      line-height: 0.88;
+      letter-spacing: -0.05em;
+      font-variant-numeric: tabular-nums;
+      background: linear-gradient(180deg, #ffffff 30%, #fda4af 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .boost-g-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 16px;
+      border-radius: 4px;
+      background: rgba(255, 42, 84, 0.22);
+      border: 1px solid rgba(255, 42, 84, 0.62);
+      font-size: clamp(13px, 1.55vh, 17px);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+
+    .boost-hero-car-wrap {
+      position: relative;
       flex: 1;
+      width: 100%;
       min-height: 0;
       display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: clamp(6px, 0.9vh, 10px);
+      align-items: center;
+      justify-content: center;
     }
 
-    .big-stat-row {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
+    .boost-hero-car-rig {
+      position: relative;
+      width: min(82%, clamp(240px, 40vh, 420px));
+      will-change: transform;
     }
 
-    .big-num {
-      font-size: clamp(32px, 4.6vh, 54px);
-      font-weight: 700;
-      line-height: 1;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .big-unit {
-      font-size: clamp(13px, 1.4vh, 17px);
-      color: var(--sub);
-      margin-left: 4px;
-    }
-
-    .alt-spark-box {
-      flex: 1;
-      min-height: clamp(54px, 9.5vh, 110px);
-    }
-
-    .spark-svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .alt-sub-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-
-    .baro-section {
-      flex-shrink: 0;
-      padding-top: clamp(8px, 1.1vh, 14px);
-      border-top: 1px solid var(--well-border);
+    .overboost-bar-wrap {
       display: flex;
       flex-direction: column;
-      gap: clamp(7px, 1vh, 12px);
-    }
-
-    .baro-main {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .baro-arc-svg {
-      width: clamp(92px, 11vh, 124px);
-      height: clamp(52px, 6.2vh, 70px);
-      flex-shrink: 0;
-    }
-
-    .baro-num {
-      font-size: clamp(24px, 3.3vh, 38px);
-      font-weight: 700;
-      line-height: 1;
-      letter-spacing: -0.02em;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .qnh-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       gap: 6px;
     }
 
-    .qnh-btns {
-      display: inline-flex;
+    .overboost-track {
+      height: 10px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+    }
+
+    .overboost-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #ff2a54);
+      transform-origin: left center;
+      will-change: transform;
+    }
+
+    .stopwatch-big {
+      font-size: clamp(38px, 6vh, 66px);
+      font-weight: 700;
+      font-style: italic;
+      line-height: 0.96;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .split-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .boost-radar-box {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
     }
 
-    .qnh-btn {
-      min-width: 44px;
-      min-height: 40px;
-      padding: 0 10px;
-      border-radius: 11px;
-      border: 1px solid var(--btn-border);
-      background: var(--btn-bg);
-      color: var(--text);
-      font: inherit;
-      font-size: 13px;
-      font-weight: 500;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: transform 0.14s ease, opacity 0.14s ease;
+    .boost-radar-inner {
+      position: relative;
+      width: min(100%, clamp(148px, 27vh, 240px));
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
-    .qnh-btn:active { transform: scale(0.95); }
+    .topdown-overlay {
+      position: absolute;
+      width: 28%;
+      height: auto;
+      opacity: 0.88;
+      pointer-events: none;
+    }
 
-    /* ===== 底部极简控制栏（严格避让车机 60px 原生手势白条） ===== */
-    .dock {
+    .yaw-laser-wrap {
+      width: min(92%, 440px);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .yaw-laser-track {
+      height: 8px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.10);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .yaw-laser-mark {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 255, 255, 0.45);
+      transform: translateX(-50%);
+    }
+
+    .yaw-laser-dot {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 24px;
+      border-radius: 4px;
+      background: linear-gradient(90deg, #38bdf8, #ff2a54);
+      transform: translateX(-50%);
+      will-change: transform;
+    }
+
+    /* 4. 底层精炼激光触控条（主动避让底部 60px 手势白条） */
+    .bottom-dock {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      position: relative;
-      z-index: 15;
+      gap: 10px;
+      z-index: 20;
     }
 
-    .dock-group {
+    .mode-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--hud-glass);
+      border: 1px solid var(--hud-line-strong);
+    }
+
+    .mode-tab {
+      min-height: 48px;
+      padding: 0 clamp(14px, 1.3vw, 22px);
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--sub);
+      font: inherit;
+      font-size: clamp(12px, 0.96vw, 14px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.14s ease, color 0.16s ease, background 0.18s ease;
+    }
+
+    .mode-tab.active {
+      background: var(--accent-grad);
+      color: #ffffff;
+    }
+
+    .mode-tab.boost-tab.active {
+      background: var(--boost-grad);
+      color: #ffffff;
+    }
+
+    .mode-tab:active { transform: scale(0.95); }
+
+    .susp-dock-strip {
+      flex: 1;
+      max-width: 340px;
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: nowrap;
+      gap: 10px;
+      padding: 0 12px;
+      height: 44px;
+      border-left: 1px solid var(--hud-line);
+      border-right: 1px solid var(--hud-line);
     }
 
-    .act-btn {
-      min-height: 48px;
-      padding: 0 clamp(14px, 1.35vw, 20px);
-      border-radius: 999px;
-      border: 1px solid var(--btn-border);
-      background: var(--panel);
-      color: var(--text);
-      font: inherit;
-      font-size: clamp(13px, 0.98vw, 14px);
-      font-weight: 500;
-      cursor: pointer;
+    #suspCanvas {
+      width: 130px;
+      height: 30px;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .dock-tools {
       display: inline-flex;
       align-items: center;
       gap: 7px;
+    }
+
+    .tool-btn {
+      min-height: 48px;
+      padding: 0 clamp(12px, 1.15vw, 18px);
+      border-radius: 999px;
+      border: 1px solid var(--hud-line-strong);
+      background: var(--hud-glass);
+      color: var(--text);
+      font: inherit;
+      font-size: clamp(12px, 0.92vw, 14px);
+      font-weight: 600;
+      cursor: pointer;
       white-space: nowrap;
-      transition: transform 0.15s ease, opacity 0.15s ease;
+      transition: transform 0.14s ease;
     }
 
-    .act-btn.boost-cta {
-      background: var(--boost-grad);
-      border-color: rgba(255, 255, 255, 0.24);
-      color: #ffffff;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-    }
-
-    .act-btn.primary {
-      background: var(--accent-grad);
-      border-color: transparent;
-      color: #ffffff;
-    }
-
-    .act-btn.active {
+    .tool-btn.active {
       background: var(--mint-soft);
-      border-color: rgba(25, 211, 162, 0.42);
+      border-color: var(--mint);
       color: var(--mint);
     }
 
-    .act-btn:active { transform: scale(0.96); }
+    .tool-btn:active { transform: scale(0.95); }
 
-    /* ===== 按需展开：3D 摆放姿态标定弹层 ===== */
+    /* 3D 摆放姿态标定弹层 */
     .mount-popover {
       position: fixed;
-      left: clamp(20px, 2.2vw, 36px);
-      bottom: clamp(114px, 12.6vh, 130px);
+      right: clamp(20px, 2.2vw, 36px);
+      bottom: clamp(114px, 12.5vh, 130px);
       padding: 14px 16px;
-      border-radius: 22px;
+      border-radius: 20px;
       background: var(--toast-bg);
-      border: 1px solid var(--panel-border);
+      border: 1px solid var(--hud-line-strong);
       display: flex;
       flex-direction: column;
       gap: 10px;
-      z-index: 40;
+      z-index: 45;
       opacity: 0;
       transform: translateY(10px) scale(0.97);
       pointer-events: none;
@@ -744,375 +920,18 @@
       pointer-events: auto;
     }
 
-    .mount-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    /* =====================================================================
-       特斯拉 Plaid 风格 BOOST 性能模式（独立深色作用域，浅色主题绝不串色）
-       ===================================================================== */
-    .boost-overlay {
-      color-scheme: dark only;
-      --b-text: #ffffff;
-      --b-sub: rgba(236, 240, 255, 0.72);
-      --b-muted: rgba(236, 240, 255, 0.45);
-      --b-crimson: #ff2a54;
-      --b-violet: #a855f7;
-      --b-cyan: #38bdf8;
-      --b-mint: #19d3a2;
-      --b-amber: #f59e0b;
-      --b-panel: rgba(12, 10, 20, 0.72);
-      --b-border: rgba(255, 255, 255, 0.12);
-
-      position: fixed;
-      inset: 0;
-      z-index: 30;
-      background-color: #04040a;
-      color: var(--b-text);
-      overflow: hidden;
-      opacity: 0;
-      transform: scale(1.04);
-      pointer-events: none;
-      transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.32s ease;
-    }
-
-    body.boost-active .boost-overlay {
-      opacity: 1;
-      transform: scale(1);
-      pointer-events: auto;
-    }
-
-    .boost-bg-art {
-      position: absolute;
-      inset: 0;
-      background: url('./assets/bg-boost-plaid.webp') center / cover no-repeat;
-      opacity: 0.46;
-      will-change: opacity, transform;
-      pointer-events: none;
-    }
-
-    #warpCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      display: block;
-      pointer-events: none;
-    }
-
-    /* 左右对称等离子推力光柱 */
-    .power-rail {
-      position: absolute;
-      top: clamp(64px, 8vh, 88px);
-      bottom: clamp(72px, 8.5vh, 96px);
-      width: clamp(16px, 1.4vw, 24px);
-      display: flex;
-      flex-direction: column-reverse;
-      gap: 4px;
-      z-index: 4;
-      pointer-events: none;
-    }
-
-    .power-rail.left { left: clamp(14px, 1.5vw, 24px); }
-    .power-rail.right { right: clamp(14px, 1.5vw, 24px); }
-
-    .rail-seg {
-      flex: 1;
-      border-radius: 4px;
-      background: rgba(255, 255, 255, 0.08);
-      transition: opacity 0.08s linear;
-    }
-
-    .boost-content {
-      position: relative;
-      z-index: 5;
-      width: 100%;
-      height: 100%;
-      padding: clamp(58px, 6.8vh, 76px) clamp(44px, 4.4vw, 72px) clamp(54px, 6.2vh, 66px);
-      display: grid;
-      grid-template-rows: minmax(0, 1fr) auto;
-      gap: clamp(10px, 1.5vh, 18px);
-    }
-
-    .boost-deck {
-      min-height: 0;
-      display: grid;
-      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.24fr) minmax(0, 0.92fr);
-      gap: clamp(14px, 1.8vw, 28px);
-      align-items: center;
-    }
-
-    .boost-pod {
-      background: var(--b-panel);
-      border: 1px solid var(--b-border);
-      border-top-color: rgba(255, 42, 84, 0.34);
-      border-radius: clamp(20px, 1.8vw, 28px);
-      padding: clamp(14px, 2vh, 24px) clamp(16px, 1.8vw, 26px);
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: clamp(10px, 1.4vh, 18px);
-      height: min(100%, clamp(340px, 64vh, 560px));
-    }
-
-    .boost-label {
-      font-size: clamp(11px, 0.95vw, 13px);
-      letter-spacing: 0.08em;
-      color: var(--b-muted);
-      font-weight: 600;
-    }
-
-    .launch-phase-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: clamp(12px, 1vw, 14px);
-      font-weight: 700;
-      background: rgba(255, 42, 84, 0.18);
-      border: 1px solid rgba(255, 42, 84, 0.45);
-      color: #ff6482;
-      white-space: nowrap;
-    }
-
-    .launch-phase-badge.armed {
-      background: rgba(25, 211, 162, 0.18);
-      border-color: rgba(25, 211, 162, 0.46);
-      color: #34f5c5;
-    }
-
-    .launch-phase-badge.running {
-      background: rgba(168, 85, 247, 0.26);
-      border-color: rgba(168, 85, 247, 0.65);
-      color: #e9d5ff;
-    }
-
-    .stopwatch-val {
-      font-size: clamp(40px, 6.2vh, 72px);
-      font-weight: 700;
-      font-style: italic;
-      line-height: 1;
-      letter-spacing: -0.03em;
-      font-variant-numeric: tabular-nums;
-      color: #ffffff;
-    }
-
-    .split-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .split-cell {
-      padding: clamp(8px, 1.2vh, 14px);
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-    }
-
-    .split-num {
-      margin-top: 4px;
-      font-size: clamp(20px, 2.8vh, 30px);
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* 中央 Plaid 超跑核心 */
-    .boost-center {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: clamp(10px, 1.6vh, 18px);
-      min-height: 0;
-    }
-
-    .plaid-core {
-      position: relative;
-      width: min(100%, clamp(240px, 47vh, 430px));
-      aspect-ratio: 1 / 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .plaid-svg {
-      position: relative;
-      width: 90%;
-      height: 90%;
-      z-index: 2;
-    }
-
-    .plaid-readout {
-      position: absolute;
-      inset: 0;
-      z-index: 3;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-    }
-
-    .plaid-tag {
-      font-size: clamp(11px, 1.2vh, 14px);
-      font-weight: 700;
-      letter-spacing: 0.22em;
-      color: #ff4d73;
-    }
-
-    .plaid-speed {
-      font-size: clamp(58px, 9.6vh, 110px);
-      font-weight: 700;
-      font-style: italic;
-      line-height: 0.96;
-      letter-spacing: -0.04em;
-      font-variant-numeric: tabular-nums;
-      color: #ffffff;
-    }
-
-    .plaid-unit {
-      font-size: clamp(12px, 1.4vh, 16px);
-      color: var(--b-sub);
-      margin-top: 4px;
-    }
-
-    .plaid-g-live {
-      margin-top: 8px;
-      padding: 4px 14px;
-      border-radius: 999px;
-      background: rgba(255, 42, 84, 0.20);
-      border: 1px solid rgba(255, 42, 84, 0.45);
-      font-size: clamp(13px, 1.6vh, 17px);
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* 偏航稳定条 */
-    .yaw-bar-wrap {
-      width: min(100%, 380px);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .yaw-bar-head {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--b-sub);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .yaw-track {
-      height: 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.09);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .yaw-center-mark {
-      position: absolute;
-      left: 50%;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-      background: rgba(255, 255, 255, 0.35);
-      transform: translateX(-50%);
-    }
-
-    .yaw-fill {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 50%;
-      width: 14px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #38bdf8, #ff2a54);
-      transform: translateX(-50%);
-      will-change: transform;
-    }
-
-    .boost-g-radar {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
-
-    .boost-g-box {
-      position: relative;
-      width: min(100%, clamp(150px, 27vh, 250px));
-      aspect-ratio: 1 / 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .boost-4way {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      text-align: center;
-    }
-
-    .boost-dock {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    .boost-btn {
-      min-height: 48px;
-      padding: 0 20px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(16, 14, 28, 0.84);
-      color: #ffffff;
-      font: inherit;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      white-space: nowrap;
-      transition: transform 0.15s ease, opacity 0.15s ease;
-    }
-
-    .boost-btn.exit {
-      background: var(--boost-grad);
-      border-color: transparent;
-    }
-
-    .boost-btn.active {
-      background: rgba(56, 189, 248, 0.22);
-      border-color: rgba(56, 189, 248, 0.52);
-      color: #7dd3fc;
-    }
-
-    .boost-btn:active { transform: scale(0.96); }
-
-    /* ===== 全局轻提示 Toast ===== */
     .toast {
       position: fixed;
       left: 50%;
-      bottom: clamp(56px, 6.2vh, 66px);
+      bottom: clamp(56px, 6vh, 66px);
       transform: translateX(-50%) translateY(10px);
       padding: 10px 22px;
       border-radius: 999px;
       background: var(--toast-bg);
-      border: 1px solid var(--panel-border);
+      border: 1px solid var(--hud-line-strong);
       color: var(--text);
       font-size: 14px;
-      font-weight: 500;
+      font-weight: 600;
       white-space: nowrap;
       opacity: 0;
       pointer-events: none;
@@ -1126,419 +945,363 @@
     }
 
     @media (max-height: 720px) {
-      .shell {
-        padding: 10px 18px 52px;
-        gap: 8px;
+      .cockpit {
+        padding: 8px 16px 52px;
+        gap: 4px;
       }
-      .panel {
-        padding: 10px 14px;
-        gap: 6px;
-      }
-      .boost-content {
-        padding: 52px 42px 52px;
-        gap: 8px;
-      }
-      .boost-pod {
-        padding: 12px 14px;
-        gap: 8px;
-        height: min(100%, 490px);
-      }
-      .qnh-btn { min-height: 36px; }
+      .horizon-header { height: 34px; }
+      .susp-dock-strip { display: none; }
+      .tool-btn { min-height: 48px; }
     }
   </style>
 </head>
-<body>
-  <!-- ==================== CRUISE 专业巡航态势模式 ==================== -->
-  <div class="shell" id="cruiseShell">
-    <!-- 顶部环境态势状态条（左右分列，中间避让宿主浮条） -->
-    <header class="top-strip">
-      <div class="strip-side left">
-        <span class="chip ok" id="sourceChip"><span class="dot"></span><span id="sourceText">连接传感</span></span>
-        <span class="chip" id="lightChip">光照 -- Lux</span>
-        <span class="chip" id="magChip">地磁 -- µT</span>
-        <span class="chip" id="tempChip">舱温 --°C</span>
+<body data-mode="pilot">
+  <!-- 底层 60fps 全景 3D 动态透视路面 / 越野地形 / Plaid 光速跃迁 Canvas -->
+  <canvas id="stageCanvas"></canvas>
+
+  <div class="cockpit">
+    <!-- 1. 顶部左右边缘极简环境遥测（中间空出 300px 避让宿主悬浮胶囊） -->
+    <header class="top-rail">
+      <div class="rail-group left">
+        <span class="tele-tag live" id="sourceTag"><span class="pulse-dot"></span><span id="sourceTxt">20Hz 实时</span></span>
+        <span class="tele-tag" id="lightTag">480 Lux · 日间</span>
+        <span class="tele-tag" id="magTag">地磁 47µT</span>
+        <span class="tele-tag" id="tempTag">舱温 34°C</span>
       </div>
-      <div class="strip-side right">
-        <span class="chip" id="gpsChip">纯惯导</span>
-        <span class="chip" id="nvhChip">NVH 待机</span>
-        <span class="chip violet" id="smoothChip">平顺 100分</span>
+      <div class="rail-group right">
+        <span class="tele-tag" id="gpsTag">GPS ±3.8m</span>
+        <span class="tele-tag" id="nvhTag">NVH 待机</span>
+        <span class="tele-tag violet" id="smoothTag">平顺 94分</span>
       </div>
     </header>
 
-    <!-- 主三栏仪表 -->
-    <main class="grid">
-      <!-- 左栏：航空人工地平线 × 钛金罗盘 × 3D 姿态 -->
-      <section class="panel" aria-label="航空地平线与车身姿态">
-        <div class="panel-head">
-          <span class="panel-title">航空地平线 · 罗盘姿态</span>
-          <span class="mini-tag" id="headingSrcTag">磁罗盘</span>
-        </div>
-
-        <div class="pfd-wrap">
-          <div class="pfd-stage">
-            <img class="bezel-img" src="./assets/bezel-titanium.webp" alt="" />
-            <svg class="pfd-svg" viewBox="0 0 300 300" aria-hidden="true">
-              <defs>
-                <clipPath id="horizonClip">
-                  <circle cx="150" cy="150" r="88" />
-                </clipPath>
-                <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="var(--sky-top)" />
-                  <stop offset="100%" stop-color="var(--sky-bot)" />
-                </linearGradient>
-                <linearGradient id="groundGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="var(--ground-top)" />
-                  <stop offset="100%" stop-color="var(--ground-bot)" />
-                </linearGradient>
-              </defs>
-
-              <!-- 车头固定指针 -->
-              <polygon points="150,12 143,26 157,26" fill="#19d3a2" />
-
-              <!-- 外圈旋转罗盘 -->
-              <g id="compassRingGroup">
-                <g id="compassTicks"></g>
-                <text x="150" y="48" text-anchor="middle" fill="#ff2e58" font-size="16" font-weight="700">N</text>
-                <text x="255" y="155" text-anchor="middle" fill="var(--sub)" font-size="15" font-weight="600">E</text>
-                <text x="150" y="264" text-anchor="middle" fill="var(--sub)" font-size="15" font-weight="600">S</text>
-                <text x="45" y="155" text-anchor="middle" fill="var(--sub)" font-size="15" font-weight="600">W</text>
-              </g>
-
-              <!-- 内圈航空 PFD 人工地平线 -->
-              <circle cx="150" cy="150" r="88" fill="var(--dial-core)" stroke="var(--ring-line)" stroke-width="1.4" />
-              <g clip-path="url(#horizonClip)">
-                <g id="horizonRollGroup">
-                  <g id="horizonPitchGroup">
-                    <rect x="-40" y="-120" width="380" height="270" fill="url(#skyGrad)" />
-                    <rect x="-40" y="150" width="380" height="270" fill="url(#groundGrad)" />
-                    <line x1="20" y1="150" x2="280" y2="150" stroke="#19d3a2" stroke-width="1.8" opacity="0.85" />
-                    <!-- 俯仰刻度梯 +10/+5/-5/-10 -->
-                    <line x1="126" y1="126" x2="174" y2="126" stroke="var(--ring-major)" stroke-width="1.2" />
-                    <line x1="116" y1="102" x2="184" y2="102" stroke="var(--ring-major)" stroke-width="1.4" />
-                    <line x1="126" y1="174" x2="174" y2="174" stroke="var(--ring-major)" stroke-width="1.2" />
-                    <line x1="116" y1="198" x2="184" y2="198" stroke="var(--ring-major)" stroke-width="1.4" />
-                  </g>
-                </g>
-              </g>
-              <!-- 固定机身基准准星 -->
-              <path d="M98 150 H122 L127 156 M202 150 H178 L173 156" fill="none" stroke="var(--violet-bright)" stroke-width="2.2" stroke-linecap="round" />
-            </svg>
-            <div class="pfd-readout">
-              <div class="heading-deg" id="headingDeg">000°</div>
-              <div class="heading-dir" id="headingDir">正北</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="attitude-strip">
-          <div class="att-item">
-            <div class="car-stage">
-              <img class="car-3d-img" id="pitchCarImg" src="./assets/car-side-studio.webp" alt="" />
-            </div>
-            <div class="m-col">
-              <span class="m-label">俯仰坡度</span>
-              <span class="m-val" id="pitchVal">0.0°</span>
-              <span class="m-sub" id="gradeVal">0.0% 水平</span>
-            </div>
-          </div>
-
-          <div class="att-item">
-            <div class="car-stage">
-              <img class="car-3d-img car-3d-rear" id="rollCarImg" src="./assets/car-rear-studio.webp" alt="" />
-            </div>
-            <div class="m-col">
-              <span class="m-label">车身侧倾</span>
-              <span class="m-val" id="rollVal">0.0°</span>
-              <span class="m-sub" id="rollHint">居中平稳</span>
-            </div>
-          </div>
-
-          <div class="m-col" style="text-align:right;">
-            <span class="m-label">偏航角速</span>
-            <span class="m-val" id="yawVal">0.0°/s</span>
-            <span class="m-sub" id="radiusVal">直线行驶</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- 中栏：实时态势 + 3D 俯视四向 G 圆 + 悬架波形 -->
-      <section class="panel" aria-label="实时车辆状态与四向G值">
-        <div class="panel-head">
-          <span class="panel-title">车辆实时态势 · 四向 G 包络</span>
-          <span class="mini-tag" id="mountTag">中控平放</span>
-        </div>
-
-        <div class="state-hero">
-          <div style="min-width:0;">
-            <div class="state-title st-parked" id="drivingState">停驻待机</div>
-            <div class="state-sub" id="roadSummary">路面平稳 · 颠簸 0次 · Jerk 0.0</div>
-          </div>
-          <div class="hero-metric">
-            <div class="hero-num" id="heroNum">0.00</div>
-            <div class="hero-unit" id="heroUnit">综合 G 值</div>
-          </div>
-        </div>
-
-        <div class="gmeter-wrap">
-          <div class="gmeter-box">
-            <img class="topdown-car" src="./assets/car-topdown-studio.webp" alt="" />
-            <svg class="gmeter-svg" viewBox="0 0 280 280" aria-hidden="true">
-              <defs>
-                <radialGradient id="gBallGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#19d3a2" stop-opacity="0.95" />
-                  <stop offset="55%" stop-color="#7d4cf6" stop-opacity="0.52" />
-                  <stop offset="100%" stop-color="#7d4cf6" stop-opacity="0" />
-                </radialGradient>
-              </defs>
-              <circle cx="140" cy="140" r="114" fill="var(--well)" stroke="var(--ring-line)" stroke-width="1.4" />
-              <circle cx="140" cy="140" r="76" fill="none" stroke="var(--ring-line)" stroke-width="1.1" stroke-dasharray="4 4" />
-              <circle cx="140" cy="140" r="38" fill="none" stroke="var(--ring-line)" stroke-width="1" />
-              <line x1="26" y1="140" x2="254" y2="140" stroke="var(--ring-line)" stroke-width="1" />
-              <line x1="140" y1="26" x2="140" y2="254" stroke="var(--ring-line)" stroke-width="1" />
-              <text x="140" y="18" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="600" id="gTopTxt">加速 0.00</text>
-              <text x="140" y="272" text-anchor="middle" fill="var(--muted)" font-size="11" font-weight="600" id="gBotTxt">制动 0.00</text>
-              <text x="10" y="144" text-anchor="start" fill="var(--muted)" font-size="11" font-weight="600" id="gLeftTxt">左</text>
-              <text x="270" y="144" text-anchor="end" fill="var(--muted)" font-size="11" font-weight="600" id="gRightTxt">右</text>
-
-              <!-- 4 向历史极限抓地包络多边形 -->
-              <polygon id="gEnvelopePoly" points="140,140 140,140 140,140 140,140" fill="rgba(125,76,246,0.18)" stroke="var(--violet-bright)" stroke-width="1.6" />
-              <polyline id="gTrail" fill="none" stroke="#19d3a2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.52" points="140,140" />
-              <g id="gDotGroup" style="transform:translate(140px,140px);will-change:transform;">
-                <circle cx="0" cy="0" r="20" fill="url(#gBallGlow)" />
-                <circle cx="0" cy="0" r="7" fill="#19d3a2" stroke="#ffffff" stroke-width="2" />
-              </g>
-            </svg>
-          </div>
-        </div>
-
-        <div class="susp-bar">
-          <div class="susp-canvas-wrap">
-            <canvas id="suspCanvas" width="360" height="60"></canvas>
-          </div>
-          <div class="g-mini-stats">
-            <div class="m-col">
-              <span class="m-label">纵/横 G</span>
-              <span class="m-val" id="lonLatVal">0.00 / 0.00</span>
-            </div>
-            <div class="m-col">
-              <span class="m-label">峰值 G</span>
-              <span class="m-val" id="peakGVal">0.00 G</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 右栏：海拔剖面 + 精密弧形气压计 -->
-      <section class="panel" aria-label="海拔与气压计">
-        <div class="panel-head">
-          <span class="panel-title">海拔剖面 · 气压气象</span>
-          <span class="mini-tag" id="altSrcTag">气压推算</span>
-        </div>
-
-        <div class="alt-section">
-          <div class="big-stat-row">
-            <div><span class="big-num" id="altVal">--</span><span class="big-unit">m</span></div>
-            <span class="m-sub" id="vSpeedVal">0 m/min</span>
-          </div>
-
-          <div class="alt-spark-box">
-            <svg class="spark-svg" viewBox="0 0 320 96" preserveAspectRatio="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="altAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#19d3a2" stop-opacity="0.34" />
-                  <stop offset="100%" stop-color="#19d3a2" stop-opacity="0.01" />
-                </linearGradient>
-              </defs>
-              <line x1="0" y1="24" x2="320" y2="24" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="4 4" />
-              <line x1="0" y1="68" x2="320" y2="68" stroke="var(--ring-line)" stroke-width="1" stroke-dasharray="4 4" />
-              <path id="altAreaPath" fill="url(#altAreaGrad)" d="M0 76 L320 76 L320 96 L0 96 Z" />
-              <path id="altLinePath" fill="none" stroke="#19d3a2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M0 76 L320 76" />
-            </svg>
-          </div>
-
-          <div class="alt-sub-grid">
-            <div class="m-col"><span class="m-label">最高海拔</span><span class="m-val" id="altMaxVal">--</span></div>
-            <div class="m-col"><span class="m-label">最低海拔</span><span class="m-val" id="altMinVal">--</span></div>
-            <div class="m-col"><span class="m-label">累计爬升</span><span class="m-val" id="altGainVal">0 m</span></div>
-          </div>
-        </div>
-
-        <div class="baro-section">
-          <div class="baro-main">
-            <div>
-              <div><span class="baro-num" id="pressureVal">--</span><span class="big-unit">hPa</span></div>
-              <div class="m-sub" id="pressureTrendText" style="margin-top:4px;">气压稳定 · 晴好</div>
-            </div>
-            <svg class="baro-arc-svg" viewBox="0 0 120 68" aria-hidden="true">
-              <path d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke="var(--ring-line)" stroke-width="7" stroke-linecap="round" />
-              <path id="baroArcFill" d="M12 60 A48 48 0 0 1 108 60" fill="none" stroke="url(#baroGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="151" stroke-dashoffset="75" />
-              <defs>
-                <linearGradient id="baroGrad" x1="0" y1="0" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#38bdf8" />
-                  <stop offset="50%" stop-color="#19d3a2" />
-                  <stop offset="100%" stop-color="#7d4cf6" />
-                </linearGradient>
-              </defs>
-              <text x="14" y="67" fill="var(--muted)" font-size="9">900</text>
-              <text x="106" y="67" text-anchor="end" fill="var(--muted)" font-size="9">1050</text>
-            </svg>
-          </div>
-
-          <div class="qnh-row">
-            <span class="m-sub" id="qnhLabel">基准 1013.3 hPa</span>
-            <div class="qnh-btns">
-              <button class="qnh-btn" id="qnhMinus" type="button">-0.5</button>
-              <button class="qnh-btn" id="qnhGps" type="button">GPS校</button>
-              <button class="qnh-btn" id="qnhPlus" type="button">+0.5</button>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- 底部极简操控条 -->
-    <footer class="dock">
-      <div class="dock-group">
-        <button class="act-btn boost-cta" id="btnEnterBoost" type="button">⚡ BOOST 性能</button>
-        <button class="act-btn primary" id="btnMountToggle" type="button">车身标定</button>
-        <button class="act-btn" id="btnResetPeaks" type="button">重置记录</button>
-        <button class="act-btn" id="btnDemo" type="button">演示模式</button>
+    <!-- 2. 战斗机 360° 水平滚动航向标尺带 <-> BOOST 模式 F1 15 颗 G-Load LED 灯带 -->
+    <div class="horizon-header">
+      <div class="heading-tape-shell">
+        <canvas id="headingCanvas" width="760" height="48"></canvas>
+        <div class="heading-center-pill" id="headingPill">094° · 正东</div>
       </div>
-      <div class="dock-group">
-        <button class="act-btn" id="btnNvh" type="button">NVH 噪音</button>
-        <button class="act-btn" id="btnTheme" type="button">切换明暗</button>
-      </div>
-    </footer>
-  </div>
-
-  <!-- 按需展开：3D 安装姿态与水平归零弹层 -->
-  <div class="mount-popover" id="mountPopover" role="dialog" aria-label="手机摆放姿态与归零">
-    <span class="m-label">选择手机摆放方式后自动对齐车体 XYZ 轴并水平归零</span>
-    <div class="mount-row">
-      <button class="act-btn" data-mount="flat" type="button">中控平放</button>
-      <button class="act-btn" data-mount="portrait" type="button">竖屏支架</button>
-      <button class="act-btn" data-mount="landscape" type="button">横屏支架</button>
-      <button class="act-btn primary" id="btnCalNow" type="button">立即归零</button>
+      <div class="f1-led-bar" id="f1LedBar" aria-hidden="true"></div>
     </div>
-  </div>
 
-  <!-- ==================== 特斯拉 Plaid 风格 BOOST 性能模式 ==================== -->
-  <div class="boost-overlay" id="boostOverlay" aria-hidden="true">
-    <div class="boost-bg-art" id="boostBgArt"></div>
-    <canvas id="warpCanvas"></canvas>
-
-    <!-- 左右对称等离子推力光柱 -->
-    <div class="power-rail left" id="railLeft"></div>
-    <div class="power-rail right" id="railRight"></div>
-
-    <div class="boost-content">
-      <div class="boost-deck">
-        <!-- 左舱：0–60 / 0–100 自动弹射起步计时器 -->
-        <section class="boost-pod" aria-label="弹射起步计时器">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <span class="boost-label">LAUNCH TIMER</span>
-            <span class="launch-phase-badge armed" id="launchPhaseBadge">弹射待命</span>
-          </div>
-
-          <div>
-            <div class="boost-label">实时弹射计时</div>
-            <div class="stopwatch-val" id="launchClock">0.00<span style="font-size:0.42em;font-style:normal;margin-left:4px;color:var(--b-sub);">s</span></div>
-          </div>
-
-          <div class="split-grid">
-            <div class="split-cell">
-              <div class="boost-label">0–60 KM/H</div>
-              <div class="split-num" id="split60Val">--</div>
-              <div class="m-sub" style="color:var(--b-muted);margin-top:2px;" id="best60Val">最佳 --</div>
-            </div>
-            <div class="split-cell">
-              <div class="boost-label">0–100 KM/H</div>
-              <div class="split-num" id="split100Val">--</div>
-              <div class="m-sub" style="color:var(--b-muted);margin-top:2px;" id="best100Val">最佳 --</div>
-            </div>
-          </div>
-
-          <button class="boost-btn" id="btnArmLaunch" type="button" style="justify-content:center;">重新待命弹射</button>
-        </section>
-
-        <!-- 中央：Plaid 超跑跃迁时速与能量核 -->
-        <section class="boost-center" aria-label="性能核心仪表">
-          <div class="plaid-core">
-            <img class="bezel-img" src="./assets/bezel-titanium.webp" alt="" />
-            <svg class="plaid-svg" viewBox="0 0 320 320" aria-hidden="true">
+    <!-- 3. 无边界三大车厂专精模式主舞台 -->
+    <main class="stage-deck">
+      <!-- ==================== VIEW 1: PILOT 飞行巡航 ==================== -->
+      <section class="mode-view view-pilot" aria-label="PILOT 飞行巡航">
+        <!-- 左翼：激光刻度车速/负荷弯弧表 -->
+        <div class="wing-col">
+          <div class="wing-arc-wrap">
+            <svg class="wing-svg" viewBox="0 0 360 440" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
               <defs>
-                <linearGradient id="plaidArcGrad" x1="0" y1="1" x2="1" y2="0">
-                  <stop offset="0%" stop-color="#38bdf8" />
-                  <stop offset="48%" stop-color="#a855f7" />
+                <linearGradient id="leftArcGrad" x1="0" y1="1" x2="0" y2="0">
+                  <stop offset="0%" stop-color="#22d3ee" />
+                  <stop offset="55%" stop-color="#8b5cf6" />
                   <stop offset="100%" stop-color="#ff2a54" />
                 </linearGradient>
               </defs>
-              <circle cx="160" cy="160" r="126" fill="rgba(5,5,12,0.86)" stroke="rgba(255,255,255,0.10)" stroke-width="10" />
-              <circle id="plaidPowerArc" cx="160" cy="160" r="126" fill="none" stroke="url(#plaidArcGrad)" stroke-width="10"
-                stroke-linecap="round" stroke-dasharray="792" stroke-dashoffset="620"
-                transform="rotate(135 160 160)" />
+              <path d="M 108 38 A 230 230 0 0 0 108 402" fill="none" stroke="var(--hud-line)" stroke-width="10" stroke-linecap="round" />
+              <path id="leftPowerArc" d="M 108 402 A 230 230 0 0 1 108 38" fill="none" stroke="url(#leftArcGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="428" stroke-dashoffset="220" />
+              <g id="leftWingTicks"></g>
             </svg>
-            <div class="plaid-readout">
-              <div class="plaid-tag">PLAID BOOST</div>
-              <div class="plaid-speed" id="boostSpeedVal">0</div>
-              <div class="plaid-unit" id="boostSpeedUnit">KM/H</div>
-              <div class="plaid-g-live" id="boostLiveG">+0.00 G · 推力待命</div>
+            <div class="wing-core left-align">
+              <span class="eyebrow" id="pilotMountLabel">PILOT · 中控平放</span>
+              <div class="monument-num" id="pilotSpeedNum">0</div>
+              <span class="monument-unit" id="pilotSpeedUnit">KM/H · GPS</span>
+              <div class="state-laser" id="pilotStateBadge">平稳巡航</div>
+            </div>
+          </div>
+          <div class="wing-foot">
+            <div class="stat-pair"><span class="stat-k">俯仰坡度</span><span class="stat-v" id="pPitchVal">+0.0°</span></div>
+            <div class="stat-pair"><span class="stat-k">车身侧倾</span><span class="stat-v" id="pRollVal">0.0°</span></div>
+            <div class="stat-pair"><span class="stat-k">偏航 / 弯径</span><span class="stat-v" id="pYawVal">0.0°/s</span></div>
+          </div>
+        </div>
+
+        <!-- 中央全景 3D 英雄车体舞台（零框线，直接悬浮于 3D 动态弯道路面之上） -->
+        <div class="hero-stage">
+          <div class="hero-car-wrap">
+            <div class="hero-car-rig" id="pilotCarRig">
+              <div class="wheel-glow wg-fl" id="wgFL"></div>
+              <div class="wheel-glow wg-fr" id="wgFR"></div>
+              <div class="wheel-glow wg-rl" id="wgRL"></div>
+              <div class="wheel-glow wg-rr" id="wgRR"></div>
+              <img class="hero-car-img" src="./assets/car-chase-hero.webp" alt="极越实时姿态车体" />
+              <div class="brake-flare" id="pilotBrakeFlare"></div>
             </div>
           </div>
 
-          <div class="yaw-bar-wrap">
-            <div class="yaw-bar-head">
-              <span>车身偏航稳定性</span>
-              <span id="boostYawText">0.0 °/s · 稳定</span>
+          <!-- 车体正下方紧凑航空微仪带（微 PFD 地平线 + 四向 G 菱形 + 实时 G 读数） -->
+          <div class="center-hud-strip">
+            <svg class="mini-pfd-svg" viewBox="0 0 80 80" aria-hidden="true">
+              <defs><clipPath id="miniPfdClip"><circle cx="40" cy="40" r="34" /></clipPath></defs>
+              <circle cx="40" cy="40" r="35" fill="rgba(6,9,18,0.65)" stroke="var(--hud-line-strong)" stroke-width="1.4" />
+              <g clip-path="url(#miniPfdClip)">
+                <g id="miniPfdRoll" style="transform-origin:40px 40px;">
+                  <g id="miniPfdPitch">
+                    <rect x="-10" y="-30" width="100" height="70" fill="rgba(34,211,238,0.22)" />
+                    <rect x="-10" y="40" width="100" height="70" fill="rgba(139,92,246,0.18)" />
+                    <line x1="0" y1="40" x2="80" y2="40" stroke="#19d3a2" stroke-width="1.8" />
+                  </g>
+                </g>
+              </g>
+              <path d="M22 40 H34 M46 40 H58" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+
+            <div class="stat-pair" style="align-items:center;text-align:center;">
+              <span class="stat-k" id="pRoadTxt">路面平稳 · 颠簸 0次</span>
+              <span class="stat-v" id="pLonLatTxt">+0.00 / 0.00 G</span>
+              <span class="stat-k" id="pPeakTxt">峰值 0.00 G · 弯径 直线</span>
             </div>
-            <div class="yaw-track">
-              <div class="yaw-center-mark"></div>
-              <div class="yaw-fill" id="boostYawFill"></div>
+
+            <svg class="mini-g-svg" viewBox="0 0 84 84" aria-hidden="true">
+              <circle cx="42" cy="42" r="36" fill="rgba(6,9,18,0.55)" stroke="var(--hud-line-strong)" stroke-width="1.2" />
+              <circle cx="42" cy="42" r="20" fill="none" stroke="var(--hud-line)" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="6" y1="42" x2="78" y2="42" stroke="var(--hud-line)" stroke-width="1" />
+              <line x1="42" y1="6" x2="42" y2="78" stroke="var(--hud-line)" stroke-width="1" />
+              <polygon id="pilotEnvPoly" points="42,42 42,42 42,42 42,42" fill="rgba(139,92,246,0.28)" stroke="#a855f7" stroke-width="1.4" />
+              <circle id="pilotGDot" cx="42" cy="42" r="4.5" fill="#19d3a2" stroke="#ffffff" stroke-width="1.5" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- 右翼：海拔地形剖面与弧形气压计 -->
+        <div class="wing-col">
+          <div class="wing-arc-wrap">
+            <svg class="wing-svg" viewBox="0 0 360 440" preserveAspectRatio="xMaxYMid meet" aria-hidden="true">
+              <defs>
+                <linearGradient id="rightArcGrad" x1="0" y1="1" x2="0" y2="0">
+                  <stop offset="0%" stop-color="#38bdf8" />
+                  <stop offset="55%" stop-color="#19d3a2" />
+                  <stop offset="100%" stop-color="#8b5cf6" />
+                </linearGradient>
+              </defs>
+              <path d="M 252 38 A 230 230 0 0 1 252 402" fill="none" stroke="var(--hud-line)" stroke-width="10" stroke-linecap="round" />
+              <path id="rightBaroArc" d="M 252 402 A 230 230 0 0 0 252 38" fill="none" stroke="url(#rightArcGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="428" stroke-dashoffset="210" />
+              <g id="rightWingTicks"></g>
+            </svg>
+            <div class="wing-core right-align">
+              <span class="eyebrow" id="pAltSrc">海拔 · 气压推算</span>
+              <div><span class="monument-num" id="pAltNum">--</span><span class="monument-unit" style="margin-left:4px;">M</span></div>
+              <span class="monument-unit" id="pVSpeed">+0 m/min · 气压 -- hPa</span>
+              <svg class="spark-mini" viewBox="0 0 260 66" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="pAltArea" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#19d3a2" stop-opacity="0.35" />
+                    <stop offset="100%" stop-color="#19d3a2" stop-opacity="0.01" />
+                  </linearGradient>
+                </defs>
+                <path id="pAltAreaPath" fill="url(#pAltArea)" d="M0 54 L260 54 L260 66 L0 66 Z" />
+                <path id="pAltLinePath" fill="none" stroke="#19d3a2" stroke-width="2.4" stroke-linecap="round" d="M0 54 L260 54" />
+              </svg>
+              <div class="qnh-inline">
+                <button class="mini-btn" id="qnhMinus" type="button">-0.5</button>
+                <button class="mini-btn" id="qnhGps" type="button">GPS校气压</button>
+                <button class="mini-btn" id="qnhPlus" type="button">+0.5</button>
+              </div>
             </div>
           </div>
-        </section>
+          <div class="wing-foot">
+            <div class="stat-pair"><span class="stat-k">气压计</span><span class="stat-v" id="pBaroVal">-- hPa</span></div>
+            <div class="stat-pair"><span class="stat-k">累计爬升</span><span class="stat-v" id="pGainVal">0 m</span></div>
+            <div class="stat-pair" style="text-align:right;"><span class="stat-k">基准 QNH</span><span class="stat-v" id="pQnhVal">1013.3</span></div>
+          </div>
+        </div>
+      </section>
 
-        <!-- 右舱：3D 俯视车体四向极限 G 矢量雷达 -->
-        <section class="boost-pod" aria-label="四向矢量抓地雷达">
+      <!-- ==================== VIEW 2: OVERLAND 越野地形（仰望 U8 × Rivian） ==================== -->
+      <section class="mode-view view-overland" aria-label="OVERLAND 越野地形">
+        <!-- 3D 侧面俯仰坡度大表 -->
+        <div class="ov-dial">
+          <span class="eyebrow">PITCH · 纵向坡度</span>
+          <div class="ov-ring-stage">
+            <img class="ov-bezel" src="./assets/bezel-titanium.webp" alt="" />
+            <svg class="ov-arc-svg" viewBox="0 0 240 240" aria-hidden="true">
+              <circle cx="120" cy="120" r="102" fill="none" stroke="var(--hud-line)" stroke-width="2" stroke-dasharray="4 6" />
+              <line x1="22" y1="120" x2="218" y2="120" stroke="var(--mint)" stroke-width="1.4" opacity="0.55" />
+              <path d="M 38 66 A 102 102 0 0 0 38 174" fill="none" stroke="#f59e0b" stroke-width="4" opacity="0.55" />
+              <path d="M 202 66 A 102 102 0 0 1 202 174" fill="none" stroke="#f59e0b" stroke-width="4" opacity="0.55" />
+            </svg>
+            <img class="ov-car-img" id="ovPitchCar" src="./assets/car-side-studio.webp" alt="3D 侧面坡度" />
+          </div>
+          <div style="text-align:center;">
+            <div class="ov-angle-big" id="ovPitchNum">+0.0°</div>
+            <div class="stat-k" id="ovGradeTxt" style="margin-top:4px;">坡度 0.0% · 水平路面</div>
+          </div>
+        </div>
+
+        <!-- 3D 车尾侧倾大表 -->
+        <div class="ov-dial">
+          <span class="eyebrow">ROLL · 车身侧倾</span>
+          <div class="ov-ring-stage">
+            <img class="ov-bezel" src="./assets/bezel-titanium.webp" alt="" />
+            <svg class="ov-arc-svg" viewBox="0 0 240 240" aria-hidden="true">
+              <circle cx="120" cy="120" r="102" fill="none" stroke="var(--hud-line)" stroke-width="2" stroke-dasharray="4 6" />
+              <line x1="22" y1="120" x2="218" y2="120" stroke="var(--cyan)" stroke-width="1.4" opacity="0.55" />
+              <path d="M 66 38 A 102 102 0 0 1 174 38" fill="none" stroke="#ff2a54" stroke-width="4" opacity="0.55" />
+            </svg>
+            <img class="ov-car-img ov-car-rear" id="ovRollCar" src="./assets/car-rear-studio.webp" alt="3D 车尾侧倾" />
+          </div>
+          <div style="text-align:center;">
+            <div class="ov-angle-big" id="ovRollNum">0.0°</div>
+            <div class="stat-k" id="ovRollTxt" style="margin-top:4px;">居中平稳 · 偏航 0.0°/s</div>
+          </div>
+        </div>
+
+        <!-- 越野右侧海拔/气压/悬架地形台 -->
+        <div class="ov-terrain-col">
+          <div>
+            <span class="eyebrow">ALTITUDE &amp; TERRAIN</span>
+            <div style="margin-top:6px;"><span class="monument-num" style="font-size:clamp(42px,6.4vh,72px);" id="ovAltNum">--</span><span class="monument-unit" style="margin-left:6px;">M</span></div>
+            <div class="stat-k" id="ovAltMeta" style="margin-top:4px;">最高 -- m · 最低 -- m · 爬升 0 m</div>
+          </div>
+
+          <svg style="width:100%;height:clamp(68px,12vh,130px);display:block;" viewBox="0 0 300 96" preserveAspectRatio="none" aria-hidden="true">
+            <path id="ovAltAreaPath" fill="url(#pAltArea)" d="M0 78 L300 78 L300 96 L0 96 Z" />
+            <path id="ovAltLinePath" fill="none" stroke="#19d3a2" stroke-width="2.6" d="M0 78 L300 78" />
+          </svg>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:10px;border-top:1px solid var(--hud-line);">
+            <div class="stat-pair"><span class="stat-k">大气压强</span><span class="stat-v" id="ovBaroNum">-- hPa</span><span class="stat-k" id="ovTrendTxt">气压稳定</span></div>
+            <div class="stat-pair"><span class="stat-k">路面冲击</span><span class="stat-v" id="ovBumpNum">0 次</span><span class="stat-k" id="ovRoadTxt">路面平稳</span></div>
+          </div>
+
+          <canvas id="ovSuspCanvas" width="340" height="54" style="width:100%;height:clamp(42px,6vh,58px);display:block;border-top:1px solid var(--hud-line);padding-top:6px;"></canvas>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: BOOST 超跑跃迁（Tesla Plaid × Xiaomi SU7 Ultra） ==================== -->
+      <section class="mode-view view-boost" aria-label="BOOST 超跑跃迁性能模式">
+        <!-- 左翼：0–60 / 0–100 自动弹射计时 + 20s 满血 Boost 过载条 -->
+        <div class="boost-wing left">
           <div style="display:flex;align-items:center;justify-content:space-between;">
-            <span class="boost-label">G-VECTOR RADAR</span>
-            <span class="boost-label" style="color:#ff6482;" id="boostPeakBadge">PEAK 0.00G</span>
+            <span class="eyebrow" style="color:#ff6482;">LAUNCH TELEMETRY</span>
+            <span class="tele-tag live" id="bLaunchPhase">弹射待命</span>
           </div>
 
-          <div class="boost-g-radar">
-            <div class="boost-g-box">
-              <img class="topdown-car" src="./assets/car-topdown-studio.webp" alt="" style="width:28%;opacity:0.88;" />
-              <svg class="gmeter-svg" viewBox="0 0 240 240" aria-hidden="true">
-                <circle cx="120" cy="120" r="98" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.14)" stroke-width="1.4" />
-                <circle cx="120" cy="120" r="64" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1.1" stroke-dasharray="4 4" />
-                <line x1="22" y1="120" x2="218" y2="120" stroke="rgba(255,255,255,0.10)" stroke-width="1" />
-                <line x1="120" y1="22" x2="120" y2="218" stroke="rgba(255,255,255,0.10)" stroke-width="1" />
-                <polygon id="boostEnvPoly" points="120,120 120,120 120,120 120,120" fill="rgba(255,42,84,0.22)" stroke="#ff2a54" stroke-width="1.8" />
-                <g id="boostGDot" style="transform:translate(120px,120px);will-change:transform;">
-                  <circle cx="0" cy="0" r="16" fill="rgba(255,42,84,0.34)" />
-                  <circle cx="0" cy="0" r="6.5" fill="#ff2a54" stroke="#ffffff" stroke-width="2" />
+          <div>
+            <span class="eyebrow">STOPWATCH</span>
+            <div class="stopwatch-big" id="bStopwatch">0.00<span style="font-size:0.42em;font-style:normal;margin-left:4px;color:var(--sub);">s</span></div>
+          </div>
+
+          <div class="split-row">
+            <div class="stat-pair">
+              <span class="eyebrow">0–60 KM/H</span>
+              <span class="stat-v" style="font-size:clamp(22px,3vh,32px);" id="bSplit60">--</span>
+              <span class="stat-k" id="bBest60">最佳 --</span>
+            </div>
+            <div class="stat-pair">
+              <span class="eyebrow">0–100 KM/H</span>
+              <span class="stat-v" style="font-size:clamp(22px,3vh,32px);" id="bSplit100">--</span>
+              <span class="stat-k" id="bBest100">最佳 --</span>
+            </div>
+          </div>
+
+          <div class="overboost-bar-wrap">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);">
+              <span>OVERBOOST 满血能量</span>
+              <span id="overboostTxt">20.0 s READY</span>
+            </div>
+            <div class="overboost-track"><div class="overboost-fill" id="overboostFill"></div></div>
+          </div>
+
+          <button class="tool-btn" id="btnArmLaunch" type="button" style="width:100%;justify-content:center;">重新待命弹射</button>
+        </div>
+
+        <!-- 中央：Plaid 超大斜体时速核 + 3D 英雄车双道等离子尾灯拖尾 + 偏航稳定条 -->
+        <div class="boost-center-stage">
+          <div class="boost-speed-header">
+            <span class="eyebrow" style="color:#ff4d73;letter-spacing:0.26em;">PLAID · HYPER BOOST</span>
+            <div class="boost-super-num" id="bSpeedNum">0</div>
+            <div class="boost-g-pill" id="bLiveGPill">+0.00 G · 澎湃待命</div>
+          </div>
+
+          <div class="boost-hero-car-wrap">
+            <div class="boost-hero-car-rig" id="boostCarRig">
+              <div class="wheel-glow wg-rl" id="bwRL" style="opacity:0.6;"></div>
+              <div class="wheel-glow wg-rr" id="bwRR" style="opacity:0.6;"></div>
+              <img class="hero-car-img" src="./assets/car-chase-hero.webp" alt="BOOST 3D 英雄车体" />
+              <div class="brake-flare" id="boostBrakeFlare"></div>
+            </div>
+          </div>
+
+          <div class="yaw-laser-wrap">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;">
+              <span>车身偏航稳定性</span>
+              <span id="bYawTxt">0.0 °/s · 稳态</span>
+            </div>
+            <div class="yaw-laser-track">
+              <div class="yaw-laser-mark"></div>
+              <div class="yaw-laser-dot" id="bYawDot"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右翼：3D 俯视车体四向抓地钻石雷达 -->
+        <div class="boost-wing right">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <span class="eyebrow">G-VECTOR GRIP</span>
+            <span class="eyebrow" style="color:#ff6482;" id="bPeakGTag">PEAK 0.00G</span>
+          </div>
+
+          <div class="boost-radar-box">
+            <div class="boost-radar-inner">
+              <img class="topdown-overlay" src="./assets/car-topdown-studio.webp" alt="" />
+              <svg style="position:relative;width:100%;height:100%;z-index:2;" viewBox="0 0 220 220" aria-hidden="true">
+                <circle cx="110" cy="110" r="94" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.16)" stroke-width="1.3" />
+                <circle cx="110" cy="110" r="58" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="1" stroke-dasharray="4 4" />
+                <line x1="16" y1="110" x2="204" y2="110" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+                <line x1="110" y1="16" x2="110" y2="204" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+                <polygon id="bEnvPoly" points="110,110 110,110 110,110 110,110" fill="rgba(255,42,84,0.24)" stroke="#ff2a54" stroke-width="1.8" />
+                <g id="bGDot" style="transform:translate(110px,110px);will-change:transform;">
+                  <circle cx="0" cy="0" r="15" fill="rgba(255,42,84,0.38)" />
+                  <circle cx="0" cy="0" r="6" fill="#ff2a54" stroke="#ffffff" stroke-width="2" />
                 </g>
               </svg>
             </div>
           </div>
 
-          <div class="boost-4way">
-            <div><div class="boost-label">加速</div><div class="m-val" id="bPeakAccel">0.00</div></div>
-            <div><div class="boost-label">制动</div><div class="m-val" id="bPeakBrake">0.00</div></div>
-            <div><div class="boost-label">左弯</div><div class="m-val" id="bPeakLeft">0.00</div></div>
-            <div><div class="boost-label">右弯</div><div class="m-val" id="bPeakRight">0.00</div></div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;padding-top:8px;border-top:1px solid rgba(255,255,255,0.12);">
+            <div class="stat-pair"><span class="stat-k">加速</span><span class="stat-v" id="bMaxA">0.00</span></div>
+            <div class="stat-pair"><span class="stat-k">制动</span><span class="stat-v" id="bMaxB">0.00</span></div>
+            <div class="stat-pair"><span class="stat-k">左弯</span><span class="stat-v" id="bMaxL">0.00</span></div>
+            <div class="stat-pair"><span class="stat-k">右弯</span><span class="stat-v" id="bMaxR">0.00</span></div>
           </div>
-        </section>
+        </div>
+      </section>
+    </main>
+
+    <!-- 4. 底层精炼激光触控条（避让底部 60px 手势白条） -->
+    <footer class="bottom-dock">
+      <div class="mode-switcher" role="tablist" aria-label="态势模式">
+        <button class="mode-tab active" data-set-mode="pilot" type="button">PILOT 巡航</button>
+        <button class="mode-tab" data-set-mode="overland" type="button">OVERLAND 越野</button>
+        <button class="mode-tab boost-tab" data-set-mode="boost" type="button">⚡ BOOST 性能</button>
       </div>
 
-      <footer class="boost-dock">
-        <div class="dock-group">
-          <button class="boost-btn exit" id="btnExitBoost" type="button">退出 BOOST</button>
-          <button class="boost-btn" id="btnBoostSound" type="button">跃迁声浪：关</button>
-          <button class="boost-btn" id="btnBoostDemo" type="button">演示模式</button>
-        </div>
-        <span class="boost-label" id="boostFootStatus">PLAID KINETIC ENGINE · 60FPS</span>
-      </footer>
+      <div class="susp-dock-strip">
+        <canvas id="suspCanvas" width="130" height="30"></canvas>
+        <span class="tele-tag" id="dockSuspLabel">悬架平稳 · Jerk 0.0</span>
+      </div>
+
+      <div class="dock-tools">
+        <button class="tool-btn" id="btnMountToggle" type="button">车身标定</button>
+        <button class="tool-btn" id="btnResetPeaks" type="button">重置</button>
+        <button class="tool-btn" id="btnDemo" type="button">演示</button>
+        <button class="tool-btn" id="btnNvh" type="button">NVH</button>
+        <button class="tool-btn" id="btnSound" type="button" style="display:none;">声浪：关</button>
+        <button class="tool-btn" id="btnTheme" type="button">明暗</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 3D 摆放姿态标定弹层 -->
+  <div class="mount-popover" id="mountPopover" role="dialog" aria-label="手机摆放姿态标定">
+    <span class="stat-k">选择手机摆放方式以对齐车体 XYZ 轴并水平归零</span>
+    <div style="display:flex;gap:8px;">
+      <button class="tool-btn" data-mount="flat" type="button">中控平放</button>
+      <button class="tool-btn" data-mount="portrait" type="button">竖屏支架</button>
+      <button class="tool-btn" data-mount="landscape" type="button">横屏支架</button>
+      <button class="tool-btn active" id="btnCalNow" type="button">立即归零</button>
     </div>
   </div>
 
@@ -1548,59 +1311,49 @@
     (function () {
       const q = new URLSearchParams(location.search);
       const pin = q.get('pin') || '';
-      const initialTheme = q.get('theme');
-      const initialDemo = q.get('demo') === '1';
-      const initialBoost = q.get('boost') === '1';
+      const initTheme = q.get('theme');
+      const initDemo = q.get('demo') === '1';
+      const initMode = q.get('mode') || (q.get('boost') === '1' ? 'boost' : 'pilot');
 
       function hostFetch(path, options = {}) {
         const headers = new Headers(options.headers || {});
         if (pin) headers.set('X-CarCast-Pin', pin);
-        const url = pin
-          ? `${path}${path.includes('?') ? '&' : '?'}pin=${encodeURIComponent(pin)}`
-          : path;
+        const url = pin ? `${path}${path.includes('?') ? '&' : '?'}pin=${encodeURIComponent(pin)}` : path;
         return fetch(url, { ...options, headers });
       }
 
-      // 构建 72 格精密罗盘刻度
-      const ticksRoot = document.getElementById('compassTicks');
-      let ticksSvg = '';
-      for (let deg = 0; deg < 360; deg += 5) {
-        const major = deg % 45 === 0;
-        const mid = deg % 15 === 0;
-        const r1 = major ? 124 : mid ? 122 : 120;
-        const r2 = major ? 110 : mid ? 113 : 115;
-        const rad = ((deg - 90) * Math.PI) / 180;
-        const x1 = (150 + r1 * Math.cos(rad)).toFixed(1);
-        const y1 = (150 + r1 * Math.sin(rad)).toFixed(1);
-        const x2 = (150 + r2 * Math.cos(rad)).toFixed(1);
-        const y2 = (150 + r2 * Math.sin(rad)).toFixed(1);
-        const stroke = deg === 0 ? '#ff2e58' : major ? 'var(--ring-major)' : 'var(--ring-line)';
-        const width = major ? 2.2 : mid ? 1.4 : 1;
-        ticksSvg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
-      }
-      ticksRoot.innerHTML = ticksSvg;
+      // 构建双翼弧形激光刻度与 F1 15 颗 LED 灯带
+      (function buildWingTicksAndF1Leds() {
+        const leftG = document.getElementById('leftWingTicks');
+        const rightG = document.getElementById('rightWingTicks');
+        let lHtml = '', rHtml = '';
+        for (let i = 0; i <= 24; i++) {
+          const major = i % 4 === 0;
+          const t = i / 24;
+          const aL = (128 + t * 104) * Math.PI / 180;
+          const r1 = 216, r2 = major ? 202 : 208;
+          const cxL = 248, cy = 220;
+          lHtml += `<line x1="${(cxL + r1 * Math.cos(aL)).toFixed(1)}" y1="${(cy + r1 * Math.sin(aL)).toFixed(1)}" x2="${(cxL + r2 * Math.cos(aL)).toFixed(1)}" y2="${(cy + r2 * Math.sin(aL)).toFixed(1)}" stroke="${major ? 'var(--hud-line-strong)' : 'var(--hud-line)'}" stroke-width="${major ? 1.8 : 1}"/>`;
+          const aR = (52 - t * 104) * Math.PI / 180;
+          const cxR = 112;
+          rHtml += `<line x1="${(cxR + r1 * Math.cos(aR)).toFixed(1)}" y1="${(cy + r1 * Math.sin(aR)).toFixed(1)}" x2="${(cxR + r2 * Math.cos(aR)).toFixed(1)}" y2="${(cy + r2 * Math.sin(aR)).toFixed(1)}" stroke="${major ? 'var(--hud-line-strong)' : 'var(--hud-line)'}" stroke-width="${major ? 1.8 : 1}"/>`;
+        }
+        leftG.innerHTML = lHtml;
+        rightG.innerHTML = rHtml;
 
-      // 构建左右 18 格等离子推力条
-      const RAIL_SEGMENTS = 18;
-      const railLeftSegs = [];
-      const railRightSegs = [];
-      const railLeftEl = document.getElementById('railLeft');
-      const railRightEl = document.getElementById('railRight');
-      for (let i = 0; i < RAIL_SEGMENTS; i++) {
-        const sl = document.createElement('div');
-        sl.className = 'rail-seg';
-        railLeftEl.appendChild(sl);
-        railLeftSegs.push(sl);
-        const sr = document.createElement('div');
-        sr.className = 'rail-seg';
-        railRightEl.appendChild(sr);
-        railRightSegs.push(sr);
-      }
+        const bar = document.getElementById('f1LedBar');
+        for (let i = 0; i < 15; i++) {
+          const d = document.createElement('div');
+          d.className = 'f1-led';
+          bar.appendChild(d);
+        }
+      })();
+      const f1Leds = Array.from(document.querySelectorAll('.f1-led'));
 
-      // 核心状态
-      let manualTheme = initialTheme === 'light' || initialTheme === 'dark' ? initialTheme : null;
-      let demoMode = initialDemo;
-      let boostActive = initialBoost;
+      // 全局状态
+      let currentMode = ['pilot', 'overland', 'boost'].includes(initMode) ? initMode : 'pilot';
+      let manualTheme = initTheme === 'light' || initTheme === 'dark' ? initTheme : null;
+      let demoMode = initDemo;
       let soundEnabled = false;
       let nvhEnabled = false;
       let mountMode = 'flat';
@@ -1608,38 +1361,279 @@
       let hostFailCount = 0;
       let qnhHpa = 1013.25;
 
-      // 弹簧阻尼平滑插值变量
-      let displayAzimuth = 0, targetAzimuth = 0;
-      let smoothPitch = 0, targetPitch = 0;
-      let smoothRoll = 0, targetRoll = 0;
-      let smoothLonG = 0, targetLonG = 0;
-      let smoothLatG = 0, targetLatG = 0;
-      let smoothYaw = 0, targetYaw = 0;
-      let smoothSpeed = 0, targetSpeed = 0;
+      // 物理阻尼平滑变量
+      let displayAz = 45, targetAz = 45;
+      let smPitch = 0, tgPitch = 0;
+      let smRoll = 0, tgRoll = 0;
+      let smLonG = 0, tgLonG = 0;
+      let smLatG = 0, tgLatG = 0;
+      let smYaw = 0, tgYaw = 0;
+      let smSpeed = 0, tgSpeed = 0;
+      let smVrms = 0, tgVrms = 0;
       let latestWave = new Array(32).fill(0);
 
-      const gTrailPoints = [];
+      let roadPhase = 0;
+      let ignitionFlash = 0; // BOOST 1.0s 点火冲击波强度
+      let overboostSec = 20.0;
       const altHistory = [];
       let altMin = null, altMax = null, altGain = 0, lastAltForGain = null;
-      let demoPhase = 0;
-      let demoLaunchTick = 0;
-      let demoPeakAccel = 0.62, demoPeakBrake = 0.44, demoPeakLeft = 0.39, demoPeakRight = 0.36;
-      let demoBumpCount = 2;
 
-      let pollTimer = null;
-      let rafId = null;
-      let toastTimer = null;
+      let demoPhase = 0, demoBoostTick = 0;
+      let demoPeakA = 0.68, demoPeakB = 0.46, demoPeakL = 0.42, demoPeakR = 0.39, demoBumps = 2;
+      let pollTimer = null, rafId = null, toastTimer = null;
 
-      // WebAudio 科幻加速声浪合成器（默认关闭，0 外部音频文件）
-      let audioCtx = null, osc1 = null, osc2 = null, gainNode = null, filterNode = null;
-      function toggleBoostAudio(on) {
-        soundEnabled = on;
-        document.getElementById('btnBoostSound').textContent = on ? '跃迁声浪：开' : '跃迁声浪：关';
-        document.getElementById('btnBoostSound').classList.toggle('active', on);
-        if (!on) {
-          if (gainNode && audioCtx) {
-            gainNode.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
+      // ===== 60fps 全景底层 Canvas（3D 透视弯道路面 / 越野地形 / Plaid 跃迁星轨 + 尾灯拖尾） =====
+      const stageCanvas = document.getElementById('stageCanvas');
+      const sCtx = stageCanvas.getContext('2d');
+      const headingCanvas = document.getElementById('headingCanvas');
+      const hCtx = headingCanvas.getContext('2d');
+      const suspCanvas = document.getElementById('suspCanvas');
+      const suspCtx = suspCanvas.getContext('2d');
+      const ovSuspCanvas = document.getElementById('ovSuspCanvas');
+      const ovSuspCtx = ovSuspCanvas.getContext('2d');
+
+      const WARP_STARS = Array.from({ length: 155 }, (_, i) => ({
+        angle: Math.random() * Math.PI * 2,
+        r: 0.12 + Math.random() * 0.95,
+        sp: 0.005 + Math.random() * 0.014,
+        w: 1.0 + Math.random() * 2.2,
+        c: ['#ff2a54', '#a855f7', '#38bdf8', '#f472b6', '#ffffff'][i % 5]
+      }));
+
+      function resizeCanvases() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        stageCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+        stageCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+      }
+      window.addEventListener('resize', resizeCanvases);
+      resizeCanvases();
+
+      function renderPanoramicStage() {
+        const w = stageCanvas.width;
+        const h = stageCanvas.height;
+        if (!w || !h) return;
+        const isLight = document.documentElement.dataset.theme === 'light' && currentMode !== 'boost';
+        const isBoost = currentMode === 'boost';
+        const isOverland = currentMode === 'overland';
+
+        sCtx.clearRect(0, 0, w, h);
+
+        // 1. BOOST 模式：Plaid 径向光速跃迁隧道 + 点火冲击波
+        if (isBoost) {
+          const cx = w * 0.5;
+          const cy = h * 0.52;
+          const maxR = Math.hypot(cx, cy);
+          const accelBoost = Math.max(0, smLonG) * 4.8;
+          const braking = smLonG < -0.15;
+          const speedFactor = 0.65 + Math.min(2.8, smSpeed / 48) + accelBoost;
+
+          for (let i = 0; i < WARP_STARS.length; i++) {
+            const st = WARP_STARS[i];
+            const prevR = st.r;
+            st.r += st.sp * speedFactor * (0.5 + st.r * 1.6);
+            if (st.r > 1.2) {
+              st.r = 0.12 + Math.random() * 0.16;
+              st.angle = Math.random() * Math.PI * 2;
+              continue;
+            }
+            const r0 = Math.max(0.12, prevR - (0.018 + accelBoost * 0.02)) * maxR;
+            const r1 = st.r * maxR;
+            const cos = Math.cos(st.angle), sin = Math.sin(st.angle);
+            sCtx.beginPath();
+            sCtx.moveTo(cx + cos * r0, cy + sin * r0);
+            sCtx.lineTo(cx + cos * r1, cy + sin * r1);
+            sCtx.strokeStyle = braking ? (i % 2 === 0 ? '#38bdf8' : '#f59e0b') : st.c;
+            sCtx.globalAlpha = Math.min(0.88, (st.r - 0.1) * 1.15);
+            sCtx.lineWidth = st.w * (0.65 + st.r * 1.3);
+            sCtx.stroke();
           }
+          sCtx.globalAlpha = 1;
+
+          // 点火环形冲击波
+          if (ignitionFlash > 0.01) {
+            const waveR = (1 - ignitionFlash) * maxR * 0.85;
+            sCtx.beginPath();
+            sCtx.arc(cx, cy, waveR, 0, Math.PI * 2);
+            sCtx.strokeStyle = `rgba(255, 42, 84, ${(ignitionFlash * 0.85).toFixed(2)})`;
+            sCtx.lineWidth = 6 * ignitionFlash + 2;
+            sCtx.stroke();
+            ignitionFlash *= 0.91;
+          }
+        }
+
+        // 2. 3D 透视动态弯道激光路面 / 越野等高线地形网
+        const horizonY = h * (isOverland ? 0.56 : 0.43) - Math.max(-18, Math.min(18, smPitch)) * (h * 0.0045);
+        const bottomY = h * 0.96;
+        const roadH = Math.max(40, bottomY - horizonY);
+        const cx = w * 0.5;
+        const curveFactor = Math.max(-1.4, Math.min(1.4, (-smYaw * 0.025) + (-smLatG * 0.95)));
+        const speedAdvance = Math.max(0.006, (smSpeed / 120) * 0.055 + Math.max(0, smLonG) * 0.045);
+        roadPhase = (roadPhase + speedAdvance) % 1;
+
+        // 路面纵向动态弯曲通道线
+        const laneCount = isOverland ? 11 : 7;
+        const roadHalfNear = w * (isOverland ? 0.62 : 0.34);
+        const roadHalfFar = w * (isOverland ? 0.18 : 0.036);
+
+        for (let l = 0; l < laneCount; l++) {
+          const u = (l / (laneCount - 1)) * 2 - 1; // -1 .. +1
+          const isEdge = l === 0 || l === laneCount - 1;
+          const isCenter = Math.abs(u) < 0.05;
+          sCtx.beginPath();
+          const steps = 22;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps; // 0=horizon, 1=bottom
+            const p = t * t; // 透视非线性投影
+            const y = horizonY + p * roadH;
+            const halfW = roadHalfFar + (roadHalfNear - roadHalfFar) * p;
+            const bend = curveFactor * (1 - t) * (1 - t) * w * 0.18;
+            const ripple = isOverland ? Math.sin(t * 7 + u * 3 + demoPhase * 0.4) * (1 - t) * 14 : 0;
+            const x = cx + bend + u * halfW;
+            if (s === 0) sCtx.moveTo(x, y + ripple);
+            else sCtx.lineTo(x, y + ripple);
+          }
+          if (isBoost) {
+            sCtx.strokeStyle = isEdge ? 'rgba(255,42,84,0.68)' : isCenter ? 'rgba(168,85,247,0.42)' : 'rgba(56,189,248,0.22)';
+          } else if (isLight) {
+            sCtx.strokeStyle = isEdge ? 'rgba(109,40,217,0.34)' : 'rgba(15,23,42,0.12)';
+          } else {
+            sCtx.strokeStyle = isEdge ? 'rgba(25,211,162,0.52)' : isCenter ? 'rgba(139,92,246,0.34)' : 'rgba(139,92,246,0.16)';
+          }
+          sCtx.lineWidth = isEdge ? 2.4 : 1.2;
+          sCtx.stroke();
+        }
+
+        // 横向透视滚动光栅线
+        const rows = 14;
+        for (let r = 0; r < rows; r++) {
+          const rawT = (r + roadPhase) / rows;
+          const p = rawT * rawT;
+          const y = horizonY + p * roadH;
+          const halfW = roadHalfFar + (roadHalfNear - roadHalfFar) * p;
+          const bend = curveFactor * (1 - rawT) * (1 - rawT) * w * 0.18;
+          const alpha = Math.min(0.45, rawT * 0.55);
+          sCtx.beginPath();
+          sCtx.moveTo(cx + bend - halfW, y);
+          sCtx.lineTo(cx + bend + halfW, y);
+          if (isBoost) sCtx.strokeStyle = `rgba(168,85,247,${alpha.toFixed(2)})`;
+          else if (isLight) sCtx.strokeStyle = `rgba(15,23,42,${(alpha * 0.35).toFixed(2)})`;
+          else sCtx.strokeStyle = `rgba(34,211,238,${(alpha * 0.55).toFixed(2)})`;
+          sCtx.lineWidth = 1 + rawT * 1.2;
+          sCtx.stroke();
+        }
+
+        // 3. BOOST 模式：英雄车尾灯双道炽红等离子光轨（Light Trails）
+        if (isBoost) {
+          const trailStrength = Math.max(0.28, Math.min(1, 0.35 + Math.max(0, smLonG) * 1.15));
+          const tailY = h * 0.63;
+          const spanNear = w * 0.16;
+          const spanFar = w * 0.088;
+          [-1, 1].forEach((side) => {
+            const x0 = cx + side * spanFar;
+            const x1 = cx + side * spanNear - smLatG * w * 0.04;
+            const y1 = h * (0.76 + trailStrength * 0.16);
+            const g = sCtx.createLinearGradient(x0, tailY, x1, y1);
+            g.addColorStop(0, `rgba(255, 42, 84, ${(0.88 * trailStrength).toFixed(2)})`);
+            g.addColorStop(0.5, `rgba(168, 85, 247, ${(0.45 * trailStrength).toFixed(2)})`);
+            g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            sCtx.beginPath();
+            sCtx.moveTo(x0, tailY);
+            sCtx.lineTo(x1, y1);
+            sCtx.strokeStyle = g;
+            sCtx.lineWidth = 5 + trailStrength * 7;
+            sCtx.lineCap = 'round';
+            sCtx.stroke();
+          });
+        }
+      }
+
+      // ===== 战斗机 360° 水平滑动航向带 Canvas =====
+      function renderHeadingTape(azDeg) {
+        const w = headingCanvas.width;
+        const h = headingCanvas.height;
+        hCtx.clearRect(0, 0, w, h);
+        const isLight = document.documentElement.dataset.theme === 'light';
+        const pxPerDeg = 4.2;
+        const halfSpan = Math.ceil((w / 2) / pxPerDeg) + 6;
+        const centerX = w * 0.5;
+        const cardMap = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+
+        // 细激光基线
+        hCtx.strokeStyle = isLight ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.16)';
+        hCtx.lineWidth = 1;
+        hCtx.beginPath();
+        hCtx.moveTo(20, h - 6);
+        hCtx.lineTo(w - 20, h - 6);
+        hCtx.stroke();
+
+        const startDeg = Math.floor((azDeg - halfSpan) / 5) * 5;
+        const endDeg = Math.ceil((azDeg + halfSpan) / 5) * 5;
+        hCtx.textAlign = 'center';
+        hCtx.textBaseline = 'top';
+
+        for (let d = startDeg; d <= endDeg; d += 5) {
+          const x = centerX + (d - azDeg) * pxPerDeg;
+          if (x < 16 || x > w - 16) continue;
+          const norm = ((d % 360) + 360) % 360;
+          const distRatio = Math.abs(x - centerX) / (w * 0.5);
+          const fade = Math.max(0.06, 1 - distRatio * 1.15);
+          if (Math.abs(x - centerX) < 62) continue; // 为中央数字航向准星留白
+
+          const isCard = norm % 45 === 0;
+          const isMajor = norm % 15 === 0;
+          const tickH = isCard ? 12 : isMajor ? 9 : 5;
+
+          hCtx.strokeStyle = norm === 0
+            ? `rgba(255,42,84,${fade.toFixed(2)})`
+            : isLight ? `rgba(15,23,42,${(fade * 0.6).toFixed(2)})` : `rgba(230,238,255,${(fade * 0.65).toFixed(2)})`;
+          hCtx.lineWidth = isCard ? 2 : 1.2;
+          hCtx.beginPath();
+          hCtx.moveTo(x, h - 6);
+          hCtx.lineTo(x, h - 6 - tickH);
+          hCtx.stroke();
+
+          if (isCard || isMajor) {
+            hCtx.font = isCard ? '700 13px JiduSans, sans-serif' : '500 11px JiduSans, sans-serif';
+            hCtx.fillStyle = norm === 0
+              ? `rgba(255,42,84,${fade.toFixed(2)})`
+              : isLight ? `rgba(15,23,42,${(fade * 0.78).toFixed(2)})` : `rgba(235,242,255,${(fade * 0.82).toFixed(2)})`;
+            hCtx.fillText(cardMap[norm] || String(norm), x, isCard ? 8 : 11);
+          }
+        }
+      }
+
+      function renderWaveTo(ctx, canvas, wave) {
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, h * 0.5); ctx.lineTo(w, h * 0.5); ctx.stroke();
+        if (!wave || wave.length < 2) return;
+        const grad = ctx.createLinearGradient(0, 0, w, 0);
+        grad.addColorStop(0, '#8b5cf6');
+        grad.addColorStop(0.5, '#22d3ee');
+        grad.addColorStop(1, '#19d3a2');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < wave.length; i++) {
+          const x = (i / (wave.length - 1)) * w;
+          const v = Math.max(-0.6, Math.min(0.6, wave[i]));
+          const y = h * 0.5 - (v / 0.6) * (h * 0.42);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // ===== WebAudio 多谐波超跑电驱声浪（默认静音，一键开关） =====
+      let audioCtx = null, osc1 = null, osc2 = null, gainNode = null, filterNode = null;
+      function toggleSound(on) {
+        soundEnabled = on;
+        const btn = document.getElementById('btnSound');
+        btn.textContent = on ? '声浪：开' : '声浪：关';
+        btn.classList.toggle('active', on);
+        if (!on) {
+          if (gainNode && audioCtx) gainNode.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.08);
           return;
         }
         try {
@@ -1649,214 +1643,64 @@
             osc2 = audioCtx.createOscillator();
             filterNode = audioCtx.createBiquadFilter();
             gainNode = audioCtx.createGain();
-            osc1.type = 'sawtooth';
-            osc2.type = 'triangle';
-            osc1.frequency.value = 68;
-            osc2.frequency.value = 136;
+            osc1.type = 'sawtooth'; osc2.type = 'triangle';
             filterNode.type = 'lowpass';
-            filterNode.frequency.value = 260;
             gainNode.gain.value = 0.0001;
-            osc1.connect(filterNode);
-            osc2.connect(filterNode);
-            filterNode.connect(gainNode);
-            gainNode.connect(audioCtx.destination);
-            osc1.start();
-            osc2.start();
+            osc1.connect(filterNode); osc2.connect(filterNode);
+            filterNode.connect(gainNode); gainNode.connect(audioCtx.destination);
+            osc1.start(); osc2.start();
           }
           if (audioCtx.state === 'suspended') audioCtx.resume();
-          gainNode.gain.setTargetAtTime(0.035, audioCtx.currentTime, 0.12);
-        } catch {
-          soundEnabled = false;
-        }
+          gainNode.gain.setTargetAtTime(0.032, audioCtx.currentTime, 0.12);
+        } catch { soundEnabled = false; }
       }
 
-      function updateBoostAudio(lonG, speedKmh) {
-        if (!soundEnabled || !boostActive || !audioCtx || !osc1 || !osc2 || !gainNode || !filterNode) return;
-        const energy = Math.min(1, Math.max(0, lonG * 1.45) + Math.min(0.45, speedKmh / 240));
-        const now = audioCtx.currentTime;
-        osc1.frequency.setTargetAtTime(64 + energy * 175, now, 0.06);
-        osc2.frequency.setTargetAtTime(128 + energy * 390, now, 0.06);
-        filterNode.frequency.setTargetAtTime(220 + energy * 1600, now, 0.08);
-        gainNode.gain.setTargetAtTime(0.02 + energy * 0.085, now, 0.08);
+      function updateSound(lonG, speed) {
+        if (!soundEnabled || currentMode !== 'boost' || !audioCtx || !osc1 || !osc2 || !gainNode) return;
+        const e = Math.min(1, Math.max(0, lonG * 1.4) + Math.min(0.45, speed / 230));
+        const t = audioCtx.currentTime;
+        osc1.frequency.setTargetAtTime(62 + e * 185, t, 0.06);
+        osc2.frequency.setTargetAtTime(124 + e * 410, t, 0.06);
+        filterNode.frequency.setTargetAtTime(240 + e * 1750, t, 0.08);
+        gainNode.gain.setTargetAtTime(0.02 + e * 0.085, t, 0.08);
       }
 
-      // ===== 60fps 特斯拉 Plaid 光速跃迁隧道 Canvas =====
-      const warpCanvas = document.getElementById('warpCanvas');
-      const warpCtx = warpCanvas.getContext('2d');
-      const WARP_STARS = [];
-      const WARP_COLORS = ['#ff2a54', '#a855f7', '#38bdf8', '#f472b6', '#ffffff'];
-      for (let i = 0; i < 115; i++) {
-        WARP_STARS.push({
-          angle: Math.random() * Math.PI * 2,
-          radius: 0.14 + Math.random() * 0.95,
-          speed: 0.004 + Math.random() * 0.011,
-          width: 1.0 + Math.random() * 2.1,
-          color: WARP_COLORS[i % WARP_COLORS.length]
-        });
-      }
-
-      function resizeWarpCanvas() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        warpCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
-        warpCanvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
-      }
-      window.addEventListener('resize', resizeWarpCanvas);
-      resizeWarpCanvas();
-
-      function renderWarpTunnel(lonG, speedKmh) {
-        const w = warpCanvas.width;
-        const h = warpCanvas.height;
-        if (!w || !h) return;
-        const cx = w * 0.5;
-        const cy = h * 0.48;
-        const maxR = Math.hypot(cx, cy);
-
-        // 拖影清屏保留极速流线残影
-        warpCtx.fillStyle = 'rgba(4, 4, 10, 0.28)';
-        warpCtx.fillRect(0, 0, w, h);
-
-        const accelBoost = Math.max(0, lonG) * 4.4;
-        const braking = lonG < -0.15;
-        const speedFactor = 0.55 + Math.min(2.6, speedKmh / 55) + accelBoost;
-
-        for (let i = 0; i < WARP_STARS.length; i++) {
-          const s = WARP_STARS[i];
-          const prevR = s.radius;
-          s.radius += s.speed * speedFactor * (0.55 + s.radius * 1.45);
-          if (s.radius > 1.18) {
-            s.radius = 0.14 + Math.random() * 0.16;
-            s.angle = Math.random() * Math.PI * 2;
-            continue;
-          }
-          const rStart = Math.max(0.14, prevR - (0.014 + accelBoost * 0.016)) * maxR;
-          const rEnd = s.radius * maxR;
-          const cos = Math.cos(s.angle);
-          const sin = Math.sin(s.angle);
-
-          warpCtx.beginPath();
-          warpCtx.moveTo(cx + cos * rStart, cy + sin * rStart);
-          warpCtx.lineTo(cx + cos * rEnd, cy + sin * rEnd);
-          warpCtx.strokeStyle = braking ? (i % 2 === 0 ? '#38bdf8' : '#f59e0b') : s.color;
-          warpCtx.globalAlpha = Math.min(0.92, (s.radius - 0.12) * 1.15);
-          warpCtx.lineWidth = s.width * (0.65 + s.radius * 1.2);
-          warpCtx.stroke();
-        }
-        warpCtx.globalAlpha = 1;
-
-        // 动态调制底图能量氛围强度
-        const bgOpacity = Math.min(0.86, 0.36 + Math.max(0, lonG) * 0.72 + Math.min(0.18, speedKmh / 450));
-        document.getElementById('boostBgArt').style.opacity = bgOpacity.toFixed(2);
-      }
-
-      // ===== Z 轴悬架微示波器 Canvas =====
-      const suspCanvas = document.getElementById('suspCanvas');
-      const suspCtx = suspCanvas.getContext('2d');
-      function renderSuspensionWave(wave) {
-        const w = suspCanvas.width;
-        const h = suspCanvas.height;
-        suspCtx.clearRect(0, 0, w, h);
-        suspCtx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-        suspCtx.lineWidth = 1;
-        suspCtx.beginPath();
-        suspCtx.moveTo(0, h * 0.5);
-        suspCtx.lineTo(w, h * 0.5);
-        suspCtx.stroke();
-
-        if (!wave || wave.length < 2) return;
-        const grad = suspCtx.createLinearGradient(0, 0, w, 0);
-        grad.addColorStop(0, '#7d4cf6');
-        grad.addColorStop(0.55, '#38bdf8');
-        grad.addColorStop(1, '#19d3a2');
-        suspCtx.strokeStyle = grad;
-        suspCtx.lineWidth = 2.2;
-        suspCtx.lineJoin = 'round';
-        suspCtx.lineCap = 'round';
-        suspCtx.beginPath();
-        for (let i = 0; i < wave.length; i++) {
-          const x = (i / (wave.length - 1)) * w;
-          const v = Math.max(-0.65, Math.min(0.65, wave[i]));
-          const y = h * 0.5 - (v / 0.65) * (h * 0.40);
-          if (i === 0) suspCtx.moveTo(x, y);
-          else suspCtx.lineTo(x, y);
-        }
-        suspCtx.stroke();
-      }
-
-      // DOM 引用缓存
+      // ===== DOM 元素缓存 =====
+      const $ = (id) => document.getElementById(id);
       const els = {
-        sourceChip: document.getElementById('sourceChip'),
-        sourceText: document.getElementById('sourceText'),
-        lightChip: document.getElementById('lightChip'),
-        magChip: document.getElementById('magChip'),
-        tempChip: document.getElementById('tempChip'),
-        gpsChip: document.getElementById('gpsChip'),
-        nvhChip: document.getElementById('nvhChip'),
-        smoothChip: document.getElementById('smoothChip'),
-        headingSrcTag: document.getElementById('headingSrcTag'),
-        compassRing: document.getElementById('compassRingGroup'),
-        horizonRoll: document.getElementById('horizonRollGroup'),
-        horizonPitch: document.getElementById('horizonPitchGroup'),
-        headingDeg: document.getElementById('headingDeg'),
-        headingDir: document.getElementById('headingDir'),
-        pitchCarImg: document.getElementById('pitchCarImg'),
-        rollCarImg: document.getElementById('rollCarImg'),
-        pitchVal: document.getElementById('pitchVal'),
-        gradeVal: document.getElementById('gradeVal'),
-        rollVal: document.getElementById('rollVal'),
-        rollHint: document.getElementById('rollHint'),
-        yawVal: document.getElementById('yawVal'),
-        radiusVal: document.getElementById('radiusVal'),
-        mountTag: document.getElementById('mountTag'),
-        drivingState: document.getElementById('drivingState'),
-        roadSummary: document.getElementById('roadSummary'),
-        heroNum: document.getElementById('heroNum'),
-        heroUnit: document.getElementById('heroUnit'),
-        gTopTxt: document.getElementById('gTopTxt'),
-        gBotTxt: document.getElementById('gBotTxt'),
-        gLeftTxt: document.getElementById('gLeftTxt'),
-        gRightTxt: document.getElementById('gRightTxt'),
-        gEnvelopePoly: document.getElementById('gEnvelopePoly'),
-        gTrail: document.getElementById('gTrail'),
-        gDotGroup: document.getElementById('gDotGroup'),
-        lonLatVal: document.getElementById('lonLatVal'),
-        peakGVal: document.getElementById('peakGVal'),
-        altSrcTag: document.getElementById('altSrcTag'),
-        altVal: document.getElementById('altVal'),
-        vSpeedVal: document.getElementById('vSpeedVal'),
-        altAreaPath: document.getElementById('altAreaPath'),
-        altLinePath: document.getElementById('altLinePath'),
-        altMaxVal: document.getElementById('altMaxVal'),
-        altMinVal: document.getElementById('altMinVal'),
-        altGainVal: document.getElementById('altGainVal'),
-        pressureVal: document.getElementById('pressureVal'),
-        pressureTrendText: document.getElementById('pressureTrendText'),
-        baroArcFill: document.getElementById('baroArcFill'),
-        qnhLabel: document.getElementById('qnhLabel'),
-        btnDemo: document.getElementById('btnDemo'),
-        btnBoostDemo: document.getElementById('btnBoostDemo'),
-        btnNvh: document.getElementById('btnNvh'),
-        mountPopover: document.getElementById('mountPopover'),
-        boostOverlay: document.getElementById('boostOverlay'),
-        launchPhaseBadge: document.getElementById('launchPhaseBadge'),
-        launchClock: document.getElementById('launchClock'),
-        split60Val: document.getElementById('split60Val'),
-        split100Val: document.getElementById('split100Val'),
-        best60Val: document.getElementById('best60Val'),
-        best100Val: document.getElementById('best100Val'),
-        plaidPowerArc: document.getElementById('plaidPowerArc'),
-        boostSpeedVal: document.getElementById('boostSpeedVal'),
-        boostSpeedUnit: document.getElementById('boostSpeedUnit'),
-        boostLiveG: document.getElementById('boostLiveG'),
-        boostYawText: document.getElementById('boostYawText'),
-        boostYawFill: document.getElementById('boostYawFill'),
-        boostPeakBadge: document.getElementById('boostPeakBadge'),
-        boostEnvPoly: document.getElementById('boostEnvPoly'),
-        boostGDot: document.getElementById('boostGDot'),
-        bPeakAccel: document.getElementById('bPeakAccel'),
-        bPeakBrake: document.getElementById('bPeakBrake'),
-        bPeakLeft: document.getElementById('bPeakLeft'),
-        bPeakRight: document.getElementById('bPeakRight'),
-        toast: document.getElementById('toast')
+        sourceTag: $('sourceTag'), sourceTxt: $('sourceTxt'),
+        lightTag: $('lightTag'), magTag: $('magTag'), tempTag: $('tempTag'),
+        gpsTag: $('gpsTag'), nvhTag: $('nvhTag'), smoothTag: $('smoothTag'),
+        headingPill: $('headingPill'),
+        leftPowerArc: $('leftPowerArc'), rightBaroArc: $('rightBaroArc'),
+        pilotMountLabel: $('pilotMountLabel'), pilotSpeedNum: $('pilotSpeedNum'), pilotSpeedUnit: $('pilotSpeedUnit'),
+        pilotStateBadge: $('pilotStateBadge'),
+        pPitchVal: $('pPitchVal'), pRollVal: $('pRollVal'), pYawVal: $('pYawVal'),
+        pilotCarRig: $('pilotCarRig'), pilotBrakeFlare: $('pilotBrakeFlare'),
+        wgFL: $('wgFL'), wgFR: $('wgFR'), wgRL: $('wgRL'), wgRR: $('wgRR'),
+        miniPfdRoll: $('miniPfdRoll'), miniPfdPitch: $('miniPfdPitch'),
+        pRoadTxt: $('pRoadTxt'), pLonLatTxt: $('pLonLatTxt'), pPeakTxt: $('pPeakTxt'),
+        pilotEnvPoly: $('pilotEnvPoly'), pilotGDot: $('pilotGDot'),
+        pAltSrc: $('pAltSrc'), pAltNum: $('pAltNum'), pVSpeed: $('pVSpeed'),
+        pAltAreaPath: $('pAltAreaPath'), pAltLinePath: $('pAltLinePath'),
+        pBaroVal: $('pBaroVal'), pGainVal: $('pGainVal'), pQnhVal: $('pQnhVal'),
+        ovPitchCar: $('ovPitchCar'), ovPitchNum: $('ovPitchNum'), ovGradeTxt: $('ovGradeTxt'),
+        ovRollCar: $('ovRollCar'), ovRollNum: $('ovRollNum'), ovRollTxt: $('ovRollTxt'),
+        ovAltNum: $('ovAltNum'), ovAltMeta: $('ovAltMeta'),
+        ovAltAreaPath: $('ovAltAreaPath'), ovAltLinePath: $('ovAltLinePath'),
+        ovBaroNum: $('ovBaroNum'), ovTrendTxt: $('ovTrendTxt'), ovBumpNum: $('ovBumpNum'), ovRoadTxt: $('ovRoadTxt'),
+        bLaunchPhase: $('bLaunchPhase'), bStopwatch: $('bStopwatch'),
+        bSplit60: $('bSplit60'), bSplit100: $('bSplit100'), bBest60: $('bBest60'), bBest100: $('bBest100'),
+        overboostTxt: $('overboostTxt'), overboostFill: $('overboostFill'),
+        bSpeedNum: $('bSpeedNum'), bLiveGPill: $('bLiveGPill'),
+        boostCarRig: $('boostCarRig'), boostBrakeFlare: $('boostBrakeFlare'),
+        bwRL: $('bwRL'), bwRR: $('bwRR'),
+        bYawTxt: $('bYawTxt'), bYawDot: $('bYawDot'),
+        bPeakGTag: $('bPeakGTag'), bEnvPoly: $('bEnvPoly'), bGDot: $('bGDot'),
+        bMaxA: $('bMaxA'), bMaxB: $('bMaxB'), bMaxL: $('bMaxL'), bMaxR: $('bMaxR'),
+        dockSuspLabel: $('dockSuspLabel'),
+        btnDemo: $('btnDemo'), btnNvh: $('btnNvh'), btnSound: $('btnSound'), btnTheme: $('btnTheme'),
+        mountPopover: $('mountPopover'), toast: $('toast')
       };
 
       function showToast(msg) {
@@ -1871,40 +1715,31 @@
       }
       if (manualTheme) applyTheme(manualTheme);
 
-      function setBoostMode(active) {
-        boostActive = active;
-        document.body.classList.toggle('boost-active', active);
-        els.boostOverlay.setAttribute('aria-hidden', active ? 'false' : 'true');
+      function setMode(mode) {
+        currentMode = mode;
+        document.body.dataset.mode = mode;
+        document.querySelectorAll('[data-set-mode]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.setMode === mode);
+        });
         els.mountPopover.classList.remove('open');
-        if (active) {
-          resizeWarpCanvas();
-          if (demoMode) demoLaunchTick = 0;
+        els.btnSound.style.display = mode === 'boost' ? '' : 'none';
+        els.btnTheme.style.display = mode === 'boost' ? 'none' : '';
+        if (mode === 'boost') {
+          ignitionFlash = 1.0;
+          overboostSec = 20.0;
+          if (demoMode) demoBoostTick = 0;
         } else if (soundEnabled) {
-          toggleBoostAudio(false);
+          toggleSound(false);
         }
       }
-      if (initialBoost) setBoostMode(true);
+      setMode(currentMode);
 
       function cardinalFromDeg(deg) {
         const norm = ((deg % 360) + 360) % 360;
         return ['正北', '东北', '正东', '东南', '正南', '西南', '正西', '西北'][Math.floor((norm + 22.5) / 45) % 8];
       }
 
-      function stateClass(code) {
-        switch (code) {
-          case 'cruising': return 'st-cruising';
-          case 'accelerating': return 'st-accelerating';
-          case 'braking': return 'st-braking';
-          case 'cornering_left':
-          case 'cornering_right': return 'st-cornering';
-          case 'climbing':
-          case 'descending': return 'st-slope';
-          case 'tunnel': return 'st-tunnel';
-          default: return 'st-parked';
-        }
-      }
-
-      function updateAltSparkline(alt) {
+      function updateElevationCurves(alt) {
         if (typeof alt !== 'number' || !Number.isFinite(alt)) return;
         altHistory.push(alt);
         if (altHistory.length > 60) altHistory.shift();
@@ -1916,549 +1751,470 @@
         } else if (lastAltForGain === null || alt < lastAltForGain - 0.6) {
           lastAltForGain = alt;
         }
-
-        els.altMaxVal.textContent = `${Math.round(altMax)} m`;
-        els.altMinVal.textContent = `${Math.round(altMin)} m`;
-        els.altGainVal.textContent = `${Math.round(altGain)} m`;
-
+        els.pGainVal.textContent = `${Math.round(altGain)} m`;
+        els.ovAltMeta.textContent = `最高 ${Math.round(altMax)} m · 最低 ${Math.round(altMin)} m · 爬升 ${Math.round(altGain)} m`;
         if (altHistory.length < 2) return;
-        const minV = Math.min(...altHistory);
-        const maxV = Math.max(...altHistory);
+        const minV = Math.min(...altHistory), maxV = Math.max(...altHistory);
         const span = Math.max(maxV - minV, 8);
-        const pts = altHistory.map((v, idx) => {
-          const x = (idx / (altHistory.length - 1)) * 320;
-          const y = 82 - ((v - minV) / span) * 64;
-          return [x.toFixed(1), y.toFixed(1)];
-        });
-        const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
-        els.altLinePath.setAttribute('d', lineD);
-        els.altAreaPath.setAttribute('d', `${lineD} L320 96 L0 96 Z`);
-      }
-
-      function updatePowerRails(lonG) {
-        const mag = Math.min(1, Math.abs(lonG) / 0.85);
-        const lit = Math.round(mag * RAIL_SEGMENTS);
-        const isBrake = lonG < -0.06;
-        for (let i = 0; i < RAIL_SEGMENTS; i++) {
-          const active = i < lit;
-          let bg = 'rgba(255, 255, 255, 0.07)';
-          if (active) {
-            if (isBrake) {
-              bg = i > 11 ? '#f59e0b' : '#38bdf8';
-            } else {
-              bg = i > 12 ? '#ff2a54' : i > 6 ? '#a855f7' : '#38bdf8';
-            }
-          }
-          railLeftSegs[i].style.background = bg;
-          railRightSegs[i].style.background = bg;
-        }
+        const buildD = (W, H, padB) => {
+          const pts = altHistory.map((v, i) => [
+            ((i / (altHistory.length - 1)) * W).toFixed(1),
+            ((H - padB) - ((v - minV) / span) * (H - padB - 10)).toFixed(1)
+          ]);
+          const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]} ${p[1]}`).join(' ');
+          return [line, `${line} L${W} ${H} L0 ${H} Z`];
+        };
+        const [pL, pA] = buildD(260, 66, 10);
+        els.pAltLinePath.setAttribute('d', pL);
+        els.pAltAreaPath.setAttribute('d', pA);
+        const [oL, oA] = buildD(300, 96, 12);
+        els.ovAltLinePath.setAttribute('d', oL);
+        els.ovAltAreaPath.setAttribute('d', oA);
       }
 
       function renderTelemetry(d, isDemo) {
-        targetAzimuth = d.azimuthDeg || 0;
-        targetPitch = d.pitchDeg || 0;
-        targetRoll = d.rollDeg || 0;
-        targetLonG = d.longitudinalG || 0;
-        targetLatG = d.lateralG || 0;
-        targetYaw = d.yawRateDegPerSec || 0;
-        targetSpeed = typeof d.gpsSpeedKmh === 'number' ? d.gpsSpeedKmh : 0;
-        if (Array.isArray(d.suspensionWave) && d.suspensionWave.length >= 2) {
-          latestWave = d.suspensionWave;
-        }
+        targetAz = d.azimuthDeg || 0;
+        tgPitch = d.pitchDeg || 0;
+        tgRoll = d.rollDeg || 0;
+        tgLonG = d.longitudinalG || 0;
+        tgLatG = d.lateralG || 0;
+        tgYaw = d.yawRateDegPerSec || 0;
+        tgSpeed = typeof d.gpsSpeedKmh === 'number' ? d.gpsSpeedKmh : 0;
+        tgVrms = d.verticalRmsG || 0;
+        if (Array.isArray(d.suspensionWave) && d.suspensionWave.length >= 2) latestWave = d.suspensionWave;
 
-        // 顶栏状态
-        els.sourceChip.className = `chip ${isDemo ? 'violet' : 'ok'}`;
-        els.sourceText.textContent = isDemo ? '实景模拟演示' : '手机传感 20Hz';
+        // 顶部极简遥测带
+        els.sourceTag.className = `tele-tag ${isDemo ? 'violet' : 'live'}`;
+        els.sourceTxt.textContent = isDemo ? '模拟演示' : '20Hz 实时';
         els.btnDemo.classList.toggle('active', isDemo);
-        els.btnBoostDemo.classList.toggle('active', isDemo);
 
-        if (typeof d.ambientLux === 'number') {
-          els.lightChip.textContent = `${Math.round(d.ambientLux)} Lux · ${d.lightingSceneLabel || '光线'}`;
-          els.lightChip.className = d.inTunnel ? 'chip violet' : 'chip';
-        } else {
-          els.lightChip.textContent = '光感待机';
-          els.lightChip.className = 'chip';
-        }
+        els.lightTag.textContent = typeof d.ambientLux === 'number' ? `${Math.round(d.ambientLux)} Lux · ${d.lightingSceneLabel || '光线'}` : '光感待机';
+        els.lightTag.className = d.inTunnel ? 'tele-tag violet' : 'tele-tag';
 
-        if (typeof d.magneticFieldUt === 'number') {
-          els.magChip.textContent = d.magneticHealth === 'interference'
-            ? `磁干扰 ${Math.round(d.magneticFieldUt)}µT`
-            : `地磁 ${Math.round(d.magneticFieldUt)}µT`;
-          els.magChip.className = d.magneticHealth === 'interference' ? 'chip warn' : 'chip';
-        } else {
-          els.magChip.textContent = '地磁正常';
-          els.magChip.className = 'chip';
-        }
+        els.magTag.textContent = typeof d.magneticFieldUt === 'number'
+          ? (d.magneticHealth === 'interference' ? `磁干扰 ${Math.round(d.magneticFieldUt)}µT` : `地磁 ${Math.round(d.magneticFieldUt)}µT`)
+          : '地磁正常';
+        els.magTag.className = d.magneticHealth === 'interference' ? 'tele-tag warn' : 'tele-tag';
 
-        if (typeof d.deviceTempC === 'number') {
-          els.tempChip.textContent = `舱温 ${d.deviceTempC.toFixed(1)}°C${d.deviceCharging ? ' ⚡' : ''}`;
-          els.tempChip.className = d.deviceTempC >= 42 ? 'chip danger' : 'chip';
-        } else {
-          els.tempChip.textContent = '舱温 --°C';
-        }
+        els.tempTag.textContent = typeof d.deviceTempC === 'number' ? `舱温 ${d.deviceTempC.toFixed(1)}°C${d.deviceCharging ? ' ⚡' : ''}` : '舱温 --°C';
+        els.tempTag.className = (d.deviceTempC || 0) >= 42 ? 'tele-tag danger' : 'tele-tag';
 
-        if (d.hasGps && typeof d.gpsAccuracyMeters === 'number') {
-          els.gpsChip.textContent = `GPS ±${Math.round(d.gpsAccuracyMeters)}m`;
-          els.gpsChip.className = 'chip ok';
-        } else {
-          els.gpsChip.textContent = '纯惯导';
-          els.gpsChip.className = 'chip';
-        }
+        els.gpsTag.textContent = d.hasGps && typeof d.gpsAccuracyMeters === 'number' ? `GPS ±${Math.round(d.gpsAccuracyMeters)}m` : '纯惯导';
+        els.gpsTag.className = d.hasGps ? 'tele-tag live' : 'tele-tag';
 
-        if (d.nvhEnabled && typeof d.cabinNoiseDb === 'number') {
-          els.nvhChip.textContent = `NVH ${Math.round(d.cabinNoiseDb)} dBA`;
-          els.nvhChip.className = d.cabinNoiseDb > 72 ? 'chip warn' : 'chip ok';
-        } else {
-          els.nvhChip.textContent = 'NVH 待机';
-          els.nvhChip.className = 'chip';
-        }
+        els.nvhTag.textContent = d.nvhEnabled && typeof d.cabinNoiseDb === 'number' ? `NVH ${Math.round(d.cabinNoiseDb)} dBA` : 'NVH 待机';
         els.btnNvh.classList.toggle('active', !!d.nvhEnabled);
 
-        const score = typeof d.smoothnessScore === 'number' ? d.smoothnessScore : 100;
-        els.smoothChip.textContent = `平顺 ${score}分`;
-        els.smoothChip.className = score >= 85 ? 'chip ok' : score >= 65 ? 'chip violet' : 'chip warn';
+        const sc = typeof d.smoothnessScore === 'number' ? d.smoothnessScore : 100;
+        els.smoothTag.textContent = `平顺 ${sc}分`;
+        els.smoothTag.className = sc >= 85 ? 'tele-tag live' : 'tele-tag warn';
 
-        // 左栏姿态
-        els.headingSrcTag.textContent = d.headingSource === 'gps_fused' ? 'GPS 真北融合' : '磁罗盘';
-        els.headingSrcTag.className = d.headingSource === 'gps_fused' ? 'mini-tag ok' : (d.magneticHealth === 'interference' ? 'mini-tag warn' : 'mini-tag');
-
-        const pSign = (d.pitchDeg || 0) > 0.05 ? '+' : '';
-        els.pitchVal.textContent = `${pSign}${(d.pitchDeg || 0).toFixed(1)}°`;
-        const gAbs = Math.abs(d.gradePercent || 0).toFixed(1);
-        els.gradeVal.textContent = (d.pitchDeg || 0) > 1.2 ? `${gAbs}% 上坡` : (d.pitchDeg || 0) < -1.2 ? `${gAbs}% 下坡` : `${gAbs}% 水平`;
-
-        const rSign = (d.rollDeg || 0) > 0.05 ? '+' : '';
-        els.rollVal.textContent = `${rSign}${(d.rollDeg || 0).toFixed(1)}°`;
-        els.rollHint.textContent = (d.rollDeg || 0) > 1.8 ? '向右倾' : (d.rollDeg || 0) < -1.8 ? '向左倾' : '居中平稳';
-
-        const ySign = (d.yawRateDegPerSec || 0) > 0.2 ? '+' : '';
-        els.yawVal.textContent = `${ySign}${(d.yawRateDegPerSec || 0).toFixed(1)}°/s`;
-        els.radiusVal.textContent = typeof d.turnRadiusMeters === 'number' ? `弯径 R${Math.round(d.turnRadiusMeters)}m` : '直线行驶';
-
-        // 中栏实时态势 & 4 向 G 包络
-        els.mountTag.textContent = `${d.mountModeLabel || '中控平放'}${d.calibrated ? ' · 已归零' : ''}`;
-        els.mountTag.className = d.calibrated ? 'mini-tag ok' : 'mini-tag';
-
-        els.drivingState.textContent = d.drivingStateLabel || '停驻待机';
-        els.drivingState.className = `state-title ${stateClass(d.drivingState)}`;
-        els.roadSummary.textContent = `${d.roadSurfaceLabel || '路面平稳'} · 冲击 ${d.bumpCount || 0}次 · Jerk ${(d.jerkMps3 || 0).toFixed(1)}`;
-
-        if (typeof d.gpsSpeedKmh === 'number' && Number.isFinite(d.gpsSpeedKmh)) {
-          els.heroNum.textContent = Math.round(d.gpsSpeedKmh).toString();
-          els.heroUnit.textContent = 'GPS 车速 km/h';
+        // PILOT 模式数据
+        els.pilotMountLabel.textContent = `PILOT · ${d.mountModeLabel || '中控平放'}`;
+        if (typeof d.gpsSpeedKmh === 'number') {
+          els.pilotSpeedNum.textContent = Math.round(d.gpsSpeedKmh).toString();
+          els.pilotSpeedUnit.textContent = 'KM/H · GPS';
         } else {
-          els.heroNum.textContent = (d.totalG || 0).toFixed(2);
-          els.heroUnit.textContent = '综合 G 值';
+          els.pilotSpeedNum.textContent = (d.totalG || 0).toFixed(2);
+          els.pilotSpeedUnit.textContent = 'TOTAL G';
         }
+        els.pilotStateBadge.textContent = d.drivingStateLabel || '平稳巡航';
+        els.pilotStateBadge.className = `state-laser ${
+          d.drivingState === 'accelerating' ? 'st-accel' :
+          d.drivingState === 'braking' ? 'st-brake' :
+          (d.drivingState === 'cornering_left' || d.drivingState === 'cornering_right') ? 'st-turn' : ''
+        }`;
 
-        const pA = Math.min(1, d.peakAccelG || 0);
-        const pB = Math.min(1, d.peakBrakeG || 0);
-        const pL = Math.min(1, d.peakLeftG || 0);
-        const pR = Math.min(1, d.peakRightG || 0);
-        els.gTopTxt.textContent = `加速 ${pA.toFixed(2)}`;
-        els.gBotTxt.textContent = `制动 ${pB.toFixed(2)}`;
-        els.gLeftTxt.textContent = `左 ${pL.toFixed(2)}`;
-        els.gRightTxt.textContent = `右 ${pR.toFixed(2)}`;
+        const pS = (d.pitchDeg || 0) > 0.05 ? '+' : '';
+        const rS = (d.rollDeg || 0) > 0.05 ? '+' : '';
+        const yS = (d.yawRateDegPerSec || 0) > 0.2 ? '+' : '';
+        els.pPitchVal.textContent = `${pS}${(d.pitchDeg || 0).toFixed(1)}°`;
+        els.pRollVal.textContent = `${rS}${(d.rollDeg || 0).toFixed(1)}°`;
+        els.pYawVal.textContent = `${yS}${(d.yawRateDegPerSec || 0).toFixed(1)}°/s`;
 
-        const cPts = [
-          `140,${(140 - Math.max(10, pA * 106)).toFixed(1)}`,
-          `${(140 + Math.max(10, pR * 106)).toFixed(1)},140`,
-          `140,${(140 + Math.max(10, pB * 106)).toFixed(1)}`,
-          `${(140 - Math.max(10, pL * 106)).toFixed(1)},140`
-        ].join(' ');
-        els.gEnvelopePoly.setAttribute('points', cPts);
+        els.pRoadTxt.textContent = `${d.roadSurfaceLabel || '路面平稳'} · 颠簸 ${d.bumpCount || 0}次`;
+        els.pLonLatTxt.textContent = `${(d.longitudinalG || 0) >= 0 ? '+' : ''}${(d.longitudinalG || 0).toFixed(2)} / ${(d.lateralG || 0).toFixed(2)} G`;
+        els.pPeakTxt.textContent = `峰值 ${(d.peakG || 0).toFixed(2)} G · ${typeof d.turnRadiusMeters === 'number' ? '弯径 R' + Math.round(d.turnRadiusMeters) + 'm' : '直线'}`;
+        els.dockSuspLabel.textContent = `${d.roadSurfaceLabel || '路面平稳'} · Jerk ${(d.jerkMps3 || 0).toFixed(1)}`;
 
-        els.lonLatVal.textContent = `${(d.longitudinalG || 0).toFixed(2)} / ${(d.lateralG || 0).toFixed(2)}`;
-        els.peakGVal.textContent = `${(d.peakG || 0).toFixed(2)} G`;
+        // 4 向抓地钻石包络
+        const pA = Math.min(1, d.peakAccelG || 0), pB = Math.min(1, d.peakBrakeG || 0);
+        const pL = Math.min(1, d.peakLeftG || 0), pR = Math.min(1, d.peakRightG || 0);
+        els.pilotEnvPoly.setAttribute('points', [
+          `42,${(42 - Math.max(4, pA * 32)).toFixed(1)}`,
+          `${(42 + Math.max(4, pR * 32)).toFixed(1)},42`,
+          `42,${(42 + Math.max(4, pB * 32)).toFixed(1)}`,
+          `${(42 - Math.max(4, pL * 32)).toFixed(1)},42`
+        ].join(' '));
 
-        // 右栏海拔与气压
+        // 海拔与气压
         if (typeof d.altitudeMeters === 'number') {
-          els.altVal.textContent = Math.round(d.altitudeMeters).toString();
-          updateAltSparkline(d.altitudeMeters);
-        } else {
-          els.altVal.textContent = '--';
+          const altRound = Math.round(d.altitudeMeters).toString();
+          els.pAltNum.textContent = altRound;
+          els.ovAltNum.textContent = altRound;
+          updateElevationCurves(d.altitudeMeters);
         }
-        els.altSrcTag.textContent = d.altitudeSource === 'gps' ? 'GPS 海拔' : d.altitudeSource === 'barometer' ? '气压推算' : '无气压计';
+        els.pAltSrc.textContent = d.altitudeSource === 'gps' ? '海拔 · GPS 校正' : '海拔 · 气压推算';
         const vs = d.verticalSpeedMpm || 0;
-        els.vSpeedVal.textContent = `${vs >= 0 ? '+' : ''}${Math.round(vs)} m/min`;
-
-        if (typeof d.pressureHpa === 'number') {
-          els.pressureVal.textContent = d.pressureHpa.toFixed(1);
-          const normP = Math.max(0, Math.min(1, (d.pressureHpa - 900) / 150));
-          els.baroArcFill.setAttribute('stroke-dashoffset', (151 * (1 - normP)).toFixed(1));
-        } else {
-          els.pressureVal.textContent = '--';
-        }
-        const pulseNote = Math.abs(d.pressurePulseHpa || 0) >= 0.08 ? ' · 隧道压差' : '';
-        els.pressureTrendText.textContent = `${d.pressureTrendLabel || '气压稳定'}${pulseNote}`;
+        const baroStr = typeof d.pressureHpa === 'number' ? `${d.pressureHpa.toFixed(1)} hPa` : '-- hPa';
+        els.pVSpeed.textContent = `${vs >= 0 ? '+' : ''}${Math.round(vs)} m/min · ${d.pressureTrendLabel || '气压稳定'}`;
+        els.pBaroVal.textContent = baroStr;
+        els.ovBaroNum.textContent = baroStr;
+        els.ovTrendTxt.textContent = d.pressureTrendLabel || '气压稳定';
         if (typeof d.seaLevelPressureHpa === 'number') qnhHpa = d.seaLevelPressureHpa;
-        els.qnhLabel.textContent = `基准 ${qnhHpa.toFixed(1)} hPa`;
-
-        // ===== 同步 BOOST 模式数据 =====
-        const phase = d.launchPhase || 'idle';
-        els.launchPhaseBadge.textContent = d.launchPhaseLabel || '弹射待命';
-        els.launchPhaseBadge.className = `launch-phase-badge ${phase === 'armed' ? 'armed' : phase === 'running' ? 'running' : ''}`;
-        els.launchClock.innerHTML = `${(d.launchElapsedSec || 0).toFixed(2)}<span style="font-size:0.42em;font-style:normal;margin-left:4px;color:var(--b-sub);">s</span>`;
-        els.split60Val.textContent = typeof d.launch0To60Sec === 'number' ? `${d.launch0To60Sec.toFixed(2)} s` : '--';
-        els.split100Val.textContent = typeof d.launch0To100Sec === 'number' ? `${d.launch0To100Sec.toFixed(2)} s` : '--';
-        els.best60Val.textContent = typeof d.best0To60Sec === 'number' ? `最佳 ${d.best0To60Sec.toFixed(2)}s` : '最佳 --';
-        els.best100Val.textContent = typeof d.best0To100Sec === 'number' ? `最佳 ${d.best0To100Sec.toFixed(2)}s` : '最佳 --';
-
-        els.boostPeakBadge.textContent = `PEAK ${(d.peakG || 0).toFixed(2)}G`;
-        els.bPeakAccel.textContent = pA.toFixed(2);
-        els.bPeakBrake.textContent = pB.toFixed(2);
-        els.bPeakLeft.textContent = pL.toFixed(2);
-        els.bPeakRight.textContent = pR.toFixed(2);
-
-        const bPts = [
-          `120,${(120 - Math.max(8, pA * 90)).toFixed(1)}`,
-          `${(120 + Math.max(8, pR * 90)).toFixed(1)},120`,
-          `120,${(120 + Math.max(8, pB * 90)).toFixed(1)}`,
-          `${(120 - Math.max(8, pL * 90)).toFixed(1)},120`
-        ].join(' ');
-        els.boostEnvPoly.setAttribute('points', bPts);
-      }
-
-      // ===== 逼真物理实车演示模拟器（含 BOOST 弹射加速全流程） =====
-      function generateDemoSnapshot() {
-        demoPhase += 0.14;
-        if (boostActive) {
-          demoLaunchTick += 0.16;
-          const cycle = demoLaunchTick % 10.5;
-          let speed = 0, lon = 0, lat = 0, phase = 'armed', phaseLabel = '弹射待命', elapsed = 0, s60 = null, s100 = null;
-          if (cycle < 1.2) {
-            speed = 0; lon = 0.01; phase = 'armed'; phaseLabel = '弹射待命';
-          } else if (cycle < 5.6) {
-            elapsed = cycle - 1.2;
-            lon = Math.max(0.32, 0.78 - elapsed * 0.09);
-            speed = Math.min(138, elapsed * 31.5);
-            phase = speed >= 100 ? 'finished' : 'running';
-            phaseLabel = speed >= 100 ? '冲线完成' : '全力加速中';
-            if (elapsed >= 1.92) s60 = 1.92;
-            if (elapsed >= 3.28) s100 = 3.28;
-            lat = Math.sin(elapsed * 2.2) * 0.08;
-          } else if (cycle < 8.4) {
-            speed = Math.max(22, 138 - (cycle - 5.6) * 42);
-            lon = -0.46;
-            lat = Math.sin(cycle * 2.0) * 0.32;
-            phase = 'finished'; phaseLabel = '冲线完成';
-            elapsed = 3.28; s60 = 1.92; s100 = 3.28;
-          } else {
-            speed = Math.max(0, 22 - (cycle - 8.4) * 14);
-            lon = -0.18;
-            phase = 'armed'; phaseLabel = '弹射待命';
-          }
-          const total = Math.hypot(lon, lat);
-          demoPeakAccel = Math.max(demoPeakAccel, lon);
-          demoPeakBrake = Math.max(demoPeakBrake, -lon);
-          demoPeakLeft = Math.max(demoPeakLeft, lat);
-          demoPeakRight = Math.max(demoPeakRight, -lat);
-          const yaw = lat * 32;
-          const wave = Array.from({ length: 32 }, (_, idx) => Math.sin(demoPhase * 2.4 + idx * 0.55) * 0.07);
-          return {
-            mountMode: mountMode, mountModeLabel: mountMode === 'portrait' ? '竖屏支架' : mountMode === 'landscape' ? '横屏支架' : '中控平放',
-            azimuthDeg: (38 + demoPhase * 5) % 360, headingSource: 'gps_fused',
-            magneticFieldUt: 47, magneticHealth: 'normal',
-            pressureHpa: 951.2, seaLevelPressureHpa: qnhHpa, pressureTrendLabel: '气压稳定', pressurePulseHpa: 0,
-            altitudeMeters: 534, altitudeSource: 'barometer', verticalSpeedMpm: 8,
-            pitchDeg: lon * 4.5, rollDeg: -lat * 7.5, gradePercent: Math.tan((lon * 4.5 * Math.PI) / 180) * 100,
-            yawRateDegPerSec: yaw, turnRadiusMeters: Math.abs(yaw) > 2.5 ? Math.min(280, (speed / 3.6) / (Math.abs(yaw) * Math.PI / 180)) : null,
-            longitudinalG: lon, lateralG: lat, totalG: total,
-            peakG: Math.max(demoPeakAccel, demoPeakBrake, demoPeakLeft, demoPeakRight),
-            peakAccelG: demoPeakAccel, peakBrakeG: demoPeakBrake, peakLeftG: demoPeakLeft, peakRightG: demoPeakRight,
-            jerkMps3: 1.8, smoothnessScore: 86, verticalRmsG: 0.05, bumpCount: demoBumpCount,
-            suspensionWave: wave, roadSurfaceLabel: '路面平稳',
-            ambientLux: 360, lightingSceneLabel: '柔和光线', inTunnel: false,
-            deviceTempC: 35.4, deviceCharging: true, nvhEnabled: nvhEnabled, cabinNoiseDb: nvhEnabled ? 63.2 : null,
-            drivingState: lon > 0.14 ? 'accelerating' : lon < -0.14 ? 'braking' : 'cruising',
-            drivingStateLabel: lon > 0.14 ? '全力弹射' : lon < -0.14 ? '强力制动' : '高速巡航',
-            launchPhase: phase, launchPhaseLabel: phaseLabel, launchElapsedSec: elapsed,
-            launch0To60Sec: s60, launch0To100Sec: s100, best0To60Sec: 1.92, best0To100Sec: 3.28,
-            hasGps: true, gpsSpeedKmh: speed, gpsAccuracyMeters: 3.2, calibrated: true
-          };
+        els.pQnhVal.textContent = qnhHpa.toFixed(1);
+        if (typeof d.pressureHpa === 'number') {
+          const pRatio = Math.max(0.05, Math.min(1, (d.pressureHpa - 900) / 150));
+          els.rightBaroArc.setAttribute('stroke-dashoffset', (428 * (1 - pRatio)).toFixed(1));
         }
 
-        const az = ((46 + demoPhase * 8 + Math.sin(demoPhase * 0.42) * 32) % 360 + 360) % 360;
-        const lon = Math.sin(demoPhase * 0.68) * 0.28;
-        const lat = Math.cos(demoPhase * 0.52) * 0.30;
-        const total = Math.hypot(lon, lat);
-        demoPeakAccel = Math.max(demoPeakAccel, lon);
-        demoPeakBrake = Math.max(demoPeakBrake, -lon);
-        demoPeakLeft = Math.max(demoPeakLeft, lat);
-        demoPeakRight = Math.max(demoPeakRight, -lat);
-        const pitch = Math.sin(demoPhase * 0.31) * 4.6 + 1.2;
-        const roll = -lat * 9.2;
-        const yaw = lat * 34;
-        const speed = Math.max(0, 72 + Math.sin(demoPhase * 0.68) * 26);
-        const alt = 540 + Math.sin(demoPhase * 0.22) * 28 + demoPhase * 0.9;
-        const pressure = qnhHpa * Math.pow(1 - alt / 44330, 5.255);
-        const wave = Array.from({ length: 32 }, (_, idx) => {
-          const base = Math.sin(demoPhase * 1.9 + idx * 0.48) * 0.08;
-          const bump = (idx === 24 && Math.sin(demoPhase) > 0.85) ? 0.32 : 0;
-          return base + bump;
-        });
+        // OVERLAND 越野倾角读数与安全警告色
+        const absP = Math.abs(d.pitchDeg || 0), absR = Math.abs(d.rollDeg || 0);
+        els.ovPitchNum.textContent = `${pS}${(d.pitchDeg || 0).toFixed(1)}°`;
+        els.ovPitchNum.style.color = absP >= 22 ? 'var(--crimson)' : absP >= 12 ? 'var(--amber)' : 'var(--text)';
+        els.ovGradeTxt.textContent = `坡度 ${Math.abs(d.gradePercent || 0).toFixed(1)}% · ${(d.pitchDeg || 0) > 1.2 ? '上坡攀升' : (d.pitchDeg || 0) < -1.2 ? '下坡缓降' : '水平路面'}`;
 
-        let stCode = 'cruising', stLabel = '平稳巡航';
-        if (lon <= -0.15) { stCode = 'braking'; stLabel = '制动减速'; }
-        else if (lon >= 0.15) { stCode = 'accelerating'; stLabel = '加速推进'; }
-        else if (lat >= 0.16) { stCode = 'cornering_left'; stLabel = '左转过弯'; }
-        else if (lat <= -0.16) { stCode = 'cornering_right'; stLabel = '右转过弯'; }
-        else if (pitch >= 3.5) { stCode = 'climbing'; stLabel = '上坡攀升'; }
+        els.ovRollNum.textContent = `${rS}${(d.rollDeg || 0).toFixed(1)}°`;
+        els.ovRollNum.style.color = absR >= 22 ? 'var(--crimson)' : absR >= 12 ? 'var(--amber)' : 'var(--text)';
+        els.ovRollTxt.textContent = `${(d.rollDeg || 0) > 1.8 ? '向右倾侧' : (d.rollDeg || 0) < -1.8 ? '向左倾侧' : '居中平稳'} · 偏航 ${yS}${(d.yawRateDegPerSec || 0).toFixed(1)}°/s`;
+        els.ovBumpNum.textContent = `${d.bumpCount || 0} 次`;
+        els.ovRoadTxt.textContent = `${d.roadSurfaceLabel || '路面平稳'} · 抖动 ${(d.verticalRmsG || 0).toFixed(2)}G`;
 
-        return {
-          mountMode: mountMode, mountModeLabel: mountMode === 'portrait' ? '竖屏支架' : mountMode === 'landscape' ? '横屏支架' : '中控平放',
-          azimuthDeg: az, headingSource: 'gps_fused',
-          magneticFieldUt: 46.5, magneticHealth: 'normal',
-          pressureHpa: pressure, seaLevelPressureHpa: qnhHpa, pressureTrendLabel: '气压稳定', pressurePulseHpa: 0,
-          altitudeMeters: alt, altitudeSource: 'barometer', verticalSpeedMpm: Math.cos(demoPhase * 0.22) * 16 + 5,
-          pitchDeg: pitch, rollDeg: roll, gradePercent: Math.tan((pitch * Math.PI) / 180) * 100,
-          yawRateDegPerSec: yaw, turnRadiusMeters: Math.abs(yaw) > 2.5 ? Math.min(350, (speed / 3.6) / (Math.abs(yaw) * Math.PI / 180)) : null,
-          longitudinalG: lon, lateralG: lat, totalG: total,
-          peakG: Math.max(demoPeakAccel, demoPeakBrake, demoPeakLeft, demoPeakRight),
-          peakAccelG: demoPeakAccel, peakBrakeG: demoPeakBrake, peakLeftG: demoPeakLeft, peakRightG: demoPeakRight,
-          jerkMps3: 0.7 + Math.abs(Math.cos(demoPhase)) * 0.8, smoothnessScore: 93, verticalRmsG: 0.04, bumpCount: demoBumpCount,
-          suspensionWave: wave, roadSurfaceLabel: '路面平稳',
-          ambientLux: 480, lightingSceneLabel: '柔和光线', inTunnel: false,
-          deviceTempC: 33.8, deviceCharging: true, nvhEnabled: nvhEnabled, cabinNoiseDb: nvhEnabled ? 57.4 : null,
-          drivingState: stCode, drivingStateLabel: stLabel,
-          launchPhase: 'armed', launchPhaseLabel: '弹射待命', launchElapsedSec: 0,
-          best0To60Sec: 1.92, best0To100Sec: 3.28,
-          hasGps: true, gpsSpeedKmh: speed, gpsAccuracyMeters: 3.8, calibrated: true
-        };
+        // BOOST 模式数据
+        els.bLaunchPhase.textContent = d.launchPhaseLabel || '弹射待命';
+        els.bStopwatch.innerHTML = `${(d.launchElapsedSec || 0).toFixed(2)}<span style="font-size:0.42em;font-style:normal;margin-left:4px;color:var(--sub);">s</span>`;
+        els.bSplit60.textContent = typeof d.launch0To60Sec === 'number' ? `${d.launch0To60Sec.toFixed(2)}s` : '--';
+        els.bSplit100.textContent = typeof d.launch0To100Sec === 'number' ? `${d.launch0To100Sec.toFixed(2)}s` : '--';
+        els.bBest60.textContent = typeof d.best0To60Sec === 'number' ? `最佳 ${d.best0To60Sec.toFixed(2)}s` : '最佳 --';
+        els.bBest100.textContent = typeof d.best0To100Sec === 'number' ? `最佳 ${d.best0To100Sec.toFixed(2)}s` : '最佳 --';
+
+        els.bPeakGTag.textContent = `PEAK ${(d.peakG || 0).toFixed(2)}G`;
+        els.bMaxA.textContent = pA.toFixed(2);
+        els.bMaxB.textContent = pB.toFixed(2);
+        els.bMaxL.textContent = pL.toFixed(2);
+        els.bMaxR.textContent = pR.toFixed(2);
+        els.bEnvPoly.setAttribute('points', [
+          `110,${(110 - Math.max(8, pA * 86)).toFixed(1)}`,
+          `${(110 + Math.max(8, pR * 86)).toFixed(1)},110`,
+          `110,${(110 + Math.max(8, pB * 86)).toFixed(1)}`,
+          `${(110 - Math.max(8, pL * 86)).toFixed(1)},110`
+        ].join(' '));
       }
 
-      // ===== 60fps 主渲染与弹簧阻尼循环 =====
+      // ===== 60fps 主物理动效循环（零 box-shadow 过渡，全 GPU transform / Canvas） =====
       function animateLoop() {
-        if (document.hidden) {
-          rafId = null;
-          return;
-        }
+        if (document.hidden) { rafId = null; return; }
 
-        // 最短弧航向插值
-        let dAz = (targetAzimuth - displayAzimuth) % 360;
+        let dAz = (targetAz - displayAz) % 360;
         if (dAz > 180) dAz -= 360;
         if (dAz < -180) dAz += 360;
-        displayAzimuth = ((displayAzimuth + dAz * 0.16) % 360 + 360) % 360;
+        displayAz = ((displayAz + dAz * 0.16) % 360 + 360) % 360;
 
-        smoothPitch += (targetPitch - smoothPitch) * 0.16;
-        smoothRoll += (targetRoll - smoothRoll) * 0.16;
-        smoothLonG += (targetLonG - smoothLonG) * 0.22;
-        smoothLatG += (targetLatG - smoothLatG) * 0.22;
-        smoothYaw += (targetYaw - smoothYaw) * 0.20;
-        smoothSpeed += (targetSpeed - smoothSpeed) * 0.20;
+        smPitch += (tgPitch - smPitch) * 0.16;
+        smRoll += (tgRoll - smRoll) * 0.16;
+        smLonG += (tgLonG - smLonG) * 0.22;
+        smLatG += (tgLatG - smLatG) * 0.22;
+        smYaw += (tgYaw - smYaw) * 0.20;
+        smSpeed += (tgSpeed - smSpeed) * 0.20;
+        smVrms += (tgVrms - smVrms) * 0.18;
 
-        if (!boostActive) {
-          // Cruise 模式 60fps 更新
-          els.compassRing.style.transform = `rotate(${(-displayAzimuth).toFixed(2)}deg)`;
-          els.headingDeg.textContent = `${String(Math.round(displayAzimuth) % 360).padStart(3, '0')}°`;
-          els.headingDir.textContent = cardinalFromDeg(displayAzimuth);
+        // 底层 60fps 全景动态舞台（所有模式共用）
+        renderPanoramicStage();
 
-          const clampedPitch = Math.max(-22, Math.min(22, smoothPitch));
-          const clampedRoll = Math.max(-28, Math.min(28, smoothRoll));
-          els.horizonRoll.style.transform = `rotate(${(-clampedRoll).toFixed(2)}deg)`;
-          els.horizonPitch.style.transform = `translateY(${(clampedPitch * 3.4).toFixed(1)}px)`;
+        const totalG = Math.hypot(smLonG, smLatG);
+        const clampedPitch = Math.max(-25, Math.min(25, smPitch));
+        const clampedRoll = Math.max(-25, Math.min(25, smRoll));
 
-          els.pitchCarImg.style.transform = `rotate(${(-clampedPitch).toFixed(2)}deg)`;
-          els.rollCarImg.style.transform = `rotate(${clampedRoll.toFixed(2)}deg)`;
-
-          const gx = Math.max(-104, Math.min(104, smoothLatG * 104));
-          const gy = Math.max(-104, Math.min(104, -smoothLonG * 104));
-          const px = 140 + gx, py = 140 + gy;
-          els.gDotGroup.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
-          gTrailPoints.push(`${px.toFixed(1)},${py.toFixed(1)}`);
-          if (gTrailPoints.length > 16) gTrailPoints.shift();
-          els.gTrail.setAttribute('points', gTrailPoints.join(' '));
-
-          renderSuspensionWave(latestWave);
+        // 顶部航向带（PILOT/OVERLAND）或 F1 LED（BOOST）
+        if (currentMode !== 'boost') {
+          renderHeadingTape(displayAz);
+          els.headingPill.textContent = `${String(Math.round(displayAz) % 360).padStart(3, '0')}° · ${cardinalFromDeg(displayAz)}`;
         } else {
-          // BOOST 性能模式 60fps 跃迁特效
-          renderWarpTunnel(smoothLonG, smoothSpeed);
-          updatePowerRails(smoothLonG);
-          updateBoostAudio(smoothLonG, smoothSpeed);
-
-          const totalG = Math.hypot(smoothLonG, smoothLatG);
-          if (targetSpeed > 0.5 || demoMode) {
-            els.boostSpeedVal.textContent = Math.round(smoothSpeed).toString();
-            els.boostSpeedUnit.textContent = 'KM/H';
-          } else {
-            els.boostSpeedVal.textContent = totalG.toFixed(2);
-            els.boostSpeedUnit.textContent = 'TOTAL G';
+          const litCount = Math.min(15, Math.round((totalG / 0.82) * 15));
+          const flashAll = totalG >= 0.68 && (Math.floor(performance.now() / 90) % 2 === 0);
+          for (let i = 0; i < 15; i++) {
+            const led = f1Leds[i];
+            if (flashAll) {
+              led.style.background = '#ffffff';
+            } else if (i < litCount) {
+              led.style.background = i < 5 ? '#38bdf8' : i < 10 ? '#a855f7' : '#ff2a54';
+            } else {
+              led.style.background = 'rgba(255,255,255,0.08)';
+            }
           }
-          const gSign = smoothLonG >= 0 ? '+' : '';
-          const thrustWord = smoothLonG > 0.16 ? '澎湃推背' : smoothLonG < -0.16 ? '动能回收制动' : '推力待命';
-          els.boostLiveG.textContent = `${gSign}${smoothLonG.toFixed(2)} G · ${thrustWord}`;
+        }
 
-          // 能量环进度（圆周 792，270° 有效弧 = 594）
-          const energyRatio = Math.min(1, Math.max(0.06, Math.abs(smoothLonG) * 0.95 + smoothSpeed / 220));
-          els.plaidPowerArc.setAttribute('stroke-dashoffset', (792 - 594 * energyRatio).toFixed(1));
+        // PILOT 模式动效
+        if (currentMode === 'pilot') {
+          const speedRatio = Math.min(1, Math.max(0.06, smSpeed > 1 ? smSpeed / 180 : totalG / 0.9));
+          els.leftPowerArc.setAttribute('stroke-dashoffset', (428 * (1 - speedRatio)).toFixed(1));
 
-          // 偏航稳定条（±35°/s 满格）
-          const yawNorm = Math.max(-1, Math.min(1, smoothYaw / 35));
-          els.boostYawFill.style.transform = `translateX(${(yawNorm * 165 - 7).toFixed(1)}px)`;
-          els.boostYawText.textContent = `${smoothYaw >= 0 ? '+' : ''}${smoothYaw.toFixed(1)} °/s · ${Math.abs(smoothYaw) > 18 ? '剧烈转向' : '稳定'}`;
+          const heaveY = smLonG * 10 + Math.sin(performance.now() * 0.015) * smVrms * 24;
+          const scaleThrust = 1 + Math.max(-0.03, Math.min(0.05, smLonG * 0.06));
+          els.pilotCarRig.style.transform = `translateY(${heaveY.toFixed(1)}px) rotate(${(clampedRoll * 0.55).toFixed(2)}deg) scale(${scaleThrust.toFixed(3)})`;
 
-          // 右舱矢量 G 光球
-          const bgx = Math.max(-90, Math.min(90, smoothLatG * 90));
-          const bgy = Math.max(-90, Math.min(90, -smoothLonG * 90));
-          els.boostGDot.style.transform = `translate(${(120 + bgx).toFixed(1)}px, ${(120 + bgy).toFixed(1)}px)`;
+          // 刹车贯穿尾灯增亮 + 四轮动态载荷热力光晕
+          els.pilotBrakeFlare.style.opacity = smLonG < -0.10 ? Math.min(1, (-smLonG - 0.08) * 2.6).toFixed(2) : '0';
+          const fl = Math.min(0.95, 0.12 + Math.max(0, -smLonG) * 1.4 + Math.max(0, -smLatG) * 1.1);
+          const fr = Math.min(0.95, 0.12 + Math.max(0, -smLonG) * 1.4 + Math.max(0, smLatG) * 1.1);
+          const rl = Math.min(0.98, 0.18 + Math.max(0, smLonG) * 1.5 + Math.max(0, -smLatG) * 1.1);
+          const rr = Math.min(0.98, 0.18 + Math.max(0, smLonG) * 1.5 + Math.max(0, smLatG) * 1.1);
+          els.wgFL.style.opacity = fl.toFixed(2);
+          els.wgFR.style.opacity = fr.toFixed(2);
+          els.wgRL.style.opacity = rl.toFixed(2);
+          els.wgRR.style.opacity = rr.toFixed(2);
+
+          els.miniPfdRoll.style.transform = `rotate(${(-clampedRoll).toFixed(1)}deg)`;
+          els.miniPfdPitch.style.transform = `translateY(${(clampedPitch * 1.5).toFixed(1)}px)`;
+
+          els.pilotGDot.setAttribute('cx', (42 + Math.max(-32, Math.min(32, smLatG * 32))).toFixed(1));
+          els.pilotGDot.setAttribute('cy', (42 + Math.max(-32, Math.min(32, -smLonG * 32))).toFixed(1));
+          renderWaveTo(suspCtx, suspCanvas, latestWave);
+        }
+
+        // OVERLAND 越野动效
+        if (currentMode === 'overland') {
+          els.ovPitchCar.style.transform = `rotate(${(-clampedPitch).toFixed(2)}deg)`;
+          els.ovRollCar.style.transform = `rotate(${clampedRoll.toFixed(2)}deg)`;
+          renderWaveTo(ovSuspCtx, ovSuspCanvas, latestWave);
+        }
+
+        // BOOST 超跑跃迁动效
+        if (currentMode === 'boost') {
+          updateSound(smLonG, smSpeed);
+          els.bSpeedNum.textContent = (tgSpeed > 0.5 || demoMode) ? Math.round(smSpeed).toString() : totalG.toFixed(2);
+          const sign = smLonG >= 0 ? '+' : '';
+          const word = smLonG > 0.16 ? '澎湃推背' : smLonG < -0.16 ? '强力动能回收' : '满血待命';
+          els.bLiveGPill.textContent = `${sign}${smLonG.toFixed(2)} G · ${word}`;
+
+          if (smLonG > 0.18) overboostSec = Math.max(0, overboostSec - 0.016);
+          else overboostSec = Math.min(20, overboostSec + 0.025);
+          els.overboostTxt.textContent = smLonG > 0.18 ? `${overboostSec.toFixed(1)} s OVERBOOST` : `${overboostSec.toFixed(1)} s READY`;
+          els.overboostFill.style.transform = `scaleX(${(overboostSec / 20).toFixed(3)})`;
+
+          const bHeave = smLonG * 14;
+          const bScale = 1 + Math.max(-0.04, Math.min(0.08, smLonG * 0.09));
+          els.boostCarRig.style.transform = `translateY(${bHeave.toFixed(1)}px) rotate(${(clampedRoll * 0.65).toFixed(2)}deg) scale(${bScale.toFixed(3)})`;
+          els.boostBrakeFlare.style.opacity = smLonG < -0.10 ? Math.min(1, (-smLonG - 0.08) * 2.8).toFixed(2) : '0';
+          const rearGlow = Math.min(1, 0.35 + Math.max(0, smLonG) * 1.1).toFixed(2);
+          els.bwRL.style.opacity = rearGlow;
+          els.bwRR.style.opacity = rearGlow;
+
+          const yawNorm = Math.max(-1, Math.min(1, smYaw / 35));
+          els.bYawDot.style.transform = `translateX(${(yawNorm * 190 - 12).toFixed(1)}px)`;
+          els.bYawTxt.textContent = `${smYaw >= 0 ? '+' : ''}${smYaw.toFixed(1)} °/s · ${Math.abs(smYaw) > 18 ? '剧烈转向' : '稳态'}`;
+
+          const gx = Math.max(-86, Math.min(86, smLatG * 86));
+          const gy = Math.max(-86, Math.min(86, -smLonG * 86));
+          els.bGDot.style.transform = `translate(${(110 + gx).toFixed(1)}px, ${(110 + gy).toFixed(1)}px)`;
         }
 
         rafId = requestAnimationFrame(animateLoop);
       }
 
+      // ===== 逼真物理三模式演示引擎 =====
+      function generateDemo() {
+        demoPhase += 0.14;
+        if (currentMode === 'boost') {
+          demoBoostTick += 0.16;
+          const c = demoBoostTick % 10.5;
+          let sp = 0, lon = 0, lat = 0, lp = 'armed', lpl = '弹射待命', el = 0, s60 = null, s100 = null;
+          if (c < 1.0) { sp = 0; lon = 0.02; }
+          else if (c < 5.6) {
+            el = c - 1.0;
+            lon = Math.max(0.36, 0.82 - el * 0.08);
+            sp = Math.min(148, el * 33.5);
+            lp = sp >= 100 ? 'finished' : 'running';
+            lpl = sp >= 100 ? '冲线完成' : '全力弹射中';
+            if (el >= 1.88) s60 = 1.88;
+            if (el >= 3.16) s100 = 3.16;
+            lat = Math.sin(el * 2.1) * 0.12;
+          } else if (c < 8.6) {
+            sp = Math.max(20, 148 - (c - 5.6) * 44);
+            lon = -0.48;
+            lat = Math.sin(c * 2.0) * 0.34;
+            lp = 'finished'; lpl = '冲线完成'; el = 3.16; s60 = 1.88; s100 = 3.16;
+          } else { sp = Math.max(0, 20 - (c - 8.6) * 14); lon = -0.15; }
+          demoPeakA = Math.max(demoPeakA, lon); demoPeakB = Math.max(demoPeakB, -lon);
+          demoPeakL = Math.max(demoPeakL, lat); demoPeakR = Math.max(demoPeakR, -lat);
+          const yaw = lat * 32;
+          return {
+            mountMode, mountModeLabel: '中控平放', azimuthDeg: (48 + demoPhase * 6) % 360,
+            magneticFieldUt: 47, magneticHealth: 'normal',
+            pressureHpa: 951.4, seaLevelPressureHpa: qnhHpa, pressureTrendLabel: '气压稳定',
+            altitudeMeters: 536, altitudeSource: 'barometer', verticalSpeedMpm: 12,
+            pitchDeg: lon * 5.2, rollDeg: -lat * 8.5, gradePercent: Math.tan(lon * 5.2 * Math.PI / 180) * 100,
+            yawRateDegPerSec: yaw, turnRadiusMeters: Math.abs(yaw) > 2.5 ? Math.min(300, (sp / 3.6) / (Math.abs(yaw) * Math.PI / 180)) : null,
+            longitudinalG: lon, lateralG: lat, totalG: Math.hypot(lon, lat),
+            peakG: Math.max(demoPeakA, demoPeakB, demoPeakL, demoPeakR),
+            peakAccelG: demoPeakA, peakBrakeG: demoPeakB, peakLeftG: demoPeakL, peakRightG: demoPeakR,
+            jerkMps3: 1.6, smoothnessScore: 88, verticalRmsG: 0.05, bumpCount: demoBumps,
+            suspensionWave: Array.from({ length: 32 }, (_, i) => Math.sin(demoPhase * 2.5 + i * 0.5) * 0.08),
+            roadSurfaceLabel: '路面平稳', ambientLux: 380, lightingSceneLabel: '柔和光线', inTunnel: false,
+            deviceTempC: 35.6, deviceCharging: true, nvhEnabled, cabinNoiseDb: nvhEnabled ? 64.2 : null,
+            drivingState: lon > 0.14 ? 'accelerating' : lon < -0.14 ? 'braking' : 'cruising',
+            drivingStateLabel: lon > 0.14 ? '全力弹射' : lon < -0.14 ? '强力制动' : '高速巡航',
+            launchPhase: lp, launchPhaseLabel: lpl, launchElapsedSec: el,
+            launch0To60Sec: s60, launch0To100Sec: s100, best0To60Sec: 1.88, best0To100Sec: 3.16,
+            hasGps: true, gpsSpeedKmh: sp, gpsAccuracyMeters: 3.1, calibrated: true
+          };
+        }
+
+        const isOv = currentMode === 'overland';
+        const az = ((62 + demoPhase * 7 + Math.sin(demoPhase * 0.4) * 34) % 360 + 360) % 360;
+        const lon = Math.sin(demoPhase * 0.65) * (isOv ? 0.18 : 0.30);
+        const lat = Math.cos(demoPhase * 0.48) * (isOv ? 0.24 : 0.32);
+        demoPeakA = Math.max(demoPeakA, lon); demoPeakB = Math.max(demoPeakB, -lon);
+        demoPeakL = Math.max(demoPeakL, lat); demoPeakR = Math.max(demoPeakR, -lat);
+        const pitch = isOv ? Math.sin(demoPhase * 0.34) * 14.5 + 3.2 : Math.sin(demoPhase * 0.31) * 4.8 + 1.2;
+        const roll = isOv ? Math.cos(demoPhase * 0.42) * 12.8 : -lat * 9.2;
+        const yaw = lat * 32;
+        const sp = isOv ? Math.max(12, 34 + Math.sin(demoPhase * 0.5) * 14) : Math.max(0, 82 + Math.sin(demoPhase * 0.65) * 28);
+        const alt = (isOv ? 1280 : 540) + Math.sin(demoPhase * 0.24) * 34 + demoPhase * 1.1;
+        const pressure = qnhHpa * Math.pow(1 - alt / 44330, 5.255);
+        const wave = Array.from({ length: 32 }, (_, i) => Math.sin(demoPhase * 2.1 + i * 0.48) * (isOv ? 0.22 : 0.08));
+
+        let st = 'cruising', stL = '平稳巡航';
+        if (lon <= -0.15) { st = 'braking'; stL = '制动减速'; }
+        else if (lon >= 0.15) { st = 'accelerating'; stL = '加速推进'; }
+        else if (lat >= 0.16) { st = 'cornering_left'; stL = '左转过弯'; }
+        else if (lat <= -0.16) { st = 'cornering_right'; stL = '右转过弯'; }
+        else if (pitch >= 3.5) { st = 'climbing'; stL = '上坡攀升'; }
+
+        return {
+          mountMode, mountModeLabel: mountMode === 'portrait' ? '竖屏支架' : mountMode === 'landscape' ? '横屏支架' : '中控平放',
+          azimuthDeg: az, magneticFieldUt: 46.8, magneticHealth: 'normal',
+          pressureHpa: pressure, seaLevelPressureHpa: qnhHpa, pressureTrendLabel: '气压稳定',
+          altitudeMeters: alt, altitudeSource: 'barometer', verticalSpeedMpm: Math.cos(demoPhase * 0.24) * 22 + 8,
+          pitchDeg: pitch, rollDeg: roll, gradePercent: Math.tan(pitch * Math.PI / 180) * 100,
+          yawRateDegPerSec: yaw, turnRadiusMeters: Math.abs(yaw) > 2.5 ? Math.min(350, (sp / 3.6) / (Math.abs(yaw) * Math.PI / 180)) : null,
+          longitudinalG: lon, lateralG: lat, totalG: Math.hypot(lon, lat),
+          peakG: Math.max(demoPeakA, demoPeakB, demoPeakL, demoPeakR),
+          peakAccelG: demoPeakA, peakBrakeG: demoPeakB, peakLeftG: demoPeakL, peakRightG: demoPeakR,
+          jerkMps3: isOv ? 1.4 : 0.8, smoothnessScore: isOv ? 86 : 94, verticalRmsG: isOv ? 0.11 : 0.04, bumpCount: demoBumps,
+          suspensionWave: wave, roadSurfaceLabel: isOv ? '非铺装越野' : '路面平稳',
+          ambientLux: 520, lightingSceneLabel: '柔和光线', inTunnel: false,
+          deviceTempC: 33.8, deviceCharging: true, nvhEnabled, cabinNoiseDb: nvhEnabled ? 57.6 : null,
+          drivingState: st, drivingStateLabel: stL,
+          launchPhase: 'armed', launchPhaseLabel: '弹射待命', launchElapsedSec: 0,
+          best0To60Sec: 1.88, best0To100Sec: 3.16,
+          hasGps: true, gpsSpeedKmh: sp, gpsAccuracyMeters: 3.6, calibrated: true
+        };
+      }
+
       async function syncThemeFromHost() {
         if (manualTheme) return;
         try {
-          const res = await hostFetch('/api/config');
-          if (res.ok) {
-            const cfg = await res.json();
-            applyTheme(cfg.theme === 'light' ? 'light' : 'dark');
-          }
+          const r = await hostFetch('/api/config');
+          if (r.ok) applyTheme((await r.json()).theme === 'light' ? 'light' : 'dark');
         } catch {}
       }
 
       async function pollOnce() {
         if (document.hidden) return;
-        if (demoMode) {
-          renderTelemetry(generateDemoSnapshot(), true);
-          return;
-        }
+        if (demoMode) { renderTelemetry(generateDemo(), true); return; }
         try {
           const res = await hostFetch('/api/telemetry');
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
           const snap = await res.json();
-          hostAvailable = true;
-          hostFailCount = 0;
+          hostAvailable = true; hostFailCount = 0;
           if (snap.mountMode) mountMode = snap.mountMode;
           renderTelemetry(snap, false);
         } catch {
           hostFailCount += 1;
           if (!hostAvailable && hostFailCount >= 2) {
             demoMode = true;
-            renderTelemetry(generateDemoSnapshot(), true);
+            renderTelemetry(generateDemo(), true);
           }
         }
       }
 
       async function calibrate(opts) {
         if (opts.mountMode) mountMode = opts.mountMode;
-        if (typeof opts.seaLevelPressureHpa === 'number') {
-          qnhHpa = Math.max(850, Math.min(1100, opts.seaLevelPressureHpa));
-        }
+        if (typeof opts.seaLevelPressureHpa === 'number') qnhHpa = Math.max(850, Math.min(1100, opts.seaLevelPressureHpa));
         if (!demoMode && hostAvailable) {
           try {
             const res = await hostFetch('/api/telemetry/calibrate', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(opts)
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(opts)
             });
             if (res.ok) renderTelemetry(await res.json(), false);
           } catch {}
         }
       }
 
-      // ===== 按钮事件绑定 =====
-      document.getElementById('btnEnterBoost').addEventListener('click', () => setBoostMode(true));
-      document.getElementById('btnExitBoost').addEventListener('click', () => setBoostMode(false));
-
-      document.getElementById('btnMountToggle').addEventListener('click', (e) => {
+      // 绑定全部交互
+      document.querySelectorAll('[data-set-mode]').forEach((b) => {
+        b.addEventListener('click', () => setMode(b.dataset.setMode));
+      });
+      $('btnMountToggle').addEventListener('click', (e) => {
         e.stopPropagation();
         els.mountPopover.classList.toggle('open');
       });
-
       document.addEventListener('click', (e) => {
         if (!els.mountPopover.contains(e.target) && e.target.id !== 'btnMountToggle') {
           els.mountPopover.classList.remove('open');
         }
       });
-
       els.mountPopover.querySelectorAll('[data-mount]').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          const mode = btn.dataset.mount;
-          await calibrate({ mountMode: mode, seaLevelPressureHpa: qnhHpa });
+          await calibrate({ mountMode: btn.dataset.mount, seaLevelPressureHpa: qnhHpa });
           els.mountPopover.classList.remove('open');
-          showToast(`已切换为「${btn.textContent}」并完成水平归零`);
+          showToast(`已切换「${btn.textContent}」并完成水平归零`);
         });
       });
-
-      document.getElementById('btnCalNow').addEventListener('click', async () => {
-        await calibrate({ mountMode: mountMode, seaLevelPressureHpa: qnhHpa });
+      $('btnCalNow').addEventListener('click', async () => {
+        await calibrate({ mountMode, seaLevelPressureHpa: qnhHpa });
         els.mountPopover.classList.remove('open');
         showToast('已完成当前水平姿态归零');
       });
-
-      document.getElementById('btnResetPeaks').addEventListener('click', async () => {
+      $('btnResetPeaks').addEventListener('click', async () => {
         altHistory.length = 0; altMin = null; altMax = null; altGain = 0; lastAltForGain = null;
-        demoPeakAccel = 0; demoPeakBrake = 0; demoPeakLeft = 0; demoPeakRight = 0; demoBumpCount = 0;
-        gTrailPoints.length = 0;
+        demoPeakA = 0; demoPeakB = 0; demoPeakL = 0; demoPeakR = 0; demoBumps = 0;
         if (!demoMode && hostAvailable) {
           try {
-            const res = await hostFetch('/api/telemetry/reset-peaks', { method: 'POST' });
-            if (res.ok) renderTelemetry(await res.json(), false);
+            const r = await hostFetch('/api/telemetry/reset-peaks', { method: 'POST' });
+            if (r.ok) renderTelemetry(await r.json(), false);
           } catch {}
         }
-        showToast('已重置峰值 G、颠簸计数与海拔记录');
+        showToast('已重置峰值与海拔记录');
       });
-
-      function toggleDemo() {
-        demoMode = !demoMode;
-        hostFailCount = 0;
-        showToast(demoMode ? '已开启实车模拟演示' : '已切换为手机实时传感');
+      els.btnDemo.addEventListener('click', () => {
+        demoMode = !demoMode; hostFailCount = 0;
+        showToast(demoMode ? '已开启实车模拟演示' : '已切换手机实时传感');
         pollOnce();
-      }
-      els.btnDemo.addEventListener('click', toggleDemo);
-      els.btnBoostDemo.addEventListener('click', toggleDemo);
-
+      });
       els.btnNvh.addEventListener('click', async () => {
         nvhEnabled = !nvhEnabled;
         if (!demoMode && hostAvailable) {
           try {
-            const res = await hostFetch('/api/telemetry/options', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ nvhEnabled })
+            const r = await hostFetch('/api/telemetry/options', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nvhEnabled })
             });
-            if (res.ok) renderTelemetry(await res.json(), false);
+            if (r.ok) renderTelemetry(await r.json(), false);
           } catch {}
         }
-        showToast(nvhEnabled ? '已开启车厢 NVH 分贝监测（仅算声压，不录音）' : '已关闭车厢 NVH 监测');
+        showToast(nvhEnabled ? '已开启车厢 NVH 分贝监测（不录音）' : '已关闭 NVH 监测');
       });
-
-      document.getElementById('btnTheme').addEventListener('click', () => {
+      els.btnSound.addEventListener('click', () => toggleSound(!soundEnabled));
+      els.btnTheme.addEventListener('click', () => {
         const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-        manualTheme = next;
-        applyTheme(next);
+        manualTheme = next; applyTheme(next);
       });
-
-      document.getElementById('qnhMinus').addEventListener('click', async () => {
-        await calibrate({ seaLevelPressureHpa: qnhHpa - 0.5 });
-        showToast(`基准气压 ${qnhHpa.toFixed(1)} hPa`);
-      });
-      document.getElementById('qnhPlus').addEventListener('click', async () => {
-        await calibrate({ seaLevelPressureHpa: qnhHpa + 0.5 });
-        showToast(`基准气压 ${qnhHpa.toFixed(1)} hPa`);
-      });
-      document.getElementById('qnhGps').addEventListener('click', async () => {
-        await calibrate({ syncQnhFromGps: true });
-        showToast('已尝试以 GPS 海拔校准基准气压');
-      });
-
-      document.getElementById('btnArmLaunch').addEventListener('click', async () => {
-        demoLaunchTick = 0;
+      $('qnhMinus').addEventListener('click', async () => { await calibrate({ seaLevelPressureHpa: qnhHpa - 0.5 }); showToast(`基准气压 ${qnhHpa.toFixed(1)} hPa`); });
+      $('qnhPlus').addEventListener('click', async () => { await calibrate({ seaLevelPressureHpa: qnhHpa + 0.5 }); showToast(`基准气压 ${qnhHpa.toFixed(1)} hPa`); });
+      $('qnhGps').addEventListener('click', async () => { await calibrate({ syncQnhFromGps: true }); showToast('已按 GPS 海拔校准气压'); });
+      $('btnArmLaunch').addEventListener('click', async () => {
+        demoBoostTick = 0; ignitionFlash = 0.8;
         if (!demoMode && hostAvailable) {
           try {
-            const res = await hostFetch('/api/telemetry/options', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ armLaunch: true })
+            const r = await hostFetch('/api/telemetry/options', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ armLaunch: true })
             });
-            if (res.ok) renderTelemetry(await res.json(), false);
+            if (r.ok) renderTelemetry(await r.json(), false);
           } catch {}
         }
-        showToast('弹射起步已重新待命，起步加速自动起表');
+        showToast('弹射起步已待命');
       });
-
-      document.getElementById('btnBoostSound').addEventListener('click', () => toggleBoostAudio(!soundEnabled));
 
       function start() {
         syncThemeFromHost();
@@ -2466,17 +2222,11 @@
         if (!pollTimer) pollTimer = setInterval(pollOnce, 140);
         if (!rafId) rafId = requestAnimationFrame(animateLoop);
       }
-
       function stop() {
         if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
         if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       }
-
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) stop();
-        else start();
-      });
-
+      document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
       start();
     })();
   </script>

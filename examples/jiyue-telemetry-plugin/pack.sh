@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT_DIR"
 
-OUT_ZIP="jiyue-telemetry-pro.zip"
-rm -f "$OUT_ZIP" jiyue-telemetry.zip
+OUT_ZIP="jiyue-telemetry-hyper-v3.zip"
+rm -f "$OUT_ZIP" jiyue-telemetry-pro.zip jiyue-telemetry.zip
 
 zip -r -9 "$OUT_ZIP" manifest.json index.html assets/ \
   -x "*.DS_Store" "*/.DS_Store" "__MACOSX/*"
