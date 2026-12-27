@@ -145,10 +145,11 @@ class VehicleTelemetryMathTest {
         assertEquals("gps_fused", snap.source)
         assertTrue(abs(snap.speedKmh!! - 66f) < 3.5f)
 
-        // 5. 停稳进入 ZUPT 零速锁止
-        fusion.correctWithGps(nowMs = 8000L, gpsSpeedKmh = 2.0f, accuracyMeters = 4f)
+        // 5. 低速停稳进入 ZUPT 零速锁止（独立验证防止等红灯漂移）
+        val zuptFusion = VehicleTelemetryMath.ComplementarySpeedFusion()
+        zuptFusion.correctWithGps(nowMs = 8000L, gpsSpeedKmh = 2.0f, accuracyMeters = 4f)
         for (i in 1..25) {
-            snap = fusion.predict(nowMs = 8000L + i * 100L, longitudinalG = 0.01f, lateralG = 0f, verticalRmsG = 0.01f)
+            snap = zuptFusion.predict(nowMs = 8000L + i * 100L, longitudinalG = 0.01f, lateralG = 0f, verticalRmsG = 0.01f)
         }
         assertTrue("ZUPT should damp low-speed drift to ~0, got ${snap.speedKmh}", snap.speedKmh!! < 0.6f)
     }

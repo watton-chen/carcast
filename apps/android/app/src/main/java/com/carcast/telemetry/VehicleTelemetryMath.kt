@@ -412,8 +412,12 @@ object VehicleTelemetryMath {
                 acc <= 15f -> 0.36f
                 else -> 0.22f
             }
-            // 若误差超过 12 km/h（例如刚出长隧道重新锁星），加快平滑收敛
-            val alpha = if (abs(errKmh) > 12f) maxOf(baseAlpha, 0.55f) else baseAlpha
+            // 若误差超过 12 km/h（例如刚出长隧道重新锁星）或 GPS 明确停稳（<0.8 km/h），加快平滑收敛
+            val alpha = when {
+                cleanGps < 0.8f && abs(errKmh) < 15f -> 0.78f
+                abs(errKmh) > 12f -> maxOf(baseAlpha, 0.55f)
+                else -> baseAlpha
+            }
             fusedSpeedKmh = (fusedSpeedKmh * (1f - alpha) + cleanGps * alpha).coerceIn(0f, 280f)
 
             // 缓慢自适应加速度零偏（抵消路面微坡或手机安装角偏移）
