@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.Display
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyEvent
@@ -41,7 +42,18 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     private var virtualWidth: Int = 1600
     private var virtualHeight: Int = 800
     private var activeVirtualDisplayId: Int = -1
+    @Volatile
+    private var activeVirtualCaps: VirtualDisplayPowerPolicy.Capabilities? = null
+    @Volatile
     private var physicalScreenTurnedOff: Boolean = false
+    @Volatile
+    private var keepActiveRunning: Boolean = false
+    @Volatile
+    private var keepActiveThread: Thread? = null
+    @Volatile
+    private var cachedPowerManagerIface: Any? = null
+    @Volatile
+    private var cachedDisplayManagerIface: Any? = null
     private val savedGlobalSettings = LinkedHashMap<String, String>()
 
     @Volatile
@@ -103,29 +115,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             return -1
         }
 
-        // VIRTUAL_DISPLAY_FLAG_PUBLIC (1)
-        // VIRTUAL_DISPLAY_FLAG_PRESENTATION (2)
-        // VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY (8)
-        // VIRTUAL_DISPLAY_FLAG_SUPPORTS_TOUCH (64)
-        // VIRTUAL_DISPLAY_FLAG_ROTATES_WITH_CONTENT (128)
-        // VIRTUAL_DISPLAY_FLAG_DESTROY_CONTENT_ON_REMOVAL (256)
-        // VIRTUAL_DISPLAY_FLAG_TRUSTED (1024)
-        // VIRTUAL_DISPLAY_FLAG_OWN_DISPLAY_GROUP (2048) -> 脱离手机主屏默认显示组，独立电源/锁屏状态
-        // VIRTUAL_DISPLAY_FLAG_ALWAYS_UNLOCKED (4096)   -> 手机物理锁屏/息屏时副屏保持永久解锁
-        // VIRTUAL_DISPLAY_FLAG_OWN_FOCUS (16384)        -> 独立输入焦点，不与主屏争抢焦点
-        val flagOwnGroup = 1 shl 11
-        val flagAlwaysUnlocked = 1 shl 12
-        val flagOwnFocus = 1 shl 14
-        val baseTrusted = 1 or 2 or 8 or 64 or 128 or 256 or 1024
-        val flagCandidates = intArrayOf(
-            baseTrusted or flagOwnGroup or flagAlwaysUnlocked or flagOwnFocus,
-            baseTrusted or flagOwnGroup or flagAlwaysUnlocked,
-            baseTrusted or flagOwnGroup or flagOwnFocus,
-            baseTrusted,
-            1 or 2 or 8 or 64 or 128 or 256,
-            1 or 8 or 64,
-            1 or 2
-        )
+        val flagCandidates = VirtualDisplayPowerPolicy.buildFlagCandidates(Build.VERSION.SDK_INT)
 
         for ((dmIdx, dm) in dmList.withIndex()) {
             for (flags in flagCandidates) {
@@ -136,9 +126,18 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                         virtualWidth = width
                         virtualHeight = height
                         activeVirtualDisplayId = vd.display.displayId
-                        val unlockedOk = (flags and flagAlwaysUnlocked) != 0
-                        val ownGroupOk = (flags and flagOwnGroup) != 0
-                        lastErrorMsg = "flags=$flags ownGroup=$ownGroupOk alwaysUnlocked=$unlockedOk"
+                        val actualFlags = runCatching { vd.display.flags }.getOrDefault(0)
+                        val displayState = runCatching { vd.display.state }.getOrDefault(Display.STATE_UNKNOWN)
+                        val groupId = queryDisplayGroupId(vd.display)
+                        val caps = VirtualDisplayPowerPolicy.Capabilities(
+                            requestedFlags = flags,
+                            actualDisplayFlags = actualFlags,
+                            displayGroupId = groupId,
+                            displayState = displayState
+                        )
+                        activeVirtualCaps = caps
+                        lastErrorMsg = caps.formatSummary()
+                        startVirtualDisplayKeepActiveLoop()
                         return activeVirtualDisplayId
                     } else {
                         errors += "dm#$dmIdx(flags=$flags)->null"
@@ -203,6 +202,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     }
 
     override fun releaseVirtualDisplay() {
+        stopVirtualDisplayKeepActiveLoop()
         val oldId = activeVirtualDisplayId
         if (oldId > 0) {
             runCatching { prepareLandscapeVirtualDisplay(oldId, false) }
@@ -210,6 +210,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             runCatching { restoreGlobalSettings() }
         }
         activeVirtualDisplayId = -1
+        activeVirtualCaps = null
         runCatching { virtualDisplay?.release() }
         virtualDisplay = null
     }
@@ -289,10 +290,209 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                 setPower.invoke(null, token, mode)
             }
             physicalScreenTurnedOff = !on
+            if (on) {
+                // OPPO / ColorOS ApolloService 在恢复供电后偶尔背光未刷新，轻推主屏 userActivity 触发亮度重算
+                sendUserActivity(Display.DEFAULT_DISPLAY)
+            }
             true
         }.onFailure {
             lastErrorMsg = "setDisplayPowerMode 失败: ${it.cause?.message ?: it.message}"
         }.getOrDefault(false)
+    }
+
+    override fun ensureVirtualDisplayAwake(displayId: Int): Boolean {
+        val vd = virtualDisplay
+        val curId = activeVirtualDisplayId
+        if (displayId <= 0 || curId <= 0 || displayId != curId || vd == null) {
+            lastErrorMsg = "vd_not_active(req=$displayId cur=$curId)"
+            return false
+        }
+        var caps = activeVirtualCaps
+        if (caps != null && caps.displayGroupId < 0) {
+            val refreshedGroup = queryDisplayGroupId(vd.display)
+            if (refreshedGroup >= 0) {
+                caps = caps.copy(displayGroupId = refreshedGroup)
+                activeVirtualCaps = caps
+            }
+        }
+        if (caps == null || !caps.canSafelyWakeIndependently) {
+            lastErrorMsg = "coupled_default_group(${caps?.formatSummary() ?: "none"})"
+            return false
+        }
+        val stateBefore = runCatching { vd.display.state }.getOrDefault(Display.STATE_UNKNOWN)
+        val interactiveBefore = isDisplayInteractive(displayId)
+        val woke = if (VirtualDisplayPowerPolicy.shouldWakeIsolatedDisplay(displayId, caps, stateBefore, interactiveBefore)) {
+            wakeIsolatedDisplayInternal(displayId)
+        } else {
+            sendUserActivity(displayId)
+        }
+        val stateAfter = runCatching { vd.display.state }.getOrDefault(Display.STATE_UNKNOWN)
+        val interactiveAfter = isDisplayInteractive(displayId)
+        lastErrorMsg = "vd=#$displayId group=${caps.displayGroupId} state=$stateBefore->$stateAfter " +
+            "interactive=$interactiveBefore->$interactiveAfter woke=$woke"
+        return stateAfter == Display.STATE_ON || interactiveAfter == true
+    }
+
+    private fun startVirtualDisplayKeepActiveLoop() {
+        stopVirtualDisplayKeepActiveLoop()
+        keepActiveRunning = true
+        val t = Thread({
+            var tick = 0
+            try {
+                while (keepActiveRunning && activeVirtualDisplayId > 0) {
+                    Thread.sleep(3000L)
+                    if (!keepActiveRunning) break
+                    val vdId = activeVirtualDisplayId
+                    val vd = virtualDisplay
+                    val caps = activeVirtualCaps
+                    if (vdId <= 0 || vd == null) break
+                    tick += 1
+
+                    if (caps != null && caps.canSafelyWakeIndependently) {
+                        val st = runCatching { vd.display.state }.getOrDefault(Display.STATE_UNKNOWN)
+                        val inter = isDisplayInteractive(vdId)
+                        if (VirtualDisplayPowerPolicy.shouldWakeIsolatedDisplay(vdId, caps, st, inter)) {
+                            wakeIsolatedDisplayInternal(vdId)
+                        } else {
+                            sendUserActivity(vdId)
+                        }
+                    }
+
+                    // 当用户主动点「熄屏」关闭物理 OLED 时，定期刷新主屏 userActivity 防止 30 秒自动超时触发系统锁屏黑屏
+                    if (physicalScreenTurnedOff && tick % 4 == 0) {
+                        sendUserActivity(Display.DEFAULT_DISPLAY)
+                    }
+                }
+            } catch (_: InterruptedException) {
+                // 正常退出
+            } catch (_: Throwable) {
+                // 忽略异常以免影响守护进程
+            }
+        }, "JYCastVdKeepActive")
+        t.isDaemon = true
+        keepActiveThread = t
+        t.start()
+    }
+
+    private fun stopVirtualDisplayKeepActiveLoop() {
+        keepActiveRunning = false
+        val t = keepActiveThread
+        keepActiveThread = null
+        runCatching { t?.interrupt() }
+    }
+
+    private fun wakeIsolatedDisplayInternal(displayId: Int): Boolean {
+        if (displayId <= 0) return false
+        var anyOk = false
+        if (Build.VERSION.SDK_INT >= 35) {
+            if (requestDisplayPower(displayId, true)) anyOk = true
+        }
+        if (injectKey(displayId, KeyEvent.KEYCODE_WAKEUP)) anyOk = true
+        if (sendUserActivity(displayId)) anyOk = true
+        return anyOk
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun getPowerManagerIface(): Any? {
+        cachedPowerManagerIface?.let { return it }
+        return runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java).invoke(null, "power") as? IBinder
+                ?: return@runCatching null
+            val stub = Class.forName("android.os.IPowerManager\$Stub")
+            stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)?.also {
+                cachedPowerManagerIface = it
+            }
+        }.getOrNull()
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun getDisplayManagerIface(): Any? {
+        cachedDisplayManagerIface?.let { return it }
+        return runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java).invoke(null, "display") as? IBinder
+                ?: return@runCatching null
+            val stub = Class.forName("android.hardware.display.IDisplayManager\$Stub")
+            stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)?.also {
+                cachedDisplayManagerIface = it
+            }
+        }.getOrNull()
+    }
+
+    private fun isDisplayInteractive(displayId: Int): Boolean? {
+        val pm = getPowerManagerIface() ?: return null
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                pm.javaClass.getMethod("isDisplayInteractive", Int::class.javaPrimitiveType)
+                    .invoke(pm, displayId) as? Boolean
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
+    private fun sendUserActivity(displayId: Int): Boolean {
+        val pm = getPowerManagerIface() ?: return false
+        val now = SystemClock.uptimeMillis()
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val m = pm.javaClass.getMethod(
+                    "userActivity",
+                    Int::class.javaPrimitiveType,
+                    Long::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType
+                )
+                m.invoke(pm, displayId, now, 0, 0)
+                true
+            } else if (displayId == Display.DEFAULT_DISPLAY) {
+                val m = pm.javaClass.getMethod(
+                    "userActivity",
+                    Long::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType
+                )
+                m.invoke(pm, now, 0, 0)
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun requestDisplayPower(displayId: Int, on: Boolean): Boolean {
+        val dm = getDisplayManagerIface() ?: return false
+        return runCatching {
+            val m = dm.javaClass.getMethod(
+                "requestDisplayPower",
+                Int::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType
+            )
+            (m.invoke(dm, displayId, on) as? Boolean) ?: true
+        }.getOrDefault(false)
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun queryDisplayGroupId(display: Display): Int {
+        runCatching {
+            val infoCls = Class.forName("android.view.DisplayInfo")
+            val info = infoCls.getDeclaredConstructor().newInstance()
+            val getInfo = Display::class.java.getMethod("getDisplayInfo", infoCls)
+            val ok = (getInfo.invoke(display, info) as? Boolean) ?: false
+            if (ok) {
+                val f = infoCls.getField("displayGroupId")
+                return f.getInt(info)
+            }
+        }
+        runCatching {
+            val dm = getDisplayManagerIface() ?: return@runCatching
+            val info = dm.javaClass.getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
+                .invoke(dm, display.displayId) ?: return@runCatching
+            val f = info.javaClass.getField("displayGroupId")
+            return f.getInt(info)
+        }
+        return -1
     }
 
     override fun launchAppOnDisplay(packageName: String, activityName: String, displayId: Int): Boolean {

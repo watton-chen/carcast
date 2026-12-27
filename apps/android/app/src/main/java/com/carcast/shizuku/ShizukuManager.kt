@@ -46,6 +46,9 @@ object ShizukuManager {
     private val _physicalScreenOff = MutableStateFlow(false)
     val physicalScreenOff: StateFlow<Boolean> = _physicalScreenOff
 
+    private val _virtualDisplayLockIsolated = MutableStateFlow(true)
+    val virtualDisplayLockIsolated: StateFlow<Boolean> = _virtualDisplayLockIsolated
+
     private val _daemonPid = MutableStateFlow(-1)
     val daemonPid: StateFlow<Int> = _daemonPid
 
@@ -156,7 +159,21 @@ object ShizukuManager {
         val svc = bridge ?: return -1
         val id = runCatching { svc.createVirtualDisplay(name, width, height, dpi, surface) }.getOrDefault(-1)
         _activeVirtualDisplayId.value = id
+        if (id > 0) {
+            val summary = getLastBridgeError()
+            _virtualDisplayLockIsolated.value = VirtualDisplayPowerPolicy.isLockIsolatedFromSummary(summary)
+        }
         return id
+    }
+
+    fun ensureVirtualDisplayAwake(displayId: Int): Boolean {
+        val svc = bridge ?: return false
+        val ok = runCatching { svc.ensureVirtualDisplayAwake(displayId) }.getOrDefault(false)
+        val detail = getLastBridgeError()
+        if (detail.startsWith("coupled_default_group")) {
+            _virtualDisplayLockIsolated.value = false
+        }
+        return ok
     }
 
     fun getLastBridgeError(): String {
@@ -170,6 +187,7 @@ object ShizukuManager {
     fun releaseVirtualDisplay() {
         runCatching { bridge?.releaseVirtualDisplay() }
         _activeVirtualDisplayId.value = -1
+        _virtualDisplayLockIsolated.value = true
     }
 
     fun setPhysicalScreenPower(on: Boolean): Boolean {

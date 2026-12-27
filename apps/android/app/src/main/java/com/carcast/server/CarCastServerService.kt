@@ -5,11 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
@@ -52,6 +54,7 @@ import com.carcast.security.PinCheckResult
 import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
+import com.carcast.shizuku.VirtualDisplayPowerPolicy
 import com.carcast.util.LogBook
 import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
@@ -311,6 +314,16 @@ class CarCastServerService : Service() {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
+            if (::rtcEngine.isInitialized && rtcEngine.isCasting && rtcEngine.isVirtualMode &&
+                displayId > 0 && displayId == rtcEngine.activeDisplayId
+            ) {
+                val dm = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+                val vdState = runCatching { dm?.getDisplay(displayId)?.state }.getOrNull()
+                if (vdState != null && vdState != Display.STATE_ON) {
+                    scheduleVirtualDisplayWakeRecovery("display_state_$vdState")
+                }
+                return
+            }
             if (displayId != Display.DEFAULT_DISPLAY) return
             val bounds = currentDefaultDisplayBounds()
             if (bounds == lastObservedDisplayBounds) return
@@ -318,6 +331,68 @@ class CarCastServerService : Service() {
             if (::rtcEngine.isInitialized && rtcEngine.isCasting && !rtcEngine.isVirtualMode) {
                 mainHandler.removeCallbacks(pendingDisplayResize)
                 mainHandler.postDelayed(pendingDisplayResize, 350L)
+            }
+        }
+    }
+
+    @Volatile
+    private var lastVdRecoveryTriggerMs: Long = 0L
+
+    private val screenPowerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == Intent.ACTION_SCREEN_OFF &&
+                ::rtcEngine.isInitialized && rtcEngine.isCasting && rtcEngine.isVirtualMode &&
+                rtcEngine.activeDisplayId > 0
+            ) {
+                scheduleVirtualDisplayWakeRecovery("action_screen_off")
+            }
+        }
+    }
+
+    private fun scheduleVirtualDisplayWakeRecovery(reason: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastVdRecoveryTriggerMs < 250L) return
+        lastVdRecoveryTriggerMs = now
+        val targetDisplayId = if (::rtcEngine.isInitialized) rtcEngine.activeDisplayId else -1
+        if (targetDisplayId <= 0) return
+
+        scope.launch {
+            var coupledWarned = false
+            var recoveredAny = false
+            var prevDelay = 0L
+            for (delayMs in VirtualDisplayPowerPolicy.SCREEN_OFF_RECOVERY_DELAYS_MS) {
+                val wait = (delayMs - prevDelay).coerceAtLeast(0L)
+                prevDelay = delayMs
+                if (wait > 0L) delay(wait)
+                if (!::rtcEngine.isInitialized || !rtcEngine.isCasting || !rtcEngine.isVirtualMode ||
+                    rtcEngine.activeDisplayId != targetDisplayId
+                ) {
+                    break
+                }
+                val awake = ShizukuManager.ensureVirtualDisplayAwake(targetDisplayId)
+                val detail = ShizukuManager.getLastBridgeError()
+                if (detail.startsWith("coupled_default_group")) {
+                    if (!coupledWarned) {
+                        coupledWarned = true
+                        LogBook.w(
+                            "VD-POWER",
+                            "ROM coupled virtual display #$targetDisplayId to default group 0 on $reason ($detail); use 熄屏 instead of power-button lock"
+                        )
+                    }
+                    break
+                }
+                if (awake) {
+                    recoveredAny = true
+                    rtcEngine.nudgeVirtualDisplayKeyFrame()
+                    LogBook.i("VD-POWER", "Recovered virtual display #$targetDisplayId after $reason (+${delayMs}ms): $detail")
+                    if (delayMs >= 420L) break
+                } else {
+                    LogBook.w("VD-POWER", "Virtual display #$targetDisplayId still asleep after $reason (+${delayMs}ms): $detail")
+                }
+            }
+            if (recoveredAny) {
+                broadcastStatus()
             }
         }
     }
@@ -350,6 +425,14 @@ class CarCastServerService : Service() {
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.registerDisplayListener(displayListener, mainHandler)
+        }
+        runCatching {
+            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenPowerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(screenPowerReceiver, filter)
+            }
         }
         runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -846,6 +929,9 @@ class CarCastServerService : Service() {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             networkCallback?.let { cm.unregisterNetworkCallback(it) }
             networkCallback = null
+        }
+        runCatching {
+            unregisterReceiver(screenPowerReceiver)
         }
         runCatching {
             val dm = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager

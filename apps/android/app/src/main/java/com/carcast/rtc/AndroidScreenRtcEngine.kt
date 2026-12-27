@@ -536,6 +536,19 @@ class AndroidScreenRtcEngine(
         return latestCompatJpeg
     }
 
+    /**
+     * 独立副屏在手机锁屏唤醒恢复后轻推编码器刷新关键帧，避免车机解码器停留在黑屏尾帧。
+     */
+    fun nudgeVirtualDisplayKeyFrame() {
+        if (!isCasting || !isVirtualMode) return
+        runCatching {
+            videoSource?.adaptOutputFormat(currentWidth, currentHeight, currentFps.coerceIn(24, 60))
+        }
+        sessions.values.forEach { session ->
+            runCatching { applySenderEncodingParams(session.videoSender) }
+        }
+    }
+
     fun requestKeyFrame(clientId: String, serverIp: String? = null, remoteIp: String? = null) {
         if (!isCasting) return
         val session = sessions[clientId]

@@ -93,4 +93,10 @@ interface IShizukuBridge {
      * 立即停止 UID 2000 REMOTE_SUBMIX 系统内录并释放音频路由（秒回手机/车载蓝牙）。
      */
     void stopAudioStream() = 19;
+
+    /**
+     * 独立副屏电源组定向唤醒：手机物理锁屏后仅唤醒独立 DisplayGroup 副屏，绝不误点亮手机主屏。
+     * 若副屏已隔离且保持/恢复 STATE_ON 返回 true；若被 ROM 强制并入默认组 0 导致无法独立唤醒则返回 false。
+     */
+    boolean ensureVirtualDisplayAwake(int displayId) = 20;
 }

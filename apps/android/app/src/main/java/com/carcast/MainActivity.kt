@@ -1433,10 +1433,16 @@ private fun LuminousHomeDashboard(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val lockIsolated by ShizukuManager.virtualDisplayLockIsolated.collectAsState()
+                val screenOffLabel = when {
+                    physicalScreenOff -> "已熄屏"
+                    casting && virtualMode && !lockIsolated -> "替代锁屏"
+                    else -> "防烧屏"
+                }
                 val quickItems = listOf(
                     Quadruple(JiyueGlyph.QUALITY, "画质", presetShort, false),
                     Quadruple(JiyueGlyph.SPEAKER, "声音", if (audioEnabled) "车机出声" else "手机蓝牙", audioEnabled),
-                    Quadruple(JiyueGlyph.MOON, "熄屏", if (physicalScreenOff) "已熄屏" else "防烧屏", physicalScreenOff),
+                    Quadruple(JiyueGlyph.MOON, "熄屏", screenOffLabel, physicalScreenOff),
                     Quadruple(JiyueGlyph.PORTAL, "相框", "一键切", false)
                 )
                 val quickTips = listOf(
