@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -224,7 +225,7 @@ object AppUpdateManager {
         var lastError = "下载失败，请稍后重试"
 
         for ((idx, urlStr) in urls.withIndex()) {
-            ensureActive()
+            currentCoroutineContext().ensureActive()
             runCatching { if (partFile.exists()) partFile.delete() }
             _state.value = UpdateUiState.Downloading(
                 manifest = manifest,
@@ -255,7 +256,7 @@ object AppUpdateManager {
                         )
                     }
                 )
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 _state.value = UpdateUiState.Verifying(manifest)
                 if (!AppUpdatePolicy.verifySha256Hex(artifact.sha256, actualSha256)) {
                     LogBook.w("UPDATE", "SHA-256 mismatch from $urlStr (got=${actualSha256.take(12)}, expected=${artifact.sha256.take(12)})")
