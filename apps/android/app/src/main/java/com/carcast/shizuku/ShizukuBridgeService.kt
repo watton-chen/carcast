@@ -15,13 +15,16 @@ import android.os.Build
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.system.Os
 import android.view.Display
 import android.view.InputDevice
 import android.view.InputEvent
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import androidx.annotation.Keep
+import dalvik.system.PathClassLoader
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
@@ -47,6 +50,14 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     @Volatile
     private var physicalScreenTurnedOff: Boolean = false
     @Volatile
+    private var screenTimeoutGuardActive: Boolean = false
+    @Volatile
+    private var cachedDisplayControlClass: Class<*>? = null
+    @Volatile
+    private var displayControlInitAttempted: Boolean = false
+    @Volatile
+    private var displayControlInitError: String = ""
+    @Volatile
     private var keepActiveRunning: Boolean = false
     @Volatile
     private var keepActiveThread: Thread? = null
@@ -55,6 +66,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     @Volatile
     private var cachedDisplayManagerIface: Any? = null
     private val savedGlobalSettings = LinkedHashMap<String, String>()
+    private val savedPowerSettings = LinkedHashMap<Pair<String, String>, String>()
 
     @Volatile
     private var lastErrorMsg: String = ""
@@ -81,8 +93,9 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
 
     override fun destroy() {
         stopAudioStream()
-        if (physicalScreenTurnedOff) {
+        if (physicalScreenTurnedOff || screenTimeoutGuardActive) {
             runCatching { setPhysicalScreenPower(true) }
+            runCatching { restoreScreenOffTimeoutGuard() }
         }
         releaseVirtualDisplay()
         restoreGlobalSettings()
@@ -235,10 +248,14 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
 
     override fun injectKey(displayId: Int, keyCode: Int): Boolean {
         val now = SystemClock.uptimeMillis()
-        val down = KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0)
-        val up = KeyEvent(now, now + 20L, KeyEvent.ACTION_UP, keyCode, 0)
-        down.source = InputDevice.SOURCE_KEYBOARD
-        up.source = InputDevice.SOURCE_KEYBOARD
+        val down = KeyEvent(
+            now, now, KeyEvent.ACTION_DOWN, keyCode, 0, 0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD
+        )
+        val up = KeyEvent(
+            now, now + 20L, KeyEvent.ACTION_UP, keyCode, 0, 0,
+            KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD
+        )
         setEventDisplayId(down, displayId)
         setEventDisplayId(up, displayId)
         val ok1 = injectInputEvent(down)
@@ -278,26 +295,89 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
     override fun setPhysicalScreenPower(on: Boolean): Boolean {
         val mode = if (on) 2 else 0 // SurfaceControl.POWER_MODE_NORMAL = 2, POWER_MODE_OFF = 0
-        val tokens = resolvePhysicalDisplayTokens()
-        if (tokens.isEmpty()) {
-            lastErrorMsg = "未获取到物理屏幕 DisplayToken"
+        val errors = mutableListOf<String>()
+        val (sourceTag, tokens) = resolvePhysicalDisplayTokens(errors)
+        var applied = false
+        var usedMethod = sourceTag
+
+        if (tokens.isNotEmpty()) {
+            applied = runCatching {
+                val scClass = Class.forName("android.view.SurfaceControl")
+                val setPower = scClass.getMethod(
+                    "setDisplayPowerMode",
+                    IBinder::class.java,
+                    Int::class.javaPrimitiveType
+                )
+                for (token in tokens) {
+                    setPower.invoke(null, token, mode)
+                }
+                true
+            }.onFailure {
+                errors += "setDisplayPowerMode:${it.cause?.javaClass?.simpleName ?: it.javaClass.simpleName}:${it.cause?.message ?: it.message}"
+            }.getOrDefault(false)
+        }
+
+        // 兜底：若极少数 Android 15+ ROM 屏蔽 SurfaceControl，则回退 IDisplayManager.requestDisplayPower
+        if (!applied && Build.VERSION.SDK_INT >= 35) {
+            if (requestDisplayPower(Display.DEFAULT_DISPLAY, on)) {
+                applied = true
+                usedMethod = "IDisplayManager.requestDisplayPower"
+            } else {
+                errors += "requestDisplayPower(0,$on)=false"
+            }
+        }
+
+        if (!applied) {
+            lastErrorMsg = "物理熄屏失败(sdk=${Build.VERSION.SDK_INT} dcErr=$displayControlInitError): ${errors.joinToString(" | ")}"
             return false
         }
-        return runCatching {
-            val scClass = Class.forName("android.view.SurfaceControl")
-            val setPower = scClass.getMethod("setDisplayPowerMode", IBinder::class.java, Int::class.javaPrimitiveType)
-            for (token in tokens) {
-                setPower.invoke(null, token, mode)
+
+        physicalScreenTurnedOff = !on
+        if (!on) {
+            // scrcpy 同款防锁屏护航：关闭物理 OLED 后临时延长自动锁屏超时并开启充电常亮，避免 30s 后触发系统锁屏黑车机
+            val guardOk = applyScreenOffTimeoutGuard()
+            lastErrorMsg = "ok(on=false via=$usedMethod tokens=${tokens.size} timeoutGuard=$guardOk)"
+        } else {
+            restoreScreenOffTimeoutGuard()
+            // OPPO / ColorOS ApolloService 在恢复供电后偶尔背光未刷新，轻推主屏 userActivity 触发亮度重算
+            sendUserActivity(Display.DEFAULT_DISPLAY)
+            lastErrorMsg = "ok(on=true via=$usedMethod tokens=${tokens.size})"
+        }
+        return true
+    }
+
+    private fun applyScreenOffTimeoutGuard(): Boolean {
+        return synchronized(savedPowerSettings) {
+            val targets = listOf(
+                ("system" to "screen_off_timeout") to "86400000",
+                ("global" to "stay_on_while_plugged_in") to "7"
+            )
+            var anyOk = false
+            for ((key, value) in targets) {
+                if (!savedPowerSettings.containsKey(key)) {
+                    savedPowerSettings[key] = readCmdOutput(listOf("settings", "get", key.first, key.second)).trim()
+                }
+                if (runCmdArgs(listOf("settings", "put", key.first, key.second, value))) {
+                    anyOk = true
+                }
             }
-            physicalScreenTurnedOff = !on
-            if (on) {
-                // OPPO / ColorOS ApolloService 在恢复供电后偶尔背光未刷新，轻推主屏 userActivity 触发亮度重算
-                sendUserActivity(Display.DEFAULT_DISPLAY)
+            screenTimeoutGuardActive = anyOk
+            anyOk
+        }
+    }
+
+    private fun restoreScreenOffTimeoutGuard() {
+        synchronized(savedPowerSettings) {
+            for ((key, orig) in savedPowerSettings) {
+                if (orig.isEmpty() || orig == "null") {
+                    runCmdArgs(listOf("settings", "delete", key.first, key.second))
+                } else {
+                    runCmdArgs(listOf("settings", "put", key.first, key.second, orig))
+                }
             }
-            true
-        }.onFailure {
-            lastErrorMsg = "setDisplayPowerMode 失败: ${it.cause?.message ?: it.message}"
-        }.getOrDefault(false)
+            savedPowerSettings.clear()
+            screenTimeoutGuardActive = false
+        }
     }
 
     override fun ensureVirtualDisplayAwake(displayId: Int): Boolean {
@@ -358,8 +438,8 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
                         }
                     }
 
-                    // 当用户主动点「熄屏」关闭物理 OLED 时，定期刷新主屏 userActivity 防止 30 秒自动超时触发系统锁屏黑屏
-                    if (physicalScreenTurnedOff && tick % 4 == 0) {
+                    // 仅当未成功写入 24h screen_off_timeout 护航时，才轻推主屏 userActivity（避免 ColorOS ApolloService 误点亮背光）
+                    if (physicalScreenTurnedOff && !screenTimeoutGuardActive && tick % 4 == 0) {
                         sendUserActivity(Display.DEFAULT_DISPLAY)
                     }
                 }
@@ -384,11 +464,12 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     private fun wakeIsolatedDisplayInternal(displayId: Int): Boolean {
         if (displayId <= 0) return false
         var anyOk = false
-        if (Build.VERSION.SDK_INT >= 35) {
-            if (requestDisplayPower(displayId, true)) anyOk = true
-        }
+        // 按 scrcpy Device.java 实践：优先通过虚拟键盘向目标 displayId 发送 KEYCODE_WAKEUP + userActivity
         if (injectKey(displayId, KeyEvent.KEYCODE_WAKEUP)) anyOk = true
         if (sendUserActivity(displayId)) anyOk = true
+        if (!anyOk && Build.VERSION.SDK_INT >= 35) {
+            if (requestDisplayPower(displayId, true)) anyOk = true
+        }
         return anyOk
     }
 
@@ -807,32 +888,163 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         }.getOrDefault(false)
     }
 
+    /**
+     * scrcpy v3.x 同款 Android 14–17 DisplayControl 加载器：
+     * Android 14 起 getPhysicalDisplayIds / getPhysicalDisplayToken 从 SurfaceControl 迁入 services.jar
+     * 内的 com.android.server.display.DisplayControl，且 JNI 依赖 libandroid_servers.so，必须经由
+     * SYSTEMSERVERCLASSPATH ClassLoader + Runtime.loadLibrary0("android_servers") 加载。
+     */
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
-    private fun resolvePhysicalDisplayTokens(): List<IBinder> {
-        val tokens = mutableListOf<IBinder>()
-        // Android 14/15: com.android.server.display.DisplayControl
-        val helperClasses = listOf(
-            "com.android.server.display.DisplayControl",
-            "android.view.SurfaceControl"
-        )
-        for (clsName in helperClasses) {
+    private fun resolveDisplayControlClass(): Class<*>? {
+        cachedDisplayControlClass?.let { return it }
+        if (displayControlInitAttempted) return null
+        displayControlInitAttempted = true
+        val errs = mutableListOf<String>()
+
+        val sysCp = runCatching { Os.getenv("SYSTEMSERVERCLASSPATH") }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: "/system/framework/services.jar"
+
+        val classLoader: ClassLoader? = runCatching {
+            val clf = Class.forName("com.android.internal.os.ClassLoaderFactory")
+            val createCl = clf.getDeclaredMethod(
+                "createClassLoader",
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                ClassLoader::class.java,
+                Int::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType,
+                String::class.java
+            )
+            createCl.invoke(null, sysCp, null, null, ClassLoader.getSystemClassLoader(), 0, true, null) as? ClassLoader
+        }.onFailure {
+            val c = it.cause ?: it
+            errs += "clf:${c.javaClass.simpleName}:${c.message}"
+        }.getOrNull() ?: runCatching {
+            PathClassLoader(sysCp, ClassLoader.getSystemClassLoader())
+        }.onFailure {
+            errs += "pcl:${it.javaClass.simpleName}:${it.message}"
+        }.getOrNull()
+
+        if (classLoader == null) {
+            displayControlInitError = errs.joinToString(";")
+            return null
+        }
+
+        val dcCls = runCatching {
+            classLoader.loadClass("com.android.server.display.DisplayControl")
+        }.onFailure {
+            errs += "loadCls:${it.javaClass.simpleName}:${it.message}"
+        }.getOrNull()
+
+        if (dcCls == null) {
+            displayControlInitError = errs.joinToString(";")
+            return null
+        }
+
+        // 绑定 DisplayControl 对应的 native JNI（libandroid_servers.so）
+        val libLoaded = runCatching {
+            val loadLib0 = Runtime::class.java.getDeclaredMethod(
+                "loadLibrary0",
+                Class::class.java,
+                String::class.java
+            )
+            loadLib0.isAccessible = true
+            loadLib0.invoke(Runtime.getRuntime(), dcCls, "android_servers")
+            true
+        }.onFailure {
+            val c = it.cause ?: it
+            errs += "loadLib0:${c.javaClass.simpleName}:${c.message}"
+        }.getOrDefault(false)
+
+        if (!libLoaded) {
             runCatching {
-                val cls = Class.forName(clsName)
-                val getIds = cls.getMethod("getPhysicalDisplayIds")
-                val getToken = cls.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
-                val ids = getIds.invoke(null) as? LongArray ?: return@runCatching
+                val loadLib0Loader = Runtime::class.java.getDeclaredMethod(
+                    "loadLibrary0",
+                    ClassLoader::class.java,
+                    Class::class.java,
+                    String::class.java
+                )
+                loadLib0Loader.isAccessible = true
+                loadLib0Loader.invoke(Runtime.getRuntime(), classLoader, dcCls, "android_servers")
+            }.onFailure {
+                val c = it.cause ?: it
+                errs += "loadLib0v2:${c.javaClass.simpleName}:${c.message}"
+            }
+        }
+
+        if (errs.isNotEmpty()) {
+            displayControlInitError = errs.joinToString(";")
+        }
+        cachedDisplayControlClass = dcCls
+        return dcCls
+    }
+
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun resolvePhysicalDisplayTokens(errors: MutableList<String>): Pair<String, List<IBinder>> {
+        val tokens = mutableListOf<IBinder>()
+
+        // Honor Android 14 特例：优先 getInternalDisplayToken
+        if (Build.VERSION.SDK_INT >= 34 && Build.BRAND.equals("honor", ignoreCase = true)) {
+            runCatching {
+                val sc = Class.forName("android.view.SurfaceControl")
+                (sc.getMethod("getInternalDisplayToken").invoke(null) as? IBinder)?.let { tokens += it }
+            }
+            if (tokens.isNotEmpty()) return "SurfaceControl.getInternalDisplayToken(honor)" to tokens
+        }
+
+        // 策略 1：Android 14–17 经由 SYSTEMSERVERCLASSPATH 加载 com.android.server.display.DisplayControl
+        if (Build.VERSION.SDK_INT >= 34) {
+            val dcCls = resolveDisplayControlClass()
+            if (dcCls != null) {
+                runCatching {
+                    val getIds = dcCls.getMethod("getPhysicalDisplayIds")
+                    val getToken = dcCls.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
+                    val ids = getIds.invoke(null) as? LongArray
+                    if (ids != null) {
+                        for (id in ids) {
+                            (getToken.invoke(null, id) as? IBinder)?.let { if (it !in tokens) tokens += it }
+                        }
+                    } else {
+                        errors += "DisplayControl.getPhysicalDisplayIds=null"
+                    }
+                }.onFailure {
+                    val c = it.cause ?: it
+                    errors += "DisplayControl:${c.javaClass.simpleName}:${c.message}"
+                }
+                if (tokens.isNotEmpty()) return "DisplayControl" to tokens
+            }
+        }
+
+        // 策略 2：Android 10–13 / OEM 保留 SurfaceControl.getPhysicalDisplayIds
+        runCatching {
+            val sc = Class.forName("android.view.SurfaceControl")
+            val getIds = sc.getMethod("getPhysicalDisplayIds")
+            val getToken = sc.getMethod("getPhysicalDisplayToken", Long::class.javaPrimitiveType)
+            val ids = getIds.invoke(null) as? LongArray
+            if (ids != null) {
                 for (id in ids) {
                     (getToken.invoke(null, id) as? IBinder)?.let { if (it !in tokens) tokens += it }
                 }
             }
-            if (tokens.isNotEmpty()) return tokens
+        }.onFailure {
+            val c = it.cause ?: it
+            errors += "SC.physIds:${c.javaClass.simpleName}"
         }
-        // Android 10–13 fallback: SurfaceControl.getInternalDisplayToken()
+        if (tokens.isNotEmpty()) return "SurfaceControl.getPhysicalDisplayIds" to tokens
+
+        // 策略 3：Android 10–13 fallback: SurfaceControl.getInternalDisplayToken()
         runCatching {
             val sc = Class.forName("android.view.SurfaceControl")
             (sc.getMethod("getInternalDisplayToken").invoke(null) as? IBinder)?.let { tokens += it }
+        }.onFailure {
+            val c = it.cause ?: it
+            errors += "SC.internal:${c.javaClass.simpleName}"
         }
-        return tokens
+        if (tokens.isNotEmpty()) return "SurfaceControl.getInternalDisplayToken" to tokens
+
+        return "none" to tokens
     }
 
     private fun setEventDisplayId(event: InputEvent, displayId: Int) {

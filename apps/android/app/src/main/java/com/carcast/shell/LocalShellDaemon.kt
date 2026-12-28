@@ -3,6 +3,7 @@ package com.carcast.shell
 import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Binder
 import android.os.Build
 import android.os.Bundle
@@ -98,6 +99,9 @@ object LocalShellDaemon {
             val atClass = Class.forName("android.app.ActivityThread")
             val current = atClass.getMethod("currentActivityThread").invoke(null)
                 ?: atClass.getMethod("systemMain").invoke(null)
+            if (current != null) {
+                applyActivityThreadWorkarounds(atClass, current)
+            }
             val ctx = atClass.getMethod("getSystemContext").invoke(current) as? Context
             if (ctx != null) return ctx
         }.onFailure {
@@ -118,6 +122,7 @@ object LocalShellDaemon {
                 mSystemThread.isAccessible = true
                 mSystemThread.setBoolean(at, true)
             }
+            applyActivityThreadWorkarounds(atClass, at)
             val ctx = atClass.getMethod("getSystemContext").invoke(at) as? Context
             if (ctx != null) return ctx
         }.onFailure {
@@ -125,6 +130,44 @@ object LocalShellDaemon {
             System.err.println("[JYCastDaemon] ActivityThread fallback ctor failed: ${cause.javaClass.simpleName}: ${cause.message}")
         }
         return null
+    }
+
+    /**
+     * 对齐 scrcpy Workarounds.apply()：补齐 ConfigurationController 与 com.android.shell AppBindData，
+     * 修复三星 OneUI / OPPO ColorOS Android 14–17 下 DisplayManagerGlobal 与系统服务归属校验。
+     */
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun applyActivityThreadWorkarounds(atClass: Class<*>, at: Any) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                val ccField = atClass.getDeclaredField("mConfigurationController")
+                ccField.isAccessible = true
+                if (ccField.get(at) == null) {
+                    val ccCls = Class.forName("android.app.ConfigurationController")
+                    val atiCls = Class.forName("android.app.ActivityThreadInternal")
+                    val ccCtor = ccCls.getDeclaredConstructor(atiCls)
+                    ccCtor.isAccessible = true
+                    ccField.set(at, ccCtor.newInstance(at))
+                }
+            }
+        }
+        if (!Build.BRAND.equals("ONYX", ignoreCase = true)) {
+            runCatching {
+                val boundField = atClass.getDeclaredField("mBoundApplication")
+                boundField.isAccessible = true
+                if (boundField.get(at) == null) {
+                    val dataCls = Class.forName("android.app.ActivityThread\$AppBindData")
+                    val dataCtor = dataCls.getDeclaredConstructor()
+                    dataCtor.isAccessible = true
+                    val data = dataCtor.newInstance()
+                    val appInfo = ApplicationInfo().apply { packageName = "com.android.shell" }
+                    val infoField = dataCls.getDeclaredField("appInfo")
+                    infoField.isAccessible = true
+                    infoField.set(data, appInfo)
+                    boundField.set(at, data)
+                }
+            }
+        }
     }
 
     private fun stopExistingInstance(secretToken: String) {

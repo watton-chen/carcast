@@ -344,11 +344,29 @@ class CarCastServerService : Service() {
     private val screenPowerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
-            if (action == Intent.ACTION_SCREEN_OFF &&
-                ::rtcEngine.isInitialized && rtcEngine.isCasting && rtcEngine.isVirtualMode &&
-                rtcEngine.activeDisplayId > 0
-            ) {
-                scheduleVirtualDisplayWakeRecovery("action_screen_off")
+            when (action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    // 若此前处于物理熄屏护航态，但用户主动按了实体电源键锁屏，恢复超时设定以免泄漏 24h 超时
+                    if (ShizukuManager.physicalScreenOff.value) {
+                        scope.launch(Dispatchers.IO) {
+                            ShizukuManager.setPhysicalScreenPower(true)
+                            broadcastStatus()
+                        }
+                    }
+                    if (::rtcEngine.isInitialized && rtcEngine.isCasting && rtcEngine.isVirtualMode &&
+                        rtcEngine.activeDisplayId > 0
+                    ) {
+                        scheduleVirtualDisplayWakeRecovery("action_screen_off")
+                    }
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    if (ShizukuManager.physicalScreenOff.value) {
+                        scope.launch(Dispatchers.IO) {
+                            ShizukuManager.setPhysicalScreenPower(true)
+                            broadcastStatus()
+                        }
+                    }
+                }
             }
         }
     }
@@ -431,7 +449,11 @@ class CarCastServerService : Service() {
             dm.registerDisplayListener(displayListener, mainHandler)
         }
         runCatching {
-            val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(screenPowerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             } else {

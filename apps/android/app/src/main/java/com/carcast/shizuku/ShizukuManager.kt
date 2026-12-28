@@ -193,7 +193,13 @@ object ShizukuManager {
     fun setPhysicalScreenPower(on: Boolean): Boolean {
         val svc = bridge ?: return false
         val ok = runCatching { svc.setPhysicalScreenPower(on) }.getOrDefault(false)
-        if (ok) _physicalScreenOff.value = !on
+        val detail = getLastBridgeError()
+        if (ok) {
+            _physicalScreenOff.value = !on
+            LogBook.i("POWER", "setPhysicalScreenPower(on=$on) succeeded: $detail")
+        } else {
+            LogBook.w("POWER", "setPhysicalScreenPower(on=$on) failed: $detail")
+        }
         return ok
     }
 
