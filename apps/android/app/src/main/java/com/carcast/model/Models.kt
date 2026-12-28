@@ -86,7 +86,10 @@ data class AppPreferences(
     val carLinkFps: Int = 60,
     val carLinkBrowserAudio: Boolean = true,
     val carLinkEasyConnEnabled: Boolean = false,
-    val carLinkEasyConnHost: String = ""
+    val carLinkEasyConnHost: String = "",
+    val lastUpdateCheckMs: Long = 0L,
+    val ignoredUpdateVersionCode: Int = 0,
+    val customUpdateMirrorUrl: String = ""
 )
 
 @Serializable

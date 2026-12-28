@@ -128,7 +128,12 @@ import com.carcast.ui.LuminousLightFieldCanvas
 import com.carcast.ui.LuminousListRow
 import com.carcast.ui.LuminousSwitchRow
 import com.carcast.ui.JiduSansFontFamily
+import com.carcast.ui.AppUpdateSheet
 import com.carcast.ui.CarLinkSettingsDialog
+import com.carcast.update.AppUpdateManager
+import com.carcast.update.AppUpdatePolicy
+import com.carcast.update.InstallLaunchResult
+import com.carcast.update.UpdateUiState
 import com.carcast.ui.NetworkAddressDialog
 import com.carcast.ui.JiyueColors
 import com.carcast.ui.JiyueGlyph
@@ -324,6 +329,8 @@ private fun CarCastMainScreen(
     var showWirelessEngineDialog by remember { mutableStateOf(false) }
     var showCarLinkSettings by remember { mutableStateOf(false) }
     var showNetworkPicker by remember { mutableStateOf(false) }
+    var showUpdateSheet by remember { mutableStateOf(false) }
+    val updateState by AppUpdateManager.state.collectAsState()
 
     val needsPrivacyConsent = !prefs.privacyAccepted || prefs.privacyPolicyVersion != AppMeta.POLICY_VERSION
 
@@ -334,6 +341,60 @@ private fun CarCastMainScreen(
             ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
                 action = CarCastServerService.ACTION_RELOAD_CONFIG
             })
+        }
+    }
+
+    fun triggerApkInstall(apkFile: java.io.File) {
+        when (val res = AppUpdateManager.installApk(ctx, apkFile)) {
+            InstallLaunchResult.Launched -> {
+                showUpdateSheet = false
+            }
+            InstallLaunchResult.NeedsUnknownSourcesPermission -> {
+                Toast.makeText(ctx, "请开启「允许来自此来源的应用」，返回后将自动继续安装", Toast.LENGTH_LONG).show()
+                runCatching {
+                    ctx.startActivity(AppUpdateManager.buildUnknownSourcesIntent(ctx))
+                }.onFailure {
+                    Toast.makeText(ctx, "无法打开安装授权页，请在系统设置中允许 JY Cast 安装应用", Toast.LENGTH_LONG).show()
+                }
+            }
+            is InstallLaunchResult.Failed -> {
+                Toast.makeText(ctx, res.reason, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // 启动时清理历史残留更新包，并在距上次检查满 12 小时后静默检测新版本（仅亮设置页徽章，绝不打扰驾驶）
+    LaunchedEffect(needsPrivacyConsent) {
+        if (!needsPrivacyConsent) {
+            AppUpdateManager.cleanupStaleApks(ctx)
+            val now = System.currentTimeMillis()
+            if (AppUpdatePolicy.shouldAutoCheck(prefs.lastUpdateCheckMs, now)) {
+                AppUpdateManager.checkForUpdate(
+                    context = ctx,
+                    manual = false,
+                    ignoredVersionCode = prefs.ignoredUpdateVersionCode,
+                    customMirror = prefs.customUpdateMirrorUrl,
+                    onCheckedTimestamp = { ts ->
+                        val cur = store.load()
+                        if (cur.lastUpdateCheckMs != ts) {
+                            val updated = cur.copy(lastUpdateCheckMs = ts)
+                            store.save(updated)
+                            onPrefsChanged(updated)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    // 从系统「允许安装未知应用」页面返回后，自动恢复拉起安装器
+    LaunchedEffect(resumeTick) {
+        if (resumeTick > 0) {
+            when (val res = AppUpdateManager.consumePendingInstallAfterPermission(ctx)) {
+                InstallLaunchResult.Launched -> showUpdateSheet = false
+                is InstallLaunchResult.Failed -> Toast.makeText(ctx, res.reason, Toast.LENGTH_LONG).show()
+                else -> Unit
+            }
         }
     }
 
@@ -992,7 +1053,26 @@ private fun CarCastMainScreen(
                         onCopyText = { text, tip -> copyToClipboard(text, tip) },
                         onOpenTutorial = { showTutorial = true },
                         onReplayOnboarding = { showOnboardingReplay = true },
-                        onOpenDoc = { title, content -> activeLegalDoc = title to content }
+                        onOpenDoc = { title, content -> activeLegalDoc = title to content },
+                        updateState = updateState,
+                        onOpenUpdateSheet = {
+                            showUpdateSheet = true
+                            val st = AppUpdateManager.state.value
+                            if (st is UpdateUiState.Idle || st is UpdateUiState.UpToDate || st is UpdateUiState.Error) {
+                                AppUpdateManager.checkForUpdate(
+                                    context = ctx,
+                                    manual = true,
+                                    ignoredVersionCode = prefs.ignoredUpdateVersionCode,
+                                    customMirror = prefs.customUpdateMirrorUrl,
+                                    onCheckedTimestamp = { ts ->
+                                        val cur = store.load()
+                                        val updated = cur.copy(lastUpdateCheckMs = ts)
+                                        store.save(updated)
+                                        onPrefsChanged(updated)
+                                    }
+                                )
+                            }
+                        }
                     )
                 }
             }
@@ -1061,6 +1141,42 @@ private fun CarCastMainScreen(
                 showCarLinkSettings = false
                 Toast.makeText(ctx, "已更新原厂手车互联设置", Toast.LENGTH_SHORT).show()
             }
+        )
+    }
+
+    // 应用内更新弹层（支持免商店一键更新、SHA-256 校验与自定义加速源）
+    if (showUpdateSheet) {
+        AppUpdateSheet(
+            state = updateState,
+            customMirrorUrl = prefs.customUpdateMirrorUrl,
+            onCheckNow = {
+                AppUpdateManager.checkForUpdate(
+                    context = ctx,
+                    manual = true,
+                    ignoredVersionCode = prefs.ignoredUpdateVersionCode,
+                    customMirror = prefs.customUpdateMirrorUrl,
+                    onCheckedTimestamp = { ts ->
+                        val cur = store.load()
+                        val updated = cur.copy(lastUpdateCheckMs = ts)
+                        store.save(updated)
+                        onPrefsChanged(updated)
+                    }
+                )
+            },
+            onStartDownload = { manifest ->
+                AppUpdateManager.startDownload(ctx, manifest, prefs.customUpdateMirrorUrl)
+            },
+            onCancelDownload = { AppUpdateManager.cancelDownload() },
+            onInstallApk = { apkFile -> triggerApkInstall(apkFile) },
+            onIgnoreVersion = { verCode ->
+                saveAndNotify(prefs.copy(ignoredUpdateVersionCode = verCode))
+                AppUpdateManager.dismissUpdateToIdle()
+                Toast.makeText(ctx, "已忽略该版本提醒", Toast.LENGTH_SHORT).show()
+            },
+            onSaveCustomMirror = { mirror ->
+                saveAndNotify(prefs.copy(customUpdateMirrorUrl = mirror))
+            },
+            onDismiss = { showUpdateSheet = false }
         )
     }
 
@@ -2009,7 +2125,9 @@ private fun SecurityAndAboutTab(
     onCopyText: (String, String) -> Unit,
     onOpenTutorial: () -> Unit,
     onReplayOnboarding: () -> Unit,
-    onOpenDoc: (String, String) -> Unit
+    onOpenDoc: (String, String) -> Unit,
+    updateState: UpdateUiState,
+    onOpenUpdateSheet: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
@@ -2178,8 +2296,31 @@ private fun SecurityAndAboutTab(
                     iconBg = palette.emeraldSoft,
                     iconTint = JiyueColors.Emerald,
                     statusPill = "查看",
+                    showDivider = true,
                     tip = "JY Cast v${AppMeta.VERSION_NAME} (Build ${AppMeta.VERSION_CODE}) · 全程本地直连，不上传任何数据。",
                     onClick = { onOpenDoc("JY Cast 隐私政策", LegalDocs.PRIVACY_POLICY) }
+                )
+                val (updateSub, updatePill, updateActive) = when (updateState) {
+                    is UpdateUiState.Available -> Triple("发现新版本 v${updateState.manifest.versionName}", "去更新", true)
+                    is UpdateUiState.ReadyToInstall -> Triple("v${updateState.manifest.versionName} 已下载完成", "去安装", true)
+                    is UpdateUiState.Downloading -> Triple("正在下载新版本 ${(updateState.progress * 100f).toInt()}%", "查看", true)
+                    is UpdateUiState.Verifying -> Triple("正在校验安装包完整性...", "校验中", true)
+                    is UpdateUiState.Checking -> Triple("正在检查最新版本...", "检查中", false)
+                    is UpdateUiState.UpToDate -> Triple("当前 v${AppMeta.VERSION_NAME} 已是最新", "检查", false)
+                    is UpdateUiState.Error -> Triple("上次检查未成功 · 点击重试", "重试", false)
+                    UpdateUiState.Idle -> Triple("当前 v${AppMeta.VERSION_NAME} · 免商店安全直装", "检查", false)
+                }
+                LuminousListRow(
+                    glyph = JiyueGlyph.REFRESH,
+                    title = "检查更新",
+                    subtitle = updateSub,
+                    iconBg = if (updateActive) palette.accentSoft else palette.cyanSoft,
+                    iconTint = if (updateActive) JiyueColors.PurpleLight else JiyueColors.Cyan,
+                    statusPill = updatePill,
+                    statusActive = updateActive,
+                    showDivider = false,
+                    tip = "无需应用商店，直接从官方源安全校验并一键覆盖升级，保留全部座舱配置。",
+                    onClick = onOpenUpdateSheet
                 )
             }
         }

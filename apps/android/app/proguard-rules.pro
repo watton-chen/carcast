@@ -46,6 +46,13 @@
 -keepclasseswithmembers class com.carcast.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class com.carcast.update.**$$serializer { *; }
+-keepclassmembers class com.carcast.update.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.carcast.update.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 
 # Ktor CIO & Coroutines
 -keep class io.ktor.** { *; }

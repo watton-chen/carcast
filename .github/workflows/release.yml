@@ -28,8 +28,11 @@ jobs:
         env:
           INPUT_TAG: ${{ inputs.tag }}
         run: |
-          VERSION_NAME=$(grep '^VERSION_NAME=' VERSION | cut -d= -f2 | tr -d '\r')
-          VERSION_CODE=$(grep '^VERSION_CODE=' VERSION | cut -d= -f2 | tr -d '\r')
+          # 以 apps/android/app/build.gradle.kts 为唯一事实来源，杜绝 update.json 与 APK BuildConfig 版本号不一致
+          GRADLE_VER_NAME=$(grep -E 'versionName\s*=' apps/android/app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/' | tr -d '\r')
+          GRADLE_VER_CODE=$(grep -E 'versionCode\s*=' apps/android/app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/' | tr -d '\r')
+          VERSION_NAME="${GRADLE_VER_NAME:-$(grep '^VERSION_NAME=' VERSION | cut -d= -f2 | tr -d '\r')}"
+          VERSION_CODE="${GRADLE_VER_CODE:-$(grep '^VERSION_CODE=' VERSION | cut -d= -f2 | tr -d '\r')}"
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
           elif [ -n "$INPUT_TAG" ]; then
@@ -215,17 +218,20 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate SHA256SUMS & extract Release Notes
+      - name: Generate SHA256SUMS, Release Notes & In-App Update Manifests
         env:
           RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
           PKG_VER: ${{ needs.build-android.outputs.pkg_version }}
           VERSION_CODE: ${{ needs.build-android.outputs.version_code }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           shopt -s nullglob
           (cd release-assets && sha256sum *.apk *.ipa > SHA256SUMS.txt)
           ls -lh release-assets/
           cat release-assets/SHA256SUMS.txt
           node scripts/extract-release-notes.mjs release-assets/RELEASE_NOTES.md
+          node scripts/generate-update-manifest.mjs release-assets
+          cat release-assets/update.json
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -237,6 +243,8 @@ jobs:
             release-assets/*.apk
             release-assets/*.ipa
             release-assets/SHA256SUMS.txt
+            release-assets/update.json
+            release-assets/altstore-source.json
           draft: false
           prerelease: false
           make_latest: true
