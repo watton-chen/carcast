@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <title>极越态势仪 Hyper v5.1 · JY Cast</title>
+  <title>极越 ROBO X 态势仪 Hyper v5.3 · JY Cast</title>
   <style>
     @font-face {
       font-family: 'JiduSans';
@@ -111,14 +111,37 @@
       height: 100%;
       overflow: hidden;
       background-color: var(--bg-color);
-      background-image: var(--bg-image);
-      background-size: cover;
-      background-position: center;
       color: var(--text);
       font-family: 'JiduSans', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
       overflow-wrap: anywhere;
       user-select: none;
       -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 独立背景图层（预留 14% 过扫描边距，用于 60fps 希区柯克变焦反向拉伸） */
+    .stage-backdrop {
+      position: fixed;
+      inset: -14%;
+      z-index: 0;
+      background-color: var(--bg-color);
+      background-image: var(--bg-image);
+      background-size: cover;
+      background-position: center;
+      pointer-events: none;
+      transform-origin: 50% 48%;
+      will-change: transform;
+    }
+
+    /* 希区柯克变焦光学镜头暗角与焦段压缩光晕 */
+    .hitchcock-lens {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      opacity: 0;
+      background:
+        radial-gradient(ellipse 68% 60% at 50% 52%, transparent 40%, rgba(168, 85, 247, 0.24) 74%, rgba(4, 2, 12, 0.88) 100%);
+      will-change: opacity, transform;
     }
 
     /* 全屏 60fps 高张力动态光流与 3D 透视地面画布 */
@@ -457,13 +480,13 @@
 
     .hero-car-rig {
       position: relative;
-      width: min(76%, clamp(250px, 44vh, 450px));
+      width: min(82%, clamp(290px, 50vh, 520px));
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: flex-end;
       will-change: transform;
-      transform-origin: 50% 88%;
+      transform-origin: 50% 84%;
     }
 
     /* 统一三车比例与透视高度的独立缩放容器 */
@@ -708,13 +731,13 @@
     .ov-car-img {
       position: relative;
       z-index: 3;
-      width: 74%;
+      width: 82%;
       height: auto;
       object-fit: contain;
       will-change: transform;
       filter: drop-shadow(0 12px 16px rgba(0, 0, 0, 0.42));
     }
-    .ov-car-rear { width: 55%; }
+    .ov-car-rear { width: 64%; }
 
     .ov-angle-big {
       font-size: clamp(34px, 5.1vh, 58px);
@@ -812,13 +835,13 @@
 
     .boost-hero-car-rig {
       position: relative;
-      width: min(74%, clamp(230px, 39vh, 410px));
+      width: min(80%, clamp(270px, 45vh, 470px));
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: flex-end;
       will-change: transform;
-      transform-origin: 50% 88%;
+      transform-origin: 50% 78%;
     }
 
     .overboost-bar-wrap { display: flex; flex-direction: column; gap: 6px; }
@@ -876,7 +899,7 @@
     .tool-btn:active { transform: scale(0.95); }
 
     /* 浮层 */
-    .mount-popover, .model-popover, .sound-popover {
+    .mount-popover, .sound-popover {
       position: fixed; right: clamp(20px, 2.2vw, 36px); bottom: clamp(114px, 12.5vh, 130px);
       padding: 16px 18px; border-radius: 24px; background: var(--toast-bg);
       backdrop-filter: blur(26px) saturate(185%); -webkit-backdrop-filter: blur(26px) saturate(185%);
@@ -884,25 +907,23 @@
       opacity: 0; transform: translateY(12px) scale(0.96); pointer-events: none;
       transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
     }
-    .mount-popover.open, .model-popover.open, .sound-popover.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .mount-popover.open, .sound-popover.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
 
-    .model-grid { display: grid; grid-template-columns: repeat(3, minmax(126px, 156px)); gap: 10px; }
-    .model-card {
-      display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 10px 9px;
-      border-radius: 14px; border: 1px solid var(--hud-line); background: rgba(255, 255, 255, 0.04);
-      color: var(--text); font: inherit; cursor: pointer; transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
-    }
-    :root[data-theme="light"] .model-card { background: rgba(15, 23, 42, 0.04); }
-    .model-card.active { border-color: var(--mint); background: var(--mint-soft); }
-    .model-card:active { transform: scale(0.96); }
-    .model-thumb { width: 118px; height: 50px; object-fit: contain; pointer-events: none; }
     .model-name { font-size: 13px; font-weight: 700; white-space: nowrap; }
     .model-tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
-    .sound-grid { display: grid; grid-template-columns: repeat(4, minmax(112px, 134px)); gap: 8px; }
+    .sound-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .sound-rev-btn {
+      min-height: 34px; padding: 0 14px; border-radius: 999px;
+      border: 1px solid rgba(255, 42, 84, 0.55); background: rgba(255, 42, 84, 0.16);
+      color: var(--text); font: inherit; font-size: 12px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .sound-rev-btn.revving { background: var(--boost-grad); border-color: transparent; color: #ffffff; transform: scale(0.96); }
+    .sound-grid { display: grid; grid-template-columns: repeat(4, minmax(118px, 144px)); gap: 8px; }
     .sound-card {
-      display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px;
-      border-radius: 14px; border: 1px solid var(--hud-line); background: rgba(255, 255, 255, 0.04);
+      display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 11px;
+      border-radius: 13px; border: 1px solid var(--hud-line); background: rgba(255, 255, 255, 0.04);
       color: var(--text); font: inherit; cursor: pointer; text-align: left;
       transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease;
     }
@@ -928,8 +949,10 @@
   </style>
 </head>
 <body data-mode="pilot">
+  <div class="stage-backdrop" id="stageBackdrop"></div>
   <canvas id="stageCanvas"></canvas>
   <div class="edge-tension" id="edgeTension"></div>
+  <div class="hitchcock-lens" id="hitchcockLens"></div>
 
   <!-- BOOST 实拍视频进场过渡（直接使用官方 ROBO X 实拍片头，点击任意处可跳过） -->
   <div class="boost-video-layer" id="boostVideoLayer" aria-hidden="true">
@@ -986,7 +1009,7 @@
               <g id="leftWingTicks"></g>
             </svg>
             <div class="wing-core left-align">
-              <span class="eyebrow" id="pilotMountLabel">极越 07 · 中控平放</span>
+              <span class="eyebrow" id="pilotMountLabel">ROBO X · 中控平放</span>
               <div class="monument-num" id="pilotSpeedNum">0</div>
               <span class="monument-unit" id="pilotSpeedUnit">KM/H · GPS+IMU 融合</span>
               <div class="state-laser" id="pilotStateBadge">平稳巡航</div>
@@ -1007,8 +1030,8 @@
               <div class="brake-floor-glow" id="pilotBrakeFloor"></div>
               <div class="car-body-box" id="pilotCarBox">
                 <div class="tire-contact-ao"></div>
-                <img class="hero-car-reflect" id="pilotReflectImg" src="./assets/model-07-chase.webp" alt="" aria-hidden="true" />
-                <img class="hero-car-img" id="pilotHeroImg" src="./assets/model-07-chase.webp" alt="极越实时姿态车体" />
+                <img class="hero-car-reflect" id="pilotReflectImg" src="./assets/model-robox-chase.webp" alt="" aria-hidden="true" />
+                <img class="hero-car-img" id="pilotHeroImg" src="./assets/model-robox-chase.webp" alt="ROBO X 实时姿态车体" />
                 <svg class="brake-optics-svg" id="pilotBrakeSvg" viewBox="0 0 1000 780" preserveAspectRatio="none" aria-hidden="true"></svg>
                 <div class="paint-scan-beam" id="pilotScanBeam"></div>
               </div>
@@ -1112,7 +1135,7 @@
               </g>
               <path id="ovPitchSweep" d="" fill="none" stroke="var(--mint)" stroke-width="7.5" stroke-linecap="round" opacity="0.98" />
             </svg>
-            <img class="ov-car-img" id="ovPitchCar" src="./assets/model-07-side.webp" alt="3D 侧面坡度" />
+            <img class="ov-car-img" id="ovPitchCar" src="./assets/model-robox-side.webp" alt="ROBO X 侧面坡度" />
           </div>
           <div style="text-align:center;">
             <div class="ov-angle-big" id="ovPitchNum">+0.0°</div>
@@ -1136,7 +1159,7 @@
               </g>
               <path id="ovRollSweep" d="" fill="none" stroke="var(--cyan)" stroke-width="7.5" stroke-linecap="round" opacity="0.98" />
             </svg>
-            <img class="ov-car-img ov-car-rear" id="ovRollCar" src="./assets/model-07-chase.webp" alt="3D 车尾侧倾" />
+            <img class="ov-car-img ov-car-rear" id="ovRollCar" src="./assets/model-robox-chase.webp" alt="ROBO X 车尾侧倾" />
           </div>
           <div style="text-align:center;">
             <div class="ov-angle-big" id="ovRollNum">0.0°</div>
@@ -1167,7 +1190,7 @@
 
       <!-- ==================== VIEW 3: BOOST 超跑跃迁 ==================== -->
       <section class="mode-view view-boost" aria-label="BOOST 超跑跃迁性能模式">
-        <div class="boost-wing left">
+        <div class="boost-wing left" id="boostWingLeft">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <span class="eyebrow" style="color:#ff6482;">LAUNCH TELEMETRY</span>
             <span class="tele-tag live" id="bLaunchPhase">弹射待命</span>
@@ -1203,8 +1226,8 @@
         </div>
 
         <div class="boost-center-stage">
-          <div class="boost-speed-header">
-            <span class="eyebrow" id="boostBrandTag" style="color:#ff4d73;letter-spacing:0.26em;">JIYUE 07 · HYPER BOOST</span>
+          <div class="boost-speed-header" id="boostSpeedHeader">
+            <span class="eyebrow" id="boostBrandTag" style="color:#ff4d73;letter-spacing:0.26em;">ROBO X · HYPER BOOST</span>
             <div class="boost-super-num" id="bSpeedNum">0</div>
             <div class="boost-g-pill" id="bLiveGPill">+0.00 G · 澎湃待命</div>
           </div>
@@ -1215,8 +1238,8 @@
               <div class="brake-floor-glow" id="boostBrakeFloor"></div>
               <div class="car-body-box" id="boostCarBox">
                 <div class="tire-contact-ao"></div>
-                <img class="hero-car-reflect" id="boostReflectImg" src="./assets/model-07-chase.webp" alt="" aria-hidden="true" />
-                <img class="hero-car-img" id="boostHeroImg" src="./assets/model-07-chase.webp" alt="BOOST 3D 英雄车体" />
+                <img class="hero-car-reflect" id="boostReflectImg" src="./assets/model-robox-chase.webp" alt="" aria-hidden="true" />
+                <img class="hero-car-img" id="boostHeroImg" src="./assets/model-robox-chase.webp" alt="ROBO X BOOST 英雄车体" />
                 <svg class="brake-optics-svg" id="boostBrakeSvg" viewBox="0 0 1000 780" preserveAspectRatio="none" aria-hidden="true"></svg>
                 <div class="paint-scan-beam" id="boostScanBeam"></div>
               </div>
@@ -1235,7 +1258,7 @@
           </div>
         </div>
 
-        <div class="boost-wing right">
+        <div class="boost-wing right" id="boostWingRight">
           <div style="display:flex;align-items:center;justify-content:space-between;">
             <span class="eyebrow">G-VECTOR GRIP</span>
             <span class="eyebrow" style="color:#ff6482;" id="bPeakGTag">PEAK 0.00G</span>
@@ -1281,7 +1304,6 @@
       </div>
 
       <div class="dock-tools">
-        <button class="tool-btn" id="btnModelToggle" type="button">极越 07</button>
         <button class="tool-btn" id="btnSoundToggle" type="button">声浪</button>
         <button class="tool-btn" id="btnMountToggle" type="button">标定</button>
         <button class="tool-btn" id="btnResetPeaks" type="button">重置</button>
@@ -1292,47 +1314,44 @@
     </footer>
   </div>
 
-  <!-- 三车型选车弹层 -->
-  <div class="model-popover" id="modelPopover" role="dialog" aria-label="选择车型">
-    <span class="stat-k">选择座舱 3D 官网原车模型（统一地平线透视与实体地面倒影）</span>
-    <div class="model-grid">
-      <button class="model-card" data-car-model="01" type="button">
-        <img class="model-thumb" src="./assets/model-01-side.webp" alt="极越 01" />
-        <span class="model-name">极越 01</span>
-        <span class="model-tag">星河紫 · AI 智能 SUV</span>
-      </button>
-      <button class="model-card active" data-car-model="07" type="button">
-        <img class="model-thumb" src="./assets/model-07-side.webp" alt="极越 07" />
-        <span class="model-name">极越 07</span>
-        <span class="model-tag">极光绿 · 纯电大溜背</span>
-      </button>
-      <button class="model-card" data-car-model="robox" type="button">
-        <img class="model-thumb" src="./assets/model-robox-side.webp" alt="ROBO X" />
-        <span class="model-name">ROBO X</span>
-        <span class="model-tag">液态钛灰 · AI 超跑</span>
-      </button>
+  <!-- 专业物理声浪引擎选单（EngineSim 物理气缸点火 + 波导排气 + 双离合换挡 + 收油回火） -->
+  <div class="sound-popover" id="soundPopover" role="dialog" aria-label="物理声浪引擎选择">
+    <div class="sound-head">
+      <span class="stat-k" id="soundLiveMeta">物理缸序波导声浪引擎（零采样 · 实时线性转速与换挡回火）</span>
+      <button class="sound-rev-btn" id="btnSoundRev" type="button">按住轰油门</button>
     </div>
-  </div>
-
-  <!-- 真实录音声浪选单（赛场原声无缝循环 + 60fps 线性换挡变速） -->
-  <div class="sound-popover" id="soundPopover" role="dialog" aria-label="真实录音声浪选择">
-    <span class="stat-k">真实赛道引擎实录声浪（WebAudio 60fps 线性变速 + 7 速换挡降转）</span>
     <div class="sound-grid">
       <button class="sound-card active" data-sound-profile="off" type="button">
         <span class="model-name">静音</span>
         <span class="model-tag">关闭车内声浪</span>
       </button>
-      <button class="sound-card" data-sound-profile="f1" type="button">
-        <span class="model-name">F1 V10</span>
-        <span class="model-tag">Red Bull RB1 实录</span>
+      <button class="sound-card" data-sound-profile="v10" type="button">
+        <span class="model-name">F1 / LFA V10</span>
+        <span class="model-tag">5.2L 十缸高转尖啸</span>
       </button>
-      <button class="sound-card" data-sound-profile="gt3" type="button">
-        <span class="model-name">保时捷 GT3</span>
-        <span class="model-tag">997 GT3 RS 水平六缸</span>
+      <button class="sound-card" data-sound-profile="v12" type="button">
+        <span class="model-name">法拉利 V12</span>
+        <span class="model-tag">6.5L 十二缸绵密天籁</span>
       </button>
-      <button class="sound-card" data-sound-profile="v8" type="button">
-        <span class="model-name">阿斯顿 V8</span>
-        <span class="model-tag">Fi Exhaust 浑厚 V8</span>
+      <button class="sound-card" data-sound-profile="flat6" type="button">
+        <span class="model-name">保时捷 Flat-6</span>
+        <span class="model-tag">3.8L 水平对置六缸</span>
+      </button>
+      <button class="sound-card" data-sound-profile="v8flat" type="button">
+        <span class="model-name">平面曲轴 V8</span>
+        <span class="model-tag">4.5L 9000转意式嘶吼</span>
+      </button>
+      <button class="sound-card" data-sound-profile="v8cross" type="button">
+        <span class="model-name">十字曲轴 V8</span>
+        <span class="model-tag">5.0L 浑厚低沉煮水</span>
+      </button>
+      <button class="sound-card" data-sound-profile="v10_turbo" type="button">
+        <span class="model-name">涡轮 V10 Turbo</span>
+        <span class="model-tag">涡轮泄压 + 激进回火</span>
+      </button>
+      <button class="sound-card" data-sound-profile="i6" type="button">
+        <span class="model-name">宝马直六 I6</span>
+        <span class="model-tag">3.0L 经典丝绸直六</span>
       </button>
     </div>
   </div>
@@ -1357,103 +1376,42 @@
       const initTheme = q.get('theme');
       const initDemo = q.get('demo') === '1';
       const initMode = q.get('mode') || (q.get('boost') === '1' ? 'boost' : 'pilot');
-      const initModelParam = (q.get('model') || '').toLowerCase();
       const initBrakePreview = q.get('brake') === '1';
+      const initDollyPreview = q.get('dolly') === '1';
 
-      // 三车型统一透视比例校准（确保三款车视觉体量一致、后轮稳稳落在同一 3D 路面接触线上）
-      const CAR_MODELS = {
-        '01': {
-          id: '01',
-          name: '极越 01',
-          enTag: 'JIYUE 01',
-          aura: 'rgba(139, 92, 246, 0.56)',
-          bodyTransform: 'scale(0.92, 0.92)',
-          chase: './assets/model-01-chase.webp',
-          side: './assets/model-01-side.webp',
-          brakeSvg: (uid) => `
-            <defs>
-              <filter id="bf${uid}" x="-30%" y="-80%" width="160%" height="260%">
-                <feGaussianBlur stdDeviation="12" result="g1"/>
-                <feGaussianBlur stdDeviation="28" result="g2"/>
-                <feMerge><feMergeNode in="g2"/><feMergeNode in="g1"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-            </defs>
-            <g filter="url(#bf${uid})">
-              <rect x="492" y="54" width="16" height="32" rx="8" fill="#ff1a3c" />
-              <rect x="496" y="58" width="8" height="24" rx="4" fill="#ffd8de" />
-              <path d="M 110 258 L 890 258" stroke="#ff1838" stroke-width="18" stroke-linecap="round" />
-              <path d="M 114 258 L 886 258" stroke="#ffdce2" stroke-width="6" stroke-linecap="round" />
-              <polygon points="118,274 186,274 132,374 116,360" fill="#ff1c3e" />
-              <polygon points="128,282 170,282 134,352 125,342" fill="#ffc4ce" opacity="0.88" />
-              <polygon points="882,274 814,274 868,374 884,360" fill="#ff1c3e" />
-              <polygon points="872,282 830,282 866,352 875,342" fill="#ffc4ce" opacity="0.88" />
-              <rect x="236" y="584" width="76" height="8" rx="4" fill="#ff1a3c" opacity="0.7" />
-              <rect x="688" y="584" width="76" height="8" rx="4" fill="#ff1a3c" opacity="0.7" />
-            </g>`
-        },
-        '07': {
-          id: '07',
-          name: '极越 07',
-          enTag: 'JIYUE 07',
-          aura: 'rgba(25, 211, 162, 0.54)',
-          bodyTransform: 'scale(0.98, 0.98)',
-          chase: './assets/model-07-chase.webp',
-          side: './assets/model-07-side.webp',
-          brakeSvg: (uid) => `
-            <defs>
-              <filter id="bf${uid}" x="-30%" y="-80%" width="160%" height="260%">
-                <feGaussianBlur stdDeviation="13" result="g1"/>
-                <feGaussianBlur stdDeviation="30" result="g2"/>
-                <feMerge><feMergeNode in="g2"/><feMergeNode in="g1"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-            </defs>
-            <g filter="url(#bf${uid})">
-              <rect x="435" y="76" width="130" height="8" rx="4" fill="#ff1c3e" opacity="0.88" />
-              <rect x="452" y="78" width="96" height="4" rx="2" fill="#ffd8de" opacity="0.9" />
-              <path d="M 68 294 L 932 294" stroke="#ff1838" stroke-width="22" stroke-linecap="round" />
-              <path d="M 74 294 L 926 294" stroke="#ffe0e5" stroke-width="7" stroke-linecap="round" />
-              <polygon points="74,310 162,310 100,414 74,400" fill="#ff1c3e" />
-              <polygon points="86,318 144,318 102,394 86,384" fill="#ffc8d1" opacity="0.9" />
-              <polygon points="926,310 838,310 900,414 926,400" fill="#ff1c3e" />
-              <polygon points="914,318 856,318 898,394 914,384" fill="#ffc8d1" opacity="0.9" />
-            </g>`
-        },
-        'robox': {
-          id: 'robox',
-          name: 'ROBO X',
-          enTag: 'ROBO X',
-          aura: 'rgba(168, 85, 247, 0.62)',
-          // 轻微压缩纵轴 0.91 对齐 01/07 的低机位俯仰透视，使三车体量完全统一！
-          bodyTransform: 'scale(0.99, 0.91)',
-          chase: './assets/model-robox-chase.webp',
-          side: './assets/model-robox-side.webp',
-          brakeSvg: (uid) => `
-            <defs>
-              <filter id="bf${uid}" x="-25%" y="-100%" width="150%" height="300%">
-                <feGaussianBlur stdDeviation="14" result="g1"/>
-                <feGaussianBlur stdDeviation="32" result="g2"/>
-                <feMerge><feMergeNode in="g2"/><feMergeNode in="g1"/><feMergeNode in="SourceGraphic"/></feMerge>
-              </filter>
-            </defs>
-            <g filter="url(#bf${uid})">
-              <path d="M 54 544 Q 500 578 946 544" fill="none" stroke="#ff1848" stroke-width="24" stroke-linecap="round" />
-              <path d="M 60 544 Q 500 578 940 544" fill="none" stroke="#ffd8e8" stroke-width="8" stroke-linecap="round" />
-              <path d="M 382 260 Q 402 332 444 374" fill="none" stroke="#d946ef" stroke-width="14" stroke-linecap="round" opacity="0.72" />
-              <path d="M 618 260 Q 598 332 556 374" fill="none" stroke="#d946ef" stroke-width="14" stroke-linecap="round" opacity="0.72" />
-            </g>`
-        }
+      // 全系三模式专属：4K 精雕极越 ROBO X 超跑模型（原生 1:1 比例 + 亚像素对齐尾灯）
+      const ROBO_X = {
+        name: 'ROBO X',
+        enTag: 'ROBO X',
+        aura: 'rgba(168, 85, 247, 0.64)',
+        chase: './assets/model-robox-chase.webp',
+        side: './assets/model-robox-side.webp',
+        brakeSvg: (uid) => `
+          <defs>
+            <filter id="bf${uid}" x="-25%" y="-100%" width="150%" height="300%">
+              <feGaussianBlur stdDeviation="14" result="g1"/>
+              <feGaussianBlur stdDeviation="32" result="g2"/>
+              <feMerge><feMergeNode in="g2"/><feMergeNode in="g1"/><feMergeNode in="SourceGraphic"/></feMerge>
+            </filter>
+          </defs>
+          <g filter="url(#bf${uid})">
+            <path d="M 59 476 Q 500 514 941 476" fill="none" stroke="#ff1848" stroke-width="24" stroke-linecap="round" />
+            <path d="M 65 476 Q 500 514 935 476" fill="none" stroke="#ffd8e8" stroke-width="8" stroke-linecap="round" />
+            <path d="M 378 188 Q 396 266 446 306" fill="none" stroke="#d946ef" stroke-width="14" stroke-linecap="round" opacity="0.74" />
+            <path d="M 622 188 Q 604 266 554 306" fill="none" stroke="#d946ef" stroke-width="14" stroke-linecap="round" opacity="0.74" />
+          </g>`
       };
 
       const SOUND_PROFILES = {
-        off: { label: '声浪', url: null },
-        f1:  { label: 'F1 V10', url: './assets/audio/f1-v10.mp3', minRate: 0.60, maxRate: 1.56, gearSpan: 28, gain: 0.52 },
-        gt3: { label: '保时捷 GT3', url: './assets/audio/porsche-gt3.mp3', minRate: 0.62, maxRate: 1.54, gearSpan: 30, gain: 0.56 },
-        v8:  { label: '阿斯顿 V8', url: './assets/audio/aston-v8.mp3', minRate: 0.58, maxRate: 1.48, gearSpan: 32, gain: 0.62 }
+        off:       { label: '声浪', engine: null },
+        v10:       { label: 'F1 V10', engine: 'v10', vehicle: 'supercar', turbo: false, vol: 0.78, pos: 0.28 },
+        v12:       { label: '法拉利 V12', engine: 'v12', vehicle: 'supercar', turbo: false, vol: 0.78, pos: 0.28 },
+        flat6:     { label: '保时捷 Flat-6', engine: 'flat6', vehicle: 'supercar', turbo: false, vol: 0.78, pos: 0.30 },
+        v8flat:    { label: '平面 V8', engine: 'v8flat', vehicle: 'supercar', turbo: false, vol: 0.78, pos: 0.28 },
+        v8cross:   { label: '十字 V8', engine: 'v8cross', vehicle: 'sports', turbo: false, vol: 0.80, pos: 0.32 },
+        v10_turbo: { label: 'V10 Turbo', engine: 'v10', vehicle: 'supercar', turbo: true, vol: 0.80, pos: 0.26 },
+        i6:        { label: '宝马直六', engine: 'i6', vehicle: 'sports', turbo: false, vol: 0.78, pos: 0.32 }
       };
-
-      let savedModel = '07';
-      try { savedModel = localStorage.getItem('jy_telemetry_model') || '07'; } catch {}
-      let currentModel = CAR_MODELS[initModelParam] ? initModelParam : (CAR_MODELS[savedModel] ? savedModel : '07');
 
       function hostFetch(path, options = {}) {
         const headers = new Headers(options.headers || {});
@@ -1533,12 +1491,19 @@
       let smVrms = 0, tgVrms = 0;
       let smBrake = 0;
       let latestWave = new Array(32).fill(0);
+      let latestInTunnel = false;
 
       let roadPhase = 0;
       let ignitionFlash = 0;
       let f1SweepStart = 0;
       let boostShockwaves = [];
       let overboostSec = 20.0;
+      // 希区柯克变焦（Vertigo Dolly Zoom）60fps 状态机
+      const DOLLY_DURATION_MS = 1650;
+      let dollyActive = false;
+      let dollyStartTs = 0;
+      let dollyTele = 0;      // 1.0 (长焦压缩) -> 0.0 (超广角张开)
+      let dollySurge = 0;     // 0 -> 0.095 -> 0 (主体前冲反差峰值)
       const altHistory = [];
       let altMin = null, altMax = null, altGain = 0, lastAltForGain = null;
 
@@ -1594,18 +1559,21 @@
 
         sCtx.clearRect(0, 0, w, h);
 
-        const horizonY = h * (isOverland ? 0.56 : 0.44) - Math.max(-12, Math.min(12, smPitch)) * (h * 0.0032);
+        const dTele = isBoost ? dollyTele : 0;
+        const dSurge = isBoost ? dollySurge : 0;
+        // 希区柯克变焦焦段光学偏移：长焦态地平线拉高且远端车道变宽平行，随后急速拉远进入超广角强透视！
+        const horizonY = h * (isOverland ? 0.56 : 0.44) - Math.max(-12, Math.min(12, smPitch)) * (h * 0.0032) - dTele * h * 0.095;
         const bottomY = h * 0.97;
         const roadH = Math.max(40, bottomY - horizonY);
         const cx = w * 0.5;
         const curveFactor = Math.max(-1.0, Math.min(1.0, (-smYaw * 0.016) + (-smLatG * 0.65)));
         const speedNorm = Math.min(2.4, Math.max(0.18, smSpeed / 78 + Math.max(0, smLonG) * 1.4));
-        roadPhase = (roadPhase + dtSec * (0.45 + speedNorm * 1.65)) % 1;
+        roadPhase = (roadPhase + dtSec * (0.45 + speedNorm * 1.65 + dTele * 1.8)) % 1;
 
         // 1. 静态基准网格极细极淡（0.7px，彻底让出视觉重心给粗动态光束！）
         const laneCount = isOverland ? 9 : 7;
-        const roadHalfNear = w * (isOverland ? 0.60 : 0.35);
-        const roadHalfFar = w * (isOverland ? 0.16 : 0.032);
+        const roadHalfNear = w * (isOverland ? 0.60 : 0.35) * (1 - dTele * 0.28 + dSurge * 1.35);
+        const roadHalfFar = w * (isOverland ? 0.16 : 0.032) * (1 + dTele * 3.6);
 
         for (let l = 0; l < laneCount; l++) {
           const u = (l / (laneCount - 1)) * 2 - 1;
@@ -1649,9 +1617,9 @@
 
         // 2. BOLD 60fps 动态张力主光带（视觉重心完全聚焦在粗发光动态速度光束！）
         if (isBoost) {
-          const cy = h * 0.50;
-          const maxR = Math.hypot(cx, cy);
-          const accelBoost = Math.max(0, smLonG) * 2.2;
+          const cy = h * (0.50 - dTele * 0.06);
+          const maxR = Math.hypot(cx, cy) * (1 + dTele * 0.36);
+          const accelBoost = Math.max(0, smLonG) * 2.2 + dTele * 1.85;
           const braking = smLonG < -0.14;
           const vScale = 0.45 + Math.min(2.2, smSpeed / 65) + accelBoost;
 
@@ -1838,127 +1806,151 @@
         ctx.stroke();
       }
 
-      // ===== 真实赛道录音引擎（RealCarAudioEngine：真实 MP3 无缝循环 + 60fps 线性变速 + 7 速换挡） =====
+      // ===== 专业物理缸序+波导排气声浪引擎（基于 MIT Engine_Sim：逐缸点火 AudioWorklet + 数字波导排气管 + 双离合换挡 + 收油回火） =====
       const RealCarAudioEngine = (function () {
-        let ctx = null, masterGain = null, lpFilter = null, srcNode = null;
-        const bufferCache = new Map();
+        let modPromise = null;
+        let sim = null;
         let activeProf = 'off';
-        let curGear = 1;
-        let shiftDip = 0;
-        let revBlip = 0;
-        let smoothRate = 0.75;
         let loadToken = 0;
+        let revHold = false;
+        let blipUntil = 0;
+        let lastUiTs = 0;
 
-        function ensureCtx() {
-          if (!ctx) {
-            ctx = new (window.AudioContext || window.webkitAudioContext)();
-            lpFilter = ctx.createBiquadFilter();
-            lpFilter.type = 'lowpass';
-            lpFilter.frequency.value = 2400;
-            lpFilter.Q.value = 0.8;
-
-            masterGain = ctx.createGain();
-            masterGain.gain.value = 0.0001;
-            lpFilter.connect(masterGain);
-            masterGain.connect(ctx.destination);
-          }
-          if (ctx.state === 'suspended') ctx.resume();
-        }
-
-        function stopSource() {
-          if (srcNode) {
-            try { srcNode.stop(); srcNode.disconnect(); } catch {}
-            srcNode = null;
-          }
-        }
-
-        async function loadBuffer(url) {
-          if (bufferCache.has(url)) return bufferCache.get(url);
-          const res = await fetch(url);
-          const arr = await res.arrayBuffer();
-          const buf = await ctx.decodeAudioData(arr);
-          bufferCache.set(url, buf);
-          return buf;
+        async function loadModule() {
+          if (!modPromise) modPromise = import('./assets/engine-sim/engine-sim.js');
+          return modPromise;
         }
 
         async function setProfile(prof) {
           activeProf = SOUND_PROFILES[prof] ? prof : 'off';
           const tok = ++loadToken;
           if (activeProf === 'off') {
-            if (masterGain && ctx) {
-              masterGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.07);
-              setTimeout(() => { if (tok === loadToken) stopSource(); }, 180);
-            } else {
-              stopSource();
-            }
+            revHold = false;
+            blipUntil = 0;
+            if (sim) { try { sim.stop(); } catch {} }
+            const meta = document.getElementById('soundLiveMeta');
+            if (meta) meta.textContent = '物理缸序波导声浪引擎（零采样 · 实时线性转速与换挡回火）';
             return;
           }
+          const spec = SOUND_PROFILES[activeProf];
           try {
-            ensureCtx();
-            const spec = SOUND_PROFILES[activeProf];
-            const buf = await loadBuffer(spec.url);
+            const { EngineSim } = await loadModule();
             if (tok !== loadToken) return;
-            stopSource();
-            const node = ctx.createBufferSource();
-            node.buffer = buf;
-            node.loop = true;
-            node.playbackRate.value = spec.minRate + 0.15;
-            node.connect(lpFilter);
-            node.start(0);
-            srcNode = node;
-            revBlip = 0.32;
-            masterGain.gain.setTargetAtTime(spec.gain * 0.55, ctx.currentTime, 0.12);
-          } catch {
+            if (!sim) {
+              sim = new EngineSim(null, {
+                engine: spec.engine,
+                vehicle: spec.vehicle,
+                turbo: !!spec.turbo,
+                volume: spec.vol,
+                autoShift: true
+              });
+              sim.setPosition(spec.pos);
+              await sim.start();
+            } else {
+              if (sim.ctx.state === 'suspended') await sim.ctx.resume();
+              sim.setEngineType(spec.engine);
+              sim.setVehicle(spec.vehicle);
+              sim.setTurbo(!!spec.turbo);
+              sim.setPosition(spec.pos);
+              sim.setVolume(spec.vol);
+              if (!sim.running) await sim.start();
+            }
+            if (tok !== loadToken) return;
+            triggerRevBlip(480);
+          } catch (err) {
+            console.warn('[JY-EngineSim] failed:', err);
             activeProf = 'off';
           }
         }
 
-        function triggerRevBlip() {
-          if (activeProf !== 'off') revBlip = 0.42;
-        }
-
-        function update(speedKmh, lonG, dtSec) {
-          if (activeProf === 'off' || !srcNode || !ctx) return;
-          const spec = SOUND_PROFILES[activeProf];
-          const spd = Math.max(0, speedKmh);
-          const throttle = Math.max(0, Math.min(1, lonG * 1.45));
-
-          // 模拟 7 速双离合自动换挡（升挡瞬间产生干脆的 110ms 转速回落，听感极度真实！）
-          const targetGear = Math.min(7, Math.max(1, Math.floor(spd / spec.gearSpan) + 1));
-          if (targetGear > curGear && spd > 18) {
-            curGear = targetGear;
-            shiftDip = 0.22;
-          } else if (targetGear < curGear) {
-            curGear = targetGear;
-            revBlip = Math.max(revBlip, 0.16); // 降挡自动补油！
+        function setRevHold(on) {
+          revHold = !!on;
+          if (revHold && activeProf !== 'off' && sim && sim.running) {
+            sim.setGear(0);
           }
-          shiftDip = Math.max(0, shiftDip - dtSec * 2.1);
-          revBlip = Math.max(0, revBlip - dtSec * 1.4);
-
-          const gearProgress = Math.min(1, (spd % spec.gearSpan) / spec.gearSpan);
-          const baseProgress = Math.min(1, spd / 185) * 0.48 + gearProgress * 0.52;
-          const rawRate = spec.minRate + (spec.maxRate - spec.minRate) * Math.min(1.08, baseProgress + throttle * 0.24 + revBlip);
-          const targetRate = Math.max(0.48, Math.min(1.95, rawRate * (1 - shiftDip)));
-
-          smoothRate += (targetRate - smoothRate) * Math.min(1, dtSec * 12);
-          const t = ctx.currentTime;
-          srcNode.playbackRate.setTargetAtTime(smoothRate, t, 0.045);
-
-          // 油门开度线性打开低通滤波（巡航浑厚不刺耳，全油门高亢炸裂！）
-          const cutoff = 1100 + Math.min(1, baseProgress + throttle * 0.5) * 11500;
-          lpFilter.frequency.setTargetAtTime(cutoff, t, 0.06);
-          const targetGain = spec.gain * (0.42 + baseProgress * 0.34 + throttle * 0.34);
-          masterGain.gain.setTargetAtTime(targetGain, t, 0.08);
         }
 
-        return { setProfile, update, triggerRevBlip };
+        function triggerRevBlip(ms = 420) {
+          if (activeProf === 'off') return;
+          blipUntil = Math.max(blipUntil, performance.now() + ms);
+        }
+
+        function update(speedKmh, lonG, dtSec, pitchDeg = 0, inTunnel = false, isBoost = false) {
+          if (activeProf === 'off' || !sim || !sim.running) return;
+          const now = performance.now();
+          const st = sim.getState();
+
+          if (revHold) {
+            // 空挡拉红线轰油门试听（线性拉升至红线，松手触发收油回火！）
+            if (st.gear !== 0) sim.setGear(0);
+            sim.setThrottle(1.0);
+            sim.setBrake(0);
+          } else if (now < blipUntil && speedKmh < 8) {
+            if (st.gear !== 0) sim.setGear(0);
+            sim.setThrottle(0.88);
+            sim.setBrake(0);
+          } else {
+            if (st.gear === 0 && speedKmh > 2.5) sim.setGear(1);
+            const targetSpd = Math.max(0, speedKmh);
+            const curSpd = Math.max(0, st.speedKmh || 0);
+            const err = targetSpd - curSpd;
+
+            if (targetSpd < 1.5 && lonG < 0.08) {
+              sim.setThrottle(0);
+              sim.setBrake(0.35);
+            } else if (lonG < -0.14 || err < -14) {
+              // 制动或大幅减速：松油门触发真实发动机反拖与排气回火放炮
+              sim.setThrottle(0);
+              const brk = Math.min(1, Math.max(-lonG * 1.15, (-err - 8) * 0.028));
+              sim.setBrake(brk);
+            } else {
+              // 闭环速度追踪 + 纵向前馈油门：转速随真实车速和加速 G 丝滑线性攀升并自动换挡！
+              const ff = lonG > 0 ? Math.min(1, 0.16 + lonG * 1.25) : Math.max(0.05, 0.14 + lonG * 0.45);
+              let thr = Math.max(0, Math.min(1, ff + err * 0.032));
+              if (isBoost && lonG > 0.18) thr = Math.max(0.78, thr);
+              if (now < blipUntil) thr = Math.max(0.85, thr);
+              sim.setThrottle(thr);
+              sim.setBrake(err < -5 ? Math.min(0.45, (-err - 5) * 0.03) : 0);
+            }
+          }
+
+          // 动态耦合真实路况环境：BOOST 开排气阀门、进隧道自动混响、上坡增加负荷厚重感
+          sim.setInputs({
+            aggression: isBoost ? 0.88 : 0.44,
+            environment: inTunnel ? 0.86 : 0.18,
+            strain: Math.max(0, Math.min(1, pitchDeg / 18))
+          });
+          sim.update(dtSec);
+
+          if (now - lastUiTs > 100) {
+            lastUiTs = now;
+            const meta = document.getElementById('soundLiveMeta');
+            if (meta) {
+              const s = sim.getState();
+              const gStr = s.gear === 0 ? 'N 档' : `${s.gear} 档`;
+              const modeStr = sim.combustion ? 'AudioWorklet 物理逐缸' : '物理波表波导';
+              meta.textContent = `${SOUND_PROFILES[activeProf].label} · ${gStr} · ${Math.round(s.rpm)} RPM · ${modeStr}`;
+            }
+          }
+        }
+
+        function getDebugState() {
+          if (!sim || !sim.running) return { active: false, profile: activeProf };
+          const s = sim.getState();
+          return { active: true, profile: activeProf, rpm: Math.round(s.rpm), gear: s.gear, worklet: !!sim.combustion };
+        }
+
+        return { setProfile, update, triggerRevBlip, setRevHold, getDebugState };
       })();
+      window.__JY_SOUND_DEBUG__ = () => RealCarAudioEngine.getDebugState();
 
       // ===== DOM 元素缓存 =====
       const $ = (id) => document.getElementById(id);
       const els = {
+        stageBackdrop: $('stageBackdrop'), hitchcockLens: $('hitchcockLens'),
         edgeTension: $('edgeTension'),
         boostVideoLayer: $('boostVideoLayer'), boostIntroVideo: $('boostIntroVideo'),
+        boostWingLeft: $('boostWingLeft'), boostWingRight: $('boostWingRight'), boostSpeedHeader: $('boostSpeedHeader'),
         sourceTag: $('sourceTag'), sourceTxt: $('sourceTxt'),
         lightTag: $('lightTag'), magTag: $('magTag'), tempTag: $('tempTag'),
         gpsTag: $('gpsTag'), nvhTag: $('nvhTag'), smoothTag: $('smoothTag'),
@@ -1997,9 +1989,9 @@
         bPeakGTag: $('bPeakGTag'), bEnvPoly: $('bEnvPoly'), bGDot: $('bGDot'),
         bMaxA: $('bMaxA'), bMaxB: $('bMaxB'), bMaxL: $('bMaxL'), bMaxR: $('bMaxR'),
         dockSuspLabel: $('dockSuspLabel'),
-        btnModelToggle: $('btnModelToggle'), btnSoundToggle: $('btnSoundToggle'),
+        btnSoundToggle: $('btnSoundToggle'),
         btnDemo: $('btnDemo'), btnNvh: $('btnNvh'), btnTheme: $('btnTheme'),
-        modelPopover: $('modelPopover'), soundPopover: $('soundPopover'), mountPopover: $('mountPopover'),
+        soundPopover: $('soundPopover'), mountPopover: $('mountPopover'),
         toast: $('toast')
       };
 
@@ -2011,7 +2003,6 @@
       }
 
       function closeAllPopovers() {
-        els.modelPopover.classList.remove('open');
         els.soundPopover.classList.remove('open');
         els.mountPopover.classList.remove('open');
       }
@@ -2019,53 +2010,66 @@
       function applyTheme(t) { document.documentElement.dataset.theme = t === 'light' ? 'light' : 'dark'; }
       if (manualTheme) applyTheme(manualTheme);
 
-      function triggerCarScan() {
-        [els.pilotScanBeam, els.boostScanBeam].forEach((beam) => {
-          if (!beam) return;
-          beam.classList.remove('sweeping');
-          void beam.offsetWidth;
-          beam.classList.add('sweeping');
-        });
+      // 初始化全系专属 4K ROBO X 车模与亚像素对齐刹车光学
+      function initRoboXModel() {
+        els.pilotHeroImg.src = ROBO_X.chase;
+        els.pilotReflectImg.src = ROBO_X.chase;
+        els.boostHeroImg.src = ROBO_X.chase;
+        els.boostReflectImg.src = ROBO_X.chase;
+        els.ovRollCar.src = ROBO_X.chase;
+        els.ovPitchCar.src = ROBO_X.side;
+
+        els.pilotCarBox.style.transform = 'none';
+        els.boostCarBox.style.transform = 'none';
+        els.pilotBrakeSvg.innerHTML = ROBO_X.brakeSvg('P');
+        els.boostBrakeSvg.innerHTML = ROBO_X.brakeSvg('B');
+        document.documentElement.style.setProperty('--car-aura', ROBO_X.aura);
+        els.boostBrandTag.textContent = `${ROBO_X.enTag} · HYPER BOOST`;
       }
+      initRoboXModel();
 
-      function applyCarModel(modelId, persist = true, animate = false) {
-        const spec = CAR_MODELS[modelId] || CAR_MODELS['07'];
-        currentModel = spec.id;
-        els.pilotHeroImg.src = spec.chase;
-        els.pilotReflectImg.src = spec.chase;
-        els.boostHeroImg.src = spec.chase;
-        els.boostReflectImg.src = spec.chase;
-        els.ovRollCar.src = spec.chase;
-        els.ovPitchCar.src = spec.side;
-
-        els.pilotCarBox.style.transform = spec.bodyTransform;
-        els.boostCarBox.style.transform = spec.bodyTransform;
-        els.pilotBrakeSvg.innerHTML = spec.brakeSvg('P');
-        els.boostBrakeSvg.innerHTML = spec.brakeSvg('B');
-        document.documentElement.style.setProperty('--car-aura', spec.aura);
-
-        els.btnModelToggle.textContent = spec.name;
-        els.boostBrandTag.textContent = `${spec.enTag} · HYPER BOOST`;
-        els.modelPopover.querySelectorAll('[data-car-model]').forEach((btn) => {
-          btn.classList.toggle('active', btn.dataset.carModel === spec.id);
-        });
-        if (persist) { try { localStorage.setItem('jy_telemetry_model', spec.id); } catch {} }
-        if (animate) triggerCarScan();
-      }
-      applyCarModel(currentModel, false, false);
-
-      // ===== 直接播放用户上传的官方 ROBO X 实拍视频作为 BOOST 过渡动画 =====
+      // ===== BOOST 官方实拍片头 -> 无缝衔接 60fps 希区柯克变焦（Vertigo Dolly Zoom） =====
       let videoFallbackTimer = null;
+      let videoTriggeredDolly = false;
+
+      function resetHitchcockLayers() {
+        dollyActive = false;
+        dollyTele = 0;
+        dollySurge = 0;
+        els.stageBackdrop.style.transform = '';
+        els.hitchcockLens.style.opacity = '0';
+        els.hitchcockLens.style.transform = '';
+        if (els.boostWingLeft) els.boostWingLeft.style.transform = '';
+        if (els.boostWingRight) els.boostWingRight.style.transform = '';
+        if (els.boostSpeedHeader) els.boostSpeedHeader.style.transform = '';
+      }
+
+      function startHitchcockZoom() {
+        if (dollyActive) return;
+        dollyActive = true;
+        dollyStartTs = performance.now();
+        dollyTele = 1.0;
+        dollySurge = 0;
+        ignitionFlash = 1.0;
+        f1SweepStart = dollyStartTs;
+        RealCarAudioEngine.triggerRevBlip();
+      }
+
       function finishBoostVideo() {
+        const wasPlaying = els.boostVideoLayer.classList.contains('playing');
         els.boostVideoLayer.classList.remove('playing');
         try { els.boostIntroVideo.pause(); } catch {}
         if (videoFallbackTimer) { clearTimeout(videoFallbackTimer); videoFallbackTimer = null; }
-        ignitionFlash = 1.0;
-        f1SweepStart = performance.now();
+        if (wasPlaying || !videoTriggeredDolly) {
+          videoTriggeredDolly = true;
+          startHitchcockZoom();
+        }
       }
 
       function playBoostVideoTransition() {
         const v = els.boostIntroVideo;
+        resetHitchcockLayers();
+        videoTriggeredDolly = false;
         els.boostVideoLayer.classList.add('playing');
         RealCarAudioEngine.triggerRevBlip();
         try {
@@ -2077,9 +2081,18 @@
           return;
         }
         if (videoFallbackTimer) clearTimeout(videoFallbackTimer);
-        videoFallbackTimer = setTimeout(finishBoostVideo, 4100);
+        videoFallbackTimer = setTimeout(finishBoostVideo, 4050);
       }
 
+      // 片头结束前 0.24s 提前融解并无缝拉起希区柯克变焦，零黑屏断层！
+      els.boostIntroVideo.addEventListener('timeupdate', () => {
+        const v = els.boostIntroVideo;
+        if (!videoTriggeredDolly && v.duration > 0.6 && (v.duration - v.currentTime) <= 0.24) {
+          videoTriggeredDolly = true;
+          els.boostVideoLayer.classList.remove('playing');
+          startHitchcockZoom();
+        }
+      });
       els.boostIntroVideo.addEventListener('ended', finishBoostVideo);
       els.boostVideoLayer.addEventListener('click', finishBoostVideo);
 
@@ -2097,10 +2110,12 @@
           f1SweepStart = performance.now();
           overboostSec = 20.0;
           if (changed && withTransition) playBoostVideoTransition();
+          else if (initDollyPreview) startHitchcockZoom();
           if (demoMode) demoBoostSec = 0;
         } else {
           els.boostVideoLayer.classList.remove('playing');
           try { els.boostIntroVideo.pause(); } catch {}
+          resetHitchcockLayers();
         }
       }
       setMode(currentMode, false);
@@ -2169,6 +2184,7 @@
 
         els.lightTag.textContent = typeof d.ambientLux === 'number' ? `${Math.round(d.ambientLux)} Lux · ${d.lightingSceneLabel || '光线'}` : '光感待机';
         els.lightTag.className = d.inTunnel ? 'tele-tag violet' : 'tele-tag';
+        latestInTunnel = !!d.inTunnel;
 
         els.magTag.textContent = typeof d.magneticFieldUt === 'number'
           ? (d.magneticHealth === 'interference' ? `磁干扰 ${Math.round(d.magneticFieldUt)}µT` : `地磁 ${Math.round(d.magneticFieldUt)}µT`)
@@ -2197,8 +2213,7 @@
         els.smoothTag.textContent = `平顺 ${sc}分`;
         els.smoothTag.className = sc >= 85 ? 'tele-tag live' : 'tele-tag warn';
 
-        const activeModelSpec = CAR_MODELS[currentModel] || CAR_MODELS['07'];
-        els.pilotMountLabel.textContent = `${activeModelSpec.name} · ${d.mountModeLabel || '中控平放'}`;
+        els.pilotMountLabel.textContent = `${ROBO_X.name} · ${d.mountModeLabel || '中控平放'}`;
         if (bestSpeed !== null) {
           els.pilotSpeedNum.textContent = Math.round(smSpeed).toString();
           els.pilotSpeedUnit.textContent = isDr ? 'KM/H · 航位推算续速' : 'KM/H · GPS+IMU 融合';
@@ -2434,8 +2449,38 @@
         const targetBrake = smLonG < -0.07 ? Math.min(1, (-smLonG - 0.06) / 0.28) : 0;
         smBrake += (targetBrake - smBrake) * (1 - Math.exp(-dtSec * 14));
 
-        // 真实赛道录音引擎 60fps 线性变速驱动
-        RealCarAudioEngine.update(smSpeed, smLonG, dtSec);
+        // 专业物理引擎声浪 60fps 闭环驱动（联动车速、G 值、坡度负荷、隧道混响与 BOOST 阀门）
+        RealCarAudioEngine.update(smSpeed, smLonG, dtSec, smPitch, latestInTunnel, currentMode === 'boost');
+
+        // 希区柯克变焦（Vertigo Dolly Zoom）60fps 反向景深驱动：背景长焦急剧拉远，车体逆向前推锁焦！
+        if (dollyActive && currentMode === 'boost') {
+          const u = Math.min(1, (nowTs - dollyStartTs) / DOLLY_DURATION_MS);
+          dollyTele = Math.pow(1 - u, 2.45);
+          dollySurge = Math.sin(Math.min(1, u * 1.12) * Math.PI) * 0.095;
+
+          const bgScale = 1 + dollyTele * 0.68;
+          const bgTy = -dollyTele * 36;
+          els.stageBackdrop.style.transform = `scale(${bgScale.toFixed(4)}) translateY(${bgTy.toFixed(1)}px)`;
+
+          const lensOp = Math.sin(u * Math.PI) * 0.88;
+          els.hitchcockLens.style.opacity = lensOp.toFixed(3);
+          els.hitchcockLens.style.transform = `scale(${(1 + dollyTele * 0.24).toFixed(3)})`;
+
+          const wingShift = dollyTele * 68;
+          const wingTilt = dollyTele * 15;
+          const wingScale = 1 - dollyTele * 0.10;
+          if (els.boostWingLeft) {
+            els.boostWingLeft.style.transform = `perspective(1050px) translateX(${(-wingShift).toFixed(1)}px) rotateY(${wingTilt.toFixed(2)}deg) scale(${wingScale.toFixed(3)})`;
+          }
+          if (els.boostWingRight) {
+            els.boostWingRight.style.transform = `perspective(1050px) translateX(${wingShift.toFixed(1)}px) rotateY(${(-wingTilt).toFixed(2)}deg) scale(${wingScale.toFixed(3)})`;
+          }
+          if (els.boostSpeedHeader) {
+            const hdrScale = 1 - dollyTele * 0.14 + dollySurge * 0.45;
+            els.boostSpeedHeader.style.transform = `translateY(${(-dollyTele * 22).toFixed(1)}px) scale(${hdrScale.toFixed(3)})`;
+          }
+          if (u >= 1) resetHitchcockLayers();
+        }
 
         // 底层 60fps 粗发光动态速度光带舞台
         renderPanoramicStage(dtSec);
@@ -2541,8 +2586,8 @@
           els.overboostTxt.textContent = smLonG > 0.18 ? `${overboostSec.toFixed(1)} s OVERBOOST` : `${overboostSec.toFixed(1)} s READY`;
           els.overboostFill.style.transform = `scaleX(${(overboostSec / 20).toFixed(3)})`;
 
-          const bHeave = smLonG * 9;
-          const bScale = 1 + Math.max(-0.03, Math.min(0.06, smLonG * 0.075));
+          const bHeave = smLonG * 9 + (dollyActive ? (dollyTele * 24 - dollySurge * 52) : 0);
+          const bScale = (1 + Math.max(-0.03, Math.min(0.06, smLonG * 0.075))) * (dollyActive ? (1 - dollyTele * 0.22 + dollySurge) : 1);
           els.boostCarRig.style.transform = `translateY(${bHeave.toFixed(1)}px) rotate(${(clampedRoll * 0.40).toFixed(2)}deg) scale(${bScale.toFixed(3)})`;
 
           els.boostBrakeSvg.style.opacity = smBrake.toFixed(2);
@@ -2602,20 +2647,6 @@
       document.querySelectorAll('[data-set-mode]').forEach((b) => {
         b.addEventListener('click', () => setMode(b.dataset.setMode, true));
       });
-      $('btnModelToggle').addEventListener('click', (e) => {
-        e.stopPropagation();
-        const wasOpen = els.modelPopover.classList.contains('open');
-        closeAllPopovers();
-        if (!wasOpen) els.modelPopover.classList.add('open');
-      });
-      els.modelPopover.querySelectorAll('[data-car-model]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.carModel;
-          applyCarModel(id, true, true);
-          closeAllPopovers();
-          showToast(`已切换官网原车：${CAR_MODELS[id].name}`);
-        });
-      });
       $('btnSoundToggle').addEventListener('click', (e) => {
         e.stopPropagation();
         const wasOpen = els.soundPopover.classList.contains('open');
@@ -2626,10 +2657,25 @@
         btn.addEventListener('click', () => {
           const prof = btn.dataset.soundProfile;
           applySoundProfile(prof);
-          closeAllPopovers();
-          showToast(prof === 'off' ? '已关闭声浪' : `已开启实录声浪：${SOUND_PROFILES[prof].label}`);
+          showToast(prof === 'off' ? '已关闭声浪' : `已启动物理声浪引擎：${SOUND_PROFILES[prof].label}`);
         });
       });
+      const btnSoundRev = $('btnSoundRev');
+      if (btnSoundRev) {
+        const startRev = (e) => {
+          e.preventDefault();
+          if (soundProfile === 'off') applySoundProfile('v10');
+          btnSoundRev.classList.add('revving');
+          RealCarAudioEngine.setRevHold(true);
+        };
+        const stopRev = () => {
+          btnSoundRev.classList.remove('revving');
+          RealCarAudioEngine.setRevHold(false);
+        };
+        btnSoundRev.addEventListener('pointerdown', startRev);
+        window.addEventListener('pointerup', stopRev);
+        window.addEventListener('pointercancel', stopRev);
+      }
       $('btnMountToggle').addEventListener('click', (e) => {
         e.stopPropagation();
         const wasOpen = els.mountPopover.classList.contains('open');
@@ -2638,7 +2684,6 @@
       });
       document.addEventListener('click', (e) => {
         if (!els.mountPopover.contains(e.target) && e.target.id !== 'btnMountToggle') els.mountPopover.classList.remove('open');
-        if (!els.modelPopover.contains(e.target) && e.target.id !== 'btnModelToggle') els.modelPopover.classList.remove('open');
         if (!els.soundPopover.contains(e.target) && e.target.id !== 'btnSoundToggle') els.soundPopover.classList.remove('open');
       });
       els.mountPopover.querySelectorAll('[data-mount]').forEach((btn) => {
