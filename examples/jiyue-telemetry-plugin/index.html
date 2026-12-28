@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <title>极越 ROBO X 态势仪 Hyper v5.5 · JY Cast</title>
+  <title>极越 ROBO X 态势仪 Hyper v5.6 · JY Cast</title>
   <style>
     @font-face {
       font-family: 'JiduSans';
@@ -903,7 +903,19 @@
     .model-name { font-size: 13px; font-weight: 700; white-space: nowrap; }
     .model-tag { font-size: 11px; color: var(--muted); white-space: nowrap; }
 
-    .sound-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .sound-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .sound-head-actions { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .sens-seg {
+      display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
+      border: 1px solid var(--hud-line-strong); background: rgba(255, 255, 255, 0.05);
+    }
+    :root[data-theme="light"] .sens-seg { background: rgba(15, 23, 42, 0.05); }
+    .sens-btn {
+      min-height: 28px; padding: 0 11px; border-radius: 999px; border: none;
+      background: transparent; color: var(--sub); font: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; white-space: nowrap; transition: background 0.15s ease, color 0.15s ease;
+    }
+    .sens-btn.active { background: var(--accent-grad); color: #ffffff; }
     .sound-rev-btn {
       min-height: 34px; padding: 0 14px; border-radius: 999px;
       border: 1px solid rgba(255, 42, 84, 0.55); background: rgba(255, 42, 84, 0.16);
@@ -1305,8 +1317,15 @@
   <!-- 专业物理声浪引擎选单（EngineSim 物理气缸点火 + 波导排气 + 双离合换挡 + 收油回火） -->
   <div class="sound-popover" id="soundPopover" role="dialog" aria-label="物理声浪引擎选择">
     <div class="sound-head">
-      <span class="stat-k" id="soundLiveMeta">多转速母带声浪引擎（物理排气预烘焙 · 零失真零卡顿）</span>
-      <button class="sound-rev-btn" id="btnSoundRev" type="button">按住轰油门</button>
+      <span class="stat-k" id="soundLiveMeta">浑厚母带声浪引擎（0–120 km/h 密齿高转 · 零电子音）</span>
+      <div class="sound-head-actions">
+        <div class="sens-seg" id="soundSensSeg" role="group" aria-label="油门灵敏度">
+          <button class="sens-btn" data-sound-sens="balanced" type="button">均衡</button>
+          <button class="sens-btn active" data-sound-sens="aggressive" type="button">激进</button>
+          <button class="sens-btn" data-sound-sens="track" type="button">赛道</button>
+        </div>
+        <button class="sound-rev-btn" id="btnSoundRev" type="button">按住轰油门</button>
+      </div>
     </div>
     <div class="sound-grid">
       <button class="sound-card active" data-sound-profile="off" type="button">
@@ -1458,6 +1477,12 @@
       let manualTheme = initTheme === 'light' || initTheme === 'dark' ? initTheme : null;
       let demoMode = initDemo;
       let soundProfile = 'off';
+      let soundSens = (() => {
+        try {
+          const saved = localStorage.getItem('jycast_sound_sens');
+          return ['balanced', 'aggressive', 'track'].includes(saved) ? saved : 'aggressive';
+        } catch { return 'aggressive'; }
+      })();
       let nvhEnabled = false;
       let mountMode = 'flat';
       let hostAvailable = false;
@@ -1823,7 +1848,7 @@
           const meta = document.getElementById('soundLiveMeta');
           if (!meta || activeProf === 'off') return;
           const gStr = s.gear === 0 ? 'N 档' : `${s.gear} 档`;
-          meta.textContent = `${SOUND_PROFILES[activeProf].label} · ${gStr} · ${s.rpm} RPM · 母带无损混音`;
+          meta.textContent = `${SOUND_PROFILES[activeProf].label} · ${gStr} · ${s.rpm} RPM · ${s.sensitivityLabel || '激进'}`;
         }
 
         async function setProfile(prof) {
@@ -1832,7 +1857,7 @@
           if (activeProf === 'off') {
             if (engine) { try { engine.stop(); } catch {} }
             const meta = document.getElementById('soundLiveMeta');
-            if (meta) meta.textContent = '多转速母带声浪引擎（物理排气预烘焙 · 零失真零卡顿）';
+            if (meta) meta.textContent = '浑厚母带声浪引擎（0–120 km/h 密齿高转 · 零电子音）';
             return;
           }
           const spec = SOUND_PROFILES[activeProf];
@@ -1845,12 +1870,17 @@
               vehicle: spec.vehicle,
               turbo: !!spec.turbo,
               volume: spec.vol,
+              sensitivity: soundSens,
               onUiUpdate: updateMetaLabel
             });
           } catch (err) {
             console.warn('[JY-CarAudio] failed:', err);
             activeProf = 'off';
           }
+        }
+
+        function setSensitivity(sens) {
+          if (engine) engine.setSensitivity(sens);
         }
 
         function setRevHold(on) {
@@ -1871,11 +1901,11 @@
         }
 
         function getDebugState() {
-          if (!engine || !engine.running) return { active: false, profile: activeProf };
+          if (!engine || !engine.running) return { active: false, profile: activeProf, sensitivity: soundSens };
           return { ...engine.getState(), profile: activeProf };
         }
 
-        return { setProfile, update, triggerRevBlip, setRevHold, setPaused, getDebugState };
+        return { setProfile, setSensitivity, update, triggerRevBlip, setRevHold, setPaused, getDebugState };
       })();
       window.__JY_SOUND_DEBUG__ = () => RealCarAudioEngine.getDebugState();
 
@@ -2634,7 +2664,22 @@
         btn.addEventListener('click', () => {
           const prof = btn.dataset.soundProfile;
           applySoundProfile(prof);
-          showToast(prof === 'off' ? '已关闭声浪' : `已启动物理声浪引擎：${SOUND_PROFILES[prof].label}`);
+          showToast(prof === 'off' ? '已关闭声浪' : `已启动浑厚声浪：${SOUND_PROFILES[prof].label}`);
+        });
+      });
+      function syncSoundSensUi() {
+        els.soundPopover.querySelectorAll('[data-sound-sens]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.soundSens === soundSens);
+        });
+      }
+      syncSoundSensUi();
+      els.soundPopover.querySelectorAll('[data-sound-sens]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          soundSens = btn.dataset.soundSens;
+          try { localStorage.setItem('jycast_sound_sens', soundSens); } catch {}
+          syncSoundSensUi();
+          RealCarAudioEngine.setSensitivity(soundSens);
+          showToast(`油门灵敏度已切换：${btn.textContent}`);
         });
       });
       const btnSoundRev = $('btnSoundRev');
