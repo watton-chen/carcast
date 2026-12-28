@@ -292,7 +292,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         }
     }
 
-    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
     override fun setPhysicalScreenPower(on: Boolean): Boolean {
         val mode = if (on) 2 else 0 // SurfaceControl.POWER_MODE_NORMAL = 2, POWER_MODE_OFF = 0
         val errors = mutableListOf<String>()
@@ -894,7 +894,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
      * 内的 com.android.server.display.DisplayControl，且 JNI 依赖 libandroid_servers.so，必须经由
      * SYSTEMSERVERCLASSPATH ClassLoader + Runtime.loadLibrary0("android_servers") 加载。
      */
-    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
     private fun resolveDisplayControlClass(): Class<*>? {
         cachedDisplayControlClass?.let { return it }
         if (displayControlInitAttempted) return null
@@ -981,7 +981,7 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
         return dcCls
     }
 
-    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
     private fun resolvePhysicalDisplayTokens(errors: MutableList<String>): Pair<String, List<IBinder>> {
         val tokens = mutableListOf<IBinder>()
 

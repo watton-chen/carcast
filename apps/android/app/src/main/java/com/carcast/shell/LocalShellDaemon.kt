@@ -93,7 +93,7 @@ object LocalShellDaemon {
         Looper.loop()
     }
 
-    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
     private fun initSystemContextOnMainThread(): Context? {
         runCatching {
             val atClass = Class.forName("android.app.ActivityThread")
@@ -136,7 +136,7 @@ object LocalShellDaemon {
      * 对齐 scrcpy Workarounds.apply()：补齐 ConfigurationController 与 com.android.shell AppBindData，
      * 修复三星 OneUI / OPPO ColorOS Android 14–17 下 DisplayManagerGlobal 与系统服务归属校验。
      */
-    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
     private fun applyActivityThreadWorkarounds(atClass: Class<*>, at: Any) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
