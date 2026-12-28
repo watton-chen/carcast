@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="color-scheme" content="light dark" />
-  <title>极越 ROBO X 态势仪 Hyper v5.4 · JY Cast</title>
+  <title>极越 ROBO X 态势仪 Hyper v5.5 · JY Cast</title>
   <style>
     @font-face {
       font-family: 'JiduSans';
@@ -409,11 +409,12 @@
     }
 
     .monument-num {
-      font-size: clamp(60px, 10.2vh, 122px);
+      font-size: clamp(56px, 9.6vh, 118px);
       font-weight: 700;
       font-style: italic;
-      line-height: 0.90;
-      letter-spacing: -0.05em;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      padding-right: 0.14em;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       will-change: transform;
@@ -779,15 +780,19 @@
       padding: clamp(4px, 0.8vh, 10px) 0;
     }
 
-    .boost-speed-header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; z-index: 6; }
+    .boost-speed-header { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; position: relative; z-index: 6; overflow: visible; padding-top: 2px; }
 
     .boost-super-num {
-      font-size: clamp(76px, 12.8vh, 148px);
+      display: inline-block;
+      font-size: clamp(58px, 10.8vh, 128px);
       font-weight: 700;
       font-style: italic;
-      line-height: 0.86;
-      letter-spacing: -0.055em;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      padding: 0.06em 0.24em 0.08em 0.12em;
+      margin: -0.06em -0.24em -0.08em -0.12em;
       font-variant-numeric: tabular-nums;
+      white-space: nowrap;
       background: linear-gradient(180deg, #ffffff 28%, #fda4af 78%, #ff2a54 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
@@ -834,7 +839,7 @@
     .overboost-track { height: 10px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
     .overboost-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #38bdf8, #a855f7, #ff2a54); transform-origin: left center; will-change: transform; }
 
-    .stopwatch-big { font-size: clamp(38px, 6vh, 66px); font-weight: 700; font-style: italic; line-height: 0.96; font-variant-numeric: tabular-nums; }
+    .stopwatch-big { font-size: clamp(36px, 5.6vh, 62px); font-weight: 700; font-style: italic; line-height: 1.06; padding-right: 0.12em; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .split-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 
     .boost-radar-box { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
@@ -862,6 +867,8 @@
       transition: transform 0.14s ease, color 0.16s ease, background 0.18s ease;
     }
     .mode-tab.active { background: var(--accent-grad); color: #ffffff; }
+    .mode-tab.boost-tab { color: #ff6b8b; }
+    :root[data-theme="light"] .mode-tab.boost-tab:not(.active) { color: #be123c; }
     .mode-tab.boost-tab.active { background: var(--boost-grad); color: #ffffff; }
     .mode-tab:active { transform: scale(0.95); }
 
@@ -1298,7 +1305,7 @@
   <!-- 专业物理声浪引擎选单（EngineSim 物理气缸点火 + 波导排气 + 双离合换挡 + 收油回火） -->
   <div class="sound-popover" id="soundPopover" role="dialog" aria-label="物理声浪引擎选择">
     <div class="sound-head">
-      <span class="stat-k" id="soundLiveMeta">车机低延迟声浪引擎（物理缸序波表 · 零杂音零卡顿）</span>
+      <span class="stat-k" id="soundLiveMeta">多转速母带声浪引擎（物理排气预烘焙 · 零失真零卡顿）</span>
       <button class="sound-rev-btn" id="btnSoundRev" type="button">按住轰油门</button>
     </div>
     <div class="sound-grid">
@@ -1381,13 +1388,13 @@
 
       const SOUND_PROFILES = {
         off:       { label: '声浪', engine: null },
-        v10:       { label: 'F1 V10', engine: 'v10', vehicle: 'supercar', turbo: false, vol: 0.64 },
-        v12:       { label: '法拉利 V12', engine: 'v12', vehicle: 'supercar', turbo: false, vol: 0.64 },
-        flat6:     { label: '保时捷 Flat-6', engine: 'flat6', vehicle: 'supercar', turbo: false, vol: 0.64 },
-        v8flat:    { label: '平面 V8', engine: 'v8flat', vehicle: 'supercar', turbo: false, vol: 0.64 },
-        v8cross:   { label: '十字 V8', engine: 'v8cross', vehicle: 'sports', turbo: false, vol: 0.66 },
-        v10_turbo: { label: 'V10 Turbo', engine: 'v10', vehicle: 'supercar', turbo: true, vol: 0.66 },
-        i6:        { label: '宝马直六', engine: 'i6', vehicle: 'sports', turbo: false, vol: 0.64 }
+        v10:       { label: 'F1 V10', engine: 'v10', vehicle: 'supercar', turbo: false, vol: 0.72 },
+        v12:       { label: '法拉利 V12', engine: 'v12', vehicle: 'supercar', turbo: false, vol: 0.72 },
+        flat6:     { label: '保时捷 Flat-6', engine: 'flat6', vehicle: 'supercar', turbo: false, vol: 0.72 },
+        v8flat:    { label: '平面 V8', engine: 'v8flat', vehicle: 'supercar', turbo: false, vol: 0.72 },
+        v8cross:   { label: '十字 V8', engine: 'v8cross', vehicle: 'sports', turbo: false, vol: 0.74 },
+        v10_turbo: { label: 'V10 Turbo', engine: 'v10', vehicle: 'supercar', turbo: true, vol: 0.72 },
+        i6:        { label: '宝马直六', engine: 'i6', vehicle: 'sports', turbo: false, vol: 0.72 }
       };
 
       function hostFetch(path, options = {}) {
@@ -1816,7 +1823,7 @@
           const meta = document.getElementById('soundLiveMeta');
           if (!meta || activeProf === 'off') return;
           const gStr = s.gear === 0 ? 'N 档' : `${s.gear} 档`;
-          meta.textContent = `${SOUND_PROFILES[activeProf].label} · ${gStr} · ${s.rpm} RPM · 车机零杂音模式`;
+          meta.textContent = `${SOUND_PROFILES[activeProf].label} · ${gStr} · ${s.rpm} RPM · 母带无损混音`;
         }
 
         async function setProfile(prof) {
@@ -1825,7 +1832,7 @@
           if (activeProf === 'off') {
             if (engine) { try { engine.stop(); } catch {} }
             const meta = document.getElementById('soundLiveMeta');
-            if (meta) meta.textContent = '车机低延迟声浪引擎（物理缸序波表 · 零杂音零卡顿）';
+            if (meta) meta.textContent = '多转速母带声浪引擎（物理排气预烘焙 · 零失真零卡顿）';
             return;
           }
           const spec = SOUND_PROFILES[activeProf];
