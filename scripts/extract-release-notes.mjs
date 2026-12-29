@@ -27,8 +27,8 @@ ${section}
 ### 下载与安装说明
 - **Android 正式版（推荐）**：\`JYCast-${tag}-release.apk\`（Android 10+，\`arm64-v8a\`，固定开发/发布签名支持无缝覆盖升级）
 - **Android 调试版**：\`JYCast-${tag}-debug.apk\`
-- **iOS 安装包（iOS 16+）**：\`JYCast-${tag}-ios-unsigned.ipa\`（含 ReplayKit 60fps 录屏扩展，支持 AltStore / SideStore / TrollStore / Xcode 签名安装）
-- **完整性校验**：下载 \`SHA256SUMS.txt\` 核对 APK / IPA SHA-256 哈希
+- **完整性校验**：下载 \`SHA256SUMS.txt\` 核对 APK SHA-256 哈希
+- **应用内更新清单**：\`update.json\`（可在手机 JY Cast「设置 → 检查更新」直接覆盖升级）
 - **CarCast SDK（GitHub Packages）**：\`@watton-chen/carcast-sdk@${ver}\`
 `;
 

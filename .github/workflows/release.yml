@@ -125,86 +125,10 @@ jobs:
           path: staged-android/*.apk
           retention-days: 1
 
-  build-ios:
-    name: Build iOS IPA
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Resolve release tag
-        id: meta
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          VERSION_NAME=$(grep '^VERSION_NAME=' VERSION | cut -d= -f2 | tr -d '\r')
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          elif [ -n "$INPUT_TAG" ]; then
-            TAG="$INPUT_TAG"
-          else
-            TAG="v${VERSION_NAME}"
-          fi
-          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Build & sync car-web for iOS
-        working-directory: car-web
-        run: |
-          pnpm install --no-frozen-lockfile
-          pnpm build
-          bash scripts/sync-assets.sh
-
-      - name: Build JYCast iOS arm64 Release (App + ReplayKit Broadcast Extension)
-        working-directory: apps/ios
-        run: |
-          xcodebuild \
-            -project JYCast.xcodeproj \
-            -target JYCast \
-            -configuration Release \
-            -sdk iphoneos \
-            SYMROOT=build/Products \
-            OBJROOT=build/Intermediates \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-
-      - name: Package unsigned sideloadable IPA
-        working-directory: apps/ios
-        env:
-          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
-        run: |
-          APP_PATH="build/Products/Release-iphoneos/JYCast.app"
-          test -d "$APP_PATH"
-          test -d "$APP_PATH/PlugIns/JYCastBroadcast.appex"
-          test -f "$APP_PATH/car-web/index.html"
-          rm -rf build/Payload build/out
-          mkdir -p build/Payload build/out
-          cp -R "$APP_PATH" build/Payload/JYCast.app
-          (cd build && zip -qr "out/JYCast-${RELEASE_TAG}-ios-unsigned.ipa" Payload)
-          ls -lh build/out/
-
-      - name: Upload staged iOS IPA
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-ios
-          path: apps/ios/build/out/*.ipa
-          retention-days: 1
-
   publish-release:
-    name: Publish Dual-Platform GitHub Release
-    needs: [ build-android, build-ios ]
-    if: always() && needs.build-android.result == 'success'
+    name: Publish Android GitHub Release
+    needs: [ build-android ]
+    if: needs.build-android.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -212,13 +136,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download staged Android & iOS artifacts
+      - name: Download staged Android artifacts
         uses: actions/download-artifact@v4
         with:
+          name: release-android
           path: release-assets
-          merge-multiple: true
 
-      - name: Generate SHA256SUMS, Release Notes & In-App Update Manifests
+      - name: Generate SHA256SUMS, Release Notes & In-App Update Manifest
         env:
           RELEASE_TAG: ${{ needs.build-android.outputs.release_tag }}
           PKG_VER: ${{ needs.build-android.outputs.pkg_version }}
@@ -226,7 +150,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           shopt -s nullglob
-          (cd release-assets && sha256sum *.apk *.ipa > SHA256SUMS.txt)
+          (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
           ls -lh release-assets/
           cat release-assets/SHA256SUMS.txt
           node scripts/extract-release-notes.mjs release-assets/RELEASE_NOTES.md
@@ -241,10 +165,8 @@ jobs:
           body_path: release-assets/RELEASE_NOTES.md
           files: |
             release-assets/*.apk
-            release-assets/*.ipa
             release-assets/SHA256SUMS.txt
             release-assets/update.json
-            release-assets/altstore-source.json
           draft: false
           prerelease: false
           make_latest: true
