@@ -437,6 +437,36 @@ class CarCastServerService : Service() {
         }
     }
 
+    @Volatile
+    private var pendingTargetViewport: Pair<Int, Int>? = null
+
+    private val pendingViewportResize = Runnable {
+        val vp = pendingTargetViewport ?: return@Runnable
+        if (!autoViewportMatch || !rtcEngine.isCasting || !rtcEngine.isVirtualMode) return@Runnable
+        val (targetW, targetH) = ViewportScaler.computeAdaptiveVirtualSize(vp.first, vp.second)
+        val dw = kotlin.math.abs(targetW - rtcEngine.currentWidth)
+        val dh = kotlin.math.abs(targetH - rtcEngine.currentHeight)
+        if (dw >= 16 || dh >= 16) {
+            rtcEngine.updateOrientation(targetW, targetH, lastFps, lastVirtualDpi)
+            val displayId = rtcEngine.activeDisplayId
+            if (displayId > 0 && virtualLayoutRatio != VirtualDesktopLayout.RATIO_SINGLE &&
+                virtualLeftPkg.isNotEmpty() && virtualRightPkg.isNotEmpty()
+            ) {
+                scope.launch {
+                    delay(120)
+                    val tasks = ShizukuManager.listRunningTasks().filter { it.displayId == displayId }
+                    val split = VirtualDesktopLayout.computeSplitBounds(targetW, targetH, virtualLayoutRatio)
+                    tasks.firstOrNull { it.packageName == virtualLeftPkg }?.let {
+                        ShizukuManager.resizeTaskBounds(it.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.left)
+                    }
+                    tasks.firstOrNull { it.packageName == virtualRightPkg }?.let {
+                        ShizukuManager.resizeTaskBounds(it.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.right)
+                    }
+                }
+            }
+        }
+    }
+
     private val pendingNetworkRefresh = Runnable {
         val fresh = NetworkUtils.localIPv4Addresses()
         val changed = fresh != _localIps.value
@@ -1051,6 +1081,7 @@ class CarCastServerService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(pendingDisplayResize)
+        mainHandler.removeCallbacks(pendingViewportResize)
         mainHandler.removeCallbacks(compatAudioIdleRelease)
         mainHandler.removeCallbacks(pendingNetworkRefresh)
         mainHandler.removeCallbacks(pendingBtAutoStop)
@@ -2422,10 +2453,9 @@ class CarCastServerService : Service() {
                         LogBook.i("VIEWPORT", "Car viewport reported: ${vw}x${vh}")
                     }
                     if (autoViewportMatch && rtcEngine.isCasting && rtcEngine.isVirtualMode) {
-                        val (targetW, targetH) = ViewportScaler.computeAdaptiveVirtualSize(vw, vh)
-                        if (targetW != rtcEngine.currentWidth || targetH != rtcEngine.currentHeight) {
-                            rtcEngine.updateOrientation(targetW, targetH, lastFps, lastVirtualDpi)
-                        }
+                        pendingTargetViewport = nextVp
+                        mainHandler.removeCallbacks(pendingViewportResize)
+                        mainHandler.postDelayed(pendingViewportResize, 360L)
                     }
                 }
             }

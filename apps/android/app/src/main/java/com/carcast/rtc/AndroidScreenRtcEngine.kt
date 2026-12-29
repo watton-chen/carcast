@@ -75,6 +75,7 @@ class AndroidScreenRtcEngine(
     private val json = Json { ignoreUnknownKeys = true }
     private val sessionCounter = AtomicInteger(1)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val captureLock = Any()
 
     private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
@@ -660,30 +661,32 @@ class AndroidScreenRtcEngine(
      * 注意：独立虚拟副屏模式必须保留用户设定的 `currentVirtualDpi`（默认 200 DPI），严禁误刷成手机主屏的 480+ DPI！
      */
     fun updateOrientation(rawWidth: Int, rawHeight: Int, fps: Int, dpiOverride: Int? = null) {
-        if (!isCasting) return
-        val newW = align16(rawWidth)
-        val newH = align16(rawHeight)
-        val safeFps = fps.coerceIn(24, 60)
-        val targetVirtualDpi = (dpiOverride ?: currentVirtualDpi).coerceIn(140, 420)
-        val dpiChanged = isVirtualMode && dpiOverride != null && targetVirtualDpi != currentVirtualDpi
-        if (newW == currentWidth && newH == currentHeight && safeFps == currentFps && !dpiChanged) return
+        synchronized(captureLock) {
+            if (!isCasting) return
+            val newW = align16(rawWidth)
+            val newH = align16(rawHeight)
+            val safeFps = fps.coerceIn(24, 60)
+            val targetVirtualDpi = (dpiOverride ?: currentVirtualDpi).coerceIn(140, 420)
+            val dpiChanged = isVirtualMode && dpiOverride != null && targetVirtualDpi != currentVirtualDpi
+            if (newW == currentWidth && newH == currentHeight && safeFps == currentFps && !dpiChanged) return
 
-        runCatching {
-            if (newW != currentWidth || newH != currentHeight || dpiChanged) {
-                surfaceHelper?.setTextureSize(newW, newH)
-                if (isVirtualMode) {
-                    currentVirtualDpi = targetVirtualDpi
-                    ShizukuManager.resizeVirtualDisplay(newW, newH, targetVirtualDpi)
-                } else {
-                    val mirrorDpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
-                    virtualDisplay?.resize(newW, newH, mirrorDpi)
+            runCatching {
+                if (newW != currentWidth || newH != currentHeight || dpiChanged) {
+                    surfaceHelper?.setTextureSize(newW, newH)
+                    if (isVirtualMode) {
+                        currentVirtualDpi = targetVirtualDpi
+                        ShizukuManager.resizeVirtualDisplay(newW, newH, targetVirtualDpi)
+                    } else {
+                        val mirrorDpi = context.resources.displayMetrics.densityDpi.coerceAtLeast(160)
+                        virtualDisplay?.resize(newW, newH, mirrorDpi)
+                    }
                 }
+                videoSource?.adaptOutputFormat(newW, newH, safeFps)
+                currentWidth = newW
+                currentHeight = newH
+                currentFps = safeFps
+                sessions.values.forEach { applySenderEncodingParams(it.videoSender) }
             }
-            videoSource?.adaptOutputFormat(newW, newH, safeFps)
-            currentWidth = newW
-            currentHeight = newH
-            currentFps = safeFps
-            sessions.values.forEach { applySenderEncodingParams(it.videoSender) }
         }
     }
 
@@ -741,7 +744,14 @@ class AndroidScreenRtcEngine(
             var pfd: ParcelFileDescriptor? = null
             var opened = false
             try {
-                val pipeRead = ShizukuManager.openAudioStream()
+                var pipeRead = ShizukuManager.openAudioStream()
+                if (pipeRead == null && audioRunning && isCasting && clientWantsAudio) {
+                    // 偶发音频策略切换冲突时短暂退避重试一次，避免车机无声
+                    runCatching { Thread.sleep(220L) }
+                    if (audioRunning && isCasting && clientWantsAudio) {
+                        pipeRead = ShizukuManager.openAudioStream()
+                    }
+                }
                 if (pipeRead == null) {
                     val detail = ShizukuManager.getLastBridgeError()
                     LogBook.w("AUDIO", "UID 2000 Binder audio pipe failed: $detail")
@@ -1091,6 +1101,7 @@ class AndroidScreenRtcEngine(
     }
 
     fun stopCapture() {
+        synchronized(captureLock) {
         val wasVirtual = isVirtualMode
         isCasting = false
         isVirtualMode = false
@@ -1140,6 +1151,7 @@ class AndroidScreenRtcEngine(
         if (proj != null) {
             if (cb != null) runCatching { proj.unregisterCallback(cb) }
             runCatching { proj.stop() }
+        }
         }
     }
 

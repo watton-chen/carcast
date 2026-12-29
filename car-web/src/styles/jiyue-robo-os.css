@@ -3199,3 +3199,335 @@ body.light .cast-dpi-chip:not(.active) {
 body.light .cast-apps-empty {
   color: rgba(15, 23, 42, 0.60) !important;
 }
+
+
+/* =====================================================================
+ * JY Cast v2.7.1 · 零依赖 GPU 矢量微动效 & 全尺寸浏览器窗口自适应阶梯
+ * ===================================================================== */
+.jy-micro-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.jy-micro-wave .jy-bar {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: jyMicroBar var(--jy-micro-dur, 1.1s) ease-in-out infinite alternate;
+}
+.jy-micro-wave .b2 { animation-delay: 0.18s; }
+.jy-micro-wave .b3 { animation-delay: 0.36s; }
+.jy-micro-wave .b4 { animation-delay: 0.52s; }
+
+.jy-micro-pulse .r1,
+.jy-micro-orb .r1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jyMicroPulse var(--jy-micro-dur, 1.8s) ease-in-out infinite;
+}
+
+.jy-micro-sparkle .r1,
+.jy-micro-orb .r2 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: jyMicroSpin var(--jy-micro-dur, 6s) linear infinite;
+}
+
+.jy-micro-paused *,
+body.amoled .jy-micro-svg *,
+body.page-hidden .jy-micro-svg * {
+  animation-play-state: paused !important;
+}
+
+@keyframes jyMicroBar {
+  0% { transform: scaleY(0.32); opacity: 0.58; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes jyMicroPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.45; }
+  50% { transform: scale(1.06); opacity: 0.95; }
+}
+
+@keyframes jyMicroSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* 4K / 极越超宽大屏居中收敛：避免卡片在 >2200px 视口被拉成过长细条 */
+@media (min-width: 2200px) {
+  .cos-shell {
+    max-width: 2360px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+/* 中等窗口 / 笔记本半屏 / 小型横屏车机（<= 1280px） */
+@media (max-width: 1280px) {
+  :root {
+    --jy-shell-px: 16px;
+    --jy-col-gap: 14px;
+  }
+
+  .cos-cockpit-grid.cos-cockpit-webfirst {
+    grid-template-columns: minmax(290px, 35%) minmax(0, 1fr);
+  }
+
+  .cos-web-cards-grid {
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  }
+
+  .cast-apps-card {
+    width: min(94vw, 960px);
+  }
+
+  .cast-app-grid {
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  }
+}
+
+/* 窄窗口 / 竖屏平板 / 分屏浏览器（<= 960px） */
+@media (max-width: 960px) {
+  :root {
+    --jy-shell-px: 14px;
+    --jy-dock-h: 50px;
+  }
+
+  .cos-cockpit-grid.cos-cockpit-webfirst {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 14px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    flex: 1 1 auto !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(var(--jy-dock-h, 50px) + var(--jy-dock-bottom-gap, 28px) + 28px) !important;
+  }
+
+  .cos-left-pillar,
+  .cos-app-stage,
+  .cos-right-stage {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    flex: 0 0 auto !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
+
+  .cos-now-card.vinyl-card {
+    max-height: none !important;
+  }
+
+  .vd-running-strip {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+  }
+
+  .vd-task-chip {
+    max-width: 100%;
+  }
+
+  .cos-topbar {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .cos-chip,
+  .cos-fluid-cloud {
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .vd-presets-row {
+    grid-template-columns: 1fr;
+  }
+
+  .cast-drawer-search-row {
+    flex-wrap: wrap;
+  }
+
+  .cast-app-grid {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 8px;
+  }
+
+  .jy-reconn-candidates {
+    grid-template-columns: 1fr;
+  }
+
+  .cos-dock {
+    max-width: calc(100vw - 20px);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .cos-dock::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 极窄窗口 / 手机竖屏浏览器（<= 640px） */
+@media (max-width: 640px) {
+  :root {
+    --jy-shell-px: 10px;
+    --jy-shell-pt: 8px;
+    --jy-dock-h: 48px;
+  }
+
+  .cos-topbar .cos-chip span:not(.cos-chip-ico) {
+    display: none;
+  }
+
+  .cos-now-card.vinyl-card {
+    flex-direction: row;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .vinyl-deck {
+    width: 86px;
+    height: 82px;
+  }
+
+  .vinyl-progress-svg {
+    width: 82px;
+    height: 82px;
+  }
+
+  .vinyl-disc-wrap {
+    left: 8px;
+    top: 8px;
+    width: 66px;
+    height: 66px;
+  }
+
+  .vinyl-tonearm-svg {
+    display: none;
+  }
+
+  .dock-icon-btn .dock-label {
+    display: none;
+  }
+
+  .dock-icon-btn,
+  .cos-dock.has-carlink .dock-icon-btn {
+    padding: 0 12px;
+    min-width: 42px;
+  }
+
+  .dock-pulse {
+    display: none;
+  }
+
+  .cos-web-cards-grid,
+  .cos-app-matrix.compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .cos-carlink-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .cl-hero-cta {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .cast-apps-card {
+    width: 96vw;
+    max-height: 94vh;
+    padding: 12px 14px;
+    border-radius: 20px;
+  }
+
+  .cast-app-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .jy-reconn-capsule {
+    max-width: 94vw;
+    font-size: 12px;
+    gap: 6px;
+    padding: 4px 6px 4px 10px;
+  }
+
+  .jy-reconn-btn {
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 11.5px;
+  }
+}
+
+/* 极矮非全屏车机/桌面浏览器窗口（<= 580px 高，如带粗地址栏的 1024×540 / 800×480） */
+@media (max-height: 580px) {
+  :root {
+    --jy-topbar-h: 32px;
+    --jy-dock-h: 46px;
+    --jy-dock-bottom-gap: 10px;
+    --jy-shell-pt: 6px;
+    --jy-shell-pb: 8px;
+    --jy-stage-gap: 8px;
+  }
+
+  .cos-fluid-cloud,
+  .cos-chip {
+    height: 30px;
+    font-size: 12px;
+  }
+
+  .cos-flux-card .flux-time {
+    font-size: 32px;
+  }
+
+  .cos-now-card.vinyl-card {
+    min-height: 112px;
+    max-height: 142px;
+    padding: 8px 12px;
+  }
+
+  .vinyl-deck {
+    width: 92px;
+    height: 88px;
+  }
+
+  .vinyl-progress-svg {
+    width: 88px;
+    height: 88px;
+  }
+
+  .vinyl-disc-wrap {
+    left: 9px;
+    top: 9px;
+    width: 70px;
+    height: 70px;
+  }
+
+  .vinyl-tonearm-svg {
+    display: none;
+  }
+
+  .vinyl-transport-pill {
+    height: 40px;
+  }
+
+  .vinyl-play-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .cast-apps-card {
+    max-height: 94vh;
+    padding: 12px 16px;
+  }
+}

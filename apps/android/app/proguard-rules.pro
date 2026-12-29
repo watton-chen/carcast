@@ -9,7 +9,7 @@
     @androidx.annotation.Keep <fields>;
 }
 
-# 内置 UID 2000 无线调试与 app_process 守护引擎（AIDL + LibADB + Conscrypt + BouncyCastle）
+# 内置 UID 2000 无线调试与 app_process 守护引擎（AIDL + LibADB + Conscrypt + 精准 BouncyCastle）
 -keep class com.carcast.shizuku.** { *; }
 -keep class com.carcast.shell.** { *; }
 -keep class io.github.muntashirakon.adb.** { *; }
@@ -17,7 +17,25 @@
 -dontwarn io.github.muntashirakon.**
 -keep class org.conscrypt.** { *; }
 -dontwarn org.conscrypt.**
--keep class org.bouncycastle.** { *; }
+# 仅保留无线 ADB 与 Android Auto TLS 实际依赖的 BouncyCastle 证书/签名/JCE 提供者，让 R8 彻底剥离数 MB 冗余算法（PQC/PGP/旧对称加密等）
+-keep class org.bouncycastle.jce.provider.BouncyCastleProvider { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.rsa.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.ec.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.x509.** { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.RSA* { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.EC* { *; }
+-keep class org.bouncycastle.jcajce.provider.asymmetric.X509* { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.SHA* { *; }
+-keep class org.bouncycastle.jcajce.provider.digest.MD5* { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.AES* { *; }
+-keep class org.bouncycastle.jcajce.provider.symmetric.PBE* { *; }
+-keep class org.bouncycastle.jcajce.provider.keystore.** { *; }
+-keep class org.bouncycastle.jcajce.provider.drbg.** { *; }
+-keep class org.bouncycastle.asn1.x500.** { *; }
+-keep class org.bouncycastle.asn1.x509.** { *; }
+-keep class org.bouncycastle.asn1.pkcs.** { *; }
+-keep class org.bouncycastle.cert.** { *; }
+-keep class org.bouncycastle.operator.** { *; }
 -dontwarn org.bouncycastle.**
 -dontwarn javax.naming.**
 
@@ -54,15 +72,20 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Ktor CIO & Coroutines
--keep class io.ktor.** { *; }
+# Ktor CIO & Coroutines（仅保留反射加载与引擎核心，允许 R8 裁剪未使用插件）
+-keep class io.ktor.server.cio.** { *; }
+-keep class io.ktor.server.engine.** { *; }
+-keep class io.ktor.server.websocket.** { *; }
+-keep class io.ktor.network.** { *; }
 -dontwarn io.ktor.**
 -dontwarn org.slf4j.**
 -dontwarn java.lang.instrument.**
 -dontwarn sun.misc.**
 
-# Lottie Compose & transitive Okio 1.x（避免 Release R8 因 animal_sniffer / javax.annotation 缺失类报错）
--keep class com.airbnb.lottie.** { *; }
+# Lottie Compose（仅保留公开与反射渲染类）
+-keep class com.airbnb.lottie.LottieComposition { *; }
+-keep class com.airbnb.lottie.LottieDrawable { *; }
+-keep class com.airbnb.lottie.compose.** { *; }
 -dontwarn com.airbnb.lottie.**
 -dontwarn okio.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**

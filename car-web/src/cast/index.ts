@@ -160,6 +160,13 @@ export class CastView {
     this.applyDockedPosition(false);
     this.scheduleViewportReport();
   };
+  private readonly handleBlurBound = () => {
+    if (this.multiTouch.activeCount > 0) {
+      this.multiTouch.reset();
+      this.pointerDown = false;
+      this.cachedVideoRect = null;
+    }
+  };
   private readonly handleVisibilityBound = () => {
     if (document.visibilityState !== 'visible') return;
     this.scheduleViewportReport();
@@ -677,6 +684,7 @@ export class CastView {
       void enterBrowserFullscreen(document.documentElement);
     }
     window.addEventListener('resize', this.handleResizeBound);
+    window.addEventListener('blur', this.handleBlurBound);
     window.addEventListener('pagehide', this.handlePageHideBound);
     this.videoEl.addEventListener('resize', () => {
       this.cachedVideoRect = null;
@@ -774,7 +782,7 @@ export class CastView {
       }
     };
     if (immediate) emit();
-    else this.viewportTimer = window.setTimeout(emit, 250);
+    else this.viewportTimer = window.setTimeout(emit, 320);
   }
 
   private async pollStreamHealth(): Promise<void> {
@@ -1869,6 +1877,7 @@ export class CastView {
       this.dragRafId = null;
     }
     window.removeEventListener('resize', this.handleResizeBound);
+    window.removeEventListener('blur', this.handleBlurBound);
     window.removeEventListener('pagehide', this.handlePageHideBound);
     document.removeEventListener('visibilitychange', this.handleVisibilityBound);
     this.resizeObserver?.disconnect();
