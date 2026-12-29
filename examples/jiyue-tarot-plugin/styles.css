@@ -990,17 +990,24 @@ body.theme-light .fan-ring-glow {
   height: 350px;
 }
 
+/* 两段式 3D 透视翻牌（零 preserve-3d / 零 backface-visibility，彻底杜绝车机 Android WebView GPU 纹理剔除） */
 .flip-card {
   position: relative;
   width: 100%;
   height: 100%;
-  transform-style: preserve-3d;
-  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: perspective(1200px) rotateY(0deg) scale(1);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
 
-.flip-card.flipped {
-  transform: rotateY(180deg);
+.flip-card.flip-out {
+  transform: perspective(1200px) rotateY(88deg) scale(0.95);
+  transition: transform 0.22s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.flip-card.flip-in-start {
+  transform: perspective(1200px) rotateY(-88deg) scale(0.95);
+  transition: none !important;
 }
 
 .flip-slot-active .flip-face-front {
@@ -1012,26 +1019,38 @@ body.theme-light .fan-ring-glow {
   inset: 0;
   border-radius: 18px;
   overflow: hidden;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
   border: 1.5px solid rgba(242, 201, 125, 0.48);
   background: #090a14;
   box-shadow: var(--shadow-card);
 }
 
-.flip-face-back img,
-.flip-face-front img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.flip-face-back {
   display: block;
 }
 
 .flip-face-front {
-  transform: rotateY(180deg);
+  display: none;
 }
 
-.flip-face-front.reversed img {
+.flip-card.flipped .flip-face-back {
+  display: none;
+}
+
+.flip-card.flipped .flip-face-front {
+  display: block;
+}
+
+.flip-face .card-art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  z-index: 0;
+}
+
+.flip-face-front.reversed .card-art-img {
   transform: rotate(180deg);
 }
 
@@ -1039,6 +1058,7 @@ body.theme-light .fan-ring-glow {
   position: absolute;
   inset: auto 0 0 0;
   height: 34%;
+  z-index: 1;
   background: linear-gradient(180deg, rgba(8, 9, 18, 0) 0%, rgba(8, 9, 18, 0.86) 65%, rgba(8, 9, 18, 0.96) 100%);
   pointer-events: none;
 }
@@ -1046,6 +1066,7 @@ body.theme-light .fan-ring-glow {
 .card-face-label {
   position: absolute;
   inset: auto 0 0 0;
+  z-index: 3;
   padding: 10px 10px 12px;
   text-align: center;
   display: flex;
@@ -1080,6 +1101,7 @@ body.theme-light .fan-ring-glow {
   position: absolute;
   top: 10px;
   right: 10px;
+  z-index: 3;
   padding: 3px 9px;
   border-radius: 999px;
   font-size: 11px;
@@ -1097,6 +1119,7 @@ body.theme-light .fan-ring-glow {
 .holo-sheen {
   position: absolute;
   inset: 0;
+  z-index: 2;
   background: linear-gradient(125deg, transparent 22%, rgba(255, 255, 255, 0.16) 46%, rgba(149, 109, 255, 0.14) 54%, transparent 74%);
   opacity: 0.52;
   pointer-events: none;

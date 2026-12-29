@@ -7,6 +7,28 @@
   const STORAGE_HISTORY_KEY = 'jy_tarot_3_history_v1';
   const STORAGE_THEME_KEY = 'jy_tarot_3_theme_v1';
   const MAX_HISTORY = 14;
+  const CARD_BACK_REL = './assets/card_back.jpg';
+
+  // Preserve host query params (e.g. ?pin=xxxx) for all plugin static image assets
+  function assetUrl(relPath) {
+    try {
+      const u = new URL(relPath, window.location.href);
+      const curParams = new URLSearchParams(window.location.search);
+      const pin = curParams.get('pin');
+      if (pin && !u.searchParams.has('pin')) {
+        u.searchParams.set('pin', pin);
+      }
+      return u.toString();
+    } catch {
+      return relPath;
+    }
+  }
+
+  function preloadImage(relPath) {
+    const im = new Image();
+    im.decoding = 'async';
+    im.src = assetUrl(relPath);
+  }
 
   // DOM refs
   const realmCanvas = document.getElementById('realmCanvas');
@@ -601,11 +623,12 @@
 
   function buildFanDeckDom() {
     fanDeck.innerHTML = '';
+    const backSrc = assetUrl(CARD_BACK_REL);
     fanCardNodes = state.shuffledDeck.map((_, idx) => {
       const el = document.createElement('div');
       el.className = 'fan-card';
       el.dataset.idx = String(idx);
-      el.innerHTML = '<img src="./assets/card_back.webp" alt="塔罗牌背" draggable="false" />';
+      el.innerHTML = `<img src="${backSrc}" alt="塔罗牌背" draggable="false" />`;
       fanDeck.appendChild(el);
       return el;
     });
@@ -826,6 +849,7 @@
   // =========================================================================
   function enterReadingStage(alreadyRevealed = false) {
     setStage('reading');
+    state.drawn.forEach((d) => preloadImage(d.card.img));
     const topic = DATA.TOPICS.find((t) => t.id === state.topicId) || DATA.TOPICS[0];
     const spread = getActiveSpread();
     readingQuestionBar.textContent = state.question
@@ -866,13 +890,15 @@
       cardEl.dataset.slot = String(idx);
 
       const orientLabel = entry.reversed ? '逆位' : '正位';
+      const backSrc = assetUrl(CARD_BACK_REL);
+      const faceSrc = assetUrl(entry.card.img);
       cardEl.innerHTML = `
         <div class="flip-face flip-face-back">
-          <img src="./assets/card_back.webp" alt="塔罗牌背" />
+          <img class="card-art-img" src="${backSrc}" alt="塔罗牌背" decoding="sync" />
           <div class="holo-sheen" aria-hidden="true"></div>
         </div>
         <div class="flip-face flip-face-front${entry.reversed ? ' reversed' : ''}">
-          <img src="${entry.card.img}" alt="${entry.card.name}" />
+          <img class="card-art-img" src="${faceSrc}" alt="${entry.card.name}" decoding="sync" />
           <div class="card-face-vignette" aria-hidden="true"></div>
           <span class="orientation-chip${entry.reversed ? ' rev' : ''}">${orientLabel}</span>
           <div class="card-face-label">
@@ -926,7 +952,18 @@
     state.auraHex = entry.card.auraColor;
 
     const cardEl = drawnCardsRow.querySelector(`.flip-card[data-slot="${idx}"]`);
-    if (cardEl) cardEl.classList.add('flipped');
+    if (cardEl) {
+      cardEl.classList.add('flip-out');
+      setTimeout(() => {
+        cardEl.classList.remove('flip-out');
+        cardEl.classList.add('flipped', 'flip-in-start');
+        // Force style flush so transition from -88deg -> 0deg animates smoothly
+        void cardEl.offsetWidth;
+        requestAnimationFrame(() => {
+          cardEl.classList.remove('flip-in-start');
+        });
+      }, 210);
+    }
 
     spawnStarBurst(cx || W * 0.35, cy || H * 0.5, 34);
     audio.playFlipChord(entry.reversed);
@@ -1177,7 +1214,7 @@
   // =========================================================================
   function openInspectModal(entry) {
     const r = entry.reversed ? entry.card.reversed : entry.card.upright;
-    inspectCardImg.src = entry.card.img;
+    inspectCardImg.src = assetUrl(entry.card.img);
     inspectCardImg.alt = entry.card.name;
     inspectCardEl.classList.toggle('reversed', entry.reversed);
     inspectRoman.textContent = entry.card.roman;
@@ -1444,6 +1481,10 @@
   });
 
   // Boot
+  document.querySelectorAll('.card-back-img').forEach((img) => {
+    img.src = assetUrl(CARD_BACK_REL);
+  });
+  preloadImage(CARD_BACK_REL);
   try {
     const savedTheme = localStorage.getItem(STORAGE_THEME_KEY);
     if (savedTheme === 'light' || savedTheme === 'dark') applyTheme(savedTheme);
