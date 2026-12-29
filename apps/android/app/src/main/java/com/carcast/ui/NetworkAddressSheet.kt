@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,9 +31,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.carcast.model.AppPreferences
 import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
@@ -51,6 +57,7 @@ fun NetworkAddressDialog(
     val haptics = rememberJyHaptics()
     var selectedMode by remember { mutableStateOf(prefs.preferredAddressMode) }
     var selectedPort by remember { mutableIntStateOf(prefs.port) }
+    var showBillboard by remember { mutableStateOf(false) }
 
     val hasHotspot = endpoints.any { it.kind == NetworkUtils.EndpointKind.HOTSPOT }
     val hasWifi = endpoints.any { it.kind == NetworkUtils.EndpointKind.WIFI }
@@ -134,7 +141,23 @@ fun NetworkAddressDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("车机浏览器输入（轻触复制）", fontSize = 11.5.sp, color = palette.textSecondary)
-                Text("复制", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = JiyueColors.PurpleLight)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "大字看板",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.cardSubtle)
+                            .clickable {
+                                haptics.tick()
+                                showBillboard = true
+                            }
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                    Text("复制", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = JiyueColors.PurpleLight)
+                }
             }
             Text(
                 text = previewPair.first,
@@ -170,12 +193,38 @@ fun NetworkAddressDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            fontSize = 14.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = palette.textPrimary,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                fontSize = 14.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = palette.textPrimary,
+                            )
+                            val liveReady = (id == "hotspot" && hasHotspot) ||
+                                (id == "wifi" && hasWifi) ||
+                                (id == "mdns" && mdnsDiag.active && (hasHotspot || hasWifi))
+                            if (liveReady) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.emeraldSoft)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(JiyueColors.Emerald)
+                                    )
+                                    Text("可用", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = JiyueColors.Emerald)
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = sub,
@@ -259,6 +308,66 @@ fun NetworkAddressDialog(
                             color = JiyueColors.PurpleLight,
                         )
                     }
+                }
+            }
+        }
+    }
+
+    // 全屏高对比超大字网址看板（方便副驾举在车机旁照着输入，轻触任意位置退出）
+    if (showBillboard) {
+        Dialog(
+            onDismissRequest = { showBillboard = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (palette.isDark) Color(0xFF07080D) else Color(0xFFF6F7FB))
+                    .clickable { showBillboard = false }
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "车机浏览器访问地址",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        text = previewPair.first,
+                        fontSize = 30.sp,
+                        lineHeight = 38.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+                    if (prefs.pinEnabled && prefs.accessPin.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.accentSoft)
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "安全码：${prefs.accessPin.chunked(3).joinToString(" ")}",
+                                fontSize = 22.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "轻触任意位置返回",
+                        fontSize = 12.5.sp,
+                        color = palette.textSecondary.copy(alpha = 0.72f)
+                    )
                 }
             }
         }

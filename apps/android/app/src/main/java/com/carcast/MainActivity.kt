@@ -26,9 +26,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -138,7 +144,11 @@ import com.carcast.ui.JiduSansFontFamily
 import com.carcast.ui.AppUpdateSheet
 import com.carcast.ui.BlackoutShieldActivity
 import com.carcast.ui.CarLinkSettingsDialog
+import com.carcast.ui.LocalLuminousToaster
+import com.carcast.ui.LuminousToastOverlay
+import com.carcast.ui.LuminousToastTone
 import com.carcast.ui.SeamlessConnectSheet
+import com.carcast.ui.rememberLuminousToastController
 import com.carcast.update.AppUpdateManager
 import com.carcast.update.AppUpdatePolicy
 import com.carcast.update.InstallLaunchResult
@@ -215,6 +225,7 @@ private fun CarCastAppRoot() {
         else -> true // "dark" | "amoled"
     }
     val palette = rememberAnimatedLuminousPalette(isDark = isDark, isAmoled = isAmoled)
+    val toaster = rememberLuminousToastController()
 
     SideEffect {
         val window = (ctx as? Activity)?.window ?: return@SideEffect
@@ -227,7 +238,10 @@ private fun CarCastAppRoot() {
         controller.isAppearanceLightNavigationBars = !isDark
     }
 
-    CompositionLocalProvider(LocalLuminousPalette provides palette) {
+    CompositionLocalProvider(
+        LocalLuminousPalette provides palette,
+        LocalLuminousToaster provides toaster
+    ) {
         MaterialTheme(colorScheme = buildLuminousMaterialScheme(palette)) {
             Box(modifier = Modifier.fillMaxSize()) {
                 // 与车机 Web 座舱 1:1 对应的光场弥散背景画布
@@ -237,6 +251,10 @@ private fun CarCastAppRoot() {
                     isDark = isDark,
                     store = store,
                     onPrefsChanged = { prefs = it }
+                )
+                LuminousToastOverlay(
+                    controller = toaster,
+                    modifier = Modifier.align(Alignment.TopCenter)
                 )
             }
         }
@@ -252,6 +270,10 @@ private fun CarCastMainScreen(
 ) {
     val ctx = LocalContext.current
     val haptics = rememberJyHaptics()
+    val toaster = LocalLuminousToaster.current
+    fun showTip(text: String, tone: LuminousToastTone = LuminousToastTone.INFO) {
+        toaster.show(text, tone)
+    }
     var ips by remember { mutableStateOf(NetworkUtils.localIPv4Addresses()) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     val pagerScope = rememberCoroutineScope()
@@ -605,7 +627,7 @@ private fun CarCastMainScreen(
                 portalConfig = prefs.portalConfig.copy(theme = nextPortalTheme)
             )
         )
-        Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+        showTip(tip, LuminousToastTone.INFO)
     }
 
     val projectionLauncher = rememberLauncherForActivityResult(
@@ -830,7 +852,7 @@ private fun CarCastMainScreen(
                     action = CarCastServerService.ACTION_RELOAD_CONFIG
                 })
             }
-            Toast.makeText(ctx, "已恢复手机屏幕显示", Toast.LENGTH_SHORT).show()
+            showTip("已恢复手机屏幕显示", LuminousToastTone.SUCCESS)
             return
         }
         val canUseHardware = effectiveShizukuReady &&
@@ -841,7 +863,7 @@ private fun CarCastMainScreen(
                     action = CarCastServerService.ACTION_RELOAD_CONFIG
                 })
             }
-            Toast.makeText(ctx, "已物理熄屏（投屏与反控继续运行，按电源键可唤醒）", Toast.LENGTH_SHORT).show()
+            showTip("已物理熄屏，按电源键可唤醒", LuminousToastTone.SUCCESS)
             return
         }
         // 全机型通用 OLED 纯黑防烧屏护盾（兼容 OPPO ColorOS 等 ROM，避免物理锁屏黑车机）
@@ -852,16 +874,16 @@ private fun CarCastMainScreen(
                     action = CarCastServerService.ACTION_RELOAD_CONFIG
                 })
             }
-            Toast.makeText(ctx, "已开启防烧屏纯黑护盾（双击手机屏幕退出）", Toast.LENGTH_SHORT).show()
+            showTip("已开启防烧屏纯黑护盾，双击屏幕退出", LuminousToastTone.SUCCESS)
         } else {
-            Toast.makeText(ctx, "开启黑屏护盾失败", Toast.LENGTH_SHORT).show()
+            showTip("开启黑屏护盾失败", LuminousToastTone.WARN)
         }
     }
 
     fun handoffForegroundToVirtual() {
         if (!effectiveShizukuReady) {
             showWirelessEngineDialog = true
-            Toast.makeText(ctx, "请先开启独立副屏引擎", Toast.LENGTH_SHORT).show()
+            showTip("请先开启独立副屏引擎", LuminousToastTone.WARN)
             return
         }
         ContextCompat.startForegroundService(
@@ -870,13 +892,13 @@ private fun CarCastMainScreen(
                 action = CarCastServerService.ACTION_HANDOFF_TO_VIRTUAL
             }
         )
-        Toast.makeText(ctx, "正在无损流转到车机副屏...", Toast.LENGTH_SHORT).show()
+        showTip("正在无损流转到车机副屏...", LuminousToastTone.SUCCESS)
     }
 
     fun copyToClipboard(text: String, tip: String) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("JYCast", text))
-        Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+        showTip(tip, LuminousToastTone.SUCCESS)
     }
 
     fun toggleServer() {
@@ -884,7 +906,7 @@ private fun CarCastMainScreen(
             ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
                 action = CarCastServerService.ACTION_STOP_SERVER
             })
-            Toast.makeText(ctx, "已停止车机互联服务", Toast.LENGTH_SHORT).show()
+            showTip("已停止车机互联服务", LuminousToastTone.INFO)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -959,7 +981,7 @@ private fun CarCastMainScreen(
         } else {
             "已切换为手机 / 蓝牙出声"
         }
-        Toast.makeText(ctx, tip, Toast.LENGTH_SHORT).show()
+        showTip(tip, LuminousToastTone.SUCCESS)
     }
 
     fun toggleSyntheticDiagAction() {
@@ -1096,7 +1118,7 @@ private fun CarCastMainScreen(
                         onRefresh = {
                             ips = NetworkUtils.localIPv4Addresses()
                             ShizukuManager.refreshStatus()
-                            Toast.makeText(ctx, "已刷新局域网与内置引擎状态", Toast.LENGTH_SHORT).show()
+                            showTip("已刷新局域网与副屏引擎状态", LuminousToastTone.SUCCESS)
                         },
                         onToggleServer = { toggleServer() },
                         onToggleVirtualCast = { toggleVirtualCast() },
@@ -1138,7 +1160,7 @@ private fun CarCastMainScreen(
                                     putExtra(CarCastServerService.EXTRA_AUTO_VIEWPORT, virtualPreset == 0)
                                 })
                             }
-                            Toast.makeText(ctx, "画质已切换为：$label", Toast.LENGTH_SHORT).show()
+                            showTip("画质已切换为：$label", LuminousToastTone.INFO)
                         },
                         onToggleAudioAndControl = { toggleAudioRouteAction() },
                         seamlessSummary = seamlessSummary,
@@ -1878,7 +1900,11 @@ private fun LuminousHomeDashboard(
     }
 
     val virtualProBar: @Composable () -> Unit = {
-        if (casting && virtualMode) {
+        AnimatedVisibility(
+            visible = casting && virtualMode,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2538,7 +2564,7 @@ private fun SecurityAndAboutTab(
 
     // 1. 常用设置（一级直达，零技术词）
     val securityCard: @Composable () -> Unit = {
-        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LuminousSwitchRow(
                     title = "访问安全码",
@@ -2551,7 +2577,11 @@ private fun SecurityAndAboutTab(
                     tip = "开启后车机连接前需输入 6 位安全码，防止公共 Wi-Fi 下被误连。"
                 )
 
-                if (prefs.pinEnabled) {
+                AnimatedVisibility(
+                    visible = prefs.pinEnabled,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

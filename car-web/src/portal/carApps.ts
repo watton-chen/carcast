@@ -101,6 +101,8 @@ export const OPTIONAL_PLUGIN_TEMPLATES: readonly PluginTemplate[] = [
 const PINNED_APPS_KEY = 'jycast_pinned_apps_v1';
 const LAUNCH_MODE_KEY = 'jycast_launch_mode_v1';
 const NAV_SHORTCUTS_KEY = 'jycast_nav_shortcuts_v1';
+const NAV_RECENT_DESTS_KEY = 'jycast_nav_recent_dests_v1';
+const MAX_RECENT_NAV_DESTS = 3;
 
 export function loadPinnedApps(): Set<string> {
   try {
@@ -152,6 +154,32 @@ export function saveNavShortcuts(next: NavShortcuts): void {
   try {
     localStorage.setItem(NAV_SHORTCUTS_KEY, JSON.stringify(next));
   } catch { /* ignore */ }
+}
+
+export function loadRecentNavDests(): string[] {
+  try {
+    const raw = localStorage.getItem(NAV_RECENT_DESTS_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .slice(0, MAX_RECENT_NAV_DESTS);
+      }
+    }
+  } catch { /* ignore */ }
+  return [];
+}
+
+export function pushRecentNavDest(dest: string): string[] {
+  const clean = dest.trim();
+  const prev = loadRecentNavDests();
+  if (!clean) return prev;
+  const next = [clean, ...prev.filter((d) => d !== clean)].slice(0, MAX_RECENT_NAV_DESTS);
+  try {
+    localStorage.setItem(NAV_RECENT_DESTS_KEY, JSON.stringify(next));
+  } catch { /* ignore */ }
+  return next;
 }
 
 /**

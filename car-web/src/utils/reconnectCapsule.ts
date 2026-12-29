@@ -1,5 +1,6 @@
 import { jyIcon } from './icons';
 import { buildRecoveryCandidates, normalizeOrigin, probeOrigin } from './smartConnect';
+import { setModalOpenState } from './toast';
 
 export interface ReconnectCapsuleOptions {
   onReconnectNow: () => void;
@@ -57,17 +58,25 @@ export class ReconnectCapsule {
 
   openSheet(): void {
     this.ensureMounted();
-    if (!this.sheetEl) return;
+    if (!this.sheetEl || this.sheetOpen) return;
     this.sheetOpen = true;
+    setModalOpenState(true);
     this.renderCandidates();
     this.sheetEl.classList.add('open');
   }
 
   closeSheet(): void {
+    if (this.sheetOpen) {
+      setModalOpenState(false);
+    }
     this.sheetOpen = false;
     if (this.sheetEl) {
       this.sheetEl.classList.remove('open');
     }
+  }
+
+  isSheetOpen(): boolean {
+    return this.sheetOpen;
   }
 
   private ensureMounted(): void {

@@ -3,6 +3,7 @@ import { appendPinQuery, authFetch } from '../utils/auth';
 import { snapFabToNearestEdge, type DockEdge } from '../utils/floatingSnap';
 import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
+import { showGlobalToast } from '../utils/toast';
 
 export interface CarLinkViewOptions {
   container: HTMLElement;
@@ -196,8 +197,14 @@ export class CarLinkView {
     });
     shell.querySelector('#clBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     shell.querySelector('#carlinkBackFromOverlayBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
-    shell.querySelector('#carlinkRetryBtn')?.addEventListener('click', () => void this.smartReconnect());
-    shell.querySelector('#clReconnectBtn')?.addEventListener('click', () => void this.smartReconnect());
+    shell.querySelector('#carlinkRetryBtn')?.addEventListener('click', () => {
+      showGlobalToast('正在重新连接原厂手车互联…', 'info', 1800);
+      void this.smartReconnect();
+    });
+    shell.querySelector('#clReconnectBtn')?.addEventListener('click', () => {
+      showGlobalToast('正在刷新手车互联画面…', 'info', 1800);
+      void this.smartReconnect();
+    });
     shell.querySelector('#carlinkCompatBtn')?.addEventListener('click', () => this.enterCompatMode());
     shell.querySelector('#clDisconnectBtn')?.addEventListener('click', () => void this.disconnectAndExit());
 
@@ -653,9 +660,11 @@ export class CarLinkView {
     const next = !this.browserAudio;
     if (next) {
       this.unlockBrowserAudio();
+      showGlobalToast('已切换为车机出声', 'success', 1800);
       return;
     }
     this.browserAudio = false;
+    showGlobalToast('已切换为手机 / 蓝牙出声', 'info', 1800);
     this.audioPlaying = false;
     this.audioUnlocked = false;
     this.audioBlocked = false;
@@ -702,6 +711,7 @@ export class CarLinkView {
     if (this.fitBtnEl) {
       this.fitBtnEl.innerHTML = `${jyIcon('tune', 20)}<span>${this.fitMode === 'contain' ? '适应' : '铺满'}</span>`;
     }
+    showGlobalToast(this.fitMode === 'contain' ? '画面比例：完整适应' : '画面比例：铺满全屏', 'info', 1600);
     this.pokeBar();
   }
 

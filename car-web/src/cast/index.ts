@@ -26,6 +26,7 @@ import { Fmp4StreamPlayer, isFmp4Packet } from '../utils/fmp4Player';
 import { jyIcon } from '../utils/icons';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
 import { safeLocalStorage } from '../utils/storage';
+import { setModalOpenState, showGlobalToast } from '../utils/toast';
 import type { CarCastWsClient } from '../utils/wsClient';
 import { MultiTouchTracker } from './multiTouch';
 import { VirtualDesktopDeck } from './virtualDesktopPanel';
@@ -80,6 +81,7 @@ export class CastView {
   private virtualDeck!: VirtualDesktopDeck;
   private readonly multiTouch = new MultiTouchTracker(5);
   private currentFocusPkg = '';
+  private modalCountActive = false;
   private hudEl!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
   private controlBtn!: HTMLButtonElement;
@@ -200,6 +202,14 @@ export class CastView {
     this.bindEvents();
     this.syncHostCapabilities(this.opts.getInfo());
     this.applyDockedPosition(false);
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('openDrawer') === '1') {
+        window.setTimeout(() => {
+          void this.openAppsDrawer();
+        }, 120);
+      }
+    } catch { /* ignore */ }
   }
 
   private currentBarLong(): number {
@@ -1598,22 +1608,25 @@ export class CastView {
   }
 
   private showToast(message: string): void {
-    this.toastEl.textContent = message;
-    this.toastEl.style.display = 'block';
-    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => {
-      this.toastEl.style.display = 'none';
-    }, 2200);
+    const isWarn = /失败|未检测|无法|异常|受限|请输入/.test(message);
+    const isOk = /已切换|已开启|已记住|已无损|已恢复|已互换|已发送|已写入|已关闭/.test(message);
+    showGlobalToast(message, isWarn ? 'warn' : isOk ? 'success' : 'info');
   }
 
   private closeModals(): void {
     this.appsModalEl.style.display = 'none';
     this.textModalEl.style.display = 'none';
+    if (this.modalCountActive) {
+      this.modalCountActive = false;
+      setModalOpenState(false);
+    }
   }
 
   private async openAppsDrawer(): Promise<void> {
     this.closeModals();
     this.appsModalEl.style.display = 'flex';
+    this.modalCountActive = true;
+    setModalOpenState(true);
     this.appsSearchEl.value = '';
     if (this.cachedApps.length === 0) {
       this.appsGridEl.innerHTML = `<div class="cast-apps-empty">正在加载手机应用列表...</div>`;
@@ -1767,6 +1780,8 @@ export class CastView {
   private openTextModal(): void {
     this.closeModals();
     this.textModalEl.style.display = 'flex';
+    this.modalCountActive = true;
+    setModalOpenState(true);
     this.textInputEl.value = '';
     window.setTimeout(() => this.textInputEl.focus(), 60);
   }
@@ -1868,6 +1883,7 @@ export class CastView {
   }
 
   destroy(): void {
+    this.closeModals();
     this.placeholderLottie?.destroy();
     this.placeholderLottie = null;
     this.opts.ws.sendJson({ type: 'rtc_leave' });

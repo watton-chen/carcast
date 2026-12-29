@@ -3,6 +3,7 @@ import { appendPinQuery, authFetch } from '../utils/auth';
 import { bindDockDragSnap } from '../utils/dockPosition';
 import { isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { jyIcon } from '../utils/icons';
+import { showGlobalToast } from '../utils/toast';
 
 export interface MediaViewOptions {
   container: HTMLElement;
@@ -34,8 +35,31 @@ export class MediaView {
   private playToggleBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private loopBtn!: HTMLButtonElement;
+  private sidebarToggleBtn!: HTMLButtonElement;
+  private mediaBodyEl!: HTMLElement;
+  private gestureFlashEl!: HTMLElement;
+  private sidebarCollapsed = false;
+  private gestureFlashTimer: number | null = null;
+  private lastTapTs = 0;
+  private lastTapZone: 'left' | 'center' | 'right' | null = null;
+  private singleTapTimer: number | null = null;
   private unsubFs: (() => void) | null = null;
   private unsubDockDrag: (() => void) | null = null;
+  private readonly handleKeyDownBound = (ev: KeyboardEvent) => {
+    const tag = (ev.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (!this.currentItem) return;
+    if (ev.code === 'Space') {
+      ev.preventDefault();
+      this.togglePlayPauseWithFlash();
+    } else if (ev.code === 'ArrowLeft') {
+      ev.preventDefault();
+      this.seekRelative(-10, 'left');
+    } else if (ev.code === 'ArrowRight') {
+      ev.preventDefault();
+      this.seekRelative(10, 'right');
+    }
+  };
 
   constructor(opts: MediaViewOptions) {
     this.opts = opts;
@@ -80,6 +104,7 @@ export class MediaView {
               </div>
             </div>
             <div class="cos-top-right">
+              <button class="stage-sub-pill" id="mediaToggleSidebarBtn" type="button" title="收起或展开片单">收起片单</button>
               <div class="media-filter-pills" id="mediaFilterPills">
                 <button class="stage-sub-pill ${this.filter === 'all' ? 'active' : ''}" data-mfilter="all">全部</button>
                 <button class="stage-sub-pill ${this.filter === 'video' ? 'active' : ''}" data-mfilter="video">${jyIcon('film', 15)}<span>电影</span></button>
@@ -87,7 +112,7 @@ export class MediaView {
               </div>
             </div>
           </div>
-          <div class="media-body">
+          <div class="media-body" id="mediaBody">
             <div class="media-sidebar">
               <div class="media-roots" id="mediaRoots"></div>
               <div class="media-list" id="mediaList"></div>
@@ -95,6 +120,8 @@ export class MediaView {
             <div class="media-player-pane">
               <div class="media-stage-box">
                 <video id="mediaPlayer" controls playsinline></video>
+                <div class="media-gesture-layer" id="mediaGestureLayer" aria-hidden="true"></div>
+                <div class="media-gesture-flash" id="mediaGestureFlash" aria-hidden="true"></div>
                 <div class="media-audio-stage" id="mediaAudioStage" style="display:none;">
                   <div class="media-disc" id="mediaDisc">
                     <div class="media-disc-core">${jyIcon('music', 34)}</div>
@@ -130,6 +157,44 @@ export class MediaView {
     this.playToggleBtn = document.getElementById('mediaPlayToggleBtn') as HTMLButtonElement;
     this.speedBtn = document.getElementById('mediaSpeedBtn') as HTMLButtonElement;
     this.loopBtn = document.getElementById('mediaLoopBtn') as HTMLButtonElement;
+    this.sidebarToggleBtn = document.getElementById('mediaToggleSidebarBtn') as HTMLButtonElement;
+    this.mediaBodyEl = document.getElementById('mediaBody') as HTMLElement;
+    this.gestureFlashEl = document.getElementById('mediaGestureFlash') as HTMLElement;
+
+    this.sidebarToggleBtn.addEventListener('click', () => {
+      this.sidebarCollapsed = !this.sidebarCollapsed;
+      this.mediaBodyEl.classList.toggle('sidebar-collapsed', this.sidebarCollapsed);
+      this.sidebarToggleBtn.textContent = this.sidebarCollapsed ? '展开片单' : '收起片单';
+      this.sidebarToggleBtn.classList.toggle('active', this.sidebarCollapsed);
+    });
+
+    const gestureLayer = document.getElementById('mediaGestureLayer');
+    gestureLayer?.addEventListener('click', (ev) => {
+      if (!this.currentItem || this.currentItem.kind !== 'video') return;
+      const rect = gestureLayer.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const relX = (ev.clientX - rect.left) / rect.width;
+      const zone: 'left' | 'center' | 'right' = relX < 0.34 ? 'left' : relX > 0.66 ? 'right' : 'center';
+      const now = performance.now();
+      if (zone !== 'center' && this.lastTapZone === zone && now - this.lastTapTs < 340) {
+        if (this.singleTapTimer !== null) {
+          window.clearTimeout(this.singleTapTimer);
+          this.singleTapTimer = null;
+        }
+        this.lastTapTs = 0;
+        this.lastTapZone = null;
+        this.seekRelative(zone === 'left' ? -10 : 10, zone);
+        return;
+      }
+      this.lastTapTs = now;
+      this.lastTapZone = zone;
+      if (this.singleTapTimer !== null) window.clearTimeout(this.singleTapTimer);
+      this.singleTapTimer = window.setTimeout(() => {
+        this.singleTapTimer = null;
+        this.togglePlayPauseWithFlash();
+      }, zone === 'center' ? 40 : 260);
+    });
+    window.addEventListener('keydown', this.handleKeyDownBound);
 
     document.getElementById('mediaBrandHomeBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
     document.getElementById('mediaBackBtn')?.addEventListener('click', () => this.opts.navigate('/portal'));
@@ -155,24 +220,21 @@ export class MediaView {
     document.getElementById('mediaPrevBtn')?.addEventListener('click', () => this.playRelative(-1));
     document.getElementById('mediaNextBtn')?.addEventListener('click', () => this.playRelative(1));
     document.getElementById('mediaSeekBackBtn')?.addEventListener('click', () => {
-      this.videoEl.currentTime = Math.max(0, (this.videoEl.currentTime || 0) - 15);
+      this.seekRelative(-15, 'left');
     });
     document.getElementById('mediaSeekFwdBtn')?.addEventListener('click', () => {
-      const dur = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : Infinity;
-      this.videoEl.currentTime = Math.min(dur, (this.videoEl.currentTime || 0) + 15);
+      this.seekRelative(15, 'right');
     });
     this.playToggleBtn.addEventListener('click', () => {
-      if (this.videoEl.paused) {
-        this.videoEl.play().catch(() => {});
-      } else {
-        this.videoEl.pause();
-      }
+      this.togglePlayPauseWithFlash();
     });
     this.speedBtn.addEventListener('click', () => {
       this.speedIdx = (this.speedIdx + 1) % SPEED_LEVELS.length;
       const rate = SPEED_LEVELS[this.speedIdx];
       this.videoEl.playbackRate = rate;
-      this.speedBtn.textContent = `${rate.toFixed(rate % 1 === 0 ? 1 : 2)}x`;
+      const label = `${rate.toFixed(rate % 1 === 0 ? 1 : 2)}x`;
+      this.speedBtn.textContent = label;
+      showGlobalToast(`播放倍速：${label}`, 'info', 1600);
     });
     this.loopBtn.addEventListener('click', () => {
       this.singleLoop = !this.singleLoop;
@@ -180,6 +242,7 @@ export class MediaView {
       this.loopBtn.innerHTML = this.singleLoop
         ? `${jyIcon('repeatOne', 16)}<span>单曲</span>`
         : `${jyIcon('repeatAll', 16)}<span>连播</span>`;
+      showGlobalToast(this.singleLoop ? '已切换为单曲循环' : '已切换为列表连播', 'info', 1600);
     });
 
     document.querySelectorAll<HTMLButtonElement>('[data-mfilter]').forEach((btn) => {
@@ -324,6 +387,7 @@ export class MediaView {
       const onLoaded = () => {
         if (Number.isFinite(this.videoEl.duration) && saved < this.videoEl.duration - 10) {
           this.videoEl.currentTime = saved;
+          showGlobalToast(`已从 ${formatClock(saved)} 断点续播`, 'success', 2200);
         }
         this.videoEl.removeEventListener('loadedmetadata', onLoaded);
       };
@@ -381,7 +445,39 @@ export class MediaView {
     saveProgressMap(map);
   }
 
+  private togglePlayPauseWithFlash(): void {
+    if (this.videoEl.paused) {
+      this.videoEl.play().catch(() => {});
+      this.flashGesture('继续播放', 'center');
+    } else {
+      this.videoEl.pause();
+      this.flashGesture('已暂停', 'center');
+    }
+  }
+
+  private seekRelative(deltaSec: number, side: 'left' | 'right'): void {
+    const dur = Number.isFinite(this.videoEl.duration) ? this.videoEl.duration : Infinity;
+    const next = Math.max(0, Math.min(dur, (this.videoEl.currentTime || 0) + deltaSec));
+    this.videoEl.currentTime = next;
+    this.flashGesture(deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`, side);
+  }
+
+  private flashGesture(label: string, pos: 'left' | 'center' | 'right'): void {
+    if (!this.gestureFlashEl) return;
+    this.gestureFlashEl.textContent = label;
+    this.gestureFlashEl.dataset.pos = pos;
+    this.gestureFlashEl.classList.add('show');
+    if (this.gestureFlashTimer !== null) window.clearTimeout(this.gestureFlashTimer);
+    this.gestureFlashTimer = window.setTimeout(() => {
+      this.gestureFlashEl.classList.remove('show');
+      this.gestureFlashTimer = null;
+    }, 680);
+  }
+
   destroy(): void {
+    window.removeEventListener('keydown', this.handleKeyDownBound);
+    if (this.gestureFlashTimer !== null) window.clearTimeout(this.gestureFlashTimer);
+    if (this.singleTapTimer !== null) window.clearTimeout(this.singleTapTimer);
     this.saveCurrentProgress(true);
     this.unsubDockDrag?.();
     this.unsubDockDrag = null;

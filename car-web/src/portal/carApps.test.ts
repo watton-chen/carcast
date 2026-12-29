@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LaunchableApp } from '../types';
-import { OPTIONAL_PLUGIN_TEMPLATES, sortAndFilterPhoneApps } from './carApps';
+import { OPTIONAL_PLUGIN_TEMPLATES, loadRecentNavDests, pushRecentNavDest, sortAndFilterPhoneApps } from './carApps';
 
 const sampleApps: LaunchableApp[] = [
   {
@@ -67,6 +67,29 @@ describe('sortAndFilterPhoneApps (strict Car/HD mode)', () => {
     for (const tpl of OPTIONAL_PLUGIN_TEMPLATES) {
       expect(tpl.url).toMatch(/^https?:\/\//);
       expect(['embed', 'tab']).toContain(tpl.openMode);
+    }
+  });
+
+  it('stores up to 3 deduplicated recent navigation destinations in MRU order', () => {
+    const store = new Map<string, string>();
+    const orig = globalThis.localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, v); }
+      }
+    });
+    try {
+      pushRecentNavDest('万象城');
+      pushRecentNavDest('虹桥机场');
+      pushRecentNavDest('陆家嘴');
+      pushRecentNavDest('静安寺');
+      expect(loadRecentNavDests()).toEqual(['静安寺', '陆家嘴', '虹桥机场']);
+      // Re-pushing existing item moves it to front without duplicating
+      expect(pushRecentNavDest('虹桥机场')).toEqual(['虹桥机场', '静安寺', '陆家嘴']);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: orig });
     }
   });
 });

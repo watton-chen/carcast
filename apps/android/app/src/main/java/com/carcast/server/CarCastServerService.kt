@@ -3079,8 +3079,15 @@ class CarCastServerService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val ip = NetworkUtils.localIPv4Addresses().firstOrNull() ?: "127.0.0.1"
-        val port = configStore.load().port
+        val prefs = configStore.load()
+        val endpoints = NetworkUtils.localNetworkEndpoints()
+        val (primaryUrl, _) = NetworkUtils.resolvePreferredCarUrl(
+            prefs.preferredAddressMode,
+            prefs.port,
+            MdnsResponder.MDNS_HOST,
+            endpoints
+        )
+        val clients = wsClients.size
         val pi = PendingIntent.getActivity(
             this,
             0,
@@ -3093,22 +3100,50 @@ class CarCastServerService : Service() {
             Intent(this, CarCastServerService::class.java).apply { action = ACTION_STOP_SERVER },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val blackoutPi = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, CarCastServerService::class.java).apply { action = ACTION_TOGGLE_SMART_BLACKOUT },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val handoffPi = PendingIntent.getService(
+            this,
+            3,
+            Intent(this, CarCastServerService::class.java).apply { action = ACTION_HANDOFF_TO_VIRTUAL },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val title = when {
+            _carLinkState.value.active -> "JY Cast · 原厂手车互联在线"
+            _casting.value && _virtualMode.value -> "JY Cast · 独立副屏运行中"
+            _casting.value -> "JY Cast · 手机投屏运行中"
+            clients > 0 -> "JY Cast · 已连 $clients 台车机"
+            else -> "JY Cast · 等待车机连接"
+        }
+        val subtitle = if (clients > 0) {
+            "已连 $clients 台车机 · $primaryUrl"
+        } else {
+            "车机打开：$primaryUrl"
+        }
+        val screenOffNow = currentScreenOffMode() != "off"
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setContentTitle(
-                when {
-                    _carLinkState.value.active -> "JY Cast 原厂手车互联在线"
-                    _casting.value -> "JY Cast 正在投屏到车机"
-                    else -> "JY Cast 局域网服务在线"
-                }
-            )
-            .setContentText("车机浏览器访问：http://$ip:$port")
+            .setContentTitle(title)
+            .setContentText(subtitle)
             .setContentIntent(pi)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .addAction(0, "停止服务", stopPi)
-            .build()
+
+        if (_casting.value && _virtualMode.value) {
+            builder.addAction(0, "甩上副屏", handoffPi)
+            builder.addAction(0, if (screenOffNow) "点亮屏幕" else "黑屏省电", blackoutPi)
+        } else if (_casting.value) {
+            builder.addAction(0, if (screenOffNow) "点亮屏幕" else "黑屏省电", blackoutPi)
+        }
+        builder.addAction(0, "停止服务", stopPi)
+        return builder.build()
     }
 }

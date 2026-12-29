@@ -10,6 +10,7 @@ import { ensureIconGradientDefs, jyIcon } from './utils/icons';
 import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange } from './utils/fullscreen';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
 import { ReconnectCapsule } from './utils/reconnectCapsule';
+import { resetModalOpenState } from './utils/toast';
 import {
   buildRecoveryCandidates,
   raceAlternativeHost,
@@ -165,6 +166,7 @@ function mountRoute(): void {
     transientView.destroy();
     transientView = null;
     routeHost.innerHTML = '';
+    resetModalOpenState();
   }
 
   if (currentRoute === '/portal') {
@@ -490,6 +492,23 @@ async function bootstrap(): Promise<void> {
       void runRecoverySweep(true);
     },
     onSelectOrigin: (origin) => jumpToOrigin(origin)
+  });
+
+  // 全站 Esc 快捷键：优先收起切址面板或任意打开中的抽屉/弹窗
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape') return;
+    if (reconnectCapsule.isSheetOpen()) {
+      ev.preventDefault();
+      reconnectCapsule.closeSheet();
+      return;
+    }
+    const closeBtn = document.querySelector<HTMLButtonElement>(
+      '#castAppsModal[style*="flex"] #appsCloseBtn, #castTextModal[style*="flex"] #textCloseBtn, .cos-modal-backdrop .cos-modal-close, .cos-modal-backdrop [data-modal-close]'
+    );
+    if (closeBtn) {
+      ev.preventDefault();
+      closeBtn.click();
+    }
   });
 
   let disconnectRecoveryTimer: number | null = null;

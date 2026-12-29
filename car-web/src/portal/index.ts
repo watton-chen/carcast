@@ -18,12 +18,15 @@ import {
   isInteractiveOverlayActive
 } from '../utils/interactiveWallpaper';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
+import { showGlobalToast } from '../utils/toast';
 import { notifyInteractiveNowPlaying } from '../utils/wallpaper';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
   loadPinnedApps,
   loadNavShortcuts,
+  loadRecentNavDests,
   OPTIONAL_PLUGIN_TEMPLATES,
+  pushRecentNavDest,
   saveNavShortcuts,
   savePinnedApps,
   sortAndFilterPhoneApps,
@@ -681,8 +684,34 @@ export class PortalView {
           <input class="nav-search-input" id="portalNavInput" type="text" placeholder="搜索目的地..." autocomplete="off" />
           <button class="nav-go-btn" id="portalNavGoBtn">出发</button>
         </div>
+        <div class="nav-recent-row" id="portalNavRecentRow" style="display:none;"></div>
       `;
       col.appendChild(navCard);
+
+      const recentRow = navCard.querySelector('#portalNavRecentRow') as HTMLElement | null;
+      const renderRecentNav = () => {
+        if (!recentRow) return;
+        const recents = loadRecentNavDests();
+        if (recents.length === 0) {
+          recentRow.style.display = 'none';
+          recentRow.innerHTML = '';
+          return;
+        }
+        recentRow.style.display = 'flex';
+        recentRow.innerHTML = '';
+        for (const item of recents) {
+          const pill = document.createElement('button');
+          pill.className = 'nav-recent-chip';
+          pill.type = 'button';
+          pill.textContent = truncate(item, 9);
+          pill.title = `一键导航：${item}`;
+          pill.addEventListener('click', () => {
+            void this.triggerNativeNavigation(item);
+          });
+          recentRow.appendChild(pill);
+        }
+      };
+      renderRecentNav();
 
       navCard.querySelector('#portalNavSettingsBtn')?.addEventListener('click', () => this.openNavSettingsModal());
       navCard.querySelector('#portalNavHomeBtn')?.addEventListener('click', () => {
@@ -708,11 +737,15 @@ export class PortalView {
         }
         void this.triggerNativeNavigation(dest);
       };
-      navCard.querySelector('#portalNavGoBtn')?.addEventListener('click', submitNav);
+      navCard.querySelector('#portalNavGoBtn')?.addEventListener('click', () => {
+        submitNav();
+        renderRecentNav();
+      });
       navInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
           submitNav();
+          renderRecentNav();
         }
       });
     }
@@ -819,6 +852,14 @@ export class PortalView {
         const code = btn.dataset.npKey as PhotoFrameMediaKey | undefined;
         if (!code) return;
         this.dispatchMediaKey(code);
+        const quickLabel: Partial<Record<PhotoFrameMediaKey, string>> = {
+          MEDIA_PREV: '上一首',
+          MEDIA_NEXT: '下一首',
+          VOL_UP: '音量已调高',
+          VOL_DOWN: '音量已调低'
+        };
+        const tip = quickLabel[code];
+        if (tip) showGlobalToast(tip, 'info', 1400);
       });
     });
     npCard.querySelector('#portalVinylAudioBtn')?.addEventListener('click', () => {
@@ -1030,7 +1071,13 @@ export class PortalView {
       const list = sortAndFilterPhoneApps(this.phoneApps, this.phoneFilter, this.phoneQuery, this.pinnedPkgs);
       const appHead = document.createElement('div');
       appHead.className = 'stage-sec-head';
-      appHead.innerHTML = `<span class="jy-inline-label">${jyIcon('phone', 16)}<span>手机已安装车机 / HD 应用</span></span>`;
+      appHead.innerHTML = `
+        <span class="jy-inline-label">${jyIcon('phone', 16)}<span>手机已安装车机 / HD 应用</span></span>
+        ${this.isProReady() ? `<button class="pillar-ghost-btn stage-split-btn" id="portalAppsSplitBtn" type="button">双窗分屏</button>` : ''}
+      `;
+      appHead.querySelector('#portalAppsSplitBtn')?.addEventListener('click', () => {
+        this.opts.navigate('/cast?openDrawer=1');
+      });
       wrap.appendChild(appHead);
 
       if (!this.phoneAppsLoaded) {
@@ -1147,8 +1194,14 @@ export class PortalView {
         secHeader.className = 'stage-sec-head';
         secHeader.innerHTML = `
           <span class="jy-inline-label">${jyIcon('phone', 16)}<span>车机应用</span></span>
-          <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length})</button>
+          <div class="stage-head-actions">
+            ${this.isProReady() ? `<button class="pillar-ghost-btn stage-split-btn" id="portalFeaturedSplitBtn" type="button">双窗分屏</button>` : ''}
+            <button class="pillar-ghost-btn" id="portalSeeAllPhoneBtn">全部 (${carHdApps.length})</button>
+          </div>
         `;
+        secHeader.querySelector('#portalFeaturedSplitBtn')?.addEventListener('click', () => {
+          this.opts.navigate('/cast?openDrawer=1');
+        });
         secHeader.querySelector('#portalSeeAllPhoneBtn')?.addEventListener('click', () => {
           const dir = resolveTabSwapDirection(STAGE_TAB_ORDER, this.stageTab, 'apps');
           this.stageTab = 'apps';
@@ -1755,6 +1808,7 @@ export class PortalView {
   }
 
   private async triggerNativeNavigation(destination: string): Promise<void> {
+    pushRecentNavDest(destination);
     // 趁点击手势未过期先进入全屏，拉起导航投屏后直接满屏展示
     void enterBrowserFullscreen(document.documentElement);
     const proReady = this.isProReady();
@@ -1931,17 +1985,9 @@ export class PortalView {
   }
 
   private showToast(msg: string): void {
-    const el = document.getElementById('portalToast');
-    if (!el) return;
-    el.textContent = msg;
-    el.style.display = 'block';
-    el.style.animation = 'none';
-    void el.offsetWidth;
-    el.style.animation = '';
-    if (this.toastTimer !== null) window.clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => {
-      el.style.display = 'none';
-    }, 2400);
+    const isWarn = /失败|请输入|无效|请先|未检测/.test(msg);
+    const isOk = /已保存|已安装|已关闭|已切换|已停靠|已进入|已退出/.test(msg);
+    showGlobalToast(msg, isWarn ? 'warn' : isOk ? 'success' : 'info', 2300);
   }
 
   private async handleQuickAudioRouteToggle(): Promise<void> {

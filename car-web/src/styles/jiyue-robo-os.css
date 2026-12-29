@@ -3133,7 +3133,7 @@ body.light .vd-save-dpi-chip {
 }
 
 body.light .cast-modal-card {
-  background: rgba(255, 255, 255, 0.97) !important;
+  background: #ffffff !important;
   border-color: rgba(15, 23, 42, 0.12) !important;
   color: #111827 !important;
 }
@@ -3156,6 +3156,12 @@ body.light .cast-tab-pill:not(.active) {
   background: rgba(15, 23, 42, 0.05) !important;
   color: #374151 !important;
   border-color: rgba(15, 23, 42, 0.12) !important;
+}
+
+body.light .cast-tab-pill.active,
+body.light .cast-tab-pill.active svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
 }
 
 body.light .cast-app-item {
@@ -3530,4 +3536,172 @@ body.page-hidden .jy-micro-svg * {
     max-height: 94vh;
     padding: 12px 16px;
   }
+}
+
+
+/* =====================================================================
+ * JY Cast v2.7.2 · 双端交互精雕（全站轻反馈 / 弹窗重连胶囊让位 / 导航历史 / 影院手势）
+ * ===================================================================== */
+body.modal-open .jy-reconn-capsule {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transform: translate3d(-50%, -18px, 0) scale(0.96) !important;
+}
+
+.jy-global-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--jy-dock-h, 52px) + var(--jy-dock-bottom-gap, 36px) + 18px);
+  transform: translate3d(-50%, 14px, 0) scale(0.95);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 995;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(88vw, 480px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(16, 19, 34, 0.92);
+  border: 1px solid rgba(154, 122, 255, 0.36);
+  color: #f4f6ff;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease;
+  will-change: transform, opacity;
+}
+
+.jy-global-toast.open {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+
+body.light .jy-global-toast {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(109, 40, 217, 0.22);
+  color: #111827;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+
+.jy-global-toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8e63fa;
+  flex-shrink: 0;
+}
+
+.jy-global-toast-dot[data-tone='success'] {
+  background: #19d3a2;
+}
+
+.jy-global-toast-dot[data-tone='warn'] {
+  background: #f59e0b;
+}
+
+.jy-global-toast-txt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-recent-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.nav-recent-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(235, 238, 248, 0.85);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.nav-recent-chip:active {
+  transform: scale(0.94);
+}
+
+body.light .nav-recent-chip {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #374151;
+}
+
+.stage-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage-split-btn {
+  background: rgba(125, 76, 246, 0.20) !important;
+  border-color: rgba(154, 122, 255, 0.42) !important;
+  color: #e9d5ff !important;
+}
+
+body.light .stage-split-btn {
+  background: rgba(109, 40, 217, 0.10) !important;
+  border-color: rgba(109, 40, 217, 0.26) !important;
+  color: #5b21b6 !important;
+}
+
+/* 本地影院双击手势与片单收起态 */
+.media-stage-box {
+  position: relative;
+}
+
+.media-gesture-layer {
+  position: absolute;
+  inset: 0 0 58px 0;
+  z-index: 4;
+  cursor: pointer;
+}
+
+.media-gesture-flash {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 6;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(12, 15, 26, 0.84);
+  border: 1px solid rgba(154, 122, 255, 0.42);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, -50%, 0) scale(0.86);
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+.media-gesture-flash[data-pos='left'] {
+  left: 24%;
+}
+
+.media-gesture-flash[data-pos='right'] {
+  left: 76%;
+}
+
+.media-gesture-flash.show {
+  opacity: 1;
+  transform: translate3d(-50%, -50%, 0) scale(1);
+}
+
+.media-body.sidebar-collapsed {
+  grid-template-columns: 1fr !important;
+}
+
+.media-body.sidebar-collapsed .media-sidebar {
+  display: none !important;
 }
