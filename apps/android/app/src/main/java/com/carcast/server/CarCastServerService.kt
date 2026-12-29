@@ -23,6 +23,8 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -137,6 +139,8 @@ class CarCastServerService : Service() {
         const val ACTION_START_CARLINK = "com.carcast.START_CARLINK"
         const val ACTION_STOP_CARLINK = "com.carcast.STOP_CARLINK"
         const val ACTION_UPDATE_CARLINK_PREFS = "com.carcast.UPDATE_CARLINK_PREFS"
+        const val ACTION_CAR_BT_CONNECTED = "com.carcast.CAR_BT_CONNECTED"
+        const val ACTION_CAR_BT_DISCONNECTED = "com.carcast.CAR_BT_DISCONNECTED"
         const val EXTRA_PHOTO_FRAME_ACTION = "photoFrameAction"
         const val EXTRA_AUDIO_ROUTE = "audioRoute"
         const val EXTRA_AUTO_VIEWPORT = "autoViewport"
@@ -429,6 +433,41 @@ class CarCastServerService : Service() {
             LogBook.i("NET", "Network changed -> local IPs=${fresh.joinToString(",")}")
             broadcastStatus()
             updateNotification()
+            JyCastTileService.requestRefresh(applicationContext)
+        }
+    }
+
+    private val hotspotStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "android.net.wifi.WIFI_AP_STATE_CHANGED") {
+                mainHandler.removeCallbacks(pendingNetworkRefresh)
+                mainHandler.postDelayed(pendingNetworkRefresh, 200L)
+            }
+        }
+    }
+
+    private val pendingBtAutoStop = Runnable {
+        val prefs = configStore.load()
+        if (CarBluetoothPolicy.shouldAutoStopAfterGrace(
+                prefs = prefs,
+                connectedClients = wsClients.size,
+                casting = _casting.value,
+                carLinkActive = _carLinkState.value.active
+            )
+        ) {
+            LogBook.i("BT-AUTO", "30s grace elapsed with zero active car clients -> auto-stopping server")
+            keepAliveManager.setServiceShouldRun(false)
+            dataSyncTimedOut = false
+            mediaProjectionFgsActive = false
+            if (::carLinkController.isInitialized) carLinkController.stop()
+            stopCastingInternal()
+            stopHttpServer()
+            keepAliveManager.releaseLocks()
+            JyCastTileService.requestRefresh(applicationContext)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        } else {
+            LogBook.i("BT-AUTO", "Cancelled auto-stop (active clients=${wsClients.size}, casting=${_casting.value}, carLink=${_carLinkState.value.active})")
         }
     }
 
@@ -461,24 +500,36 @@ class CarCastServerService : Service() {
             }
         }
         runCatching {
+            val apFilter = IntentFilter("android.net.wifi.WIFI_AP_STATE_CHANGED")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(hotspotStateReceiver, apFilter, Context.RECEIVER_EXPORTED)
+            } else {
+                registerReceiver(hotspotStateReceiver, apFilter)
+            }
+        }
+        runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val cb = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     mainHandler.removeCallbacks(pendingNetworkRefresh)
-                    mainHandler.postDelayed(pendingNetworkRefresh, 500L)
+                    mainHandler.postDelayed(pendingNetworkRefresh, 250L)
                 }
 
                 override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                     mainHandler.removeCallbacks(pendingNetworkRefresh)
-                    mainHandler.postDelayed(pendingNetworkRefresh, 500L)
+                    mainHandler.postDelayed(pendingNetworkRefresh, 250L)
                 }
 
                 override fun onLost(network: Network) {
                     mainHandler.removeCallbacks(pendingNetworkRefresh)
-                    mainHandler.postDelayed(pendingNetworkRefresh, 500L)
+                    mainHandler.postDelayed(pendingNetworkRefresh, 250L)
                 }
             }
-            cm.registerDefaultNetworkCallback(cb)
+            // 移除 NET_CAPABILITY_INTERNET 限制，确保无外网车机热点与手机热点网卡切换都能 250ms 内实时触发
+            val allLanReq = NetworkRequest.Builder()
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(allLanReq, cb)
             networkCallback = cb
         }
         // 有界背压音频广播协程（随 scope 在 onDestroy 自动销毁，单客户端阻塞超时隔离，零协程堆积与滞后）
@@ -588,13 +639,20 @@ class CarCastServerService : Service() {
         }
 
         when (intent.action) {
-            ACTION_START_SERVER -> {
+            ACTION_START_SERVER, ACTION_CAR_BT_CONNECTED -> {
+                mainHandler.removeCallbacks(pendingBtAutoStop)
                 keepAliveManager.setServiceShouldRun(true)
                 dataSyncTimedOut = false
                 promoteForeground(includeMediaProjection = false)
                 startHttpServer()
+                JyCastTileService.requestRefresh(applicationContext)
+            }
+            ACTION_CAR_BT_DISCONNECTED -> {
+                mainHandler.removeCallbacks(pendingBtAutoStop)
+                mainHandler.postDelayed(pendingBtAutoStop, CarBluetoothPolicy.DISCONNECT_GRACE_MS)
             }
             ACTION_STOP_SERVER -> {
+                mainHandler.removeCallbacks(pendingBtAutoStop)
                 keepAliveManager.setServiceShouldRun(false)
                 dataSyncTimedOut = false
                 mediaProjectionFgsActive = false
@@ -602,6 +660,7 @@ class CarCastServerService : Service() {
                 stopCastingInternal()
                 stopHttpServer()
                 keepAliveManager.releaseLocks()
+                JyCastTileService.requestRefresh(applicationContext)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -951,10 +1010,14 @@ class CarCastServerService : Service() {
         mainHandler.removeCallbacks(pendingDisplayResize)
         mainHandler.removeCallbacks(compatAudioIdleRelease)
         mainHandler.removeCallbacks(pendingNetworkRefresh)
+        mainHandler.removeCallbacks(pendingBtAutoStop)
         runCatching {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             networkCallback?.let { cm.unregisterNetworkCallback(it) }
             networkCallback = null
+        }
+        runCatching {
+            unregisterReceiver(hotspotStateReceiver)
         }
         runCatching {
             unregisterReceiver(screenPowerReceiver)
@@ -1665,6 +1728,21 @@ class CarCastServerService : Service() {
                     if (!ensureShizukuAdvanced(call)) return@get
                     val dto = parseNowPlayingRaw(ShizukuManager.getNowPlayingSummary())
                     call.respondText(json.encodeToString(dto), ContentType.Application.Json)
+                }
+
+                post("/api/shizuku/start-virtual") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                    if (displayId >= 0) {
+                        updateNotification()
+                        broadcastStatus()
+                        JyCastTileService.requestRefresh(applicationContext)
+                    }
+                    call.respondText(
+                        """{"ok":${displayId >= 0},"displayId":$displayId,"autoStarted":$autoStarted}""",
+                        ContentType.Application.Json
+                    )
                 }
 
                 post("/api/shizuku/stop-virtual") {
@@ -2458,11 +2536,13 @@ class CarCastServerService : Service() {
             screenOff = ShizukuManager.physicalScreenOff.value,
             supportsCarLink = true,
             carLinkActive = _carLinkState.value.active,
-            carLinkSourceName = _carLinkState.value.detectedSourceName
+            carLinkSourceName = _carLinkState.value.detectedSourceName,
+            autoArrivalMode = prefs.carAutoArrivalMode
         )
     }
 
     private fun broadcastStatus() {
+        JyCastTileService.requestRefresh(applicationContext)
         val msg = """{"type":"status","info":${json.encodeToString(buildHostInfo())}}"""
         scope.launch {
             wsClients.values.forEach {

@@ -9,7 +9,14 @@ import { applyDockPosition, loadDockPosition } from './utils/dockPosition';
 import { ensureIconGradientDefs, jyIcon } from './utils/icons';
 import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange } from './utils/fullscreen';
 import { closeOverlayAnimated, syncEdgeVignette } from './utils/motion';
-import { raceAlternativeHost, registerOfflineRecoverySw, rememberReachableOrigin } from './utils/smartConnect';
+import { ReconnectCapsule } from './utils/reconnectCapsule';
+import {
+  buildRecoveryCandidates,
+  raceAlternativeHost,
+  registerOfflineRecoverySw,
+  rememberHostEndpoints,
+  rememberReachableOrigin
+} from './utils/smartConnect';
 import { applyWebTheme, loadSavedWebTheme, startLtpoPixelShift, type WebTheme } from './utils/theme';
 import { applyWallpaperState, registerAutoRotateHandler, setInteractiveHostMeta, setWallpaperAlbum } from './utils/wallpaper';
 import { CarCastWsClient } from './utils/wsClient';
@@ -27,6 +34,7 @@ const appEl = document.getElementById('app') as HTMLElement;
 const ws = new CarCastWsClient();
 
 const SAFETY_ACK_KEY = 'carcast_driving_safety_ack_v1';
+const AUTO_ARRIVAL_DONE_KEY = 'jycast_auto_arrival_done_v1';
 
 // 双宿主槽位：portalHost 常驻保活（切去 /cast 不销毁 DOM，切回 0ms 零闪屏），routeHost 挂载 /cast 或 /media
 const portalHost = document.createElement('div');
@@ -383,6 +391,7 @@ async function bootstrap(): Promise<void> {
     if (infoRes.ok) {
       const info = (await infoRes.json()) as HostInfo;
       cockpitStore.setInfo(info);
+      rememberHostEndpoints(info.ips, info.port, info.mdnsHost);
       setInteractiveHostMeta({
         htmlConfigured: Boolean(info.interactiveHtmlConfigured),
         htmlVersion: info.interactiveHtmlVersion || 0,
@@ -419,6 +428,7 @@ async function bootstrap(): Promise<void> {
     if (msg.type === 'status' && msg.info) {
       const info = msg.info as HostInfo;
       cockpitStore.setInfo(info);
+      rememberHostEndpoints(info.ips, info.port, info.mdnsHost);
       setInteractiveHostMeta({
         htmlConfigured: Boolean(info.interactiveHtmlConfigured),
         htmlVersion: info.interactiveHtmlVersion || 0,
@@ -465,34 +475,116 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  const jumpToOrigin = (targetOrigin: string) => {
+    const targetUrl = `${targetOrigin}${window.location.pathname}${window.location.search}`;
+    if (targetOrigin === window.location.origin) {
+      ws.reconnectNow();
+      return;
+    }
+    window.location.replace(targetUrl);
+  };
+
+  const reconnectCapsule = new ReconnectCapsule({
+    onReconnectNow: () => {
+      ws.reconnectNow();
+      void runRecoverySweep(true);
+    },
+    onSelectOrigin: (origin) => jumpToOrigin(origin)
+  });
+
   let disconnectRecoveryTimer: number | null = null;
+  let disconnectCapsuleTimer: number | null = null;
+  let hasEverConnected = false;
+
+  const clearRecoveryTimers = () => {
+    if (disconnectRecoveryTimer != null) {
+      window.clearTimeout(disconnectRecoveryTimer);
+      disconnectRecoveryTimer = null;
+    }
+    if (disconnectCapsuleTimer != null) {
+      window.clearTimeout(disconnectCapsuleTimer);
+      disconnectCapsuleTimer = null;
+    }
+  };
+
+  const runRecoverySweep = async (includeCurrent = false): Promise<void> => {
+    if (cockpitStore.getState().wsConnected || recoverySweepInFlight) return;
+    const port = window.location.port || '8889';
+    const candidates = buildRecoveryCandidates(window.location.origin, port, includeCurrent);
+    recoverySweepInFlight = true;
+    try {
+      const hit = await raceAlternativeHost(window.location.origin, port, includeCurrent);
+      if (hit && !cockpitStore.getState().wsConnected) {
+        if (hit !== window.location.origin) {
+          reconnectCapsule.updateStatus(`已发现手机 ${hit.replace(/^https?:\/\//, '')}，正在秒连…`);
+          jumpToOrigin(hit);
+          return;
+        }
+        ws.reconnectNow();
+      }
+    } catch {
+      // ignore probe errors
+    } finally {
+      recoverySweepInFlight = false;
+      if (!cockpitStore.getState().wsConnected) {
+        reconnectCapsule.show(candidates.length);
+        disconnectRecoveryTimer = window.setTimeout(() => {
+          disconnectRecoveryTimer = null;
+          void runRecoverySweep(false);
+        }, 3000);
+      }
+    }
+  };
+
   ws.onState((connected) => {
     cockpitStore.setWsConnected(connected);
     if (connected) {
+      hasEverConnected = true;
       rememberReachableOrigin(window.location.origin);
-      if (disconnectRecoveryTimer != null) {
-        window.clearTimeout(disconnectRecoveryTimer);
-        disconnectRecoveryTimer = null;
-      }
+      clearRecoveryTimers();
+      reconnectCapsule.hide();
       return;
     }
-    if (disconnectRecoveryTimer != null || recoverySweepInFlight) return;
-    disconnectRecoveryTimer = window.setTimeout(() => {
-      disconnectRecoveryTimer = null;
-      if (cockpitStore.getState().wsConnected || recoverySweepInFlight) return;
-      recoverySweepInFlight = true;
-      void raceAlternativeHost(window.location.origin, window.location.port || '8889')
-        .then((hit) => {
-          if (hit && !cockpitStore.getState().wsConnected && hit !== window.location.origin) {
-            window.location.replace(`${hit}${window.location.pathname}${window.location.search}`);
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          recoverySweepInFlight = false;
-        });
-    }, 6000);
+    // 刚打开页面首帧建立连接中不闪烁胶囊，仅在断连或超过 2.5s 未连上时温柔浮现
+    if (disconnectRecoveryTimer == null && !recoverySweepInFlight) {
+      disconnectRecoveryTimer = window.setTimeout(() => {
+        disconnectRecoveryTimer = null;
+        void runRecoverySweep(false);
+      }, 2000);
+    }
+    if (disconnectCapsuleTimer == null) {
+      disconnectCapsuleTimer = window.setTimeout(() => {
+        disconnectCapsuleTimer = null;
+        if (!cockpitStore.getState().wsConnected) {
+          const cnt = buildRecoveryCandidates(window.location.origin, window.location.port || '8889', true).length;
+          reconnectCapsule.show(cnt);
+        }
+      }, hasEverConnected ? 2500 : 3200);
+    }
   });
+
+  // 上车直达（仅在全新车机浏览器会话且位于默认座舱页时触发一次；手动点回座舱绝不重复跳走）
+  const maybeApplyAutoArrival = () => {
+    if (currentRoute !== '/portal') return;
+    try {
+      if (sessionStorage.getItem(AUTO_ARRIVAL_DONE_KEY) === '1') return;
+    } catch { /* ignore */ }
+    const info = cockpitStore.getState().info;
+    const mode = info?.autoArrivalMode;
+    if (!mode || mode === 'portal') return;
+    try { sessionStorage.setItem(AUTO_ARRIVAL_DONE_KEY, '1'); } catch { /* ignore */ }
+    if (mode === 'carlink' && info?.supportsCarLink) {
+      if (!info.carLinkActive) {
+        void authFetch('/api/carlink/start', { method: 'POST' }).catch(() => {});
+      }
+      navigate('/carlink');
+    } else if (mode === 'virtual_cast' && info?.shizukuReady) {
+      if (!info.casting) {
+        void authFetch('/api/shizuku/start-virtual', { method: 'POST' }).catch(() => {});
+      }
+      navigate('/cast');
+    }
+  };
 
   ws.connect();
   if (currentRoute === '/portal' && window.location.pathname !== '/' && window.location.pathname !== '/portal') {
@@ -503,6 +595,7 @@ async function bootstrap(): Promise<void> {
   cockpitStore.setRoute(currentRoute);
   mountRoute();
   ensureDrivingSafetyNotice();
+  maybeApplyAutoArrival();
 
   window.addEventListener('popstate', () => {
     currentRoute = normalizeRoute(window.location.pathname);

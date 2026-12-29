@@ -2477,3 +2477,270 @@ body.page-hidden .cast-placeholder-orb::before,
 body.page-hidden .carlink-status-icon::before {
   animation-play-state: paused !important;
 }
+
+
+/* =====================================================================
+ * JY Cast v2.6.0 · 车机端「自动重连轻胶囊」与一键切址抽屉（Dark / Light 双模）
+ * ===================================================================== */
+.jy-reconn-capsule {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translate3d(-50%, -18px, 0) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 680px);
+  padding: 5px 8px 5px 14px;
+  border-radius: 999px;
+  background: rgba(16, 19, 34, 0.90);
+  border: 1px solid rgba(154, 122, 255, 0.38);
+  color: #f4f6ff;
+  font-size: 13.5px;
+  font-weight: 500;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  will-change: transform, opacity;
+}
+
+.jy-reconn-capsule.open {
+  transform: translate3d(-50%, 0, 0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.light .jy-reconn-capsule {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(109, 40, 217, 0.24);
+  color: #111827;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+.jy-reconn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  flex-shrink: 0;
+}
+
+.jy-reconn-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.jy-reconn-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.jy-reconn-btn:active {
+  transform: scale(0.95);
+}
+
+.jy-reconn-btn.primary {
+  background: linear-gradient(135deg, #8e63fa 0%, #6a3be8 100%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+body.light .jy-reconn-btn:not(.primary) {
+  background: rgba(15, 23, 42, 0.06);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: #111827;
+}
+
+.jy-reconn-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 980;
+  background: rgba(4, 6, 14, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.jy-reconn-sheet-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.jy-reconn-sheet {
+  width: min(600px, 90vw);
+  max-height: 82vh;
+  overflow-y: auto;
+  padding: 24px 26px;
+  border-radius: 26px;
+  background: rgba(18, 21, 34, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f4f6ff;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transform: translate3d(0, 14px, 0) scale(0.97);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-wrap: anywhere;
+}
+
+.jy-reconn-sheet-backdrop.open .jy-reconn-sheet {
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+body.light .jy-reconn-sheet {
+  background: rgba(255, 255, 255, 0.97);
+  border-color: rgba(15, 23, 42, 0.12);
+  color: #111827;
+}
+
+.jy-reconn-sheet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jy-reconn-sheet-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.jy-reconn-sheet-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: rgba(226, 232, 255, 0.72);
+}
+
+body.light .jy-reconn-sheet-sub {
+  color: rgba(15, 23, 42, 0.62);
+}
+
+.jy-reconn-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+body.light .jy-reconn-close {
+  border-color: rgba(15, 23, 42, 0.14);
+  background: rgba(15, 23, 42, 0.05);
+}
+
+.jy-reconn-candidates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.jy-reconn-item {
+  min-height: 54px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.jy-reconn-item:active {
+  transform: scale(0.97);
+}
+
+.jy-reconn-item.probing {
+  opacity: 0.65;
+}
+
+body.light .jy-reconn-item {
+  border-color: rgba(15, 23, 42, 0.10);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.jy-reconn-item-host {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jy-reconn-item-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(125, 76, 246, 0.22);
+  color: #d6c5ff;
+  flex-shrink: 0;
+}
+
+body.light .jy-reconn-item-tag {
+  background: rgba(109, 40, 217, 0.11);
+  color: #6d28d9;
+}
+
+.jy-reconn-manual {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jy-reconn-input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+body.light .jy-reconn-input {
+  border-color: rgba(15, 23, 42, 0.16);
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.jy-reconn-go {
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #8e63fa 0%, #6a3be8 100%);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}

@@ -4,8 +4,9 @@ export type WsJsonListener = (msg: Record<string, unknown>) => void;
 export type WsBinaryListener = (buf: ArrayBuffer) => void;
 export type WsStateListener = (connected: boolean) => void;
 
-export const WS_HEARTBEAT_INTERVAL_MS = 8000;
-export const WS_WATCHDOG_TIMEOUT_MS = 18000;
+export const WS_HEARTBEAT_INTERVAL_MS = 4000;
+export const WS_WATCHDOG_TIMEOUT_MS = 9000;
+export const WS_RECONNECT_BACKOFF_MS = [300, 600, 1200, 2000] as const;
 
 export class CarCastWsClient {
   private ws: WebSocket | null = null;
@@ -15,6 +16,7 @@ export class CarCastWsClient {
   private reconnectTimer: number | null = null;
   private heartbeatTimer: number | null = null;
   private lastRxAtMs = 0;
+  private reconnectAttempt = 0;
   private closedByUser = false;
   private connected = false;
   private lifecycleBound = false;
@@ -29,6 +31,30 @@ export class CarCastWsClient {
   connect(): void {
     this.closedByUser = false;
     this.bindLifecycle();
+    this.openSocket();
+  }
+
+  /**
+   * 立即重置退避并强制重连（供顶栏轻胶囊「立即重连」按钮或切网回调调用）。
+   */
+  reconnectNow(): void {
+    if (this.closedByUser) return;
+    this.reconnectAttempt = 0;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    const active = this.ws;
+    if (active && (active.readyState === WebSocket.OPEN || active.readyState === WebSocket.CONNECTING)) {
+      this.stopHeartbeat();
+      this.ws = null;
+      try {
+        active.close();
+      } catch {
+        // ignore
+      }
+      this.setConnected(false);
+    }
     this.openSocket();
   }
 
@@ -104,6 +130,7 @@ export class CarCastWsClient {
 
       ws.onopen = () => {
         if (this.ws !== ws) return;
+        this.reconnectAttempt = 0;
         this.lastRxAtMs = Date.now();
         this.startHeartbeat(ws);
         this.setConnected(true);
@@ -151,7 +178,7 @@ export class CarCastWsClient {
     this.heartbeatTimer = window.setInterval(() => {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (Date.now() - this.lastRxAtMs > WS_WATCHDOG_TIMEOUT_MS) {
-        // 半开假在线连接（热点切换 / 息屏漫游）：主动断开触发快速重连
+        // 半开假在线连接（热点切换 / 息屏漫游）：主动断开触发极速重连
         try {
           ws.close();
         } catch {
@@ -198,10 +225,11 @@ export class CarCastWsClient {
 
   /**
    * Called on network 'online' or tab foreground wakeup to eliminate waiting on the
-   * 18s watchdog when the phone/car Wi-Fi briefly bounced in background.
+   * watchdog when the phone/car Wi-Fi briefly bounced in background.
    */
   private nudgeReconnect(): void {
     if (this.closedByUser) return;
+    this.reconnectAttempt = 0;
     if (!this.ws || this.ws.readyState === WebSocket.CLOSED) {
       if (this.reconnectTimer !== null) {
         window.clearTimeout(this.reconnectTimer);
@@ -221,9 +249,12 @@ export class CarCastWsClient {
 
   private scheduleReconnect(): void {
     if (this.closedByUser || this.reconnectTimer !== null) return;
+    const idx = Math.min(this.reconnectAttempt, WS_RECONNECT_BACKOFF_MS.length - 1);
+    const delayMs = WS_RECONNECT_BACKOFF_MS[idx];
+    this.reconnectAttempt += 1;
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null;
       this.openSocket();
-    }, 1500);
+    }, delayMs);
   }
 }

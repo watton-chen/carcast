@@ -1,4 +1,4 @@
-import{j as n,p as y,o as b,t as k,a as m,b as B,i as L}from"./index-DsHAgOrv.js";const v="jycast_media_pos_v1",c=[1,1.25,1.5,2];class x{constructor(t){this.roots=[],this.activeRootId="",this.currentPath="",this.items=[],this.currentItem=null,this.speedIdx=0,this.singleLoop=!1,this.lastSavedAt=0,this.unsubFs=null,this.unsubDockDrag=null,this.opts=t,this.filter=t.initialFilter??"all",this.buildDom(),this.loadRoots()}buildDom(){this.opts.container.innerHTML=`
+import{j as n,p as y,o as b,t as k,a as m,b as B,i as L}from"./index-BBRktfDL.js";const v="jycast_media_pos_v1",c=[1,1.25,1.5,2];class x{constructor(t){this.roots=[],this.activeRootId="",this.currentPath="",this.items=[],this.currentItem=null,this.speedIdx=0,this.singleLoop=!1,this.lastSavedAt=0,this.unsubFs=null,this.unsubDockDrag=null,this.opts=t,this.filter=t.initialFilter??"all",this.buildDom(),this.loadRoots()}buildDom(){this.opts.container.innerHTML=`
       <div class="cos-shell">
         <aside class="cos-dock" id="mediaDock">
           <button class="dock-brand-badge" id="mediaBrandHomeBtn" title="返回桌面">

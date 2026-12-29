@@ -124,4 +124,31 @@ describe('CarCastWsClient re-entrancy & heartbeat watchdog', () => {
     client.disconnect();
     expect(listeners.has('online')).toBe(false);
   });
+
+  it('uses fast exponential reconnect backoff (300ms -> 600ms) and supports reconnectNow()', () => {
+    const client = new CarCastWsClient();
+    client.connect();
+    const first = FakeWebSocket.instances[0];
+    first.simulateOpen();
+    first.close();
+
+    // First reconnect fires quickly at 300ms
+    vi.advanceTimersByTime(290);
+    expect(FakeWebSocket.instances.length).toBe(1);
+    vi.advanceTimersByTime(20);
+    expect(FakeWebSocket.instances.length).toBe(2);
+
+    // Second failure backs off to 600ms
+    FakeWebSocket.instances[1].close();
+    vi.advanceTimersByTime(550);
+    expect(FakeWebSocket.instances.length).toBe(2);
+    vi.advanceTimersByTime(60);
+    expect(FakeWebSocket.instances.length).toBe(3);
+
+    // Manual reconnectNow() bypasses timer immediately
+    FakeWebSocket.instances[2].close();
+    client.reconnectNow();
+    expect(FakeWebSocket.instances.length).toBe(4);
+    client.disconnect();
+  });
 });

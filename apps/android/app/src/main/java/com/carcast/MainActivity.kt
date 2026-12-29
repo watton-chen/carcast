@@ -1,13 +1,18 @@
 package com.carcast
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.StatusBarManager
+import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -106,7 +111,9 @@ import com.carcast.model.MediaRootConfig
 import com.carcast.model.PortalWidget
 import com.carcast.model.WallpaperItem
 import com.carcast.server.BackgroundKeepAliveManager
+import com.carcast.server.CarBluetoothReceiver
 import com.carcast.server.CarCastServerService
+import com.carcast.server.JyCastTileService
 import com.carcast.security.AppMeta
 import com.carcast.security.HelpQuickAction
 import com.carcast.security.LegalDocs
@@ -130,6 +137,7 @@ import com.carcast.ui.LuminousSwitchRow
 import com.carcast.ui.JiduSansFontFamily
 import com.carcast.ui.AppUpdateSheet
 import com.carcast.ui.CarLinkSettingsDialog
+import com.carcast.ui.SeamlessConnectSheet
 import com.carcast.update.AppUpdateManager
 import com.carcast.update.AppUpdatePolicy
 import com.carcast.update.InstallLaunchResult
@@ -159,14 +167,29 @@ import java.util.UUID
 class MainActivity : ComponentActivity() {
     companion object {
         val resumeTick = MutableStateFlow(0)
+        val btWakeTick = MutableStateFlow(0)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         ShizukuManager.init(this)
+        consumeWakeIntent(intent)
         setContent {
             CarCastAppRoot()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeWakeIntent(intent)
+    }
+
+    private fun consumeWakeIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra("autoStartFromBt", false) == true) {
+            intent.removeExtra("autoStartFromBt")
+            btWakeTick.value += 1
         }
     }
 
@@ -329,6 +352,14 @@ private fun CarCastMainScreen(
     var showWirelessEngineDialog by remember { mutableStateOf(false) }
     var showCarLinkSettings by remember { mutableStateOf(false) }
     var showNetworkPicker by remember { mutableStateOf(false) }
+    var showSeamlessSheet by remember { mutableStateOf(false) }
+    var pendingEnableBtAuto by remember { mutableStateOf(false) }
+    var bondedBtDevices by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var autoStartConsumed by remember { mutableStateOf(false) }
+    val btWakeTick by MainActivity.btWakeTick.collectAsState()
+    val hasBtPermission = remember(resumeTick, permRefreshKey) {
+        CarBluetoothReceiver.hasBluetoothConnectPermission(ctx)
+    }
     var showUpdateSheet by remember { mutableStateOf(false) }
     val updateState by AppUpdateManager.state.collectAsState()
 
@@ -342,6 +373,150 @@ private fun CarCastMainScreen(
                 action = CarCastServerService.ACTION_RELOAD_CONFIG
             })
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun refreshBondedBluetoothDevices() {
+        if (!CarBluetoothReceiver.hasBluetoothConnectPermission(ctx)) {
+            bondedBtDevices = emptyList()
+            return
+        }
+        val list = runCatching {
+            val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            bm?.adapter?.bondedDevices
+                ?.mapNotNull { dev ->
+                    val addr = dev.address?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val name = dev.name?.takeIf { it.isNotBlank() } ?: addr
+                    addr to name
+                }
+                ?.distinctBy { it.first.uppercase() }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+        bondedBtDevices = list
+    }
+
+    val btPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permRefreshKey += 1
+        if (granted) {
+            refreshBondedBluetoothDevices()
+            if (pendingEnableBtAuto) {
+                pendingEnableBtAuto = false
+                saveAndNotify(prefs.copy(autoStartOnCarBluetooth = true))
+            }
+            Toast.makeText(ctx, "已开启蓝牙感应权限，可选择爱车蓝牙", Toast.LENGTH_SHORT).show()
+        } else {
+            pendingEnableBtAuto = false
+            Toast.makeText(ctx, "未授予附近设备权限，无法自动感应爱车蓝牙", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun requestBluetoothConnectPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            refreshBondedBluetoothDevices()
+            if (pendingEnableBtAuto) {
+                pendingEnableBtAuto = false
+                saveAndNotify(prefs.copy(autoStartOnCarBluetooth = true))
+            }
+            return
+        }
+        if (CarBluetoothReceiver.hasBluetoothConnectPermission(ctx)) {
+            refreshBondedBluetoothDevices()
+            if (pendingEnableBtAuto) {
+                pendingEnableBtAuto = false
+                saveAndNotify(prefs.copy(autoStartOnCarBluetooth = true))
+            }
+        } else {
+            btPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+
+    fun requestAddQuickTile() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val sbm = ctx.getSystemService(StatusBarManager::class.java)
+            if (sbm != null) {
+                runCatching {
+                    sbm.requestAddTileService(
+                        ComponentName(ctx, JyCastTileService::class.java),
+                        "JY Cast",
+                        Icon.createWithResource(ctx, R.drawable.ic_qs_jycast),
+                        ctx.mainExecutor
+                    ) { resultCode ->
+                        val msg = when (resultCode) {
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已添加「JY Cast」到状态栏快捷开关"
+                            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "状态栏快捷开关里已经有「JY Cast」了"
+                            else -> "已取消添加，也可以在状态栏编辑里手动拖入"
+                        }
+                        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    return
+                }
+            }
+        }
+        Toast.makeText(ctx, "下拉手机状态栏点编辑，将「JY Cast」拖入常用开关即可", Toast.LENGTH_LONG).show()
+    }
+
+    fun openNetworkSettings(preferHotspot: Boolean) {
+        val candidates = if (preferHotspot) {
+            listOf(
+                Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"),
+                Intent("android.settings.TETHER_SETTINGS"),
+                Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            )
+        } else {
+            listOf(
+                Intent(Settings.ACTION_WIFI_SETTINGS),
+                Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            )
+        }
+        for (intent in candidates) {
+            val ok = runCatching {
+                ctx.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (ok) return
+        }
+        Toast.makeText(ctx, "请前往系统设置开启手机热点或连接车机 Wi-Fi", Toast.LENGTH_LONG).show()
+    }
+
+    // 进应用即就绪 + 蓝牙通知一键唤醒：已同意协议且尚未启动时自动拉起本地服务（本次手动关闭后不再重复弹起）
+    LaunchedEffect(needsPrivacyConsent, btWakeTick) {
+        if (needsPrivacyConsent) return@LaunchedEffect
+        val shouldStart = btWakeTick > 0 || (!autoStartConsumed && prefs.autoStartOnAppOpen)
+        if (shouldStart) {
+            autoStartConsumed = true
+            if (!running) {
+                runCatching {
+                    ContextCompat.startForegroundService(
+                        ctx,
+                        Intent(ctx, CarCastServerService::class.java).apply {
+                            action = CarCastServerService.ACTION_START_SERVER
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    val seamlessSummary = remember(
+        prefs.autoStartOnAppOpen,
+        prefs.autoStartOnCarBluetooth,
+        prefs.carBluetoothName,
+        prefs.carAutoArrivalMode
+    ) {
+        val parts = mutableListOf<String>()
+        if (prefs.autoStartOnCarBluetooth) {
+            parts += if (prefs.carBluetoothName.isNotBlank()) "蓝牙(${prefs.carBluetoothName})" else "蓝牙自启"
+        } else if (prefs.autoStartOnAppOpen) {
+            parts += "开应用自启"
+        }
+        when (prefs.carAutoArrivalMode) {
+            "carlink" -> parts += "直达手车互联"
+            "virtual_cast" -> parts += "直达独立副屏"
+            else -> if (parts.isEmpty()) parts += "上车自动开启与直达"
+        }
+        parts.joinToString(" · ")
     }
 
     fun triggerApkInstall(apkFile: java.io.File) {
@@ -930,6 +1105,16 @@ private fun CarCastMainScreen(
                             Toast.makeText(ctx, "画质已切换为：$label", Toast.LENGTH_SHORT).show()
                         },
                         onToggleAudioAndControl = { toggleAudioRouteAction() },
+                        seamlessSummary = seamlessSummary,
+                        seamlessActive = prefs.autoStartOnCarBluetooth || prefs.carAutoArrivalMode != "portal",
+                        onOpenSeamlessSheet = {
+                            if (CarBluetoothReceiver.hasBluetoothConnectPermission(ctx)) {
+                                refreshBondedBluetoothDevices()
+                            }
+                            showSeamlessSheet = true
+                        },
+                        onOpenHotspotSettings = { openNetworkSettings(preferHotspot = true) },
+                        onOpenWifiSettings = { openNetworkSettings(preferHotspot = false) },
                         onJumpSettings = { selectTab(2) }
                     )
 
@@ -1053,6 +1238,14 @@ private fun CarCastMainScreen(
                         onCopyText = { text, tip -> copyToClipboard(text, tip) },
                         onOpenTutorial = { showTutorial = true },
                         onReplayOnboarding = { showOnboardingReplay = true },
+                        seamlessSummary = seamlessSummary,
+                        seamlessActive = prefs.autoStartOnCarBluetooth || prefs.carAutoArrivalMode != "portal",
+                        onOpenSeamlessSheet = {
+                            if (CarBluetoothReceiver.hasBluetoothConnectPermission(ctx)) {
+                                refreshBondedBluetoothDevices()
+                            }
+                            showSeamlessSheet = true
+                        },
                         onOpenDoc = { title, content -> activeLegalDoc = title to content },
                         updateState = updateState,
                         onOpenUpdateSheet = {
@@ -1123,6 +1316,23 @@ private fun CarCastMainScreen(
                     (ctx as? Activity)?.finish()
                 }
             }
+        )
+    }
+
+    // 无感连车设置抽屉（开应用自启 / 蓝牙上车自动唤醒 / 上车默认直达 / 状态栏快捷开关）
+    if (showSeamlessSheet) {
+        SeamlessConnectSheet(
+            prefs = prefs,
+            hasBluetoothPermission = hasBtPermission,
+            bondedDevices = bondedBtDevices,
+            onRequestBluetoothPermission = {
+                pendingEnableBtAuto = true
+                requestBluetoothConnectPermission()
+            },
+            onRefreshBondedDevices = { refreshBondedBluetoothDevices() },
+            onUpdatePrefs = { saveAndNotify(it) },
+            onRequestAddQuickTile = { requestAddQuickTile() },
+            onDismiss = { showSeamlessSheet = false }
         )
     }
 
@@ -1324,6 +1534,11 @@ private fun LuminousHomeDashboard(
     onTriggerPhotoFrame: () -> Unit,
     onCycleQuality: () -> Unit,
     onToggleAudioAndControl: () -> Unit,
+    seamlessSummary: String,
+    seamlessActive: Boolean,
+    onOpenSeamlessSheet: () -> Unit,
+    onOpenHotspotSettings: () -> Unit,
+    onOpenWifiSettings: () -> Unit,
     onJumpSettings: () -> Unit
 ) {
     val palette = LocalLuminousPalette.current
@@ -1625,6 +1840,23 @@ private fun LuminousHomeDashboard(
         }
     }
 
+    val seamlessCard: @Composable () -> Unit = {
+        JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+            LuminousListRow(
+                glyph = JiyueGlyph.CAR,
+                title = "无感连车",
+                subtitle = seamlessSummary,
+                iconBg = if (seamlessActive) palette.emeraldSoft else palette.accentSoft,
+                iconTint = if (seamlessActive) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                statusPill = if (seamlessActive) "已配置" else "设置",
+                statusActive = seamlessActive,
+                showDivider = false,
+                tip = "配置上车连爱车蓝牙自动开启服务、下车自动停服、上车直达画面与下拉快捷开关。",
+                onClick = onOpenSeamlessSheet
+            )
+        }
+    }
+
     // 至多显示 1 条高优先级智能轻提醒，绝不堆叠横幅轰炸
     val contextTipBlock: @Composable () -> Unit = {
         when {
@@ -1635,6 +1867,55 @@ private fun LuminousHomeDashboard(
                     borderColor = JiyueColors.Danger.copy(alpha = 0.45f)
                 ) {
                     Text(lastError, color = JiyueColors.Danger, fontSize = 12.5.sp, modifier = Modifier.padding(14.dp))
+                }
+            }
+            ips.isEmpty() -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(palette.accentSoft)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "未在同一网络，先开热点或连车机 Wi-Fi",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "开热点",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.cardSubtle)
+                            .clickable {
+                                haptics.tick()
+                                onOpenHotspotSettings()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                    Text(
+                        text = "Wi-Fi",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.cardSubtle)
+                            .clickable {
+                                haptics.tick()
+                                onOpenWifiSettings()
+                            }
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
                 }
             }
             showBatteryHint -> {
@@ -1733,6 +2014,7 @@ private fun LuminousHomeDashboard(
                 carLinkBlock()
                 heroCastBlock()
                 quickActionStrip()
+                seamlessCard()
                 Spacer(Modifier.height(14.dp))
             }
         }
@@ -1746,6 +2028,7 @@ private fun LuminousHomeDashboard(
             item { carLinkBlock() }
             item { heroCastBlock() }
             item { quickActionStrip() }
+            item { seamlessCard() }
             item { contextTipBlock() }
             item { Spacer(Modifier.height(10.dp)) }
         }
@@ -2125,6 +2408,9 @@ private fun SecurityAndAboutTab(
     onCopyText: (String, String) -> Unit,
     onOpenTutorial: () -> Unit,
     onReplayOnboarding: () -> Unit,
+    seamlessSummary: String,
+    seamlessActive: Boolean,
+    onOpenSeamlessSheet: () -> Unit,
     onOpenDoc: (String, String) -> Unit,
     updateState: UpdateUiState,
     onOpenUpdateSheet: () -> Unit
@@ -2237,6 +2523,18 @@ private fun SecurityAndAboutTab(
     val capabilitiesCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth()) {
             Column {
+                LuminousListRow(
+                    glyph = JiyueGlyph.CAR,
+                    title = "无感连车与快捷开关",
+                    subtitle = seamlessSummary,
+                    iconBg = if (seamlessActive) palette.emeraldSoft else palette.accentSoft,
+                    iconTint = if (seamlessActive) JiyueColors.Emerald else JiyueColors.PurpleLight,
+                    statusPill = if (seamlessActive) "已配置" else "去设置",
+                    statusActive = seamlessActive,
+                    showDivider = true,
+                    tip = "设置打开应用自动启动、连接爱车蓝牙自动开启/断开自动停服、上车直达画面以及下拉状态栏快捷开关。",
+                    onClick = onOpenSeamlessSheet
+                )
                 LuminousListRow(
                     glyph = JiyueGlyph.KEY,
                     title = "权限与副屏能力",

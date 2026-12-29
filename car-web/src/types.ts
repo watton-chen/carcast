@@ -121,6 +121,7 @@ export interface HostInfo {
   supportsCarLink?: boolean;
   carLinkActive?: boolean;
   carLinkSourceName?: string;
+  autoArrivalMode?: 'portal' | 'carlink' | 'virtual_cast';
 }
 
 export interface CarLinkStateDTO {

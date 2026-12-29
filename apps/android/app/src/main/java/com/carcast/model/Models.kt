@@ -89,7 +89,13 @@ data class AppPreferences(
     val carLinkEasyConnHost: String = "",
     val lastUpdateCheckMs: Long = 0L,
     val ignoredUpdateVersionCode: Int = 0,
-    val customUpdateMirrorUrl: String = ""
+    val customUpdateMirrorUrl: String = "",
+    val autoStartOnAppOpen: Boolean = true,
+    val autoStartOnCarBluetooth: Boolean = false,
+    val autoStopOnCarBluetoothDisconnect: Boolean = true,
+    val carBluetoothAddress: String = "",
+    val carBluetoothName: String = "",
+    val carAutoArrivalMode: String = "portal" // "portal" | "carlink" | "virtual_cast"
 )
 
 @Serializable
@@ -130,7 +136,8 @@ data class HostInfo(
     val screenOff: Boolean = false,
     val supportsCarLink: Boolean = true,
     val carLinkActive: Boolean = false,
-    val carLinkSourceName: String = ""
+    val carLinkSourceName: String = "",
+    val autoArrivalMode: String = "portal"
 )
 
 @Serializable
