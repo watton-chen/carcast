@@ -1,0 +1,17 @@
+{
+  "id": "jiyue-tarot-3",
+  "name": "极越秘境塔罗",
+  "subtitle": "极越 3.0 秘境触光 · 22 张大阿卡纳定制典藏 · 60fps 扇形抽牌与 SIMO 深度解读",
+  "entry": "index.html",
+  "openMode": "embed",
+  "color": "#7d4cf6",
+  "icon": "sparkle",
+  "version": "3.0.0",
+  "author": "watton-chen",
+  "license": "MIT",
+  "category": "cockpit-experience",
+  "tags": ["极越3.0", "秘境触光", "塔罗牌", "SIMO", "大阿卡纳", "离线"],
+  "minHostVersion": "2.5.1",
+  "supportsLightMode": true,
+  "offlineReady": true
+}

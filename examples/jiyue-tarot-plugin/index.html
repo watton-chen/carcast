@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <title>极越秘境塔罗 · ROBO OS 3.0</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="theme-dark stage-home">
+  <!-- 60fps 极越 3.0「秘境触光」极光星尘背景画布 -->
+  <canvas id="realmCanvas" aria-hidden="true"></canvas>
+
+  <div id="app" class="app-shell">
+    <!-- 顶部极越 3.0 无界顶栏 + SIMO 灵动交互岛 -->
+    <header class="topbar" id="topbar">
+      <div class="brand-cluster">
+        <div class="jy-mark" aria-hidden="true">
+          <svg viewBox="0 0 1024 1024" width="32" height="32" fill="none">
+            <defs>
+              <linearGradient id="jyTarotGrad" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#8e63fa" />
+                <stop offset="62%" stop-color="#6a3be8" />
+                <stop offset="100%" stop-color="#19d3a2" />
+              </linearGradient>
+            </defs>
+            <rect width="1024" height="1024" rx="260" fill="url(#jyTarotGrad)" />
+            <path d="M352 308 Q512 214 672 308" stroke="#fff" stroke-opacity="0.65" stroke-width="30" stroke-linecap="round" />
+            <path d="M424 374 Q512 318 600 374" stroke="#fff" stroke-opacity="0.95" stroke-width="28" stroke-linecap="round" />
+            <path d="M216 446 L434 446 L512 586 L590 446 L808 446 L732 544 L626 544 L512 746 L398 544 L292 544 Z" fill="#fff" />
+            <circle cx="512" cy="456" r="26" fill="#fef3c7" />
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <span class="brand-name">秘境塔罗</span>
+            <span class="version-pill">3.0</span>
+          </div>
+          <div class="brand-clock" id="brandClock">21:00 · 22 大阿卡纳</div>
+        </div>
+      </div>
+
+      <!-- 极越 3.0 SIMO 灵动交互岛 -->
+      <button type="button" class="simo-island" id="simoIsland" aria-live="polite">
+        <span class="simo-orb" id="simoOrb" aria-hidden="true"></span>
+        <span class="simo-text" id="simoText">Hi SIMO · 默念心中所想，开启今日秘境指引</span>
+      </button>
+
+      <!-- 右上角极简功能胶囊 -->
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn" id="btnSound" aria-label="开启或关闭秘境声景">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path class="sound-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path class="sound-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+          <span id="btnSoundLabel">声景</span>
+        </button>
+        <button type="button" class="pill-btn" id="btnTheme" aria-label="切换明暗主题">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+          <span id="btnThemeLabel">瓷白</span>
+        </button>
+        <button type="button" class="pill-btn" id="btnHistory" aria-label="查看占卜记录">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15.5 14" />
+          </svg>
+          <span>记录</span>
+          <span class="badge-count" id="historyCount" hidden>0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主舞台：四幕空间连续流转 -->
+    <main class="stage-viewport" id="stageViewport">
+      <!-- 第一幕：秘境启幕（主题维度 + 牌阵选择） -->
+      <section class="scene scene-home active" id="sceneHome" aria-label="秘境启幕">
+        <div class="home-grid">
+          <div class="home-hero-card">
+            <div class="hero-card-visual" id="heroCardPreview" role="button" tabindex="0" aria-label="开始触光洗牌">
+              <div class="hero-orbit-ring ring-outer" aria-hidden="true"></div>
+              <div class="hero-orbit-ring ring-inner" aria-hidden="true"></div>
+              <div class="tarot-card-frame hero-stack-back stack-left" aria-hidden="true">
+                <img src="./assets/card_back.webp" alt="" loading="eager" />
+              </div>
+              <div class="tarot-card-frame hero-stack-back stack-right" aria-hidden="true">
+                <img src="./assets/card_back.webp" alt="" loading="eager" />
+              </div>
+              <div class="tarot-card-frame hero-stack-front">
+                <img src="./assets/card_back.webp" alt="极越秘境星盘塔罗牌背" loading="eager" />
+                <div class="holo-sheen" aria-hidden="true"></div>
+              </div>
+            </div>
+            <div class="hero-caption">
+              <h1 class="hero-title">静心一念，触光启牌</h1>
+              <p class="hero-sub">选择当下心境与牌阵，从 22 张大阿卡纳中抽出专属指引</p>
+            </div>
+          </div>
+
+          <div class="home-controls">
+            <!-- 提问维度 -->
+            <div class="panel-group">
+              <div class="group-label">心境维度</div>
+              <div class="topic-grid" id="topicGrid" role="radiogroup" aria-label="选择心境维度"></div>
+            </div>
+
+            <!-- 快捷心愿芯片 + 可选输入 -->
+            <div class="panel-group">
+              <div class="group-label">心中所问 <span class="group-opt">可选</span></div>
+              <div class="prompt-chips" id="promptChips"></div>
+              <input
+                type="text"
+                id="questionInput"
+                class="question-input"
+                maxlength="42"
+                placeholder="默念即可，也可轻点上方短句或输入所问..."
+                autocomplete="off"
+              />
+            </div>
+
+            <!-- 经典牌阵 -->
+            <div class="panel-group">
+              <div class="group-label">选择牌阵</div>
+              <div class="spread-grid" id="spreadGrid" role="radiogroup" aria-label="选择牌阵"></div>
+            </div>
+
+            <div class="home-cta-row">
+              <button type="button" class="primary-cta" id="btnStartShuffle">
+                <span class="cta-dot" aria-hidden="true"></span>
+                <span>开始触光洗牌</span>
+              </button>
+              <button type="button" class="secondary-cta" id="btnQuickDaily">一键每日一牌</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 第二幕：触光洗牌与 21:9 弧形扇阵抽牌 -->
+      <section class="scene scene-pick" id="scenePick" aria-label="洗牌与抽牌">
+        <div class="pick-header">
+          <div class="pick-status-pill" id="pickStatusPill">正在聚拢星轨洗牌...</div>
+          <div class="selected-slots" id="selectedSlots" aria-label="已选牌位"></div>
+        </div>
+
+        <div class="fan-stage" id="fanStage">
+          <div class="fan-ring-glow" aria-hidden="true"></div>
+          <div class="fan-deck" id="fanDeck" aria-label="22 张塔罗牌弧形扇阵"></div>
+        </div>
+
+        <div class="pick-footer-hint" id="pickFooterHint">左右横划巡牌 · 轻点或上滑抽牌</div>
+      </section>
+
+      <!-- 第三幕 & 第四幕：3D 翻牌揭晓与 SIMO 秘境解读 -->
+      <section class="scene scene-reading" id="sceneReading" aria-label="翻牌揭晓与 SIMO 解读">
+        <div class="reading-layout" id="readingLayout">
+          <!-- 左侧：牌阵舞台 -->
+          <div class="reading-cards-pane">
+            <div class="reading-question-bar" id="readingQuestionBar"></div>
+            <div class="drawn-cards-row" id="drawnCardsRow"></div>
+            <div class="reveal-actions-bar" id="revealActionsBar">
+              <button type="button" class="primary-cta compact" id="btnRevealAll">全部翻开</button>
+              <span class="reveal-hint" id="revealHint">轻触牌背逐一揭晓</span>
+            </div>
+          </div>
+
+          <!-- 右侧：极越 3.0 SIMO 深度解读卡片 -->
+          <aside class="reading-insight-pane" id="readingInsightPane" aria-live="polite">
+            <div class="insight-card" id="insightCard">
+              <!-- 动态渲染 SIMO 判词与单牌解析 -->
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- 底部极越 3.0 悬浮 Dock（避让极越车机底部手势白条） -->
+    <nav class="bottom-dock" id="bottomDock" aria-label="秘境塔罗控制栏">
+      <button type="button" class="dock-btn active" id="dockHome">启幕</button>
+      <button type="button" class="dock-btn" id="dockReshuffle" disabled>重新抽牌</button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button type="button" class="dock-btn" id="dockPure">纯净观赏</button>
+    </nav>
+
+    <div class="pure-hint" id="pureHint">轻触屏幕任意处恢复界面</div>
+  </div>
+
+  <!-- 单牌高清放大检视弹层 -->
+  <div class="modal-backdrop" id="inspectModal" role="dialog" aria-modal="true" aria-labelledby="inspectTitle">
+    <div class="inspect-sheet">
+      <div class="inspect-card-stage" id="inspectCardStage">
+        <div class="tarot-card-frame inspect-card" id="inspectCardEl">
+          <img id="inspectCardImg" src="" alt="" />
+          <div class="card-face-vignette" aria-hidden="true"></div>
+          <div class="card-face-label">
+            <span class="card-roman" id="inspectRoman">0</span>
+            <span class="card-zh" id="inspectName">愚者</span>
+            <span class="card-en" id="inspectEn">THE FOOL</span>
+          </div>
+          <div class="holo-sheen" aria-hidden="true"></div>
+        </div>
+      </div>
+      <div class="inspect-info">
+        <div class="inspect-tags" id="inspectTags"></div>
+        <h2 class="inspect-title" id="inspectTitle">愚者 · 正位</h2>
+        <p class="inspect-summary" id="inspectSummary"></p>
+        <div class="inspect-meta-box" id="inspectMetaBox"></div>
+        <button type="button" class="secondary-cta" id="btnCloseInspect">收起检视</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 历史占卜记录抽屉 -->
+  <div class="modal-backdrop" id="historyModal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <div class="history-drawer">
+      <div class="drawer-header">
+        <h2 id="historyTitle">秘境留念 · 占卜记录</h2>
+        <div class="drawer-header-actions">
+          <button type="button" class="text-btn danger" id="btnClearHistory">清空</button>
+          <button type="button" class="text-btn" id="btnCloseHistory">关闭</button>
+        </div>
+      </div>
+      <div class="history-list" id="historyList"></div>
+    </div>
+  </div>
+
+  <script src="./tarot-data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
