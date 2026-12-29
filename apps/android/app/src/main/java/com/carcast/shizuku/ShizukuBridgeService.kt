@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioAttributes
@@ -65,6 +66,8 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
     private var cachedPowerManagerIface: Any? = null
     @Volatile
     private var cachedDisplayManagerIface: Any? = null
+    @Volatile
+    private var cachedAtmIface: Any? = null
     private val savedGlobalSettings = LinkedHashMap<String, String>()
     private val savedPowerSettings = LinkedHashMap<Pair<String, String>, String>()
 
@@ -244,6 +247,292 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             }
             return ok
         }
+    }
+
+    override fun injectMultiTouch(
+        displayId: Int,
+        actionMasked: Int,
+        actionIndex: Int,
+        pointerIds: IntArray?,
+        xs: FloatArray?,
+        ys: FloatArray?
+    ): Boolean {
+        if (pointerIds == null || xs == null || ys == null) return false
+        val count = minOf(pointerIds.size, xs.size, ys.size).coerceAtMost(5)
+        if (count <= 0) return false
+        synchronized(touchLock) {
+            val now = SystemClock.uptimeMillis()
+            if (actionMasked == MotionEvent.ACTION_DOWN || activeDownTime == 0L) {
+                activeDownTime = now
+            }
+            val safeIndex = actionIndex.coerceIn(0, count - 1)
+            val packedAction = when (actionMasked) {
+                MotionEvent.ACTION_POINTER_DOWN,
+                MotionEvent.ACTION_POINTER_UP ->
+                    actionMasked or (safeIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+                else -> actionMasked
+            }
+            val props = Array(count) { i ->
+                MotionEvent.PointerProperties().apply {
+                    id = pointerIds[i]
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                }
+            }
+            val coords = Array(count) { i ->
+                MotionEvent.PointerCoords().apply {
+                    x = xs[i]
+                    y = ys[i]
+                    pressure = 1.0f
+                    size = 1.0f
+                }
+            }
+            val event = MotionEvent.obtain(
+                activeDownTime,
+                now,
+                packedAction,
+                count,
+                props,
+                coords,
+                0,
+                0,
+                1.0f,
+                1.0f,
+                0,
+                0,
+                InputDevice.SOURCE_TOUCHSCREEN,
+                0
+            )
+            setEventDisplayId(event, displayId)
+            val ok = injectInputEvent(event)
+            event.recycle()
+            if (actionMasked == MotionEvent.ACTION_UP || actionMasked == MotionEvent.ACTION_CANCEL) {
+                activeDownTime = 0L
+            }
+            return ok
+        }
+    }
+
+    @SuppressLint("PrivateApi")
+    private fun getActivityTaskManagerIface(): Any? {
+        cachedAtmIface?.let { return it }
+        return runCatching {
+            val atmCls = Class.forName("android.app.ActivityTaskManager")
+            atmCls.getMethod("getService").invoke(null)?.also {
+                cachedAtmIface = it
+            }
+        }.getOrNull() ?: runCatching {
+            val sm = Class.forName("android.os.ServiceManager")
+            val binder = sm.getMethod("getService", String::class.java).invoke(null, "activity_task") as? IBinder
+                ?: return@runCatching null
+            val stub = Class.forName("android.app.IActivityTaskManager\$Stub")
+            stub.getMethod("asInterface", IBinder::class.java).invoke(null, binder)?.also {
+                cachedAtmIface = it
+            }
+        }.getOrNull()
+    }
+
+    override fun listRunningTasks(): String {
+        val raw = readCmdOutput(listOf("dumpsys", "activity", "activities"))
+        val parsed = VirtualDesktopLayout.parseDumpsysRunningTasks(raw)
+        return VirtualDesktopLayout.encodeTaskEntries(parsed)
+    }
+
+    override fun moveTaskToDisplay(
+        taskId: Int,
+        targetDisplayId: Int,
+        windowingMode: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ): Boolean {
+        if (taskId <= 0 || targetDisplayId < 0) return false
+        if (targetDisplayId > 0 && windowingMode == VirtualDesktopLayout.WINDOWING_MODE_FREEFORM) {
+            applyGlobalCarDisplayTuning()
+        }
+        var moved = false
+        val atm = getActivityTaskManagerIface()
+        if (atm != null) {
+            moved = runCatching {
+                val m = atm.javaClass.getMethod(
+                    "moveRootTaskToDisplay",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType
+                )
+                m.invoke(atm, taskId, targetDisplayId)
+                true
+            }.getOrDefault(false)
+            if (!moved) {
+                moved = runCatching {
+                    val m = atm.javaClass.getMethod(
+                        "moveStackToDisplay",
+                        Int::class.javaPrimitiveType,
+                        Int::class.javaPrimitiveType
+                    )
+                    m.invoke(atm, taskId, targetDisplayId)
+                    true
+                }.getOrDefault(false)
+            }
+        }
+        if (!moved) {
+            moved = runCmdArgs(listOf("am", "display", "move-stack", taskId.toString(), targetDisplayId.toString()))
+        }
+        if (!moved) return false
+        val hasBounds = right > left && bottom > top
+        if (windowingMode == VirtualDesktopLayout.WINDOWING_MODE_FREEFORM && hasBounds) {
+            resizeTaskBounds(taskId, windowingMode, left, top, right, bottom)
+        } else if (windowingMode == VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN) {
+            resizeTaskBounds(taskId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN, 0, 0, 0, 0)
+        }
+        return true
+    }
+
+    override fun resizeTaskBounds(
+        taskId: Int,
+        windowingMode: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ): Boolean {
+        if (taskId <= 0) return false
+        val hasBounds = right > left && bottom > top
+        val wantFreeform = windowingMode == VirtualDesktopLayout.WINDOWING_MODE_FREEFORM && hasBounds
+        if (wantFreeform) {
+            applyGlobalCarDisplayTuning()
+        }
+        val atm = getActivityTaskManagerIface()
+        var ok = false
+        if (atm != null) {
+            runCatching {
+                val m = atm.javaClass.getMethod(
+                    "setTaskWindowingMode",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Boolean::class.javaPrimitiveType
+                )
+                m.invoke(atm, taskId, if (wantFreeform) 5 else 1, true)
+                ok = true
+            }
+            if (wantFreeform) {
+                val rect = Rect(left, top, right, bottom)
+                val resized = runCatching {
+                    val m = atm.javaClass.getMethod(
+                        "resizeTask",
+                        Int::class.javaPrimitiveType,
+                        Rect::class.java,
+                        Int::class.javaPrimitiveType
+                    )
+                    m.invoke(atm, taskId, rect, 0)
+                    true
+                }.getOrDefault(false)
+                if (resized) ok = true
+            } else {
+                // 恢复全屏时清空自由窗口 bounds
+                runCatching {
+                    val m = atm.javaClass.getMethod(
+                        "resizeTask",
+                        Int::class.javaPrimitiveType,
+                        Rect::class.java,
+                        Int::class.javaPrimitiveType
+                    )
+                    m.invoke(atm, taskId, null, 0)
+                    ok = true
+                }
+            }
+        }
+        if (wantFreeform && !ok) {
+            ok = runCmdArgs(
+                listOf("am", "task", "resize", taskId.toString(), left.toString(), top.toString(), right.toString(), bottom.toString())
+            )
+        }
+        return ok
+    }
+
+    override fun launchAppWithBounds(
+        packageName: String,
+        activityName: String,
+        displayId: Int,
+        windowingMode: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ): Boolean {
+        val safeRegex = Regex("^[A-Za-z0-9._/$]+$")
+        if (!safeRegex.matches(packageName) || (activityName.isNotEmpty() && !safeRegex.matches(activityName))) {
+            lastErrorMsg = "非法组件名"
+            return false
+        }
+        val targetDisplay = if (displayId > 0) displayId else 0
+        val hasBounds = right > left && bottom > top
+        val wantFreeform = targetDisplay > 0 && windowingMode == VirtualDesktopLayout.WINDOWING_MODE_FREEFORM && hasBounds
+        if (wantFreeform) {
+            applyGlobalCarDisplayTuning()
+        }
+
+        // 优先无损复用活体任务（手机主屏或副屏已有运行实例 -> 零重启搬运并套用窗口矩形）
+        val tasks = VirtualDesktopLayout.parseDumpsysRunningTasks(readCmdOutput(listOf("dumpsys", "activity", "activities")))
+        val live = tasks.firstOrNull { it.packageName == packageName && it.displayId == targetDisplay }
+            ?: tasks.firstOrNull { it.packageName == packageName }
+        if (live != null && targetDisplay > 0) {
+            val moved = if (live.displayId == targetDisplay) {
+                resizeTaskBounds(live.taskId, if (wantFreeform) 5 else 1, left, top, right, bottom)
+            } else {
+                moveTaskToDisplay(live.taskId, targetDisplay, if (wantFreeform) 5 else 1, left, top, right, bottom)
+            }
+            if (moved) {
+                // 确保该任务置顶获得焦点
+                val component = resolveLauncherComponent(packageName, activityName)
+                if (component.isNotEmpty()) {
+                    runCmdWithOutput(
+                        listOf(
+                            "am", "start",
+                            "--display", targetDisplay.toString(),
+                            "-a", "android.intent.action.MAIN",
+                            "-c", "android.intent.category.LAUNCHER",
+                            "-f", "0x10200000",
+                            "--activity-reorder-to-front",
+                            "-n", component
+                        )
+                    )
+                }
+                if (wantFreeform) {
+                    resizeTaskBounds(live.taskId, 5, left, top, right, bottom)
+                }
+                return true
+            }
+        }
+
+        // 冷启动到目标副屏，再捕获新任务 taskId 套用精确坐标
+        val launched = launchAppWithMode(packageName, activityName, targetDisplay, if (wantFreeform) 5 else 1)
+        if (!launched) return false
+        if (wantFreeform) {
+            for (attempt in 0 until 4) {
+                Thread.sleep(if (attempt == 0) 180L else 140L)
+                val fresh = VirtualDesktopLayout.parseDumpsysRunningTasks(readCmdOutput(listOf("dumpsys", "activity", "activities")))
+                val found = fresh.firstOrNull { it.packageName == packageName && it.displayId == targetDisplay }
+                    ?: fresh.firstOrNull { it.packageName == packageName }
+                if (found != null) {
+                    resizeTaskBounds(found.taskId, 5, left, top, right, bottom)
+                    break
+                }
+            }
+        }
+        return true
+    }
+
+    override fun removeTask(taskId: Int): Boolean {
+        if (taskId <= 0) return false
+        val atm = getActivityTaskManagerIface()
+        if (atm != null) {
+            val ok = runCatching {
+                val m = atm.javaClass.getMethod("removeTask", Int::class.javaPrimitiveType)
+                (m.invoke(atm, taskId) as? Boolean) ?: true
+            }.getOrDefault(false)
+            if (ok) return true
+        }
+        return runCmdArgs(listOf("am", "task", "remove", taskId.toString()))
     }
 
     override fun injectKey(displayId: Int, keyCode: Int): Boolean {
@@ -637,8 +926,15 @@ class ShizukuBridgeService : IShizukuBridge.Stub {
             if (ok) return true
         }
 
-        // 场景 2：应用正运行在手机主屏 Display 0 -> 使用 -S 迁入虚拟副屏，彻底解决“打不开 / 切不过来”
+        // 场景 2：应用正运行在手机主屏 Display 0 -> 优先无损迁移任务（零杀进程、保导航/播放进度），失败再降级 -S
         if (targetDisplay > 0 && existingDisplay >= 0 && existingDisplay != targetDisplay) {
+            val liveTask = VirtualDesktopLayout.parseDumpsysRunningTasks(
+                readCmdOutput(listOf("dumpsys", "activity", "activities"))
+            ).firstOrNull { it.packageName == packageName && it.displayId == existingDisplay }
+            if (liveTask != null && moveTaskToDisplay(liveTask.taskId, targetDisplay, windowingMode, 0, 0, 0, 0)) {
+                runCmdWithOutput(buildAmArgs(forceStop = false, reorderFront = true, withWinMode = false))
+                return true
+            }
             val (ok, _) = runCmdWithOutput(buildAmArgs(forceStop = true, reorderFront = false, withWinMode = windowingMode == 5))
             if (ok) return true
         }

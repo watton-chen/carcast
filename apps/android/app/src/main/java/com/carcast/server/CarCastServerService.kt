@@ -50,14 +50,18 @@ import com.carcast.model.MediaListDTO
 import com.carcast.model.MediaRootDTO
 import com.carcast.model.NowPlayingDTO
 import com.carcast.model.PortalConfig
+import com.carcast.model.VirtualDesktopStateDTO
+import com.carcast.model.VirtualTaskDTO
 import com.carcast.rtc.AndroidScreenRtcEngine
 import com.carcast.security.AppMeta
 import com.carcast.security.PinCheckResult
 import com.carcast.security.SecurityGuard
 import com.carcast.shizuku.ShizukuManager
 import com.carcast.shizuku.ShizukuStatus
+import com.carcast.shizuku.VirtualDesktopLayout
 import com.carcast.shizuku.VirtualDisplayPowerPolicy
 import com.carcast.telemetry.PhoneTelemetryEngine
+import com.carcast.ui.BlackoutShieldActivity
 import com.carcast.util.LogBook
 import com.carcast.util.MdnsResponder
 import com.carcast.util.NetworkUtils
@@ -141,6 +145,8 @@ class CarCastServerService : Service() {
         const val ACTION_UPDATE_CARLINK_PREFS = "com.carcast.UPDATE_CARLINK_PREFS"
         const val ACTION_CAR_BT_CONNECTED = "com.carcast.CAR_BT_CONNECTED"
         const val ACTION_CAR_BT_DISCONNECTED = "com.carcast.CAR_BT_DISCONNECTED"
+        const val ACTION_TOGGLE_SMART_BLACKOUT = "com.carcast.TOGGLE_SMART_BLACKOUT"
+        const val ACTION_HANDOFF_TO_VIRTUAL = "com.carcast.HANDOFF_TO_VIRTUAL"
         const val EXTRA_PHOTO_FRAME_ACTION = "photoFrameAction"
         const val EXTRA_AUDIO_ROUTE = "audioRoute"
         const val EXTRA_AUTO_VIEWPORT = "autoViewport"
@@ -300,6 +306,15 @@ class CarCastServerService : Service() {
 
     @Volatile
     private var forceLandscapeEnabled = true
+
+    @Volatile
+    private var virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+
+    @Volatile
+    private var virtualLeftPkg = ""
+
+    @Volatile
+    private var virtualRightPkg = ""
 
     private val iconCache = ConcurrentHashMap<String, ByteArray>()
 
@@ -650,6 +665,34 @@ class CarCastServerService : Service() {
             ACTION_CAR_BT_DISCONNECTED -> {
                 mainHandler.removeCallbacks(pendingBtAutoStop)
                 mainHandler.postDelayed(pendingBtAutoStop, CarBluetoothPolicy.DISCONNECT_GRACE_MS)
+            }
+            ACTION_TOGGLE_SMART_BLACKOUT -> {
+                val wantOff = currentScreenOffMode() == "off"
+                setSmartScreenOff(wantOff)
+                broadcastStatus()
+            }
+            ACTION_HANDOFF_TO_VIRTUAL -> {
+                scope.launch {
+                    val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                    if (displayId > 0) {
+                        if (autoStarted) delay(280)
+                        val tasks = ShizukuManager.listRunningTasks()
+                        val phoneTop = tasks.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
+                        if (phoneTop != null) {
+                            ShizukuManager.moveTaskToDisplay(
+                                phoneTop.taskId,
+                                displayId,
+                                VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN,
+                                null
+                            )
+                            virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+                            virtualLeftPkg = phoneTop.packageName
+                            virtualRightPkg = ""
+                            applyPerAppDpiIfSaved(phoneTop.packageName, displayId)
+                            broadcastStatus()
+                        }
+                    }
+                }
             }
             ACTION_STOP_SERVER -> {
                 mainHandler.removeCallbacks(pendingBtAutoStop)
@@ -1512,6 +1555,13 @@ class CarCastServerService : Service() {
                             if (autoStarted) delay(280)
                             val winMode = if (mode == "freeform") 5 else 1
                             val ok = ShizukuManager.launchAppWithMode(pkg, act, displayId, winMode)
+                            if (ok) {
+                                virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+                                virtualLeftPkg = pkg
+                                virtualRightPkg = ""
+                                applyPerAppDpiIfSaved(pkg, displayId)
+                                broadcastStatus()
+                            }
                             val err = if (ok) "" else ShizukuManager.getLastBridgeError().replace("\"", "'").replace("\n", " ")
                             call.respondText(
                                 """{"ok":$ok,"mode":"virtual","displayId":$displayId,"casting":true,"needMirrorStart":false,"error":"$err"}""",
@@ -1762,9 +1812,279 @@ class CarCastServerService : Service() {
                     val body = runCatching { call.receiveText() }.getOrDefault("")
                     val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
                     val on = obj?.get("on")?.jsonPrimitive?.booleanOrNull ?: true
-                    val ok = ShizukuManager.setPhysicalScreenPower(on)
+                    val (ok, mode) = setSmartScreenOff(off = !on)
                     broadcastStatus()
-                    call.respondText("""{"ok":$ok,"screenOff":${ShizukuManager.physicalScreenOff.value}}""", ContentType.Application.Json)
+                    call.respondText(
+                        """{"ok":$ok,"screenOff":${mode != "off"},"screenOffMode":"$mode"}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                // ===== 独立副屏 Pro：双窗分屏、无损任务流转、应用专属 DPI =====
+                get("/api/virtual/state") {
+                    if (!ensureAuthorized(call)) return@get
+                    if (!ensureShizukuAdvanced(call)) return@get
+                    val dto = buildVirtualDesktopState()
+                    call.respondText(json.encodeToString(dto), ContentType.Application.Json)
+                }
+
+                post("/api/virtual/split") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val leftPkg = obj?.get("leftPkg")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val rightPkg = obj?.get("rightPkg")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val ratio = VirtualDesktopLayout.normalizeRatio(obj?.get("ratio")?.jsonPrimitive?.content)
+                    if (leftPkg.isEmpty() || rightPkg.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"请选择左右两个应用"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                    if (displayId <= 0) {
+                        call.respondText("""{"ok":false,"error":"启动独立副屏失败"}""", ContentType.Application.Json, HttpStatusCode.InternalServerError)
+                        return@post
+                    }
+                    if (autoStarted) delay(280)
+                    val w = rtcEngine.currentWidth.coerceAtLeast(1280)
+                    val h = rtcEngine.currentHeight.coerceAtLeast(640)
+                    val split = VirtualDesktopLayout.computeSplitBounds(w, h, ratio)
+                    val okLeft = ShizukuManager.launchAppWithBounds(
+                        leftPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.left
+                    )
+                    delay(120)
+                    val okRight = ShizukuManager.launchAppWithBounds(
+                        rightPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.right
+                    )
+                    if (okLeft || okRight) {
+                        virtualLayoutRatio = ratio
+                        virtualLeftPkg = leftPkg
+                        virtualRightPkg = rightPkg
+                        broadcastStatus()
+                    }
+                    call.respondText(
+                        """{"ok":${okLeft && okRight},"layout":"$virtualLayoutRatio","leftPkg":"$virtualLeftPkg","rightPkg":"$virtualRightPkg"}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/virtual/layout") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val act = obj?.get("action")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val displayId = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else -1
+                    if (displayId <= 0) {
+                        call.respondText("""{"ok":false,"error":"独立副屏未启动"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val tasks = ShizukuManager.listRunningTasks().filter { it.displayId == displayId }
+                    val w = rtcEngine.currentWidth.coerceAtLeast(1280)
+                    val h = rtcEngine.currentHeight.coerceAtLeast(640)
+                    var ok = false
+                    when (act) {
+                        "ratio" -> {
+                            val nextRatio = VirtualDesktopLayout.normalizeRatio(obj?.get("ratio")?.jsonPrimitive?.content)
+                            if (virtualLeftPkg.isNotEmpty() && virtualRightPkg.isNotEmpty()) {
+                                val split = VirtualDesktopLayout.computeSplitBounds(w, h, nextRatio)
+                                val lTask = tasks.firstOrNull { it.packageName == virtualLeftPkg }
+                                val rTask = tasks.firstOrNull { it.packageName == virtualRightPkg }
+                                val lOk = if (lTask != null) ShizukuManager.resizeTaskBounds(lTask.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.left)
+                                else ShizukuManager.launchAppWithBounds(virtualLeftPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.left)
+                                val rOk = if (rTask != null) ShizukuManager.resizeTaskBounds(rTask.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.right)
+                                else ShizukuManager.launchAppWithBounds(virtualRightPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.right)
+                                ok = lOk || rOk
+                                if (ok) virtualLayoutRatio = nextRatio
+                            }
+                        }
+                        "swap" -> {
+                            if (virtualLeftPkg.isNotEmpty() && virtualRightPkg.isNotEmpty()) {
+                                val oldLeft = virtualLeftPkg
+                                virtualLeftPkg = virtualRightPkg
+                                virtualRightPkg = oldLeft
+                                val split = VirtualDesktopLayout.computeSplitBounds(w, h, virtualLayoutRatio)
+                                val lTask = tasks.firstOrNull { it.packageName == virtualLeftPkg }
+                                val rTask = tasks.firstOrNull { it.packageName == virtualRightPkg }
+                                val lOk = if (lTask != null) ShizukuManager.resizeTaskBounds(lTask.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.left)
+                                else ShizukuManager.launchAppWithBounds(virtualLeftPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.left)
+                                val rOk = if (rTask != null) ShizukuManager.resizeTaskBounds(rTask.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.right)
+                                else ShizukuManager.launchAppWithBounds(virtualRightPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, split.right)
+                                ok = lOk || rOk
+                            }
+                        }
+                        "fullscreen_left", "fullscreen_right", "exit_split" -> {
+                            val targetPkg = when (act) {
+                                "fullscreen_right" -> virtualRightPkg.ifEmpty { virtualLeftPkg }
+                                else -> virtualLeftPkg.ifEmpty { tasks.firstOrNull()?.packageName.orEmpty() }
+                            }
+                            if (targetPkg.isNotEmpty()) {
+                                val t = tasks.firstOrNull { it.packageName == targetPkg }
+                                ok = if (t != null) {
+                                    ShizukuManager.resizeTaskBounds(t.taskId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN, null)
+                                    ShizukuManager.launchAppWithMode(targetPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN)
+                                } else {
+                                    ShizukuManager.launchAppWithMode(targetPkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN)
+                                }
+                                virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+                                virtualLeftPkg = targetPkg
+                                virtualRightPkg = ""
+                                applyPerAppDpiIfSaved(targetPkg, displayId)
+                            }
+                        }
+                    }
+                    broadcastStatus()
+                    call.respondText(
+                        """{"ok":$ok,"layout":"$virtualLayoutRatio","leftPkg":"$virtualLeftPkg","rightPkg":"$virtualRightPkg"}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/virtual/handoff") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val direction = obj?.get("direction")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "to_car" }
+                    val slot = obj?.get("slot")?.jsonPrimitive?.content?.trim().orEmpty().ifEmpty { "full" }
+                    val reqTaskId = obj?.get("taskId")?.jsonPrimitive?.intOrNull ?: -1
+                    val reqPkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val ratio = VirtualDesktopLayout.normalizeRatio(obj?.get("ratio")?.jsonPrimitive?.content ?: virtualLayoutRatio)
+
+                    var ok = false
+                    if (direction == "to_phone") {
+                        val targetTaskId = if (reqTaskId > 0) reqTaskId else {
+                            ShizukuManager.listRunningTasks()
+                                .firstOrNull { it.displayId > 0 && (reqPkg.isEmpty() || it.packageName == reqPkg) }
+                                ?.taskId ?: -1
+                        }
+                        if (targetTaskId > 0) {
+                            ok = ShizukuManager.moveTaskToDisplay(
+                                targetTaskId,
+                                Display.DEFAULT_DISPLAY,
+                                VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN,
+                                null
+                            )
+                            if (ok) {
+                                if (reqPkg == virtualLeftPkg) virtualLeftPkg = ""
+                                if (reqPkg == virtualRightPkg) virtualRightPkg = ""
+                                if (virtualLeftPkg.isEmpty() || virtualRightPkg.isEmpty()) {
+                                    virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+                                }
+                                broadcastStatus()
+                            }
+                        }
+                    } else {
+                        val (displayId, autoStarted) = ensureVirtualDisplayReady()
+                        if (displayId > 0) {
+                            if (autoStarted) delay(280)
+                            val allTasks = ShizukuManager.listRunningTasks()
+                            val chosenTask = allTasks.firstOrNull { reqTaskId > 0 && it.taskId == reqTaskId }
+                                ?: allTasks.firstOrNull { reqPkg.isNotEmpty() && it.packageName == reqPkg }
+                                ?: allTasks.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }
+                            val pkg = reqPkg.ifEmpty { chosenTask?.packageName.orEmpty() }
+                            if (pkg.isNotEmpty()) {
+                                val w = rtcEngine.currentWidth.coerceAtLeast(1280)
+                                val h = rtcEngine.currentHeight.coerceAtLeast(640)
+                                if (slot == "left" || slot == "right") {
+                                    val effRatio = if (ratio == VirtualDesktopLayout.RATIO_SINGLE) VirtualDesktopLayout.RATIO_60_40 else ratio
+                                    val split = VirtualDesktopLayout.computeSplitBounds(w, h, effRatio)
+                                    val targetRect = if (slot == "left") split.left else split.right
+                                    val otherRect = if (slot == "left") split.right else split.left
+                                    // 若对侧已有在副屏运行的应用，一并排版成双窗，保证不互相遮挡
+                                    val currentOtherPkg = if (slot == "left") {
+                                        virtualRightPkg.ifEmpty { allTasks.firstOrNull { it.displayId == displayId && it.packageName != pkg }?.packageName.orEmpty() }
+                                    } else {
+                                        virtualLeftPkg.ifEmpty { allTasks.firstOrNull { it.displayId == displayId && it.packageName != pkg }?.packageName.orEmpty() }
+                                    }
+                                    if (currentOtherPkg.isNotEmpty() && currentOtherPkg != pkg) {
+                                        val otherTask = allTasks.firstOrNull { it.displayId == displayId && it.packageName == currentOtherPkg }
+                                        if (otherTask != null) {
+                                            ShizukuManager.resizeTaskBounds(otherTask.taskId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, otherRect)
+                                        }
+                                    }
+                                    ok = ShizukuManager.launchAppWithBounds(
+                                        pkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FREEFORM, targetRect
+                                    )
+                                    if (ok) {
+                                        if (slot == "left") {
+                                            virtualLeftPkg = pkg
+                                            if (currentOtherPkg != pkg) virtualRightPkg = currentOtherPkg
+                                        } else {
+                                            virtualRightPkg = pkg
+                                            if (currentOtherPkg != pkg) virtualLeftPkg = currentOtherPkg
+                                        }
+                                        virtualLayoutRatio = if (virtualLeftPkg.isNotEmpty() && virtualRightPkg.isNotEmpty()) effRatio else VirtualDesktopLayout.RATIO_SINGLE
+                                    }
+                                } else {
+                                    ok = if (chosenTask != null && chosenTask.displayId != displayId) {
+                                        ShizukuManager.moveTaskToDisplay(chosenTask.taskId, displayId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN, null)
+                                            || ShizukuManager.launchAppWithMode(pkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN)
+                                    } else {
+                                        ShizukuManager.launchAppWithMode(pkg, "", displayId, VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN)
+                                    }
+                                    if (ok) {
+                                        virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+                                        virtualLeftPkg = pkg
+                                        virtualRightPkg = ""
+                                        applyPerAppDpiIfSaved(pkg, displayId)
+                                    }
+                                }
+                                broadcastStatus()
+                            }
+                        }
+                    }
+                    call.respondText(
+                        """{"ok":$ok,"layout":"$virtualLayoutRatio","leftPkg":"$virtualLeftPkg","rightPkg":"$virtualRightPkg"}""",
+                        ContentType.Application.Json
+                    )
+                }
+
+                post("/api/virtual/task-close") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val taskId = obj?.get("taskId")?.jsonPrimitive?.intOrNull ?: -1
+                    val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val ok = if (taskId > 0) ShizukuManager.removeTask(taskId) else false
+                    if (ok) {
+                        if (pkg.isNotEmpty() && pkg == virtualLeftPkg) virtualLeftPkg = ""
+                        if (pkg.isNotEmpty() && pkg == virtualRightPkg) virtualRightPkg = ""
+                        if (virtualLeftPkg.isEmpty() || virtualRightPkg.isEmpty()) {
+                            virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+                        }
+                        broadcastStatus()
+                    }
+                    call.respondText("""{"ok":$ok}""", ContentType.Application.Json)
+                }
+
+                post("/api/virtual/app-dpi") {
+                    if (!ensureAuthorized(call)) return@post
+                    if (!ensureShizukuAdvanced(call)) return@post
+                    val body = runCatching { call.receiveText() }.getOrDefault("")
+                    val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+                    val pkg = obj?.get("packageName")?.jsonPrimitive?.content?.trim().orEmpty()
+                    val dpi = obj?.get("dpi")?.jsonPrimitive?.intOrNull ?: 0
+                    if (pkg.isEmpty()) {
+                        call.respondText("""{"ok":false,"error":"missing packageName"}""", ContentType.Application.Json, HttpStatusCode.BadRequest)
+                        return@post
+                    }
+                    val cur = configStore.load()
+                    val nextMap = cur.perAppVirtualDpi.toMutableMap()
+                    if (dpi in 140..420) {
+                        nextMap[pkg] = dpi
+                    } else {
+                        nextMap.remove(pkg)
+                    }
+                    configStore.save(cur.copy(perAppVirtualDpi = nextMap))
+                    if (dpi in 140..420 && rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) {
+                        lastVirtualDpi = dpi
+                        ShizukuManager.setVirtualDisplayDensity(rtcEngine.activeDisplayId, dpi)
+                        rtcEngine.updateOrientation(rtcEngine.currentWidth, rtcEngine.currentHeight, lastFps, dpi)
+                        broadcastStatus()
+                    }
+                    call.respondText("""{"ok":true,"dpi":$dpi}""", ContentType.Application.Json)
                 }
 
                 post("/api/shizuku/display") {
@@ -2163,10 +2483,120 @@ class CarCastServerService : Service() {
         _casting.value = true
         _virtualMode.value = true
         _virtualDisplayId.value = displayId
+        virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+        virtualLeftPkg = ""
+        virtualRightPkg = ""
+        if (displayId > 0 && configStore.load().autoBlackoutOnVirtualCast) {
+            mainHandler.postDelayed({
+                if (_casting.value && _virtualMode.value) {
+                    setSmartScreenOff(true)
+                    broadcastStatus()
+                }
+            }, 450L)
+        }
         syncAudioCaptureDemand()
         updateNotification()
         broadcastStatus()
         return displayId
+    }
+
+    private fun currentScreenOffMode(): String = when {
+        ShizukuManager.physicalScreenOff.value -> "hardware"
+        BlackoutShieldActivity.active.value -> "blackout"
+        else -> "off"
+    }
+
+    private fun setSmartScreenOff(off: Boolean): Pair<Boolean, String> {
+        if (!off) {
+            if (ShizukuManager.physicalScreenOff.value) {
+                ShizukuManager.setPhysicalScreenPower(true)
+            }
+            if (BlackoutShieldActivity.active.value) {
+                BlackoutShieldActivity.dismiss()
+            }
+            return true to "off"
+        }
+        // 优先硬件级熄屏（仅当副屏已与主屏电源组完全隔离时使用，防耦合锁屏黑屏）
+        val canUseHardware = ShizukuManager.isReady() &&
+            (!rtcEngine.isVirtualMode || ShizukuManager.virtualDisplayLockIsolated.value)
+        if (canUseHardware && ShizukuManager.setPhysicalScreenPower(false)) {
+            return true to "hardware"
+        }
+        // 全机型通用 OLED 纯黑防烧屏护盾兜底（100% 兼容 OPPO ColorOS 等 ROM，绝不锁屏黑车机）
+        val launched = BlackoutShieldActivity.launch(applicationContext)
+        return launched to (if (launched) "blackout" else currentScreenOffMode())
+    }
+
+    private fun applyPerAppDpiIfSaved(pkg: String, displayId: Int) {
+        if (displayId <= 0 || pkg.isEmpty()) return
+        val savedDpi = configStore.load().perAppVirtualDpi[pkg] ?: return
+        val safeDpi = savedDpi.coerceIn(140, 420)
+        if (safeDpi != lastVirtualDpi) {
+            lastVirtualDpi = safeDpi
+            ShizukuManager.setVirtualDisplayDensity(displayId, safeDpi)
+            rtcEngine.updateOrientation(rtcEngine.currentWidth, rtcEngine.currentHeight, lastFps, safeDpi)
+        }
+    }
+
+    private fun resolveAppMeta(pkg: String): Triple<String, String, Boolean> {
+        val palette = listOf("#6B21D9", "#0284C7", "#10B981", "#E11D48", "#D97706", "#4F46E5", "#0891B2")
+        val color = palette[(pkg.hashCode().and(0x7fffffff)) % palette.size]
+        val label = runCatching {
+            val ai = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(ai).toString().trim()
+        }.getOrDefault(pkg).ifBlank { pkg }
+        val portraitLocked = runCatching {
+            val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+            val ri = if (launchIntent != null) packageManager.resolveActivity(launchIntent, 0) else null
+            ri?.activityInfo?.let { isPortraitLockedOrientation(it.screenOrientation) } ?: false
+        }.getOrDefault(false)
+        return Triple(label, color, portraitLocked)
+    }
+
+    private fun buildVirtualDesktopState(): VirtualDesktopStateDTO {
+        val displayId = if (rtcEngine.isVirtualMode && rtcEngine.activeDisplayId > 0) rtcEngine.activeDisplayId else -1
+        val rawTasks = if (ShizukuManager.isReady()) ShizukuManager.listRunningTasks() else emptyList()
+        val phoneTop = rawTasks.firstOrNull { it.displayId == Display.DEFAULT_DISPLAY }?.let { t ->
+            val (label, color, portrait) = resolveAppMeta(t.packageName)
+            VirtualTaskDTO(
+                displayId = t.displayId,
+                taskId = t.taskId,
+                packageName = t.packageName,
+                label = label,
+                color = color,
+                windowingMode = t.windowingMode,
+                portraitLocked = portrait
+            )
+        }
+        val vdTasks = if (displayId > 0) {
+            rawTasks.filter { it.displayId == displayId }.map { t ->
+                val (label, color, portrait) = resolveAppMeta(t.packageName)
+                VirtualTaskDTO(
+                    displayId = t.displayId,
+                    taskId = t.taskId,
+                    packageName = t.packageName,
+                    label = label,
+                    color = color,
+                    windowingMode = t.windowingMode,
+                    portraitLocked = portrait
+                )
+            }
+        } else emptyList()
+        val offMode = currentScreenOffMode()
+        return VirtualDesktopStateDTO(
+            virtualDisplayId = displayId,
+            width = rtcEngine.currentWidth,
+            height = rtcEngine.currentHeight,
+            dpi = lastVirtualDpi,
+            layout = virtualLayoutRatio,
+            leftPkg = virtualLeftPkg,
+            rightPkg = virtualRightPkg,
+            screenOff = offMode != "off",
+            screenOffMode = offMode,
+            phoneForegroundTask = phoneTop,
+            virtualTasks = vdTasks,
+            perAppDpi = configStore.load().perAppVirtualDpi
+        )
     }
 
     private fun extractIpv4(raw: String?): String? {
@@ -2276,12 +2706,18 @@ class CarCastServerService : Service() {
     }
 
     private fun stopCastingInternal() {
-        // 安全兜底：停止投屏时自动恢复手机物理屏幕供电，绝不让手机卡在黑屏状态
+        // 安全兜底：停止投屏时自动恢复手机物理屏幕供电与退出纯黑护盾，绝不让手机卡在黑屏状态
         if (ShizukuManager.physicalScreenOff.value) {
             ShizukuManager.setPhysicalScreenPower(true)
         }
+        if (BlackoutShieldActivity.active.value) {
+            BlackoutShieldActivity.dismiss()
+        }
         rtcEngine.stopCapture()
         activeRtcViewerId = null
+        virtualLayoutRatio = VirtualDesktopLayout.RATIO_SINGLE
+        virtualLeftPkg = ""
+        virtualRightPkg = ""
         _casting.value = false
         _virtualMode.value = false
         _syntheticMode.value = false
@@ -2471,7 +2907,7 @@ class CarCastServerService : Service() {
         }
         return result.sortedWith(compareBy<Pair<Int, LaunchableAppDTO>> { it.first }.thenBy { it.second.label.lowercase() })
             .map { it.second }
-            .take(80)
+            .take(if (carAndHdOnly) 80 else 220)
     }
 
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
@@ -2533,7 +2969,11 @@ class CarCastServerService : Service() {
             virtualDisplayId = rtcEngine.activeDisplayId,
             virtualDpi = lastVirtualDpi,
             forceLandscape = forceLandscapeEnabled,
-            screenOff = ShizukuManager.physicalScreenOff.value,
+            screenOff = currentScreenOffMode() != "off",
+            screenOffMode = currentScreenOffMode(),
+            virtualLayout = virtualLayoutRatio,
+            virtualLeftPkg = virtualLeftPkg,
+            virtualRightPkg = virtualRightPkg,
             supportsCarLink = true,
             carLinkActive = _carLinkState.value.active,
             carLinkSourceName = _carLinkState.value.detectedSourceName,

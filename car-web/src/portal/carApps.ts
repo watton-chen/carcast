@@ -155,9 +155,10 @@ export function saveNavShortcuts(next: NavShortcuts): void {
 }
 
 /**
- * 过滤并排序手机端原生大屏应用（严格限定仅车机版 / HD 版）：
- * 1. 仅保留 carEdition === true 的应用
- * 2. 用户置顶（★）始终最前，其次汽水音乐车载版（com.luna.music.car）置顶
+ * 过滤并排序手机应用列表：
+ * - `car` 标签严格限定车机版 / HD 版原生大屏应用
+ * - `all` 标签或主动搜索时开放全部已安装手机应用（含微信、小红书、抖音等，支持右窗竖屏分屏）
+ * - 用户置顶（★）始终最前，其次汽水音乐车载版与车机/HD 优先
  */
 export function sortAndFilterPhoneApps(
   apps: LaunchableApp[],
@@ -166,7 +167,7 @@ export function sortAndFilterPhoneApps(
   pinned: Set<string>
 ): LaunchableApp[] {
   const q = query.trim().toLowerCase();
-  let list = apps.filter((a) => Boolean(a.carEdition));
+  let list = filter === 'all' || q.length > 0 ? [...apps] : apps.filter((a) => Boolean(a.carEdition));
   if (q) {
     list = list.filter(
       (a) => a.label.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
@@ -182,6 +183,9 @@ export function sortAndFilterPhoneApps(
     const sa = a.packageName === 'com.luna.music.car' ? 0 : 1;
     const sb = b.packageName === 'com.luna.music.car' ? 0 : 1;
     if (sa !== sb) return sa - sb;
-    return 0;
+    const ca = a.carEdition ? 0 : 1;
+    const cb = b.carEdition ? 0 : 1;
+    if (ca !== cb) return ca - cb;
+    return a.label.localeCompare(b.label, 'zh-CN');
   });
 }

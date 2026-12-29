@@ -118,6 +118,10 @@ export interface HostInfo {
   virtualDpi?: number;
   forceLandscape?: boolean;
   screenOff?: boolean;
+  screenOffMode?: 'off' | 'hardware' | 'blackout';
+  virtualLayout?: 'single' | '60_40' | '50_50' | '70_30';
+  virtualLeftPkg?: string;
+  virtualRightPkg?: string;
   supportsCarLink?: boolean;
   carLinkActive?: boolean;
   carLinkSourceName?: string;
@@ -185,8 +189,45 @@ export interface MediaListResponse {
   items: MediaItem[];
 }
 
+export interface VirtualTaskInfo {
+  displayId: number;
+  taskId: number;
+  packageName: string;
+  label: string;
+  color: string;
+  windowingMode: number;
+  portraitLocked?: boolean;
+}
+
+export interface VirtualDesktopState {
+  virtualDisplayId: number;
+  width: number;
+  height: number;
+  dpi: number;
+  layout: 'single' | '60_40' | '50_50' | '70_30';
+  leftPkg: string;
+  rightPkg: string;
+  screenOff: boolean;
+  screenOffMode: 'off' | 'hardware' | 'blackout';
+  phoneForegroundTask?: VirtualTaskInfo | null;
+  virtualTasks: VirtualTaskInfo[];
+  perAppDpi: Record<string, number>;
+}
+
+export interface TouchPointerPoint {
+  id: number;
+  x: number;
+  y: number;
+}
+
 export type ControlMessage =
-  | { t: 'touch'; action: 'down' | 'move' | 'up'; x: number; y: number; id: number }
+  | { t: 'touch'; action: 'down' | 'move' | 'up' | 'cancel'; x: number; y: number; id: number }
+  | {
+      t: 'multi_touch';
+      action: 'down' | 'pointer_down' | 'move' | 'pointer_up' | 'up' | 'cancel';
+      actionIndex: number;
+      pointers: TouchPointerPoint[];
+    }
   | { t: 'wheel'; dx: number; dy: number; x: number; y: number }
   | {
       t: 'key';

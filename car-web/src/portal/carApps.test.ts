@@ -53,6 +53,15 @@ describe('sortAndFilterPhoneApps (strict Car/HD mode)', () => {
     expect(out[1].packageName).toBe('com.luna.music.car');
   });
 
+  it('unlocks all installed phone apps under "all" filter while ranking Car/HD first', () => {
+    const out = sortAndFilterPhoneApps(sampleApps, 'all', '', new Set());
+    expect(out.map((a) => a.packageName)).toEqual([
+      'com.luna.music.car',
+      'com.autonavi.amapauto',
+      'com.tencent.qqmusic'
+    ]);
+  });
+
   it('keeps third-party templates strictly optional (not pre-installed on desktop)', () => {
     expect(OPTIONAL_PLUGIN_TEMPLATES.length).toBeGreaterThan(0);
     for (const tpl of OPTIONAL_PLUGIN_TEMPLATES) {

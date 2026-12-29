@@ -99,4 +99,36 @@ interface IShizukuBridge {
      * 若副屏已隔离且保持/恢复 STATE_ON 返回 true；若被 ROM 强制并入默认组 0 导致无法独立唤醒则返回 false。
      */
     boolean ensureVirtualDisplayAwake(int displayId) = 20;
+
+    /**
+     * 向指定 displayId 注入完整多指硬件触控事件（最多 5 指，支持地图双指捏合缩放与旋转）。
+     * actionMasked: ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6
+     */
+    boolean injectMultiTouch(int displayId, int actionMasked, int actionIndex, in int[] pointerIds, in float[] xs, in float[] ys) = 21;
+
+    /**
+     * 查询当前所有屏幕（主屏 0 及虚拟副屏）的可见运行任务列表，每行格式：
+     * displayId|taskId|packageName|windowingMode|left,top,right,bottom
+     */
+    String listRunningTasks() = 22;
+
+    /**
+     * 无损迁移活体任务到目标屏幕并设置窗口模式与矩形坐标（right<=left 或 bottom<=top 时按全屏处理）。
+     */
+    boolean moveTaskToDisplay(int taskId, int targetDisplayId, int windowingMode, int left, int top, int right, int bottom) = 23;
+
+    /**
+     * 以指定窗口模式与自由窗口矩形将应用打开或无损迁入目标虚拟副屏。
+     */
+    boolean launchAppWithBounds(String packageName, String activityName, int displayId, int windowingMode, int left, int top, int right, int bottom) = 24;
+
+    /**
+     * 实时调整已有任务窗口模式与像素坐标（用于 6:4 / 5:5 / 7:3 切换、左右互换与恢复全屏）。
+     */
+    boolean resizeTaskBounds(int taskId, int windowingMode, int left, int top, int right, int bottom) = 25;
+
+    /**
+     * 关闭副屏中的指定任务。
+     */
+    boolean removeTask(int taskId) = 26;
 }

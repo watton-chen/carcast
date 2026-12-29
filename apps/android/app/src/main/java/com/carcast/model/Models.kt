@@ -95,7 +95,9 @@ data class AppPreferences(
     val autoStopOnCarBluetoothDisconnect: Boolean = true,
     val carBluetoothAddress: String = "",
     val carBluetoothName: String = "",
-    val carAutoArrivalMode: String = "portal" // "portal" | "carlink" | "virtual_cast"
+    val carAutoArrivalMode: String = "portal", // "portal" | "carlink" | "virtual_cast"
+    val autoBlackoutOnVirtualCast: Boolean = false,
+    val perAppVirtualDpi: Map<String, Int> = emptyMap()
 )
 
 @Serializable
@@ -134,6 +136,10 @@ data class HostInfo(
     val virtualDpi: Int = 200,
     val forceLandscape: Boolean = true,
     val screenOff: Boolean = false,
+    val screenOffMode: String = "off", // "off" | "hardware" | "blackout"
+    val virtualLayout: String = "single", // "single" | "60_40" | "50_50" | "70_30"
+    val virtualLeftPkg: String = "",
+    val virtualRightPkg: String = "",
     val supportsCarLink: Boolean = true,
     val carLinkActive: Boolean = false,
     val carLinkSourceName: String = "",
@@ -189,13 +195,49 @@ data class MediaListDTO(
 )
 
 @Serializable
+data class TouchPointer(
+    val id: Int,
+    val x: Double,
+    val y: Double
+)
+
+@Serializable
 data class ControlPayload(
     val t: String,
     val action: String? = null,
+    val actionIndex: Int? = null,
     val x: Double? = null,
     val y: Double? = null,
     val id: Int? = null,
+    val pointers: List<TouchPointer>? = null,
     val dx: Double? = null,
     val dy: Double? = null,
     val code: String? = null
+)
+
+@Serializable
+data class VirtualTaskDTO(
+    val displayId: Int,
+    val taskId: Int,
+    val packageName: String,
+    val label: String,
+    val color: String = "#6B21D9",
+    val windowingMode: Int = 1,
+    val portraitLocked: Boolean = false
+)
+
+@Serializable
+data class VirtualDesktopStateDTO(
+    val virtualDisplayId: Int = -1,
+    val width: Int = 1600,
+    val height: Int = 800,
+    val dpi: Int = 200,
+    val layout: String = "single",
+    val leftPkg: String = "",
+    val rightPkg: String = "",
+    val screenOff: Boolean = false,
+    val screenOffMode: String = "off",
+    val phoneForegroundTask: VirtualTaskDTO? = null,
+    val virtualTasks: List<VirtualTaskDTO> = emptyList(),
+    val perAppDpi: Map<String, Int> = emptyMap()
 )

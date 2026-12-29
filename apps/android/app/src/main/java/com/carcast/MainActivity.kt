@@ -136,6 +136,7 @@ import com.carcast.ui.LuminousListRow
 import com.carcast.ui.LuminousSwitchRow
 import com.carcast.ui.JiduSansFontFamily
 import com.carcast.ui.AppUpdateSheet
+import com.carcast.ui.BlackoutShieldActivity
 import com.carcast.ui.CarLinkSettingsDialog
 import com.carcast.ui.SeamlessConnectSheet
 import com.carcast.update.AppUpdateManager
@@ -309,6 +310,8 @@ private fun CarCastMainScreen(
     val lastError by CarCastServerService.lastError.collectAsState()
     val shizukuStatus by ShizukuManager.status.collectAsState()
     val physicalScreenOff by ShizukuManager.physicalScreenOff.collectAsState()
+    val blackoutActive by BlackoutShieldActivity.active.collectAsState()
+    val effectiveScreenOff = physicalScreenOff || blackoutActive
     val effectiveShizukuReady = shizukuStatus == ShizukuStatus.READY
     var permRefreshKey by remember { mutableIntStateOf(0) }
     val audioPermGranted = remember(resumeTick, permRefreshKey) {
@@ -815,27 +818,59 @@ private fun CarCastMainScreen(
     }
 
     fun togglePhysicalScreenPower() {
-        if (!effectiveShizukuReady) {
-            showWirelessEngineDialog = true
-            Toast.makeText(ctx, "请先开启无线调试副屏引擎", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val nextOn = physicalScreenOff
-        val ok = ShizukuManager.setPhysicalScreenPower(nextOn)
-        if (ok) {
+        if (effectiveScreenOff) {
+            if (physicalScreenOff) {
+                ShizukuManager.setPhysicalScreenPower(true)
+            }
+            if (blackoutActive) {
+                BlackoutShieldActivity.dismiss()
+            }
             if (running) {
                 ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
                     action = CarCastServerService.ACTION_RELOAD_CONFIG
                 })
             }
-            Toast.makeText(
-                ctx,
-                if (nextOn) "已唤醒手机物理屏幕" else "已物理熄屏（投屏与反控继续运行，按电源键可唤醒）",
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
-            Toast.makeText(ctx, "当前系统版本不支持物理熄屏控制", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "已恢复手机屏幕显示", Toast.LENGTH_SHORT).show()
+            return
         }
+        val canUseHardware = effectiveShizukuReady &&
+            (!virtualMode || ShizukuManager.virtualDisplayLockIsolated.value)
+        if (canUseHardware && ShizukuManager.setPhysicalScreenPower(false)) {
+            if (running) {
+                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                    action = CarCastServerService.ACTION_RELOAD_CONFIG
+                })
+            }
+            Toast.makeText(ctx, "已物理熄屏（投屏与反控继续运行，按电源键可唤醒）", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // 全机型通用 OLED 纯黑防烧屏护盾（兼容 OPPO ColorOS 等 ROM，避免物理锁屏黑车机）
+        val launched = BlackoutShieldActivity.launch(ctx)
+        if (launched) {
+            if (running) {
+                ctx.startService(Intent(ctx, CarCastServerService::class.java).apply {
+                    action = CarCastServerService.ACTION_RELOAD_CONFIG
+                })
+            }
+            Toast.makeText(ctx, "已开启防烧屏纯黑护盾（双击手机屏幕退出）", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(ctx, "开启黑屏护盾失败", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun handoffForegroundToVirtual() {
+        if (!effectiveShizukuReady) {
+            showWirelessEngineDialog = true
+            Toast.makeText(ctx, "请先开启独立副屏引擎", Toast.LENGTH_SHORT).show()
+            return
+        }
+        ContextCompat.startForegroundService(
+            ctx,
+            Intent(ctx, CarCastServerService::class.java).apply {
+                action = CarCastServerService.ACTION_HANDOFF_TO_VIRTUAL
+            }
+        )
+        Toast.makeText(ctx, "正在无损流转到车机副屏...", Toast.LENGTH_SHORT).show()
     }
 
     fun copyToClipboard(text: String, tip: String) {
@@ -1039,7 +1074,7 @@ private fun CarCastMainScreen(
                         isDark = isDark,
                         appTheme = prefs.appTheme,
                         pinEnabled = prefs.pinEnabled,
-                        physicalScreenOff = physicalScreenOff,
+                        physicalScreenOff = effectiveScreenOff,
                         running = running,
                         casting = casting,
                         virtualMode = virtualMode,
@@ -1081,6 +1116,7 @@ private fun CarCastMainScreen(
                         },
                         onShizukuAction = { handleShizukuAction() },
                         onTogglePhysicalScreen = { togglePhysicalScreenPower() },
+                        onHandoffToVirtual = { handoffForegroundToVirtual() },
                         onTriggerPhotoFrame = { sendPhotoFrameCommand("enter") },
                         onCycleQuality = {
                             virtualPreset = (virtualPreset + 1) % 5
@@ -1181,7 +1217,7 @@ private fun CarCastMainScreen(
                         prefs = prefs,
                         ips = ips,
                         shizukuStatus = shizukuStatus,
-                        physicalScreenOff = physicalScreenOff,
+                        physicalScreenOff = effectiveScreenOff,
                         syntheticMode = syntheticMode,
                         detectedCarViewport = detectedCarViewport,
                         virtualDpi = virtualDpi,
@@ -1531,6 +1567,7 @@ private fun LuminousHomeDashboard(
     onCopyUrl: (String) -> Unit,
     onShizukuAction: () -> Unit,
     onTogglePhysicalScreen: () -> Unit,
+    onHandoffToVirtual: () -> Unit,
     onTriggerPhotoFrame: () -> Unit,
     onCycleQuality: () -> Unit,
     onToggleAudioAndControl: () -> Unit,
@@ -1840,6 +1877,56 @@ private fun LuminousHomeDashboard(
         }
     }
 
+    val virtualProBar: @Composable () -> Unit = {
+        if (casting && virtualMode) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(palette.accentSoft)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "副屏运行中",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "甩上副屏",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.cardSubtle)
+                        .clickable {
+                            haptics.tick()
+                            onHandoffToVirtual()
+                        }
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                )
+                Text(
+                    text = if (physicalScreenOff) "点亮屏幕" else "防烧屏黑屏",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.cardSubtle)
+                        .clickable {
+                            haptics.toggle(!physicalScreenOff)
+                            onTogglePhysicalScreen()
+                        }
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+
     val seamlessCard: @Composable () -> Unit = {
         JiyueSurfaceCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
             LuminousListRow(
@@ -2013,6 +2100,7 @@ private fun LuminousHomeDashboard(
                 Spacer(Modifier.height(12.dp))
                 carLinkBlock()
                 heroCastBlock()
+                virtualProBar()
                 quickActionStrip()
                 seamlessCard()
                 Spacer(Modifier.height(14.dp))
@@ -2027,6 +2115,9 @@ private fun LuminousHomeDashboard(
             item { connectHubBlock() }
             item { carLinkBlock() }
             item { heroCastBlock() }
+            if (casting && virtualMode) {
+                item { virtualProBar() }
+            }
             item { quickActionStrip() }
             item { seamlessCard() }
             item { contextTipBlock() }
@@ -2728,16 +2819,24 @@ private fun SecurityAndAboutTab(
                     )
                     LuminousListRow(
                         glyph = JiyueGlyph.MOON,
-                        title = "投屏时熄灭手机屏",
-                        subtitle = if (physicalScreenOff) "已熄屏 · 按电源键点亮" else "省电降温防烧屏",
+                        title = "投屏时黑屏省电",
+                        subtitle = if (physicalScreenOff) "已开启 · 双击或按电源键恢复" else "自动优先硬件熄屏，全机型通用防烧屏护盾",
                         iconBg = palette.accentSoft,
                         iconTint = JiyueColors.PurpleLight,
-                        statusPill = if (physicalScreenOff) "点亮" else "熄屏",
+                        statusPill = if (physicalScreenOff) "恢复" else "开启",
                         statusActive = physicalScreenOff,
                         showDivider = true,
-                        tip = "投屏期间关闭手机屏幕显示，车机画面与触控不受影响。",
+                        tip = "硬件支持时直接断电熄屏；在 OPPO ColorOS 等耦合电源组机型上自动启用 OLED 纯黑护盾，避免锁屏导致车机黑屏。",
                         onClick = onTogglePhysicalScreen
                     )
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        LuminousSwitchRow(
+                            title = "进副屏自动黑屏省电",
+                            subtitle = "进入独立副屏自动熄屏或启纯黑护盾",
+                            checked = prefs.autoBlackoutOnVirtualCast,
+                            onCheckedChange = { onUpdatePrefs(prefs.copy(autoBlackoutOnVirtualCast = it)) }
+                        )
+                    }
                     LuminousListRow(
                         glyph = JiyueGlyph.SHIELD,
                         title = "免重复确认投屏",

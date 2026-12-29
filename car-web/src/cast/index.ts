@@ -27,6 +27,8 @@ import { jyIcon } from '../utils/icons';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
 import { safeLocalStorage } from '../utils/storage';
 import type { CarCastWsClient } from '../utils/wsClient';
+import { MultiTouchTracker } from './multiTouch';
+import { VirtualDesktopDeck } from './virtualDesktopPanel';
 
 export interface CastViewOptions {
   container: HTMLElement;
@@ -47,6 +49,7 @@ const ICON_BACK = `<svg class="jy-svg jy-tone-cyan" width="22" height="22" viewB
 const ICON_HOME = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="7"/></svg>`;
 const ICON_RECENTS = `<svg class="jy-svg jy-tone-mint" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>`;
 const ICON_PORTAL = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>`;
+const ICON_APPS_SPLIT = `<svg class="jy-svg jy-tone-cyan" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="13" y1="4" x2="13" y2="20"/></svg>`;
 const ICON_FULLSCREEN = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>`;
 const ICON_EXIT_FULLSCREEN = `<svg class="jy-svg jy-tone-violet" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>`;
 const ICON_MORE = `<svg class="jy-svg jy-tone-cyan jy-svg-dots" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>`;
@@ -71,8 +74,12 @@ export class CastView {
   private hudViewportLabelEl!: HTMLElement;
   private statsEl!: HTMLElement;
   private barEl!: HTMLElement;
+  private dockAppsBtnEl!: HTMLButtonElement;
   private dockFsBtnEl!: HTMLButtonElement;
   private moreBtnEl!: HTMLButtonElement;
+  private virtualDeck!: VirtualDesktopDeck;
+  private readonly multiTouch = new MultiTouchTracker(5);
+  private currentFocusPkg = '';
   private hudEl!: HTMLElement;
   private muteBtn!: HTMLButtonElement;
   private controlBtn!: HTMLButtonElement;
@@ -229,6 +236,7 @@ export class CastView {
             <button class="cast-dock-btn cast-nav-only" data-nav="HOME" title="手机桌面" aria-label="手机桌面">${ICON_HOME}<span class="cast-dock-lbl">主页</span></button>
             <button class="cast-dock-btn cast-nav-only" data-nav="RECENTS" title="多任务" aria-label="多任务">${ICON_RECENTS}<span class="cast-dock-lbl">任务</span></button>
             <span class="cast-dock-sep" aria-hidden="true"></span>
+            <button class="cast-dock-btn cast-dock-apps" id="castDockAppsBtn" data-action="apps" title="应用与分屏" aria-label="应用与分屏" style="display:none;">${ICON_APPS_SPLIT}<span class="cast-dock-lbl">应用</span></button>
             <button class="cast-dock-btn cast-dock-portal" id="castPortalBtn" data-action="portal" title="切回座舱主屏" aria-label="切回座舱主屏">${ICON_PORTAL}<span class="cast-dock-lbl">座舱</span></button>
             <button class="cast-dock-btn cast-dock-fs" id="castFsBtn" data-action="fullscreen" title="全屏显示" aria-label="全屏显示">${ICON_FULLSCREEN}<span class="cast-dock-lbl">全屏</span></button>
             <button class="cast-dock-btn cast-dock-more" id="castMoreBtn" data-action="more" title="更多控制" aria-label="更多控制">${ICON_MORE}<span class="cast-dock-lbl">更多</span></button>
@@ -323,21 +331,24 @@ export class CastView {
           <button class="cast-exit-btn danger" id="hudStopVirtualBtn" style="display:none;">${jyIcon('stop', 16)}<span>返回主屏并关闭副屏省电</span></button>
         </div>
 
-        <!-- 车机端「应用抽屉」弹窗（真实图标 + 横屏优选分类 + 智能浮窗/强制横屏切换） -->
+        <!-- 车机端「应用与分屏中控抽屉」（极简车机风：1 步直达手机接力 + 双窗分屏 + 全手机应用） -->
         <div class="cast-modal-overlay" id="castAppsModal" style="display:none;">
           <div class="cast-modal-card cast-apps-card">
             <div class="cast-pop-head">
               <div class="cast-pop-title-wrap">
                 <span class="cast-pop-dot"></span>
-                <span class="cast-pop-title">车机 / HD 应用切换</span>
-                <span class="cast-pop-sub">仅展示原生横屏大屏版 · 支持无缝切换</span>
+                <span class="cast-pop-title">应用与分屏</span>
+                <span class="cast-pop-sub">支持无损流转、双窗分屏与全部手机应用</span>
               </div>
               <button class="cast-pop-close" id="appsCloseBtn" aria-label="关闭">✕</button>
             </div>
 
+            <div class="vd-pro-deck" id="castVirtualProDeck" style="display:none;"></div>
+
             <div class="cast-drawer-toolbar">
               <div class="cast-tab-pills" id="appsTabPills">
-                <button class="cast-tab-pill active" data-app-tab="car">${jyIcon('car', 15)}<span>全部车机/HD</span></button>
+                <button class="cast-tab-pill active" data-app-tab="car">${jyIcon('car', 15)}<span>车机/HD</span></button>
+                <button class="cast-tab-pill" data-app-tab="all">${jyIcon('portal', 15)}<span>全部应用</span></button>
                 <button class="cast-tab-pill" data-app-tab="nav">${jyIcon('compass', 15)}<span>导航</span></button>
                 <button class="cast-tab-pill" data-app-tab="music">${jyIcon('music', 15)}<span>音乐</span></button>
                 <button class="cast-tab-pill" data-app-tab="video">${jyIcon('film', 15)}<span>影音</span></button>
@@ -345,12 +356,13 @@ export class CastView {
             </div>
 
             <div class="cast-drawer-search-row">
-              <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索应用（点右上角 ★ 可置顶到车机优选）..." autocomplete="off" />
+              <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索全部手机应用（点 ★ 置顶，点放左/放右一键双窗分屏）..." autocomplete="off" />
               <div class="cast-dpi-quick" id="appsDpiBar" style="display:none;">
                 <span class="cast-dpi-label">缩放:</span>
                 <button class="cast-dpi-chip" data-quick-dpi="180">紧凑</button>
                 <button class="cast-dpi-chip" data-quick-dpi="200">标准</button>
                 <button class="cast-dpi-chip" data-quick-dpi="240">大字</button>
+                <button class="cast-dpi-chip vd-save-dpi-chip" id="appsSaveDpiBtn" title="记住当前应用专属缩放">记住</button>
               </div>
             </div>
 
@@ -390,8 +402,20 @@ export class CastView {
     this.hudViewportLabelEl = document.getElementById('hudViewportLabel') as HTMLElement;
     this.statsEl = document.getElementById('castStats') as HTMLElement;
     this.barEl = document.getElementById('castDockBar') as HTMLElement;
+    this.dockAppsBtnEl = document.getElementById('castDockAppsBtn') as HTMLButtonElement;
     this.dockFsBtnEl = document.getElementById('castFsBtn') as HTMLButtonElement;
     this.moreBtnEl = document.getElementById('castMoreBtn') as HTMLButtonElement;
+    this.virtualDeck = new VirtualDesktopDeck(
+      document.getElementById('castVirtualProDeck') as HTMLElement,
+      {
+        onShowToast: (msg) => this.showToast(msg),
+        onCloseDrawer: () => this.closeModals(),
+        onStateUpdated: (st) => {
+          if (st.leftPkg) this.currentFocusPkg = st.leftPkg;
+          else if (st.virtualTasks[0]?.packageName) this.currentFocusPkg = st.virtualTasks[0].packageName;
+        }
+      }
+    );
     this.hudEl = document.getElementById('castHud') as HTMLElement;
     this.muteBtn = document.getElementById('hudMuteBtn') as HTMLButtonElement;
     this.controlBtn = document.getElementById('hudControlBtn') as HTMLButtonElement;
@@ -632,6 +656,9 @@ export class CastView {
         const dpi = Number(btn.dataset.quickDpi || 200);
         void this.applyVirtualDpi(dpi);
       });
+    });
+    document.getElementById('appsSaveDpiBtn')?.addEventListener('click', () => {
+      void this.saveCurrentAppDpi();
     });
     this.syncDrawerToolbar();
     document.getElementById('textCopyOnlyBtn')?.addEventListener('click', () => void this.submitRemoteText(false));
@@ -925,6 +952,11 @@ export class CastView {
 
   private handleBarButtonClick(btn: HTMLButtonElement | null): void {
     if (!btn) return;
+    if (btn.dataset.action === 'apps') {
+      this.setHudOpen(false);
+      void this.openAppsDrawer();
+      return;
+    }
     if (btn.dataset.action === 'more') {
       this.setHudOpen(!this.hudOpen);
       return;
@@ -1015,10 +1047,9 @@ export class CastView {
   private bindTouchControl(): void {
     const layer = document.getElementById('castTouchLayer') as HTMLElement;
 
-    const sendTouch = (action: 'down' | 'move' | 'up', ev: PointerEvent) => {
-      if (!this.controlActive) return;
+    const mapPointer = (ev: PointerEvent) => {
       const rect = this.cachedVideoRect ?? this.videoEl.getBoundingClientRect();
-      const mapped = mapClientToNormalizedVideo(
+      return mapClientToNormalizedVideo(
         ev.clientX,
         ev.clientY,
         rect,
@@ -1026,8 +1057,6 @@ export class CastView {
         this.videoEl.videoHeight,
         this.objectFit
       );
-      if (!mapped.inside && action === 'down') return;
-      this.sendControl({ t: 'touch', action, x: mapped.x, y: mapped.y, id: ev.pointerId || 0 });
     };
 
     layer.addEventListener('pointerdown', (ev) => {
@@ -1035,28 +1064,49 @@ export class CastView {
         void enterBrowserFullscreen(document.documentElement);
       }
       if (this.hudOpen) this.setHudOpen(false);
+      if (!this.controlActive) return;
+      if (this.multiTouch.activeCount === 0) {
+        this.cachedVideoRect = this.videoEl.getBoundingClientRect();
+      }
+      const mapped = mapPointer(ev);
+      if (!mapped.inside && this.multiTouch.activeCount === 0) return;
       this.pointerDown = true;
-      this.cachedVideoRect = this.videoEl.getBoundingClientRect();
-      layer.setPointerCapture?.(ev.pointerId);
-      sendTouch('down', ev);
+      try { layer.setPointerCapture?.(ev.pointerId); } catch { /* ignore */ }
+      const msg = this.multiTouch.onDown(ev.pointerId, mapped.x, mapped.y);
+      if (msg) this.sendControl(msg);
     });
 
     layer.addEventListener('pointermove', (ev) => {
-      if (!this.pointerDown) return;
+      if (!this.pointerDown || !this.controlActive) return;
       const now = performance.now();
-      if (now - this.lastMoveSentTs < 10) return;
+      const minGap = this.multiTouch.isMultiTouchGesture ? 12 : 10;
+      if (now - this.lastMoveSentTs < minGap) return;
       this.lastMoveSentTs = now;
-      sendTouch('move', ev);
+      const mapped = mapPointer(ev);
+      const msg = this.multiTouch.onMove(ev.pointerId, mapped.x, mapped.y);
+      if (msg) this.sendControl(msg);
     });
 
-    const endTouch = (ev: PointerEvent) => {
+    layer.addEventListener('pointerup', (ev) => {
       if (!this.pointerDown) return;
-      this.pointerDown = false;
-      sendTouch('up', ev);
-      this.cachedVideoRect = null;
-    };
-    layer.addEventListener('pointerup', endTouch);
-    layer.addEventListener('pointercancel', endTouch);
+      const mapped = mapPointer(ev);
+      const msg = this.multiTouch.onUp(ev.pointerId, mapped.x, mapped.y);
+      if (msg && this.controlActive) this.sendControl(msg);
+      if (this.multiTouch.activeCount === 0) {
+        this.pointerDown = false;
+        this.cachedVideoRect = null;
+      }
+    });
+
+    layer.addEventListener('pointercancel', (ev) => {
+      if (!this.pointerDown) return;
+      const msg = this.multiTouch.onCancel(ev.pointerId);
+      if (msg && this.controlActive) this.sendControl(msg);
+      if (this.multiTouch.activeCount === 0) {
+        this.pointerDown = false;
+        this.cachedVideoRect = null;
+      }
+    });
 
     layer.addEventListener(
       'wheel',
@@ -1487,11 +1537,17 @@ export class CastView {
       this.barEl.dataset.mode = nextMirrorNavMode ? 'mirror' : 'compact';
       this.applyDockedPosition(false);
     }
+    // 独立副屏模式下在悬浮条暴露 1 键「应用/分屏」直达入口（平时零遮挡，1 步展开全套应用与分屏）
+    const showDockApps = isAndroid && (isVirtual || proReady);
+    if ((this.dockAppsBtnEl.style.display !== 'none') !== showDockApps) {
+      this.dockAppsBtnEl.style.display = showDockApps ? 'inline-flex' : 'none';
+      this.applyDockedPosition(false);
+    }
     this.controlBtn.style.display = isIos ? 'none' : 'flex';
     // 媒体切歌、音量控制与车机/HD 应用抽屉对所有 Android 手机直接开放（免 Shizuku！）
     this.proSectionEl.style.display = isAndroid ? 'flex' : 'none';
     this.textBtn.style.display = proReady ? 'inline-flex' : 'none';
-    this.screenBtn.style.display = proReady ? 'inline-flex' : 'none';
+    this.screenBtn.style.display = isAndroid ? 'inline-flex' : 'none';
     this.virtualRowsEl.style.display = isVirtual ? 'flex' : 'none';
     this.appsDpiBarEl.style.display = isVirtual ? 'flex' : 'none';
     this.stopVirtualBtn.style.display = isVirtual ? 'inline-flex' : 'none';
@@ -1499,8 +1555,11 @@ export class CastView {
     this.currentScreenOff = Boolean(info?.screenOff);
     this.screenBtn.innerHTML = this.currentScreenOff
       ? `${jyIcon('sun', 15)}<span>点亮手机屏</span>`
-      : `${jyIcon('moon', 15)}<span>熄灭手机屏</span>`;
+      : `${jyIcon('moon', 15)}<span>${info?.screenOffMode === 'blackout' ? '黑屏护盾中' : '黑屏省电'}</span>`;
     this.screenBtn.classList.toggle('active', this.currentScreenOff);
+    if (info?.virtualLeftPkg) {
+      this.currentFocusPkg = info.virtualLeftPkg;
+    }
 
     if (typeof info?.virtualDpi === 'number' && info.virtualDpi > 0) {
       this.currentVirtualDpi = info.virtualDpi;
@@ -1551,11 +1610,19 @@ export class CastView {
     if (this.cachedApps.length === 0) {
       this.appsGridEl.innerHTML = `<div class="cast-apps-empty">正在加载手机应用列表...</div>`;
     }
+    const info = this.opts.getInfo();
+    const proReady = Boolean(info?.advancedEnabled && info?.shizukuReady);
+    if (proReady) {
+      void this.virtualDeck.refresh();
+    }
     try {
-      const res = await authFetch('/api/apps');
+      const res = await authFetch('/api/apps?includeAll=1');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const raw = await res.json();
       this.cachedApps = Array.isArray(raw) ? raw : Array.isArray(raw?.apps) ? raw.apps : [];
+      if (proReady) {
+        this.virtualDeck.setApps(this.cachedApps);
+      }
       this.renderAppsGrid('');
     } catch {
       this.appsGridEl.innerHTML = `<div class="cast-apps-empty">读取应用列表失败，请确认手机端 JY Cast 服务在线</div>`;
@@ -1564,9 +1631,14 @@ export class CastView {
 
   private renderAppsGrid(query: string): void {
     const list = sortAndFilterPhoneApps(this.cachedApps, this.activeAppTab, query, this.pinnedPkgs);
+    const info = this.opts.getInfo();
+    const canSplit = Boolean(info?.advancedEnabled && info?.shizukuReady);
 
     if (list.length === 0) {
-      this.appsGridEl.innerHTML = `<div class="cast-apps-empty">未检测到车机版或 HD 版应用（推荐安装汽水音乐车载版、高德车机版、QQ音乐车机版、B站 HD）</div>`;
+      this.appsGridEl.innerHTML =
+        this.activeAppTab === 'car'
+          ? `<div class="cast-apps-empty">未检测到车机/HD 版应用，可点上方「全部应用」查看手机所有 App</div>`
+          : `<div class="cast-apps-empty">没有找到匹配的应用</div>`;
       return;
     }
 
@@ -1580,7 +1652,7 @@ export class CastView {
 
       const star = document.createElement('button');
       star.className = `cast-app-pin${pinned ? ' pinned' : ''}`;
-      star.title = pinned ? '取消置顶' : '置顶到横屏优选';
+      star.title = pinned ? '取消置顶' : '置顶';
       star.innerHTML = jyIcon(pinned ? 'starFilled' : 'star', 14);
       star.addEventListener('click', (ev) => {
         ev.stopPropagation();
@@ -1614,11 +1686,54 @@ export class CastView {
 
       const tag = document.createElement('span');
       tag.className = 'cast-app-tag';
-      tag.textContent = app.categoryLabel || '车机/HD';
+      tag.textContent = app.categoryLabel || (app.carEdition ? '车机/HD' : '手机应用');
 
       tile.append(star, badge, lbl, tag);
+
+      if (canSplit) {
+        const splitActions = document.createElement('div');
+        splitActions.className = 'vd-app-split-btns';
+        const leftBtn = document.createElement('button');
+        leftBtn.className = 'vd-slot-btn';
+        leftBtn.type = 'button';
+        leftBtn.textContent = '放左';
+        leftBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          void this.virtualDeck.handoff('to_car', { packageName: app.packageName, slot: 'left', label: app.label });
+        });
+        const rightBtn = document.createElement('button');
+        rightBtn.className = 'vd-slot-btn';
+        rightBtn.type = 'button';
+        rightBtn.textContent = '放右';
+        rightBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          void this.virtualDeck.handoff('to_car', { packageName: app.packageName, slot: 'right', label: app.label });
+        });
+        splitActions.append(leftBtn, rightBtn);
+        tile.appendChild(splitActions);
+      }
+
       tile.addEventListener('click', () => void this.launchRemoteApp(app));
       this.appsGridEl.appendChild(tile);
+    }
+  }
+
+  private async saveCurrentAppDpi(): Promise<void> {
+    const pkg = this.currentFocusPkg;
+    if (!pkg) {
+      this.showToast('请先在副屏打开一个应用，再保存专属缩放');
+      return;
+    }
+    try {
+      const res = await authFetch('/api/virtual/app-dpi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packageName: pkg, dpi: this.currentVirtualDpi })
+      });
+      const data = (await res.json()) as { ok?: boolean };
+      this.showToast(data.ok ? `已记住该应用的 ${this.currentVirtualDpi} DPI 缩放` : '保存应用缩放失败');
+    } catch {
+      this.showToast('保存应用缩放失败');
     }
   }
 
@@ -1676,16 +1791,19 @@ export class CastView {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ on: nextOn })
       });
-      const data = (await res.json()) as { ok?: boolean; screenOff?: boolean };
+      const data = (await res.json()) as { ok?: boolean; screenOff?: boolean; screenOffMode?: string };
       if (data.ok) {
         this.currentScreenOff = Boolean(data.screenOff);
         this.screenBtn.innerHTML = this.currentScreenOff
-          ? `${jyIcon('sun', 15)}<span>唤醒手机</span>`
-          : `${jyIcon('moon', 15)}<span>物理熄屏</span>`;
+          ? `${jyIcon('sun', 15)}<span>点亮手机屏</span>`
+          : `${jyIcon('moon', 15)}<span>黑屏省电</span>`;
         this.screenBtn.classList.toggle('active', this.currentScreenOff);
-        this.showToast(this.currentScreenOff ? '手机屏幕已熄灭（投屏与触控不受影响）' : '已唤醒手机屏幕');
+        const modeTip = data.screenOffMode === 'blackout'
+          ? '已开启防烧屏纯黑护盾（双击手机屏幕退出）'
+          : '手机屏幕已熄灭（投屏与触控不受影响）';
+        this.showToast(this.currentScreenOff ? modeTip : '已恢复手机屏幕显示');
       } else {
-        this.showToast('当前设备不支持物理熄屏');
+        this.showToast('切换手机黑屏状态失败');
       }
     } catch {
       this.showToast('切换手机物理屏幕失败');

@@ -213,6 +213,59 @@ object ShizukuManager {
         return runCatching { svc.launchAppWithMode(packageName, activityName, displayId, windowingMode) }.getOrDefault(false)
     }
 
+    fun listRunningTasks(): List<VirtualDesktopLayout.RunningTaskEntry> {
+        val svc = bridge ?: return emptyList()
+        val raw = runCatching { svc.listRunningTasks().orEmpty() }.getOrDefault("")
+        return VirtualDesktopLayout.decodeTaskEntries(raw)
+    }
+
+    fun moveTaskToDisplay(
+        taskId: Int,
+        targetDisplayId: Int,
+        windowingMode: Int = VirtualDesktopLayout.WINDOWING_MODE_FULLSCREEN,
+        bounds: VirtualDesktopLayout.Bounds? = null
+    ): Boolean {
+        val svc = bridge ?: return false
+        val l = bounds?.left ?: 0
+        val t = bounds?.top ?: 0
+        val r = bounds?.right ?: 0
+        val b = bounds?.bottom ?: 0
+        return runCatching { svc.moveTaskToDisplay(taskId, targetDisplayId, windowingMode, l, t, r, b) }.getOrDefault(false)
+    }
+
+    fun launchAppWithBounds(
+        packageName: String,
+        activityName: String,
+        displayId: Int,
+        windowingMode: Int,
+        bounds: VirtualDesktopLayout.Bounds?
+    ): Boolean {
+        val svc = bridge ?: return false
+        val l = bounds?.left ?: 0
+        val t = bounds?.top ?: 0
+        val r = bounds?.right ?: 0
+        val b = bounds?.bottom ?: 0
+        return runCatching { svc.launchAppWithBounds(packageName, activityName, displayId, windowingMode, l, t, r, b) }.getOrDefault(false)
+    }
+
+    fun resizeTaskBounds(
+        taskId: Int,
+        windowingMode: Int,
+        bounds: VirtualDesktopLayout.Bounds?
+    ): Boolean {
+        val svc = bridge ?: return false
+        val l = bounds?.left ?: 0
+        val t = bounds?.top ?: 0
+        val r = bounds?.right ?: 0
+        val b = bounds?.bottom ?: 0
+        return runCatching { svc.resizeTaskBounds(taskId, windowingMode, l, t, r, b) }.getOrDefault(false)
+    }
+
+    fun removeTask(taskId: Int): Boolean {
+        val svc = bridge ?: return false
+        return runCatching { svc.removeTask(taskId) }.getOrDefault(false)
+    }
+
     fun prepareLandscapeVirtualDisplay(displayId: Int, enable: Boolean): Boolean {
         val svc = bridge ?: return false
         return runCatching { svc.prepareLandscapeVirtualDisplay(displayId, enable) }.getOrDefault(false)
@@ -269,6 +322,30 @@ object ShizukuManager {
         val svc = bridge ?: return false
         if (width <= 0 || height <= 0) return false
         return when (payload.t) {
+            "multi_touch" -> {
+                val pts = payload.pointers
+                if (pts.isNullOrEmpty()) return false
+                val count = pts.size.coerceAtMost(5)
+                val ids = IntArray(count)
+                val xs = FloatArray(count)
+                val ys = FloatArray(count)
+                for (i in 0 until count) {
+                    ids[i] = pts[i].id
+                    xs[i] = (pts[i].x.coerceIn(0.0, 1.0) * width).toFloat()
+                    ys[i] = (pts[i].y.coerceIn(0.0, 1.0) * height).toFloat()
+                }
+                val actionMasked = when (payload.action) {
+                    "down" -> MotionEvent.ACTION_DOWN
+                    "pointer_down" -> MotionEvent.ACTION_POINTER_DOWN
+                    "move" -> MotionEvent.ACTION_MOVE
+                    "pointer_up" -> MotionEvent.ACTION_POINTER_UP
+                    "up" -> MotionEvent.ACTION_UP
+                    "cancel" -> MotionEvent.ACTION_CANCEL
+                    else -> return false
+                }
+                val actionIndex = (payload.actionIndex ?: 0).coerceIn(0, count - 1)
+                runCatching { svc.injectMultiTouch(displayId, actionMasked, actionIndex, ids, xs, ys) }.getOrDefault(false)
+            }
             "touch" -> {
                 val nx = (payload.x ?: return false).coerceIn(0.0, 1.0)
                 val ny = (payload.y ?: return false).coerceIn(0.0, 1.0)
@@ -278,6 +355,7 @@ object ShizukuManager {
                     "down" -> MotionEvent.ACTION_DOWN
                     "move" -> MotionEvent.ACTION_MOVE
                     "up" -> MotionEvent.ACTION_UP
+                    "cancel" -> MotionEvent.ACTION_CANCEL
                     else -> return false
                 }
                 runCatching { svc.injectTouch(displayId, motionAction, px, py) }.getOrDefault(false)
