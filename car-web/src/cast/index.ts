@@ -355,7 +355,7 @@ export class CastView {
               <div class="cast-pop-title-wrap">
                 <span class="cast-pop-dot"></span>
                 <span class="cast-pop-title">应用与分屏</span>
-                <span class="cast-pop-sub">支持无损流转、双窗分屏与全部手机应用</span>
+                <span class="cast-pop-sub">双窗分屏 · 无损流转</span>
               </div>
               <button class="cast-pop-close" id="appsCloseBtn" aria-label="关闭">✕</button>
             </div>
@@ -373,7 +373,7 @@ export class CastView {
             </div>
 
             <div class="cast-drawer-search-row">
-              <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索全部手机应用（点 ★ 置顶，点放左/放右一键双窗分屏）..." autocomplete="off" />
+              <input class="cast-text-input" id="appsSearchInput" type="search" placeholder="搜索手机应用" autocomplete="off" />
               <div class="cast-dpi-quick" id="appsDpiBar" style="display:none;">
                 <span class="cast-dpi-label">缩放:</span>
                 <button class="cast-dpi-chip" data-quick-dpi="180">紧凑</button>

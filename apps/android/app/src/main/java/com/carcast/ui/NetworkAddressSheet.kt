@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -52,12 +49,13 @@ fun NetworkAddressDialog(
     onCopyUrl: (String) -> Unit,
     onDismiss: () -> Unit,
     onApply: (preferredMode: String, port: Int) -> Unit,
+    initialBillboard: Boolean = false,
 ) {
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
     var selectedMode by remember { mutableStateOf(prefs.preferredAddressMode) }
     var selectedPort by remember { mutableIntStateOf(prefs.port) }
-    var showBillboard by remember { mutableStateOf(false) }
+    var showBillboard by remember(initialBillboard) { mutableStateOf(initialBillboard) }
 
     val hasHotspot = endpoints.any { it.kind == NetworkUtils.EndpointKind.HOTSPOT }
     val hasWifi = endpoints.any { it.kind == NetworkUtils.EndpointKind.WIFI }
@@ -100,24 +98,20 @@ fun NetworkAddressDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(
+                JiyuePillButton(
+                    text = "取消",
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.weight(0.4f).height(46.dp)
-                ) {
-                    Text("取消", fontSize = 14.sp)
-                }
-                Button(
-                    onClick = {
-                        haptics.toggle(true)
-                        onApply(selectedMode, selectedPort)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.weight(0.6f).height(46.dp)
-                ) {
-                    Text("应用并生效", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                }
+                    style = JiyuePillStyle.SECONDARY,
+                    height = 46.dp,
+                    modifier = Modifier.weight(0.38f)
+                )
+                JiyuePillButton(
+                    text = "应用并生效",
+                    onClick = { onApply(selectedMode, selectedPort) },
+                    style = JiyuePillStyle.PRIMARY,
+                    height = 46.dp,
+                    modifier = Modifier.weight(0.62f)
+                )
             }
         }
     ) {

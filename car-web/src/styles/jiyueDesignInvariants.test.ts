@@ -74,4 +74,12 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('body.route-away .cl-hero-ribbon');
     expect(css).toContain('body.page-hidden .vinyl-disc');
   });
+
+  it('enforces v2.7.3 Liquid Atelier 60-30-10 color restraint, optical badges, compact drawer, and cinema stage', () => {
+    expect(css).toContain('rgba(59, 43, 128, 0.065)');
+    expect(css).toContain('.portal-app-badge::after');
+    expect(css).toContain('.vd-context-bar');
+    expect(css).toContain('.media-empty-stage');
+    expect(css).toContain('.vinyl-idle-waves');
+  });
 });

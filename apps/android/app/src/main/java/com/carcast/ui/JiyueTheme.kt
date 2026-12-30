@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -110,10 +111,30 @@ import kotlinx.coroutines.delay
 val JiduSansFontFamily = FontFamily(
     Font(R.font.jidu_sans_light, FontWeight.Light),
     Font(R.font.jidu_sans_regular, FontWeight.Normal),
-    Font(R.font.jidu_sans_regular, FontWeight.Medium),
+    Font(R.font.jidu_sans_medium, FontWeight.Medium),
     Font(R.font.jidu_sans_bold, FontWeight.SemiBold),
     Font(R.font.jidu_sans_bold, FontWeight.Bold)
 )
+
+fun buildLuminousTypography(): Typography {
+    val base = TextStyle(fontFamily = JiduSansFontFamily, fontFeatureSettings = "tnum")
+    return Typography(
+        displayLarge = base.copy(fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Light, letterSpacing = (-1.0).sp),
+        displayMedium = base.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.6).sp),
+        headlineLarge = base.copy(fontSize = 26.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+        headlineMedium = base.copy(fontSize = 22.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+        headlineSmall = base.copy(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
+        titleLarge = base.copy(fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+        titleMedium = base.copy(fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold),
+        titleSmall = base.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
+        bodyLarge = base.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal),
+        bodyMedium = base.copy(fontSize = 13.5.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Normal),
+        bodySmall = base.copy(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
+        labelLarge = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+        labelMedium = base.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+        labelSmall = base.copy(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+    )
+}
 
 object JiyueColors {
     val Purple = Color(0xFF7D4CF6)
@@ -207,21 +228,21 @@ private val AmoledPalette = LuminousPalette(
 private val LightPalette = LuminousPalette(
     isDark = false,
     isAmoled = false,
-    bg = Color(0xFFF4F5F9),
-    card = Color(0xFFFFFFFF),
-    cardSubtle = Color(0xFFF0F2F7),
-    border = Color(0x14111318),
-    divider = Color(0x0E111318),
+    bg = Color(0xFFF3F4F8),
+    card = Color(0xFCFFFFFF),
+    cardSubtle = Color(0xFFECEFF6),
+    border = Color(0x16141824),
+    divider = Color(0x10141824),
     textPrimary = Color(0xFF111318),
-    textSecondary = Color(0xFF686F80),
-    iconPrimary = Color(0xFF1C202B),
+    textSecondary = Color(0xFF636A7C),
+    iconPrimary = Color(0xFF1A1E29),
     accentSoft = JiyueColors.PurpleSoftLight,
     emeraldSoft = JiyueColors.EmeraldSoftLight,
     cyanSoft = JiyueColors.CyanSoftLight,
-    navBg = Color(0xF8FFFFFF),
+    navBg = Color(0xFAFFFFFF),
     navSelectedBg = JiyueColors.PurpleSoftLight,
     heroStart = Color(0xFFFFFFFF),
-    heroEnd = Color(0xFFF4F1FF),
+    heroEnd = Color(0xFFF5F3FC),
     orbRing1 = Color(0x407D4CF6),
     orbRing2 = Color(0x247D4CF6)
 )
@@ -368,13 +389,15 @@ fun JiyueLineIcon(
     glyph: JiyueGlyph,
     tint: Color,
     modifier: Modifier = Modifier,
-    size: Dp = 24.dp
+    size: Dp = 24.dp,
+    duotone: Boolean = true
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
-        val sw = w * 0.08f
+        val sw = w * 0.078f
         val stroke = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val fillTint = tint.copy(alpha = if (duotone) 0.14f else 0f)
 
         when (glyph) {
             JiyueGlyph.POWER -> {
@@ -390,16 +413,25 @@ fun JiyueLineIcon(
                 )
             }
             JiyueGlyph.VIRTUAL_SCREEN -> {
+                if (duotone) {
+                    drawRoundRect(fillTint, Offset(w * 0.12f, h * 0.18f), Size(w * 0.76f, h * 0.50f), CornerRadius(w * 0.12f))
+                }
                 drawRoundRect(tint, Offset(w * 0.12f, h * 0.18f), Size(w * 0.76f, h * 0.50f), CornerRadius(w * 0.12f), style = stroke)
                 drawLine(tint, Offset(w * 0.34f, h * 0.82f), Offset(w * 0.66f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.50f, h * 0.68f), Offset(w * 0.50f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
             }
             JiyueGlyph.MIRROR_CAST -> {
+                if (duotone) {
+                    drawRoundRect(fillTint, Offset(w * 0.12f, h * 0.20f), Size(w * 0.76f, h * 0.58f), CornerRadius(w * 0.12f))
+                }
                 drawRoundRect(tint, Offset(w * 0.12f, h * 0.20f), Size(w * 0.76f, h * 0.58f), CornerRadius(w * 0.12f), style = stroke)
                 drawArc(tint, -90f, 90f, false, Offset(w * 0.02f, h * 0.56f), Size(w * 0.36f, h * 0.36f), style = stroke)
                 drawArc(tint, -90f, 90f, false, Offset(w * 0.08f, h * 0.64f), Size(w * 0.22f, h * 0.22f), style = stroke)
             }
             JiyueGlyph.COPY -> {
+                if (duotone) {
+                    drawRoundRect(fillTint, Offset(w * 0.32f, h * 0.30f), Size(w * 0.52f, h * 0.56f), CornerRadius(w * 0.10f))
+                }
                 drawRoundRect(tint, Offset(w * 0.32f, h * 0.30f), Size(w * 0.52f, h * 0.56f), CornerRadius(w * 0.10f), style = stroke)
                 val p = Path().apply {
                     moveTo(w * 0.28f, h * 0.70f)
@@ -420,12 +452,18 @@ fun JiyueLineIcon(
                 drawPath(arrow, tint, style = stroke)
             }
             JiyueGlyph.KEY -> {
+                if (duotone) {
+                    drawCircle(fillTint, radius = w * 0.17f, center = Offset(w * 0.32f, h * 0.50f))
+                }
                 drawCircle(tint, radius = w * 0.17f, center = Offset(w * 0.32f, h * 0.50f), style = stroke)
                 drawLine(tint, Offset(w * 0.49f, h * 0.50f), Offset(w * 0.86f, h * 0.50f), strokeWidth = sw, cap = StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.72f, h * 0.50f), Offset(w * 0.72f, h * 0.66f), strokeWidth = sw, cap = StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.84f, h * 0.50f), Offset(w * 0.84f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
             }
             JiyueGlyph.QUALITY -> {
+                if (duotone) {
+                    drawRoundRect(fillTint, Offset(w * 0.14f, h * 0.22f), Size(w * 0.72f, h * 0.56f), CornerRadius(w * 0.12f))
+                }
                 drawRoundRect(tint, Offset(w * 0.14f, h * 0.22f), Size(w * 0.72f, h * 0.56f), CornerRadius(w * 0.12f), style = stroke)
                 drawLine(tint, Offset(w * 0.32f, h * 0.38f), Offset(w * 0.32f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.52f, h * 0.38f), Offset(w * 0.52f, h * 0.62f), strokeWidth = sw, cap = StrokeCap.Round)
@@ -433,18 +471,28 @@ fun JiyueLineIcon(
                 drawCircle(tint, radius = w * 0.05f, center = Offset(w * 0.68f, h * 0.50f))
             }
             JiyueGlyph.TOUCH -> {
+                if (duotone) {
+                    drawCircle(fillTint, radius = w * 0.24f, center = Offset(w * 0.50f, h * 0.42f))
+                }
                 drawCircle(tint, radius = w * 0.24f, center = Offset(w * 0.50f, h * 0.42f), style = stroke)
                 drawCircle(tint, radius = w * 0.08f, center = Offset(w * 0.50f, h * 0.42f))
                 drawLine(tint, Offset(w * 0.50f, h * 0.66f), Offset(w * 0.50f, h * 0.86f), strokeWidth = sw, cap = StrokeCap.Round)
             }
             JiyueGlyph.PORTAL -> {
                 val r = CornerRadius(w * 0.09f)
+                if (duotone) {
+                    drawRoundRect(fillTint, Offset(w * 0.15f, h * 0.15f), Size(w * 0.29f, h * 0.29f), r)
+                    drawRoundRect(fillTint, Offset(w * 0.56f, h * 0.56f), Size(w * 0.29f, h * 0.29f), r)
+                }
                 drawRoundRect(tint, Offset(w * 0.15f, h * 0.15f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
                 drawRoundRect(tint, Offset(w * 0.56f, h * 0.15f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
                 drawRoundRect(tint, Offset(w * 0.15f, h * 0.56f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
                 drawRoundRect(tint, Offset(w * 0.56f, h * 0.56f), Size(w * 0.29f, h * 0.29f), r, style = stroke)
             }
             JiyueGlyph.MEDIA -> {
+                if (duotone) {
+                    drawRoundRect(fillTint, Offset(w * 0.14f, h * 0.20f), Size(w * 0.72f, h * 0.60f), CornerRadius(w * 0.12f))
+                }
                 drawRoundRect(tint, Offset(w * 0.14f, h * 0.20f), Size(w * 0.72f, h * 0.60f), CornerRadius(w * 0.12f), style = stroke)
                 val tri = Path().apply {
                     moveTo(w * 0.42f, h * 0.38f)
@@ -465,6 +513,7 @@ fun JiyueLineIcon(
                     lineTo(w * 0.14f, h * 0.24f)
                     close()
                 }
+                if (duotone) drawPath(p, fillTint)
                 drawPath(p, tint, style = stroke)
             }
             JiyueGlyph.TUNE -> {
@@ -482,6 +531,7 @@ fun JiyueLineIcon(
                 drawPath(p, tint, style = stroke)
             }
             JiyueGlyph.SUN -> {
+                if (duotone) drawCircle(fillTint, radius = w * 0.20f, center = Offset(w * 0.50f, h * 0.50f))
                 drawCircle(tint, radius = w * 0.20f, center = Offset(w * 0.50f, h * 0.50f), style = stroke)
                 val rays = listOf(
                     Offset(0.50f, 0.12f) to Offset(0.50f, 0.21f),
@@ -506,6 +556,7 @@ fun JiyueLineIcon(
                     cubicTo(w * 0.58f, h * 0.26f, w * 0.60f, h * 0.22f, w * 0.62f, h * 0.18f)
                     close()
                 }
+                if (duotone) drawPath(p, fillTint)
                 drawPath(p, tint, style = stroke)
             }
             JiyueGlyph.SHIELD -> {
@@ -518,6 +569,7 @@ fun JiyueLineIcon(
                     lineTo(w * 0.18f, h * 0.26f)
                     close()
                 }
+                if (duotone) drawPath(p, fillTint)
                 drawPath(p, tint, style = stroke)
                 val check = Path().apply {
                     moveTo(w * 0.37f, h * 0.51f)
@@ -536,6 +588,7 @@ fun JiyueLineIcon(
                     lineTo(w * 0.16f, h * 0.60f)
                     close()
                 }
+                if (duotone) drawPath(cone, fillTint)
                 drawPath(cone, tint, style = stroke)
                 drawArc(tint, -42f, 84f, false, Offset(w * 0.50f, h * 0.34f), Size(w * 0.24f, h * 0.32f), style = stroke)
                 drawArc(tint, -48f, 96f, false, Offset(w * 0.56f, h * 0.22f), Size(w * 0.30f, h * 0.56f), style = stroke)
@@ -548,6 +601,14 @@ fun JiyueLineIcon(
                     lineTo(w * 0.82f, h * 0.52f)
                 }
                 drawPath(roof, tint, style = stroke)
+                if (duotone) {
+                    drawRoundRect(
+                        color = fillTint,
+                        topLeft = Offset(w * 0.14f, h * 0.50f),
+                        size = Size(w * 0.72f, h * 0.24f),
+                        cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+                    )
+                }
                 drawRoundRect(
                     color = tint,
                     topLeft = Offset(w * 0.14f, h * 0.50f),
@@ -1983,6 +2044,69 @@ fun JiyueBottomSheet(
 }
 
 /**
+ * 统一液态玻璃药丸按钮（替代零散 Material OutlinedButton / Button，确保全 App 视觉一致）
+ */
+enum class JiyuePillStyle { PRIMARY, SECONDARY, GHOST }
+
+@Composable
+fun JiyuePillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    style: JiyuePillStyle = JiyuePillStyle.SECONDARY,
+    height: Dp = 40.dp
+) {
+    val palette = LocalLuminousPalette.current
+    val haptics = rememberJyHaptics()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 540f),
+        label = "pillBtnScale"
+    )
+    val bgBrush = when (style) {
+        JiyuePillStyle.PRIMARY -> Brush.linearGradient(listOf(JiyueColors.PurpleLight, JiyueColors.PurpleDeep))
+        JiyuePillStyle.SECONDARY -> Brush.linearGradient(listOf(palette.cardSubtle, palette.cardSubtle))
+        JiyuePillStyle.GHOST -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+    }
+    val textColor = when (style) {
+        JiyuePillStyle.PRIMARY -> Color.White
+        JiyuePillStyle.SECONDARY -> palette.textPrimary
+        JiyuePillStyle.GHOST -> if (palette.isDark) JiyueColors.PurpleLight else JiyueColors.Purple
+    }
+    val borderColor = when (style) {
+        JiyuePillStyle.PRIMARY -> Color.White.copy(alpha = 0.22f)
+        JiyuePillStyle.SECONDARY -> palette.border
+        JiyuePillStyle.GHOST -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .height(height)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(999.dp))
+            .background(bgBrush)
+            .border(0.75.dp, borderColor, RoundedCornerShape(999.dp))
+            .clickable(interactionSource = interactionSource, indication = null) {
+                if (style == JiyuePillStyle.PRIMARY) haptics.toggle(true) else haptics.tick()
+                onClick()
+            }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = if (style == JiyuePillStyle.PRIMARY) FontWeight.SemiBold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
  * 黄金三段式 · 智能连接中枢卡（融合原 4 条碎片胶囊为一张液态玻璃中枢卡，单手一步掌控）
  */
 @Composable
@@ -1998,14 +2122,15 @@ fun LuminousConnectionHubCard(
     onCopyPrimaryUrl: () -> Unit,
     onToggleServer: () -> Unit,
     onOpenNetworkPicker: () -> Unit,
-    onEngineAction: () -> Unit
+    onEngineAction: () -> Unit,
+    onOpenBillboard: (() -> Unit)? = null
 ) {
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
     val borderColor by animateColorAsState(
         targetValue = when {
-            casting -> JiyueColors.PurpleLight.copy(alpha = 0.72f)
-            running -> JiyueColors.Emerald.copy(alpha = 0.42f)
+            casting -> JiyueColors.PurpleLight.copy(alpha = 0.68f)
+            running -> JiyueColors.Emerald.copy(alpha = 0.36f)
             else -> palette.border
         },
         animationSpec = tween(260),
@@ -2016,194 +2141,244 @@ fun LuminousConnectionHubCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = Color.Transparent,
-        shadowElevation = if (palette.isDark) 4.dp else 6.dp,
-        border = BorderStroke(0.9.dp, borderColor)
+        shadowElevation = if (palette.isDark) 4.dp else 5.dp,
+        border = BorderStroke(0.85.dp, borderColor)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
                         colors = if (palette.isDark) {
-                            listOf(Color(0xFF151828), Color(0xFF1E1738))
+                            listOf(Color(0xFF141726), Color(0xFF1B1633))
                         } else {
-                            listOf(Color(0xFFFFFFFF), Color(0xFFF4F1FF))
+                            listOf(Color(0xFFFFFFFF), Color(0xFFF6F4FD))
                         }
                     )
                 )
-                .drawSpecularTopEdge(palette, horizontalInset = 20.dp)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 上半区：液态玻璃徽标 + 状态 & 主网址（轻点即复制）+ 48dp 大电源主按钮
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            if (!palette.isAmoled) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val glowColor = when {
+                        casting -> JiyueColors.PurpleLight
+                        running -> JiyueColors.Emerald
+                        else -> JiyueColors.Purple
+                    }
+                    val alpha = when {
+                        casting && palette.isDark -> 0.20f
+                        running && palette.isDark -> 0.14f
+                        casting -> 0.11f
+                        running -> 0.08f
+                        else -> 0.05f
+                    }
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(glowColor.copy(alpha = alpha), Color.Transparent),
+                            center = Offset(size.width * 0.88f, size.height * 0.18f),
+                            radius = size.width * 0.62f
+                        ),
+                        radius = size.width * 0.62f,
+                        center = Offset(size.width * 0.88f, size.height * 0.18f)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawSpecularTopEdge(palette, horizontalInset = 20.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                JiyueLogoBadge(size = 44.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            haptics.tick()
-                            onCopyPrimaryUrl()
+                // 上半区：液态玻璃徽标 + 状态 & 主网址（轻点即复制）+ 48dp 大电源主按钮
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    JiyueLogoBadge(size = 44.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                haptics.tick()
+                                onCopyPrimaryUrl()
+                            }
+                            .padding(vertical = 2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            casting -> JiyueColors.PurpleLight
+                                            running -> JiyueColors.Emerald
+                                            else -> palette.textSecondary.copy(alpha = 0.45f)
+                                        }
+                                    )
+                            )
+                            Text(
+                                text = statusShort,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (pinEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.accentSoft)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = "安全码",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                                    )
+                                }
+                            }
                         }
-                        .padding(vertical = 2.dp)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = primaryUrl,
+                                fontSize = 14.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (onOpenBillboard != null) {
+                                Text(
+                                    text = "大字",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(palette.cardSubtle.copy(alpha = 0.88f))
+                                        .border(0.6.dp, palette.border, RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            haptics.tick()
+                                            onOpenBillboard()
+                                        }
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (running) {
+                                    Brush.linearGradient(listOf(JiyueColors.PurpleLight, JiyueColors.PurpleDeep))
+                                } else {
+                                    Brush.linearGradient(listOf(palette.cardSubtle, palette.cardSubtle))
+                                }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (running) Color.White.copy(alpha = 0.28f) else palette.border,
+                                shape = CircleShape
+                            )
+                            .clickable {
+                                haptics.heavy()
+                                onToggleServer()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        JiyueLineIcon(
+                            glyph = JiyueGlyph.POWER,
+                            tint = if (running) Color.White else palette.textPrimary,
+                            size = 21.dp,
+                            duotone = false
+                        )
+                    }
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+
+                // 下半区：极简双功能胶囊（网络切址 + 副屏能力状态）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.cardSubtle.copy(alpha = if (palette.isDark) 0.68f else 0.85f))
+                            .clickable {
+                                haptics.tick()
+                                onOpenNetworkPicker()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = networkChipLabel,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "切换",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textSecondary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (engineReady) palette.emeraldSoft else palette.cardSubtle.copy(alpha = if (palette.isDark) 0.68f else 0.85f))
+                            .clickable {
+                                haptics.tick()
+                                onEngineAction()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(7.dp)
+                                .size(6.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    when {
-                                        casting -> JiyueColors.PurpleLight
-                                        running -> JiyueColors.Emerald
-                                        else -> palette.textSecondary.copy(alpha = 0.45f)
-                                    }
-                                )
+                                .background(if (engineReady) JiyueColors.Emerald else JiyueColors.PurpleLight)
                         )
                         Text(
-                            text = statusShort,
+                            text = engineChipLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = palette.textSecondary,
+                            color = if (engineReady) JiyueColors.Emerald else palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (pinEnabled) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(palette.accentSoft)
-                                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                            ) {
-                                Text(
-                                    text = "安全码",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
-                                )
-                            }
-                        }
                     }
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = primaryUrl,
-                        fontSize = 14.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.3).sp,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (running) {
-                                Brush.linearGradient(listOf(JiyueColors.PurpleLight, JiyueColors.Purple))
-                            } else {
-                                Brush.linearGradient(
-                                    listOf(
-                                        palette.cardSubtle,
-                                        palette.cardSubtle
-                                    )
-                                )
-                            }
-                        )
-                        .border(
-                            width = 1.dp,
-                            color = if (running) Color.White.copy(alpha = 0.28f) else palette.border,
-                            shape = CircleShape
-                        )
-                        .clickable {
-                            haptics.heavy()
-                            onToggleServer()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    JiyueLineIcon(
-                        glyph = JiyueGlyph.POWER,
-                        tint = if (running) Color.White else palette.textPrimary,
-                        size = 21.dp
-                    )
-                }
-            }
-
-            HorizontalDivider(thickness = 0.6.dp, color = palette.divider)
-
-            // 下半区：极简双功能胶囊（网络切址/大字看屏 + 副屏能力状态）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.cardSubtle.copy(alpha = if (palette.isDark) 0.72f else 0.92f))
-                        .clickable {
-                            haptics.tick()
-                            onOpenNetworkPicker()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = networkChipLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = "切换",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (palette.isDark) JiyueColors.PurpleLight else JiyueColors.Purple
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (engineReady) palette.emeraldSoft else palette.accentSoft)
-                        .clickable {
-                            haptics.tick()
-                            onEngineAction()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (engineReady) JiyueColors.Emerald else JiyueColors.PurpleLight)
-                    )
-                    Text(
-                        text = engineChipLabel,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (engineReady) JiyueColors.Emerald else if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
         }
@@ -2339,14 +2514,26 @@ fun MiniCockpitPreviewCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
-                                .background(Brush.radialGradient(listOf(JiyueColors.PurpleLight, Color(0xFF141724))))
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Box(Modifier.fillMaxWidth(0.8f).height(5.dp).clip(RoundedCornerShape(99.dp)).background(ink.copy(alpha = 0.72f)))
-                            Spacer(Modifier.height(4.dp))
-                            Box(Modifier.fillMaxWidth(0.5f).height(4.dp).clip(RoundedCornerShape(99.dp)).background(inkSub.copy(alpha = 0.45f)))
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(Color(0xFF0A0B12), Color(0xFF2B2252), Color(0xFF11131E))
+                                    )
+                                )
+                                .border(1.dp, JiyueColors.PurpleLight.copy(alpha = 0.55f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(JiyueColors.Emerald.copy(alpha = 0.9f))
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("正在聆听", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+                            Text("无损车机音场", fontSize = 8.sp, color = inkSub, maxLines = 1)
                         }
                     }
                 }

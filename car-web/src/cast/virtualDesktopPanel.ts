@@ -245,79 +245,85 @@ export class VirtualDesktopDeck {
     this.hostEl.style.display = 'flex';
     this.hostEl.innerHTML = '';
 
-    // 1. 手机当前前台无损接力行
-    if (st?.phoneForegroundTask) {
-      const pt = st.phoneForegroundTask;
-      const row = document.createElement('div');
-      row.className = 'vd-handoff-row';
-      row.innerHTML = `
-        <div class="vd-handoff-meta">
-          <div class="vd-handoff-copy">
-            <span class="vd-handoff-tag">手机正在用</span>
-            <strong class="vd-handoff-name"></strong>
+    // 1. 顶部动态上下文融合条（将「手机正在用」与「分屏控制」收敛为轻量单层条，减少套盒感）
+    if (st?.phoneForegroundTask || (isSplit && st)) {
+      const ctxBar = document.createElement('div');
+      ctxBar.className = 'vd-context-bar';
+
+      if (st?.phoneForegroundTask) {
+        const pt = st.phoneForegroundTask;
+        const row = document.createElement('div');
+        row.className = 'vd-handoff-row';
+        row.innerHTML = `
+          <div class="vd-handoff-meta">
+            <div class="vd-handoff-copy">
+              <span class="vd-handoff-tag">手机正在用</span>
+              <strong class="vd-handoff-name"></strong>
+            </div>
           </div>
-        </div>
-        <div class="vd-handoff-actions">
-          <button class="vd-pill primary" data-act="full">全屏甩上车机</button>
-          <button class="vd-pill" data-act="right">放右窗分屏</button>
-        </div>
-      `;
-      const metaEl = row.querySelector('.vd-handoff-meta');
-      metaEl?.prepend(this.buildIconBadge(pt.packageName, pt.label, pt.color, 'vd-mini-ico-wrap'));
-      const nameEl = row.querySelector('.vd-handoff-name');
-      if (nameEl) nameEl.textContent = pt.label;
-      row.querySelector('[data-act="full"]')?.addEventListener('click', () => {
-        void this.handoff('to_car', { taskId: pt.taskId, packageName: pt.packageName, slot: 'full', label: pt.label });
-      });
-      row.querySelector('[data-act="right"]')?.addEventListener('click', () => {
-        void this.handoff('to_car', { taskId: pt.taskId, packageName: pt.packageName, slot: 'right', label: pt.label });
-      });
-      this.hostEl.appendChild(row);
-    }
-
-    // 2. 当前双窗分屏操控条
-    if (isSplit && st) {
-      const leftName = this.resolveLabel(st.leftPkg);
-      const rightName = this.resolveLabel(st.rightPkg);
-      const splitBar = document.createElement('div');
-      splitBar.className = 'vd-split-bar';
-      splitBar.innerHTML = `
-        <div class="vd-split-info">
-          <span class="vd-live-dot"></span>
-          <span class="vd-split-pair"></span>
-        </div>
-        <div class="vd-split-controls">
-          <button class="vd-ratio-chip${st.layout === '60_40' ? ' active' : ''}" data-ratio="60_40">6:4</button>
-          <button class="vd-ratio-chip${st.layout === '50_50' ? ' active' : ''}" data-ratio="50_50">5:5</button>
-          <button class="vd-ratio-chip${st.layout === '70_30' ? ' active' : ''}" data-ratio="70_30">7:3</button>
-          <button class="vd-pill" data-layout="swap">互换</button>
-          <button class="vd-pill" data-layout="exit_split">恢复全屏</button>
-        </div>
-      `;
-      const pairEl = splitBar.querySelector('.vd-split-pair');
-      if (pairEl) pairEl.textContent = `分屏中：${leftName} ｜ ${rightName}`;
-      splitBar.querySelectorAll<HTMLButtonElement>('[data-ratio]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const r = btn.dataset.ratio as '60_40' | '50_50' | '70_30';
-          void this.applyLayoutAction('ratio', r);
+          <div class="vd-handoff-actions">
+            <button class="vd-pill primary" data-act="full">全屏上车</button>
+            <button class="vd-pill" data-act="right">右窗分屏</button>
+          </div>
+        `;
+        const metaEl = row.querySelector('.vd-handoff-meta');
+        metaEl?.prepend(this.buildIconBadge(pt.packageName, pt.label, pt.color, 'vd-mini-ico-wrap'));
+        const nameEl = row.querySelector('.vd-handoff-name');
+        if (nameEl) nameEl.textContent = pt.label;
+        row.querySelector('[data-act="full"]')?.addEventListener('click', () => {
+          void this.handoff('to_car', { taskId: pt.taskId, packageName: pt.packageName, slot: 'full', label: pt.label });
         });
-      });
-      splitBar.querySelector('[data-layout="swap"]')?.addEventListener('click', () => {
-        void this.applyLayoutAction('swap');
-      });
-      splitBar.querySelector('[data-layout="exit_split"]')?.addEventListener('click', () => {
-        void this.applyLayoutAction('exit_split');
-      });
-      this.hostEl.appendChild(splitBar);
+        row.querySelector('[data-act="right"]')?.addEventListener('click', () => {
+          void this.handoff('to_car', { taskId: pt.taskId, packageName: pt.packageName, slot: 'right', label: pt.label });
+        });
+        ctxBar.appendChild(row);
+      }
+
+      if (isSplit && st) {
+        const leftName = this.resolveLabel(st.leftPkg);
+        const rightName = this.resolveLabel(st.rightPkg);
+        const splitBar = document.createElement('div');
+        splitBar.className = 'vd-split-bar';
+        splitBar.innerHTML = `
+          <div class="vd-split-info">
+            <span class="vd-live-dot"></span>
+            <span class="vd-split-pair"></span>
+          </div>
+          <div class="vd-split-controls">
+            <button class="vd-ratio-chip${st.layout === '60_40' ? ' active' : ''}" data-ratio="60_40">6:4</button>
+            <button class="vd-ratio-chip${st.layout === '50_50' ? ' active' : ''}" data-ratio="50_50">5:5</button>
+            <button class="vd-ratio-chip${st.layout === '70_30' ? ' active' : ''}" data-ratio="70_30">7:3</button>
+            <button class="vd-pill" data-layout="swap">互换</button>
+            <button class="vd-pill" data-layout="exit_split">单窗</button>
+          </div>
+        `;
+        const pairEl = splitBar.querySelector('.vd-split-pair');
+        if (pairEl) pairEl.textContent = `${leftName} ｜ ${rightName}`;
+        splitBar.querySelectorAll<HTMLButtonElement>('[data-ratio]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const r = btn.dataset.ratio as '60_40' | '50_50' | '70_30';
+            void this.applyLayoutAction('ratio', r);
+          });
+        });
+        splitBar.querySelector('[data-layout="swap"]')?.addEventListener('click', () => {
+          void this.applyLayoutAction('swap');
+        });
+        splitBar.querySelector('[data-layout="exit_split"]')?.addEventListener('click', () => {
+          void this.applyLayoutAction('exit_split');
+        });
+        ctxBar.appendChild(splitBar);
+      }
+
+      this.hostEl.appendChild(ctxBar);
     }
 
-    // 3. 副屏运行中任务条（一键切换 / 无损拉回手机 / 关闭）
+    // 2. 副屏运行中任务条（紧凑轻量无重框）
     if (st && st.virtualTasks.length > 0) {
       const strip = document.createElement('div');
       strip.className = 'vd-running-strip';
       const lbl = document.createElement('span');
       lbl.className = 'vd-strip-label';
-      lbl.textContent = '副屏运行中';
+      lbl.textContent = '运行中';
       strip.appendChild(lbl);
 
       for (const task of st.virtualTasks.slice(0, 5)) {
@@ -356,7 +362,7 @@ export class VirtualDesktopDeck {
       this.hostEl.appendChild(strip);
     }
 
-    // 4. 一键场景套餐（通勤双窗 / 主驾+副驾 / 观影黑屏）
+    // 3. 一键场景快捷带（精简横排单行胶囊，释放垂直空间让应用网格首屏立即可见）
     if (presets.length > 0) {
       const pRow = document.createElement('div');
       pRow.className = 'vd-presets-row';
@@ -364,18 +370,16 @@ export class VirtualDesktopDeck {
         const card = document.createElement('button');
         card.className = 'vd-preset-pill';
         card.type = 'button';
+        card.title = p.subtitle;
         const iconName = p.id === 'commute' ? 'compass' : p.id === 'copilot' ? 'car' : 'film';
         card.innerHTML = `
-          <span class="vd-preset-ico">${jyIcon(iconName, 16)}</span>
+          <span class="vd-preset-ico">${jyIcon(iconName, 15)}</span>
           <span class="vd-preset-txt">
             <strong></strong>
-            <small></small>
           </span>
         `;
         const strong = card.querySelector('strong');
-        const small = card.querySelector('small');
         if (strong) strong.textContent = p.title;
-        if (small) small.textContent = p.subtitle;
         card.addEventListener('click', async () => {
           if (p.ratio !== 'single' && p.leftApp && p.rightApp) {
             await this.startSplit(p.leftApp.packageName, p.rightApp.packageName, p.ratio);

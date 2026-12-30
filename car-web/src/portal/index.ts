@@ -386,8 +386,8 @@ export class PortalView {
       }
     } else {
       titleEl.textContent = '未在播放';
-      artistEl.textContent = '';
-      artistEl.style.display = 'none';
+      artistEl.textContent = '轻点播放或由手机切歌';
+      artistEl.style.display = 'block';
       playBtn.innerHTML = jyIcon('solidPlay', 22);
       if (coverImg) {
         coverImg.style.display = 'none';
@@ -823,13 +823,16 @@ export class PortalView {
         </div>
 
         <div class="vinyl-body">
+          <div class="vinyl-idle-waves" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
           <div class="vinyl-meta-row">
             <div class="vinyl-text-stack">
               <div class="vinyl-title-line">
                 <span class="vinyl-wave-lottie" id="portalNpWaveLottie" aria-hidden="true"></span>
                 <div class="vinyl-title" id="portalNpTitle">未在播放</div>
               </div>
-              <div class="vinyl-artist" id="portalNpArtist" style="display:none;"></div>
+              <div class="vinyl-artist" id="portalNpArtist">轻点播放或由手机切歌</div>
             </div>
             <div class="vinyl-vol-mini">
               <button class="vinyl-audio-route-btn" id="portalVinylAudioBtn" title="切换车机出声 / 蓝牙">${jyIcon('volMute', 14)}<span>手机·蓝牙</span></button>

@@ -120,6 +120,11 @@ export class MediaView {
             <div class="media-player-pane">
               <div class="media-stage-box">
                 <video id="mediaPlayer" controls playsinline></video>
+                <div class="media-empty-stage" id="mediaEmptyStage">
+                  <div class="media-empty-halo" aria-hidden="true">${jyIcon('film', 34)}</div>
+                  <div class="media-empty-title">极越影院 · 原画直放</div>
+                  <div class="media-empty-sub">选择影片或无损音乐，双击左右快退 / 快进 10 秒</div>
+                </div>
                 <div class="media-gesture-layer" id="mediaGestureLayer" aria-hidden="true"></div>
                 <div class="media-gesture-flash" id="mediaGestureFlash" aria-hidden="true"></div>
                 <div class="media-audio-stage" id="mediaAudioStage" style="display:none;">
@@ -369,6 +374,8 @@ export class MediaView {
   private playItem(item: MediaItem): void {
     this.saveCurrentProgress(true);
     this.currentItem = item;
+    const emptyStage = document.getElementById('mediaEmptyStage');
+    if (emptyStage) emptyStage.style.display = 'none';
     const isAudio = item.kind === 'audio';
     this.audioStageEl.style.display = isAudio ? 'flex' : 'none';
     if (isAudio) {
