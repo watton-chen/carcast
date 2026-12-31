@@ -73,8 +73,20 @@ jobs:
       - name: Build HarmonyOS NEXT HAP (ArkTS + C++ NDK)
         working-directory: apps/harmony
         run: |
-          ohpm install --all
-          hvigorw clean assembleHap --mode module -p product=default -p buildMode=release --no-daemon
+          set -o pipefail
+          {
+            ohpm install --all
+            hvigorw clean assembleHap --mode module -p product=default -p buildMode=release --no-daemon --stacktrace
+          } 2>&1 | tee build_hap.log || {
+            echo "=== HVIGORW BUILD FAILED — EMITTING DIAGNOSTICS ==="
+            grep -E "ERROR|Error:|error:|WARN|Detail:|File:|Cannot|Type |Property " build_hap.log | tail -n 35 | while IFS= read -r line; do
+              echo "::error::${line}"
+            done
+            tail -n 20 build_hap.log | while IFS= read -r line; do
+              echo "::warning::${line}"
+            done
+            exit 1
+          }
 
       - name: Package & summarize HAP artifact
         working-directory: apps/harmony
