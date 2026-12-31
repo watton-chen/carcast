@@ -4085,13 +4085,16 @@ body.pixel3d.pixel3d-night {
   --px3d-icon-shadow: rgba(0, 0, 0, 0.50);
 }
 
-/* 显式点亮超现实画布并让 #app 与暗角层透明让位，避免底层深色背景遮盖马格里特/达利天空 */
+/* 显式点亮超现实画布并让 #app 与暗角层透明让位，避免底层深色或 theme-light 背景遮盖马格里特/达利天空 */
 html.theme-pixel3d,
-body.pixel3d {
+html.theme-pixel3d body.pixel3d,
+body.pixel3d.pixel3d-day,
+body.pixel3d.pixel3d-night {
   background: var(--jy-canvas) !important;
 }
 
-body.pixel3d #app,
+html.theme-pixel3d body.pixel3d #app,
+body.pixel3d.light #app,
 body.pixel3d .cos-shell {
   background: transparent !important;
 }
@@ -4460,8 +4463,8 @@ body.pixel3d .nav-recent-chip:active {
 }
 
 body.pixel3d .stage-sec-head {
-  color: rgba(255, 255, 255, 0.96);
-  text-shadow: 0 2px 10px rgba(14, 28, 66, 0.40), 0 1px 2px rgba(14, 28, 66, 0.32);
+  color: rgba(255, 255, 255, 0.96) !important;
+  text-shadow: 0 2px 10px rgba(14, 28, 66, 0.42), 0 1px 2px rgba(14, 28, 66, 0.34) !important;
 }
 
 /* 无缝嵌入超拟物 3D 方圆图标位（严丝合缝，零文字遮挡与出界截断） */
@@ -4602,4 +4605,148 @@ body.pixel3d .px3d-pop-chip {
 body.pixel3d .px3d-mood-chip .jy-svg {
   color: #ffffff !important;
   stroke: #ffffff !important;
+}
+
+/* ===== 5. 全站次级面板 / 壁纸条 / 弹窗 / 抽屉 / 本地影音统一 3D 实体质感与高对比度 ===== */
+/* 5.1 底部壁纸设置浮条（白昼陶瓷白深字 + 午夜曜石黑亮字，彻底杜绝白底白字） */
+body.pixel3d .wp-strip-dock,
+body.pixel3d .wp-modal-card {
+  border-radius: 26px !important;
+  border: 1px solid var(--jy-border) !important;
+  background-color: var(--jy-modal-bg) !important;
+  background-image: var(--px3d-dot-grid), var(--px3d-slab-grad) !important;
+  background-size: 10px 10px, 100% 100% !important;
+  box-shadow: var(--jy-specular), var(--jy-dock-shadow) !important;
+  color: var(--jy-text) !important;
+}
+
+body.pixel3d .wp-pill-btn,
+body.pixel3d .wp-strip-act-btn,
+body.pixel3d .wp-strip-close {
+  background: var(--px3d-key-grad) !important;
+  border: 1px solid var(--jy-border) !important;
+  color: var(--jy-text) !important;
+  box-shadow: var(--px3d-key-bevel), var(--px3d-key-shadow) !important;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.pixel3d .wp-pill-btn.active,
+body.pixel3d .wp-strip-act-btn.primary {
+  background: var(--px3d-primary-grad) !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  color: #ffffff !important;
+  box-shadow: var(--px3d-primary-bevel), var(--px3d-primary-shadow) !important;
+}
+
+body.pixel3d .wp-pill-btn.active .jy-svg,
+body.pixel3d .wp-strip-act-btn.primary .jy-svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}
+
+body.pixel3d .wp-strip-subbar,
+body.pixel3d .wp-strip-info-note {
+  color: var(--jy-text-sub) !important;
+  background: var(--px3d-well-grad) !important;
+  border: 1px solid var(--jy-well-border) !important;
+  box-shadow: var(--px3d-well-shadow) !important;
+  border-radius: 14px !important;
+}
+
+body.pixel3d .wp-strip-card {
+  border-radius: 16px !important;
+  border: 1px solid var(--jy-border) !important;
+  background: var(--px3d-key-grad) !important;
+  color: var(--jy-text) !important;
+  box-shadow: var(--px3d-key-bevel), var(--px3d-key-shadow) !important;
+}
+
+body.pixel3d .wp-strip-card .wp-strip-name {
+  color: var(--jy-text) !important;
+}
+
+body.pixel3d .wp-strip-card.active {
+  border-color: var(--jy-violet) !important;
+  box-shadow: 0 0 0 2px var(--jy-violet), var(--px3d-key-shadow) !important;
+}
+
+/* 5.2 导航设置 / 关于 / 添加扩展 / 管理扩展 / 副屏分屏抽屉 与通用弹窗控件 */
+body.pixel3d .cos-modal-card .cos-modal-title,
+body.pixel3d .cos-modal-card .nav-field > span,
+body.pixel3d .cos-modal-card .cos-modal-body,
+body.pixel3d .cos-modal-card .cos-modal-body p,
+body.pixel3d .cos-modal-card .cos-modal-body strong {
+  color: var(--jy-text) !important;
+}
+
+body.pixel3d .cos-modal-card .cos-modal-sub {
+  color: var(--jy-text-sub) !important;
+}
+
+body.pixel3d .cos-modal-card .cast-pop-close,
+body.pixel3d .cos-modal-card .btn,
+body.pixel3d .jy-reconn-close,
+body.pixel3d .stage-mode-btn {
+  background: var(--px3d-key-grad) !important;
+  border: 1px solid var(--jy-border) !important;
+  color: var(--jy-text) !important;
+  box-shadow: var(--px3d-key-bevel), var(--px3d-key-shadow) !important;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+body.pixel3d .cos-modal-card .cos-primary-btn,
+body.pixel3d .stage-mode-btn.active {
+  background: var(--px3d-primary-grad) !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  color: #ffffff !important;
+  box-shadow: var(--px3d-primary-bevel), var(--px3d-primary-shadow) !important;
+}
+
+body.pixel3d .stage-mode-group {
+  background: var(--px3d-well-grad) !important;
+  border: 1px solid var(--jy-well-border) !important;
+  box-shadow: var(--px3d-well-shadow) !important;
+  border-radius: 16px !important;
+  padding: 4px !important;
+}
+
+body.pixel3d .cos-modal-card .nav-search-input,
+body.pixel3d .cos-modal-card input[type='text'],
+body.pixel3d .cos-modal-card input[type='url'] {
+  color: var(--jy-text) !important;
+}
+
+body.pixel3d .cos-modal-card input::placeholder {
+  color: var(--jy-text-muted) !important;
+}
+
+/* 5.3 本地影音与音乐 / 次级页面按钮和列表卡片 */
+body.pixel3d .media-shell {
+  background: transparent !important;
+}
+
+body.pixel3d .media-item,
+body.pixel3d .media-ctrl-btn,
+body.pixel3d .vd-pill-btn {
+  background: var(--px3d-key-grad) !important;
+  border: 1px solid var(--jy-border) !important;
+  color: var(--jy-text) !important;
+  box-shadow: var(--px3d-key-bevel), var(--px3d-key-shadow) !important;
+}
+
+body.pixel3d .media-item.active,
+body.pixel3d .vd-pill-btn.active {
+  background: var(--px3d-primary-grad) !important;
+  border-color: rgba(255, 255, 255, 0.30) !important;
+  color: #ffffff !important;
+  box-shadow: var(--px3d-primary-bevel), var(--px3d-primary-shadow) !important;
+}
+
+body.pixel3d .wp-pill-btn:active,
+body.pixel3d .wp-strip-act-btn:active,
+body.pixel3d .wp-strip-close:active,
+body.pixel3d .stage-mode-btn:active,
+body.pixel3d .cos-modal-card .btn:active,
+body.pixel3d .cos-modal-card .cos-primary-btn:active {
+  transform: translateY(2px) scale(0.96) !important;
 }

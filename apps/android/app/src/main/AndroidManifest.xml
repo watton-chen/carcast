@@ -39,6 +39,27 @@
         <package android:name="com.baidu.carlife.honor" />
         <package android:name="com.hihonor.auto.carlifeplus" />
         <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.autonavi.amapauto" />
+        <package android:name="com.autonavi.minimap" />
+        <package android:name="com.baidu.naviauto" />
+        <package android:name="com.baidu.BaiduMap.auto" />
+        <package android:name="com.baidu.BaiduMap" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="androidauto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="androidamap" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="baidumap" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
     </queries>
 
     <application

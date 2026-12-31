@@ -1644,20 +1644,18 @@ class CarCastServerService : Service() {
                         val (displayId, autoStarted) = ensureVirtualDisplayReady()
                         if (displayId > 0) {
                             if (autoStarted) delay(280)
-                            val ok = ShizukuManager.launchUriOnDisplay(resolved.uri, resolved.packageName, displayId, 1)
+                            val ok = launchNavigationTargetOnDisplay(resolved, displayId)
+                            val err = if (ok) "" else ShizukuManager.getLastBridgeError().replace("\"", "'").replace("\n", " ")
                             call.respondText(
-                                """{"ok":$ok,"mode":"virtual","displayId":$displayId,"provider":"${resolved.providerLabel}","casting":true,"needMirrorStart":false}""",
+                                """{"ok":$ok,"mode":"virtual","displayId":$displayId,"provider":"${resolved.providerLabel}","casting":$ok,"needMirrorStart":false,"error":"$err"}""",
                                 ContentType.Application.Json
                             )
                             return@post
                         }
                     }
 
-                    // 标准模式（免 Shizuku）：直接在手机主屏拉起高德/百度原生导航
-                    val navIntent = Intent(Intent.ACTION_VIEW, Uri.parse(resolved.uri)).apply {
-                        setPackage(resolved.packageName)
-                    }
-                    val (ok, errMsg) = launchIntentStandard(navIntent)
+                    // 标准模式（免 Shizuku）：依次尝试深链 URI 与通用 geo 协议拉起高德/百度原生导航
+                    val (ok, errMsg) = launchNavigationTargetStandard(resolved)
                     val safeErr = errMsg.replace("\"", "'").replace("\n", " ")
                     val canBal = Settings.canDrawOverlays(applicationContext) || CarCastAccessibilityService.isEnabled()
                     call.respondText(
@@ -1797,9 +1795,10 @@ class CarCastServerService : Service() {
                         return@post
                     }
                     if (autoStarted) delay(280)
-                    val ok = ShizukuManager.launchUriOnDisplay(resolved.uri, resolved.packageName, displayId, 1)
+                    val ok = launchNavigationTargetOnDisplay(resolved, displayId)
+                    val err = if (ok) "" else ShizukuManager.getLastBridgeError().replace("\"", "'").replace("\n", " ")
                     call.respondText(
-                        """{"ok":$ok,"displayId":$displayId,"provider":"${resolved.providerLabel}","autoStartedCast":$autoStarted}""",
+                        """{"ok":$ok,"displayId":$displayId,"provider":"${resolved.providerLabel}","autoStartedCast":$autoStarted,"error":"$err"}""",
                         ContentType.Application.Json
                     )
                 }
@@ -2686,7 +2685,11 @@ class CarCastServerService : Service() {
         return displayId to (displayId > 0)
     }
 
-    private data class NavTarget(val packageName: String, val uri: String, val providerLabel: String)
+    private data class NavTarget(
+        val packageName: String,
+        val uris: List<String>,
+        val providerLabel: String
+    )
 
     private fun isPackageInstalled(pkg: String): Boolean {
         return runCatching {
@@ -2703,15 +2706,34 @@ class CarCastServerService : Service() {
         val baiduAuto2 = "com.baidu.BaiduMap.auto"
         val baidu = "com.baidu.BaiduMap"
 
-        fun amapTarget(pkg: String, label: String) = NavTarget(
+        fun amapAutoTarget(pkg: String, label: String) = NavTarget(
             packageName = pkg,
-            uri = "androidamap://keywordNavi?sourceApplication=JYCast&keyword=$enc&style=2",
+            uris = listOf(
+                "androidauto://keywordNavi?sourceApplication=JYCast&keyword=$enc&style=2",
+                "androidauto://poi?sourceApplication=JYCast&keywords=$enc&dev=0",
+                "androidamap://keywordNavi?sourceApplication=JYCast&keyword=$enc&style=2",
+                "geo:0,0?q=$enc"
+            ),
+            providerLabel = label
+        )
+
+        fun amapPhoneTarget(pkg: String, label: String) = NavTarget(
+            packageName = pkg,
+            uris = listOf(
+                "androidamap://keywordNavi?sourceApplication=JYCast&keyword=$enc&style=2",
+                "androidamap://poi?sourceApplication=JYCast&keywords=$enc&dev=0",
+                "geo:0,0?q=$enc"
+            ),
             providerLabel = label
         )
 
         fun baiduTarget(pkg: String, label: String) = NavTarget(
             packageName = pkg,
-            uri = "baidumap://map/direction?destination=$enc&mode=driving&src=JYCast",
+            uris = listOf(
+                "baidumap://map/direction?destination=$enc&mode=driving&src=JYCast",
+                "baidumap://map/geocoder?address=$enc&src=JYCast",
+                "geo:0,0?q=$enc"
+            ),
             providerLabel = label
         )
 
@@ -2720,19 +2742,59 @@ class CarCastServerService : Service() {
                 isPackageInstalled(baiduAuto) -> baiduTarget(baiduAuto, "百度车机版")
                 isPackageInstalled(baiduAuto2) -> baiduTarget(baiduAuto2, "百度车机版")
                 isPackageInstalled(baidu) -> baiduTarget(baidu, "百度地图")
-                isPackageInstalled(amapAuto) -> amapTarget(amapAuto, "高德车机版")
-                isPackageInstalled(amapPhone) -> amapTarget(amapPhone, "高德地图")
+                isPackageInstalled(amapAuto) -> amapAutoTarget(amapAuto, "高德车机版")
+                isPackageInstalled(amapPhone) -> amapPhoneTarget(amapPhone, "高德地图")
                 else -> null
             }
             else -> when {
-                isPackageInstalled(amapAuto) -> amapTarget(amapAuto, "高德车机版")
-                isPackageInstalled(amapPhone) -> amapTarget(amapPhone, "高德地图")
+                isPackageInstalled(amapAuto) -> amapAutoTarget(amapAuto, "高德车机版")
+                isPackageInstalled(amapPhone) -> amapPhoneTarget(amapPhone, "高德地图")
                 isPackageInstalled(baiduAuto) -> baiduTarget(baiduAuto, "百度车机版")
                 isPackageInstalled(baiduAuto2) -> baiduTarget(baiduAuto2, "百度车机版")
                 isPackageInstalled(baidu) -> baiduTarget(baidu, "百度地图")
                 else -> null
             }
         }
+    }
+
+    private fun launchNavigationTargetOnDisplay(target: NavTarget, displayId: Int): Boolean {
+        for (uri in target.uris) {
+            if (ShizukuManager.launchUriOnDisplay(uri, target.packageName, displayId, 1)) {
+                return true
+            }
+        }
+        // 兜底：若目标地图的深链被厂商限制，尝试直接启动该地图主界面
+        val launcherAct = resolveMainLauncherActivity(target.packageName)
+        if (!launcherAct.isNullOrBlank()) {
+            return ShizukuManager.launchAppWithMode(target.packageName, launcherAct, displayId, 1)
+        }
+        return false
+    }
+
+    private fun launchNavigationTargetStandard(target: NavTarget): Pair<Boolean, String> {
+        var lastErr = "拉起 ${target.providerLabel} 失败"
+        for (uri in target.uris) {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+                setPackage(target.packageName)
+            }
+            val (ok, err) = launchIntentStandard(intent)
+            if (ok) return true to ""
+            if (err.isNotBlank()) lastErr = err
+        }
+        // 通用兜底：不限包名走系统 geo:0,0 导航路由
+        val geoUri = target.uris.lastOrNull()
+        if (geoUri != null) {
+            val (ok, err) = launchIntentStandard(Intent(Intent.ACTION_VIEW, Uri.parse(geoUri)))
+            if (ok) return true to ""
+            if (err.isNotBlank()) lastErr = err
+        }
+        return false to lastErr
+    }
+
+    private fun resolveMainLauncherActivity(pkg: String): String? {
+        return runCatching {
+            packageManager.getLaunchIntentForPackage(pkg)?.component?.className
+        }.getOrNull()
     }
 
     private fun stopCastingInternal() {

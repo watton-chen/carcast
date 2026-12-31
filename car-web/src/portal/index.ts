@@ -26,7 +26,7 @@ import {
   isInteractiveOverlayActive
 } from '../utils/interactiveWallpaper';
 import { mountLottieMicro, type LottieMicroHandle } from '../utils/lottieMicro';
-import { showGlobalToast } from '../utils/toast';
+import { setModalOpenState, showGlobalToast } from '../utils/toast';
 import { notifyInteractiveNowPlaying } from '../utils/wallpaper';
 import type { CarCastWsClient } from '../utils/wsClient';
 import {
@@ -1933,6 +1933,7 @@ export class PortalView {
       </div>
     `;
     document.body.appendChild(overlay);
+    setModalOpenState(true);
 
     let chosenProvider = this.navShortcuts.provider;
     overlay.querySelectorAll<HTMLButtonElement>('[data-nav-prov]').forEach((b) => {
@@ -1944,7 +1945,10 @@ export class PortalView {
       });
     });
 
-    const close = () => closeOverlayAnimated(overlay);
+    const close = () => {
+      setModalOpenState(false);
+      closeOverlayAnimated(overlay);
+    };
     overlay.querySelector('#navModalCloseBtn')?.addEventListener('click', close);
     overlay.querySelector('#navCancelBtn')?.addEventListener('click', close);
     overlay.addEventListener('click', (e) => {
@@ -2002,7 +2006,11 @@ export class PortalView {
       </div>
     `;
     document.body.appendChild(overlay);
-    const close = () => closeOverlayAnimated(overlay);
+    setModalOpenState(true);
+    const close = () => {
+      setModalOpenState(false);
+      closeOverlayAnimated(overlay);
+    };
     overlay.querySelector('#aboutCloseBtn')?.addEventListener('click', close);
     overlay.querySelector('#aboutOkBtn')?.addEventListener('click', close);
     overlay.addEventListener('click', (e) => {

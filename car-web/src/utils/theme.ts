@@ -105,7 +105,7 @@ export function applyWebTheme(theme: WebTheme, persist = false): void {
   const isPixelNight = isPixel3d && mood === 'night';
 
   html.classList.toggle('theme-frost', normalized === 'frost');
-  html.classList.toggle('theme-light', normalized === 'light');
+  html.classList.toggle('theme-light', normalized === 'light' || isPixelDay);
   html.classList.toggle('theme-amoled', normalized === 'amoled');
   html.classList.toggle('theme-dark', normalized === 'dark');
   html.classList.toggle('theme-pixel3d', isPixel3d);
@@ -113,7 +113,7 @@ export function applyWebTheme(theme: WebTheme, persist = false): void {
   html.classList.toggle('pixel3d-night', isPixelNight);
 
   body.classList.toggle('frost', normalized === 'frost');
-  body.classList.toggle('light', normalized === 'light');
+  body.classList.toggle('light', normalized === 'light' || isPixelDay);
   body.classList.toggle('amoled', normalized === 'amoled');
   body.classList.toggle('pixel3d', isPixel3d);
   body.classList.toggle('pixel3d-day', isPixelDay);
