@@ -50,6 +50,93 @@ export interface HarmonyStoredPrefs {
   qualityPreset: string; // '1080p60' | '720p60' | '720p30'
 }
 
+interface ErrorPayload {
+  error: string;
+}
+
+interface OkPayload {
+  ok: boolean;
+}
+
+interface VerifyErrorPayload {
+  ok: boolean;
+  error: string;
+  remainingAttempts: number;
+}
+
+interface AuthStatusPayload {
+  pinRequired: boolean;
+  authenticated: boolean;
+  lockedSeconds: number;
+  version: string;
+  platform: string;
+}
+
+interface AudioRouteRespPayload {
+  ok: boolean;
+  audioRoute: string;
+  audioEnabled: boolean;
+}
+
+interface WsAudioStateMsg {
+  type: string;
+  route: string;
+  capturing: boolean;
+}
+
+interface WsConfigUpdatedMsg {
+  type: string;
+  config: PortalConfigDto;
+  album: string[];
+}
+
+interface WsStatusMsg {
+  type: string;
+  info: HostInfoPayload;
+}
+
+interface WsPongMsg {
+  type: string;
+  ts: number;
+}
+
+interface HostInfoPayload {
+  platform: string;
+  deviceName: string;
+  version: string;
+  port: number;
+  ips: string[];
+  fixedUrl: string;
+  mdnsHost: string;
+  hotspotActive: boolean;
+  casting: boolean;
+  videoMode: string;
+  audioEnabled: boolean;
+  audioRoute: string;
+  audioMode: string;
+  controlEnabled: boolean;
+  sourceName: string;
+  customSiteConfigured: boolean;
+  wallpaperConfigured: boolean;
+  wallpaperCount: number;
+  interactiveHtmlConfigured: boolean;
+  interactiveHtmlName: string;
+  interactiveHtmlVersion: number;
+  customCarModelConfigured: boolean;
+  customCarModelName: string;
+  customCarModelVersion: number;
+  connectedClients: number;
+  pinRequired: boolean;
+  appsAvailable: boolean;
+  advancedEnabled: boolean;
+  shizukuReady: boolean;
+  supportsCarLink: boolean;
+  carLinkActive: boolean;
+  carLinkSourceName: string;
+  virtualDisplayMode: string;
+  virtualDisplaySummary: string;
+}
+
 /**
  * HarmonyOS NEXT Embedded HTTP/1.1 + WebSocket Cockpit Server (Port 8889)
  * 100% 协议对齐 Android / iOS 端：
@@ -195,26 +282,29 @@ export class CarCastHttpServer {
   setAudioRoute(route: string): void {
     this.audioRoute = route === 'car' ? 'car' : 'phone';
     const capturing = this.audioRoute === 'car' && this.casting;
-    this.broadcastText(JSON.stringify({
+    const msg: WsAudioStateMsg = {
       type: 'audio_state',
       route: this.audioRoute,
       capturing
-    }));
+    };
+    this.broadcastText(JSON.stringify(msg));
     void this.broadcastStatus();
   }
 
   broadcastConfigReload(): void {
-    this.broadcastText(JSON.stringify({
+    const msg: WsConfigUpdatedMsg = {
       type: 'config_updated',
       config: this.config,
       album: []
-    }));
+    };
+    this.broadcastText(JSON.stringify(msg));
   }
 
   async broadcastStatus(): Promise<void> {
     if (this.wsClients.size === 0) return;
     const info = await this.buildInfoPayload();
-    this.broadcastText(JSON.stringify({ type: 'status', info }));
+    const msg: WsStatusMsg = { type: 'status', info };
+    this.broadcastText(JSON.stringify(msg));
   }
 
   async start(context: common.UIAbilityContext, port: number = 8889): Promise<boolean> {
@@ -298,7 +388,8 @@ export class CarCastHttpServer {
 
       if (pathOnly === '/ws' && (headers['upgrade'] || '').toLowerCase() === 'websocket') {
         if (!this.isAuthorized(queryStr, headers)) {
-          void this.sendJson(conn, 401, { error: 'PIN required' });
+          const errBody: ErrorPayload = { error: 'PIN required' };
+          void this.sendJson(conn, 401, errBody);
           return;
         }
         upgraded = true;
@@ -396,7 +487,8 @@ export class CarCastHttpServer {
 
     // 与 car-web 协议 1:1 对齐：首帧推送 type="status"
     const info = await this.buildInfoPayload();
-    const hello = new util.TextEncoder().encodeInto(JSON.stringify({ type: 'status', info }));
+    const helloMsg: WsStatusMsg = { type: 'status', info };
+    const hello = new util.TextEncoder().encodeInto(JSON.stringify(helloMsg));
     conn.send({ data: this.encodeWsFrame(0x01, hello).buffer }).catch(() => {});
 
     const initPkt = this.muxer.getInitPacket();
@@ -426,8 +518,9 @@ export class CarCastHttpServer {
       const msg = JSON.parse(text) as Record<string, Object>;
       const msgType = msg['type'] as string;
       if (msgType === 'ping') {
-        const ts = typeof msg['ts'] === 'number' ? msg['ts'] : Date.now();
-        const pong = new util.TextEncoder().encodeInto(JSON.stringify({ type: 'pong', ts }));
+        const ts: number = typeof msg['ts'] === 'number' ? (msg['ts'] as number) : Date.now();
+        const pongMsg: WsPongMsg = { type: 'pong', ts };
+        const pong = new util.TextEncoder().encodeInto(JSON.stringify(pongMsg));
         conn.send({ data: this.encodeWsFrame(0x01, pong).buffer }).catch(() => {});
       } else if (msgType === 'rtc_join') {
         const initNotice = new util.TextEncoder().encodeInto('{"type":"fmp4_init","codec":"video/mp4; codecs=\\"avc1.640028\\""}');
@@ -488,19 +581,21 @@ export class CarCastHttpServer {
     // 公开认证端点
     if (path === '/api/auth/status') {
       const authed = this.isAuthorized(queryStr, headers);
-      await this.sendJson(conn, 200, {
+      const authStatus: AuthStatusPayload = {
         pinRequired: this.pinEnabled,
         authenticated: authed,
         lockedSeconds: 0,
         version: '2.7.5',
         platform: 'harmonyos'
-      });
+      };
+      await this.sendJson(conn, 200, authStatus);
       return;
     }
 
     if (method === 'POST' && path === '/api/auth/verify') {
       if (!this.pinEnabled) {
-        await this.sendJson(conn, 200, { ok: true });
+        const okResp: OkPayload = { ok: true };
+        await this.sendJson(conn, 200, okResp);
         return;
       }
       let provided = this.extractPin(queryStr, headers);
@@ -511,16 +606,19 @@ export class CarCastHttpServer {
         }
       } catch { /* ignore */ }
       if (this.constantTimeEquals(provided, this.accessPin)) {
-        await this.sendJson(conn, 200, { ok: true }, `Set-Cookie: carcast_pin=${this.accessPin}; Path=/; SameSite=Strict\r\n`);
+        const okResp: OkPayload = { ok: true };
+        await this.sendJson(conn, 200, okResp, `Set-Cookie: carcast_pin=${this.accessPin}; Path=/; SameSite=Strict\r\n`);
       } else {
-        await this.sendJson(conn, 401, { ok: false, error: '安全码错误', remainingAttempts: 5 });
+        const failResp: VerifyErrorPayload = { ok: false, error: '安全码错误', remainingAttempts: 5 };
+        await this.sendJson(conn, 401, failResp);
       }
       return;
     }
 
     // 其余 API 统一校验 PIN
     if (path.startsWith('/api/') && !this.isAuthorized(queryStr, headers)) {
-      await this.sendJson(conn, 401, { error: 'PIN required' });
+      const errResp: ErrorPayload = { error: 'PIN required' };
+      await this.sendJson(conn, 401, errResp);
       return;
     }
 
@@ -569,7 +667,8 @@ export class CarCastHttpServer {
           ok = this.dispatchMediaKeyCode(parsed['code'] as string);
         }
       } catch { /* ignore */ }
-      await this.sendJson(conn, 200, { ok });
+      const resp: OkPayload = { ok };
+      await this.sendJson(conn, 200, resp);
       return;
     }
 
@@ -582,16 +681,18 @@ export class CarCastHttpServer {
         this.setAudioRoute(nextRoute);
         this.onConfigSyncCallback?.(this.config.theme, this.config.showClock, this.audioRoute);
       } catch { /* ignore */ }
-      await this.sendJson(conn, 200, {
+      const resp: AudioRouteRespPayload = {
         ok: true,
         audioRoute: this.audioRoute,
         audioEnabled: this.audioRoute === 'car' && this.casting
-      });
+      };
+      await this.sendJson(conn, 200, resp);
       return;
     }
 
     if (method === 'POST' && path === '/api/cast/release') {
-      await this.sendJson(conn, 200, { ok: true });
+      const resp: OkPayload = { ok: true };
+      await this.sendJson(conn, 200, resp);
       return;
     }
 
@@ -632,13 +733,15 @@ export class CarCastHttpServer {
 
     if (path === '/api/carlink/start' && this.context) {
       const ok = await this.carLink.wakeSystemCarLink(this.context);
-      await this.sendJson(conn, 200, { ok });
+      const resp: OkPayload = { ok };
+      await this.sendJson(conn, 200, resp);
       return;
     }
 
     if (path === '/api/carlink/stop') {
       this.carLink.stop();
-      await this.sendJson(conn, 200, { ok: true });
+      const resp: OkPayload = { ok: true };
+      await this.sendJson(conn, 200, resp);
       return;
     }
 
@@ -654,10 +757,11 @@ export class CarCastHttpServer {
       await this.sendHttp(conn, 200, 'text/html; charset=utf-8', spaFallback);
       return;
     }
-    await this.sendJson(conn, 404, { error: 'Not Found' });
+    const notFound: ErrorPayload = { error: 'Not Found' };
+    await this.sendJson(conn, 404, notFound);
   }
 
-  private async buildInfoPayload(): Promise<Record<string, Object>> {
+  private async buildInfoPayload(): Promise<HostInfoPayload> {
     const ip = this.mdns.getLocalIpv4() || '127.0.0.1';
     const vd = await this.virtualDisplay.inspectCapability();
     const cl = await this.carLink.probeStatus();

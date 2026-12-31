@@ -10,6 +10,22 @@ import { CarLinkBridge, CarLinkStatusPayload } from '../core/CarLinkBridge';
 import { Fmp4Muxer } from '../core/Fmp4Muxer';
 import { CarCastHttpServer, HarmonyStoredPrefs } from '../core/CarCastHttpServer';
 
+interface WsNowPlayingMsg {
+  type: string;
+  title: string;
+  artist: string;
+  album: string;
+  playing: boolean;
+  positionMs: number;
+  durationMs: number;
+  source: string;
+}
+
+interface WsPhotoFrameCmd {
+  type: string;
+  action: string;
+}
+
 /**
  * JY Cast v2.7.5 for HarmonyOS NEXT — 全特性对齐 Android / iOS 旗舰体验
  * - 5 套原生外观主题（含「奇境像素」马格里特天幕 + 零重复超拟物 3D 磁贴图标）
@@ -87,7 +103,17 @@ struct Index {
       this.carAudioRoute = audioRoute === 'car';
     });
     this.avSession.onUpdate((snap) => {
-      this.httpServer.broadcastText(JSON.stringify({ type: 'now_playing', ...snap }));
+      const msg: WsNowPlayingMsg = {
+        type: 'now_playing',
+        title: snap.title,
+        artist: snap.artist,
+        album: snap.album,
+        playing: snap.playing,
+        positionMs: snap.positionMs,
+        durationMs: snap.durationMs,
+        source: snap.source
+      };
+      this.httpServer.broadcastText(JSON.stringify(msg));
     });
 
     await this.bgKeeper.start(ctx);
@@ -247,7 +273,7 @@ struct Index {
     return this.isLight() ? '#686F80' : '#9AA4C4';
   }
 
-  private borderColor(): string {
+  private strokeColor(): string {
     if (this.themeKey === 'pixel3d') return '#C4D7F2';
     return this.isLight() ? '#E4E7EF' : '#25293C';
   }
@@ -276,7 +302,7 @@ struct Index {
             .fontSize(12)
             .backgroundColor(this.cardBg())
             .fontColor(this.textPrimary())
-            .border({ width: 1, color: this.borderColor() })
+            .border({ width: 1, color: this.strokeColor() })
             .borderRadius(17)
             .onClick(() => this.cycleQuickTheme())
             .margin({ right: 8 })
@@ -285,7 +311,7 @@ struct Index {
             .fontSize(12)
             .backgroundColor(this.cardBg())
             .fontColor(this.textPrimary())
-            .border({ width: 1, color: this.borderColor() })
+            .border({ width: 1, color: this.strokeColor() })
             .borderRadius(17)
             .onClick(() => this.refreshNetwork())
         }
@@ -321,13 +347,13 @@ struct Index {
               .fontWeight(FontWeight.Medium)
               .fontColor(this.accentColor())
               .backgroundColor(this.subtleBg())
-              .border({ width: 1, color: this.borderColor() })
+              .border({ width: 1, color: this.strokeColor() })
               .borderRadius(17)
               .onClick(() => { this.showBillboard = true; })
           }
           .width('100%')
 
-          Divider().color(this.borderColor()).strokeWidth(0.7)
+          Divider().color(this.strokeColor()).strokeWidth(0.7)
 
           Row({ space: 8 }) {
             Row() {
@@ -371,7 +397,7 @@ struct Index {
         .padding(16)
         .borderRadius(26)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.casting ? this.accentColor() : this.borderColor() })
+        .border({ width: 1, color: this.casting ? this.accentColor() : this.strokeColor() })
 
         // ② 核心连车大磁贴（60fps 全屏投屏 + 鸿蒙手车互联）
         Row({ space: 12 }) {
@@ -413,7 +439,7 @@ struct Index {
           .padding(16)
           .borderRadius(24)
           .backgroundColor(this.casting ? this.accentColor() : this.cardBg())
-          .border({ width: 1, color: this.casting ? this.accentColor() : this.borderColor() })
+          .border({ width: 1, color: this.casting ? this.accentColor() : this.strokeColor() })
           .onClick(() => this.toggleCast())
 
           Column({ space: 6 }) {
@@ -454,7 +480,7 @@ struct Index {
           .padding(16)
           .borderRadius(24)
           .backgroundColor(this.cardBg())
-          .border({ width: 1, color: this.borderColor() })
+          .border({ width: 1, color: this.strokeColor() })
           .onClick(() => {
             if (this.carLinkAvailable) {
               const ctx = getContext(this) as common.UIAbilityContext;
@@ -483,7 +509,8 @@ struct Index {
             promptAction.showToast({ message: this.skipNotifications ? '已开启投屏隐私过滤' : '已关闭投屏隐私过滤' });
           })
           this.QuickChip('相框', '一键切', false, 'icon-3d-frame.webp', () => {
-            this.httpServer.broadcastText(JSON.stringify({ type: 'photo_frame_cmd', action: 'enter' }));
+            const cmd: WsPhotoFrameCmd = { type: 'photo_frame_cmd', action: 'enter' };
+            this.httpServer.broadcastText(JSON.stringify(cmd));
             promptAction.showToast({ message: '已指令车机进入息屏相框' });
           })
         }
@@ -491,7 +518,7 @@ struct Index {
         .padding(8)
         .borderRadius(22)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
       }
       .padding({ left: 16, right: 16, top: 14, bottom: 20 })
     }
@@ -600,7 +627,7 @@ struct Index {
           .padding(16)
           .borderRadius(24)
           .backgroundColor(this.isPixel3d() ? '#66FFFFFF' : this.cardBg())
-          .border({ width: 1, color: this.borderColor() })
+          .border({ width: 1, color: this.strokeColor() })
         }
         .width('100%')
 
@@ -625,7 +652,7 @@ struct Index {
           }
           .width('100%')
 
-          Divider().color(this.borderColor()).strokeWidth(0.7).margin({ top: 4, bottom: 2 })
+          Divider().color(this.strokeColor()).strokeWidth(0.7).margin({ top: 4, bottom: 2 })
 
           Row() {
             Column({ space: 2 }) {
@@ -652,7 +679,7 @@ struct Index {
         .padding(16)
         .borderRadius(24)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
 
         // 息屏相框遥控
         Column({ space: 12 }) {
@@ -669,21 +696,30 @@ struct Index {
               .backgroundColor(this.accentColor())
               .fontColor('#FFFFFF')
               .borderRadius(21)
-              .onClick(() => this.httpServer.broadcastText(JSON.stringify({ type: 'photo_frame_cmd', action: 'enter' })))
+              .onClick(() => {
+                const cmd: WsPhotoFrameCmd = { type: 'photo_frame_cmd', action: 'enter' };
+                this.httpServer.broadcastText(JSON.stringify(cmd));
+              })
             Button('下一张')
               .height(42)
               .fontSize(13)
               .backgroundColor(this.subtleBg())
               .fontColor(this.textPrimary())
               .borderRadius(21)
-              .onClick(() => this.httpServer.broadcastText(JSON.stringify({ type: 'photo_frame_cmd', action: 'next' })))
+              .onClick(() => {
+                const cmd: WsPhotoFrameCmd = { type: 'photo_frame_cmd', action: 'next' };
+                this.httpServer.broadcastText(JSON.stringify(cmd));
+              })
             Button('退出')
               .height(42)
               .fontSize(13)
               .backgroundColor(this.subtleBg())
               .fontColor(this.textPrimary())
               .borderRadius(21)
-              .onClick(() => this.httpServer.broadcastText(JSON.stringify({ type: 'photo_frame_cmd', action: 'exit' })))
+              .onClick(() => {
+                const cmd: WsPhotoFrameCmd = { type: 'photo_frame_cmd', action: 'exit' };
+                this.httpServer.broadcastText(JSON.stringify(cmd));
+              })
           }
           .width('100%')
         }
@@ -691,7 +727,7 @@ struct Index {
         .padding(16)
         .borderRadius(24)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
       }
       .padding({ left: 16, right: 16, top: 14, bottom: 20 })
     }
@@ -758,7 +794,7 @@ struct Index {
         .padding(16)
         .borderRadius(24)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
 
         // 6 位访问安全码
         Column({ space: 12 }) {
@@ -820,7 +856,7 @@ struct Index {
         .padding(16)
         .borderRadius(24)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
 
         // 通知隐私过滤
         Column({ space: 14 }) {
@@ -850,7 +886,7 @@ struct Index {
         .padding(16)
         .borderRadius(24)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
 
         Column({ space: 0 }) {
           Row() {
@@ -871,7 +907,7 @@ struct Index {
           .padding(16)
           .onClick(() => { this.showHelpDrawer = true; })
 
-          Divider().color(this.borderColor()).strokeWidth(0.7)
+          Divider().color(this.strokeColor()).strokeWidth(0.7)
 
           Row() {
             Column({ space: 2 }) {
@@ -897,7 +933,7 @@ struct Index {
         .width('100%')
         .borderRadius(24)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
 
         Text('JY Cast v2.7.5 · HarmonyOS NEXT · 纯本地直连')
           .fontSize(12)
@@ -1155,7 +1191,7 @@ struct Index {
         .padding(6)
         .borderRadius(28)
         .backgroundColor(this.cardBg())
-        .border({ width: 1, color: this.borderColor() })
+        .border({ width: 1, color: this.strokeColor() })
         .margin({ left: 16, right: 16, bottom: 14, top: 6 })
       }
       .width('100%')
