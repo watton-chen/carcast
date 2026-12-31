@@ -14,7 +14,10 @@ class CarLinkAudioProfileTest {
         assertEquals(CarLinkAudioProfile.XIAOMI_PCM_V1, CarLinkAudioProfile.select(CarLinkSourceProfile.XIAOMI))
         assertEquals(CarLinkAudioProfile.HONOR_8_8_5_274, CarLinkAudioProfile.select(CarLinkSourceProfile.HONOR))
         assertEquals(CarLinkAudioProfile.ANDROID_AUTO_PCM, CarLinkAudioProfile.select(CarLinkSourceProfile.ANDROID_AUTO))
+        assertEquals(CarLinkAudioProfile.PCM_V1_COMPATIBILITY, CarLinkAudioProfile.select(CarLinkSourceProfile.FLYME))
         assertEquals(CarLinkAudioProfile.PCM_V1_COMPATIBILITY, CarLinkAudioProfile.select(CarLinkSourceProfile.SAMSUNG))
+        assertEquals(CarLinkSourceProfile.FLYME, CarLinkSourceProfile.fromId("flyme"))
+        assertTrue(CarLinkSourceProfile.FLYME.packages.contains("com.upuphone.carlink"))
     }
 
     @Test
@@ -115,6 +118,14 @@ class CarLinkAudioProfileTest {
         assertEquals(
             android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
             CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.OPPO, isTts = true),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_MEDIA,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.FLYME, isTts = false),
+        )
+        assertEquals(
+            android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
+            CarLinkAudioOwnership.replayUsageFor(CarLinkSourceProfile.FLYME, isTts = true),
         )
         assertEquals(
             android.media.AudioAttributes.USAGE_ASSISTANT,

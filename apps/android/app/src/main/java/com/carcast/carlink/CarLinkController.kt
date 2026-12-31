@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
 @Serializable
 data class CarLinkUiState(
@@ -52,6 +54,7 @@ class CarLinkController(
 
     private val activePeer = AtomicReference<CarLinkRtcPeer?>(null)
     private val lastKeyFrame = AtomicReference<AvcAccessUnitParser.ParsedUnit?>(null)
+    private val sessionGen = AtomicLong(0L)
     @Volatile private var session: CarLinkSession? = null
     @Volatile private var opusEncoder: CarLinkOpusEncoder? = null
     @Volatile private var audioPlayback: CarLinkAudioPlayback? = null
@@ -280,6 +283,22 @@ class CarLinkController(
         }
         session = loopback
         loopback.start()
+        val gen = sessionGen.incrementAndGet()
+
+        if (detected.profile == CarLinkSourceProfile.FLYME && !OemBootstraps.hasCarLifeBridgeForFlyme(context)) {
+            thread(name = "Flyme-Fallback-Watchdog", isDaemon = true) {
+                try {
+                    Thread.sleep(10_000L)
+                } catch (_: InterruptedException) {
+                    return@thread
+                }
+                if (sessionGen.get() == gen && _state.value.active && _state.value.stage == "waiting_source") {
+                    _state.value = _state.value.copy(
+                        statusText = "未检测到本机 CarLife 通道：请安装百度 CarLife+ 或改用「独立副屏」",
+                    )
+                }
+            }
+        }
 
         _state.value = _state.value.copy(
             active = true,
@@ -317,6 +336,7 @@ class CarLinkController(
     }
 
     private fun stopInternal(resetBrowserToken: Boolean) {
+        sessionGen.incrementAndGet()
         activePeer.getAndSet(null)?.close()
         lastKeyFrame.set(null)
         session?.stop("controller_stop")

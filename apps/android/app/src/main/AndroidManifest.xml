@@ -38,6 +38,12 @@
         <package android:name="com.vivo.carlauncher" />
         <package android:name="com.baidu.carlife.honor" />
         <package android:name="com.hihonor.auto.carlifeplus" />
+        <package android:name="com.upuphone.carlink" />
+        <package android:name="com.meizu.flyme.link" />
+        <package android:name="com.flyme.link" />
+        <package android:name="com.upuphone.ucar" />
+        <package android:name="com.upuphone.starrynet" />
+        <package android:name="com.baidu.carlife.meizu" />
         <package android:name="com.google.android.projection.gearhead" />
         <package android:name="com.autonavi.amapauto" />
         <package android:name="com.autonavi.minimap" />

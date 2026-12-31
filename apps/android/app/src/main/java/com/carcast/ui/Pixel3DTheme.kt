@@ -259,9 +259,9 @@ fun glyphToPixel3DAsset(glyph: JiyueGlyph): String? = when (glyph) {
     JiyueGlyph.MIRROR_CAST -> "icon-3d-cast.webp"
     JiyueGlyph.CAR -> "icon-3d-carlink.webp"
     JiyueGlyph.MEDIA -> "icon-3d-cinema.webp"
-    JiyueGlyph.SPEAKER -> "icon-3d-hifi.webp"
-    JiyueGlyph.PORTAL -> "icon-3d-clock.webp"
-    JiyueGlyph.QUALITY -> "icon-3d-compass.webp"
-    JiyueGlyph.MOON -> "icon-3d-clock.webp"
+    JiyueGlyph.QUALITY -> "icon-3d-quality.webp"
+    JiyueGlyph.SPEAKER -> "icon-3d-speaker.webp"
+    JiyueGlyph.MOON -> "icon-3d-screenoff.webp"
+    JiyueGlyph.PORTAL -> "icon-3d-frame.webp"
     else -> null
 }

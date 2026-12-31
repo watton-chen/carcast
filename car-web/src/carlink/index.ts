@@ -274,12 +274,20 @@ export class CarLinkView {
       this.browserAudio = st.browserAudioEnabled;
       this.syncAudioBtn();
       if (!this.hasVideoFrame && this.statusTitleEl && this.statusSubEl) {
-        const isAndroidAuto = (st.detectedSourceName || '').toLowerCase().includes('android auto');
+        const srcLow = (st.detectedSourceName || '').toLowerCase();
+        const isAndroidAuto = srcLow.includes('android auto');
+        const isFlyme = srcLow.includes('flyme') || srcLow.includes('魅族');
         if (!st.active) {
-          this.statusTitleEl.textContent = isAndroidAuto ? '准备连接 Android Auto' : '准备连接原厂手车互联';
+          this.statusTitleEl.textContent = isAndroidAuto
+            ? '准备连接 Android Auto'
+            : isFlyme
+              ? '准备连接魅族 Flyme Link'
+              : '准备连接原厂手车互联';
           this.statusSubEl.textContent = isAndroidAuto
             ? '请在手机 Android Auto 中启动主控端服务器，或轻触「重新连接」'
-            : `将在手机拉起 ${st.detectedSourceName || '原厂车联'}，若未自动弹出请轻触「重新连接」`;
+            : isFlyme
+              ? '将优先尝试魅族车联 / 百度 CarLife+ 通道；若未弹出可改用座舱「独立副屏」'
+              : `将在手机拉起 ${st.detectedSourceName || '原厂车联'}，若未自动弹出请轻触「重新连接」`;
         } else {
           this.statusTitleEl.textContent = st.statusText || '正在连接原厂手车互联…';
           this.statusSubEl.textContent =
@@ -287,7 +295,9 @@ export class CarLinkView {
               ? '视频通道已就绪，正在等待首帧画面…'
               : isAndroidAuto
                 ? '当前源：Android Auto · 请确认手机已开启主控端服务器'
-                : `当前源：${st.detectedSourceName} · 保持手机车联运行即可自动上屏`;
+                : isFlyme
+                  ? '当前源：魅族 Flyme Link · 若仅预装闭源车联请启用 CarLife+ 或使用「独立副屏」'
+                  : `当前源：${st.detectedSourceName} · 保持手机车联运行即可自动上屏`;
         }
       }
       return st;

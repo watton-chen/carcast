@@ -1,5 +1,8 @@
 package com.carcast.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -7,13 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ fun CarLinkSettingsDialog(
 ) {
     val ctx = LocalContext.current
     val palette = LocalLuminousPalette.current
+    val toaster = LocalLuminousToaster.current
     val haptics = rememberJyHaptics()
     val detectedSources = remember { OemBootstraps.inspectAll(ctx) }
     val installedIds = remember(detectedSources) {
@@ -65,6 +67,7 @@ fun CarLinkSettingsDialog(
     var browserAudio by remember { mutableStateOf(prefs.carLinkBrowserAudio) }
     var easyConnEnabled by remember { mutableStateOf(prefs.carLinkEasyConnEnabled) }
     var easyConnHost by remember { mutableStateOf(prefs.carLinkEasyConnHost) }
+    var flymeDiagSummary by remember { mutableStateOf<String?>(null) }
 
     JiyueBottomSheet(
         title = "原厂手车互联",
@@ -75,16 +78,19 @@ fun CarLinkSettingsDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedButton(
+                JiyuePillButton(
+                    text = "取消",
+                    style = JiyuePillStyle.SECONDARY,
+                    height = 46.dp,
+                    modifier = Modifier.weight(0.4f),
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.weight(0.4f).height(46.dp)
-                ) {
-                    Text("取消", fontSize = 14.sp)
-                }
-                Button(
+                )
+                JiyuePillButton(
+                    text = "保存设置",
+                    style = JiyuePillStyle.PRIMARY,
+                    height = 46.dp,
+                    modifier = Modifier.weight(0.6f),
                     onClick = {
-                        haptics.toggle(true)
                         val (w, h) = when (selectedResIdx) {
                             1 -> 1280 to 720
                             2 -> 1920 to 960
@@ -102,12 +108,7 @@ fun CarLinkSettingsDialog(
                             ),
                         )
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
-                    shape = RoundedCornerShape(999.dp),
-                    modifier = Modifier.weight(0.6f).height(46.dp)
-                ) {
-                    Text("保存设置", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                }
+                )
             }
         }
     ) {
@@ -119,6 +120,7 @@ fun CarLinkSettingsDialog(
             CarLinkSourceProfile.XIAOMI,
             CarLinkSourceProfile.VIVO,
             CarLinkSourceProfile.HONOR,
+            CarLinkSourceProfile.FLYME,
             CarLinkSourceProfile.ANDROID_AUTO,
         )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -159,6 +161,48 @@ fun CarLinkSettingsDialog(
                         fontSize = 11.5.sp,
                         fontWeight = if (found || profile == CarLinkSourceProfile.AUTO) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (found) JiyueColors.Emerald else if (profile == CarLinkSourceProfile.AUTO) JiyueColors.PurpleLight else palette.textSecondary,
+                    )
+                }
+            }
+        }
+
+        if (selectedSource == CarLinkSourceProfile.FLYME.id) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.accentSoft)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "魅族原生 Flyme Link 属前装闭源协议；手机安装「百度 CarLife+」即可走本机无盒子直连，或直接使用首页「独立副屏」获得无界横屏桌面。",
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = palette.textPrimary,
+                )
+                JiyuePillButton(
+                    text = "一键诊断魅族车联入口",
+                    style = JiyuePillStyle.SECONDARY,
+                    height = 36.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val report = OemBootstraps.diagnoseFlymeEnvironment(ctx)
+                        flymeDiagSummary = report
+                        runCatching {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("JYCast-Flyme-Diag", report))
+                        }
+                        toaster.show("诊断结果已写入日志并复制到剪贴板", LuminousToastTone.SUCCESS)
+                    },
+                )
+                if (!flymeDiagSummary.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = flymeDiagSummary.orEmpty(),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        color = palette.textSecondary,
                     )
                 }
             }

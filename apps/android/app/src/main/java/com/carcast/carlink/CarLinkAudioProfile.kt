@@ -24,7 +24,7 @@ enum class CarLinkAudioProfile(val supportsMic: Boolean) {
             CarLinkSourceProfile.XIAOMI -> XIAOMI_PCM_V1
             CarLinkSourceProfile.HONOR -> HONOR_8_8_5_274
             CarLinkSourceProfile.ANDROID_AUTO -> ANDROID_AUTO_PCM
-            CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.AUTO -> PCM_V1_COMPATIBILITY
+            CarLinkSourceProfile.FLYME, CarLinkSourceProfile.SAMSUNG, CarLinkSourceProfile.AUTO -> PCM_V1_COMPATIBILITY
         }
     }
 }
