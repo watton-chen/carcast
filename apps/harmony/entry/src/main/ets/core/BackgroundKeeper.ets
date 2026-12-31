@@ -29,12 +29,10 @@ export class BackgroundKeeper {
         wantAgentFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
       };
       const agent: WantAgent = await wantAgent.getWantAgent(wantAgentInfo);
+      const bgModes: Array<string> = ['dataTransfer', 'audioRecording'];
       await backgroundTaskManager.startBackgroundRunning(
         context,
-        [
-          backgroundTaskManager.BackgroundMode.DATA_TRANSFER,
-          backgroundTaskManager.BackgroundMode.AUDIO_RECORDING
-        ],
+        bgModes,
         agent
       );
       this.active = true;

@@ -11,6 +11,7 @@ target_link_libraries(jycast_capture PUBLIC
     libace_napi.z.so
     libnative_avscreen_capture.so
     libnative_media_venc.so
+    libnative_media_codecbase.so
     libnative_media_core.so
     libnative_window.so
     libhilog_ndk.z.so
