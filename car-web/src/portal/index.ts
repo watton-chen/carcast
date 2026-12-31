@@ -7,7 +7,15 @@ import { bindDockDragSnap, getDockPositionLabel } from '../utils/dockPosition';
 import { enterBrowserFullscreen, isFullscreenActive, onFullscreenChange, toggleBrowserFullscreen } from '../utils/fullscreen';
 import { buildIconSquircleStyle, jyIcon, type JiyueIconName } from '../utils/icons';
 import { closeOverlayAnimated, resolveTabSwapDirection } from '../utils/motion';
-import { applyWebTheme, cycleWebTheme, getActiveWebTheme, getWebThemeLabel, type WebTheme } from '../utils/theme';
+import {
+  applyWebTheme,
+  cycleWebTheme,
+  getActiveWebTheme,
+  getWebThemeLabel,
+  loadPixel3dMood,
+  togglePixel3dMood,
+  type WebTheme
+} from '../utils/theme';
 import {
   loadPhotoFramePrefs,
   PhotoFrameController,
@@ -526,14 +534,17 @@ export class PortalView {
           ? '已连接'
           : '等待连接';
       const themeIcon =
-        activeTheme === 'frost'
-          ? jyIcon('sparkle', 16)
-          : activeTheme === 'light'
-            ? jyIcon('sun', 16)
-            : activeTheme === 'amoled'
-              ? jyIcon('amoled', 16)
-              : jyIcon('moon', 16);
+        activeTheme === 'pixel3d'
+          ? jyIcon('portal', 16)
+          : activeTheme === 'frost'
+            ? jyIcon('sparkle', 16)
+            : activeTheme === 'light'
+              ? jyIcon('sun', 16)
+              : activeTheme === 'amoled'
+                ? jyIcon('amoled', 16)
+                : jyIcon('moon', 16);
       const themeText = getWebThemeLabel(activeTheme);
+      const pxMood = loadPixel3dMood();
       const wpText = isInteractiveOverlayActive(config.interactiveOverlay)
         ? `壁纸 · ${INTERACTIVE_OVERLAY_PRESETS.find((p) => p.id === config.interactiveOverlay)?.shortName || '特效'}`
         : '壁纸';
@@ -550,7 +561,8 @@ export class PortalView {
         <div class="cos-top-right">
           <div id="bgAppChipSlot" style="display:contents;"></div>
           <button class="cos-chip cos-chip-btn ${config.wallpaper !== 'none' || config.interactiveOverlay !== 'none' ? 'active-chip' : ''}" id="wallpaperBtn">${jyIcon('wallpaper', 16)}<span id="wallpaperBtnTxt">${escapeHtml(wpText)}</span></button>
-          <button class="cos-chip cos-chip-btn cos-pf-launch-chip" id="photoFrameBtn" title="一键进入息屏电子相框">${jyIcon('clock', 16)}<span>息屏相框</span></button>
+          <button class="cos-chip cos-chip-btn cos-pf-launch-chip" id="photoFrameBtn" title="一键进入息屏电子相框">${px3dPopHtml('clock', 'px3d-pop-chip')}${jyIcon('clock', 16)}<span>息屏相框</span></button>
+          <button class="cos-chip cos-chip-btn px3d-mood-chip" id="pixel3dMoodBtn" style="display:${activeTheme === 'pixel3d' ? 'inline-flex' : 'none'};" title="切换奇境像素白昼 / 午夜梦境"><span id="pixel3dMoodIco">${jyIcon(pxMood === 'day' ? 'sun' : 'moon', 15)}</span><span id="pixel3dMoodTxt">${pxMood === 'day' ? '昼境' : '夜境'}</span></button>
           <button class="cos-chip cos-chip-btn" id="themeToggleBtn"><span id="themeToggleIco">${themeIcon}</span><span id="themeToggleTxt">${themeText}</span></button>
         </div>
       `;
@@ -605,6 +617,11 @@ export class PortalView {
     });
     main.querySelector('#wallpaperBtn')?.addEventListener('click', () => this.wallpaperDock.toggleStrip());
     main.querySelector('#photoFrameBtn')?.addEventListener('click', () => this.openWallpaperClockScreen());
+    main.querySelector('#pixel3dMoodBtn')?.addEventListener('click', () => {
+      const nextMood = togglePixel3dMood();
+      this.patchThemeChip();
+      showGlobalToast(nextMood === 'day' ? '已切至白昼梦境 · Magritte' : '已切至午夜梦境 · Dalí', 'info', 1800);
+    });
     main.querySelector('#themeToggleBtn')?.addEventListener('click', () => {
       const next = cycleWebTheme(getActiveWebTheme());
       if (this.opts.onSelectTheme) {
@@ -666,6 +683,7 @@ export class PortalView {
       const homeLabel = this.navShortcuts.home ? truncate(this.navShortcuts.home, 10) : '未设置';
       const workLabel = this.navShortcuts.work ? truncate(this.navShortcuts.work, 10) : '未设置';
       navCard.innerHTML = `
+        ${px3dPopHtml('compass', 'px3d-pop-nav')}
         <div class="pillar-card-head">
           <span class="pillar-card-title">${jyIcon('compass', 17)}<span>快捷导航</span></span>
           <button class="pillar-ghost-btn" id="portalNavSettingsBtn">${jyIcon('tune', 15)}<span>设置</span></button>
@@ -757,6 +775,7 @@ export class PortalView {
     npCard.dataset.vinylState = 'idle';
     npCard.dataset.hasCover = '0';
     npCard.innerHTML = `
+        ${px3dPopHtml('vinyl', 'px3d-pop-vinyl')}
         <div class="vinyl-deck" aria-hidden="true">
           <svg class="vinyl-progress-svg" viewBox="0 0 136 136">
             <defs>
@@ -876,6 +895,7 @@ export class PortalView {
     castMini.className = `cos-cast-mini-card${isLive ? ' live' : ''}`;
     castMini.style.display = isLive ? 'flex' : 'none';
     castMini.innerHTML = `
+      ${px3dPopHtml('cast', 'px3d-pop-cast')}
       <div class="cast-mini-left" id="portalEnterCastArea">
         <span class="cast-mini-ico jy-tinted-box" style="${buildIconSquircleStyle('#6b21d9')}">${jyIcon('cast', 22)}</span>
         <div class="cast-mini-text">
@@ -1274,6 +1294,7 @@ export class PortalView {
     card.tabIndex = 0;
     card.innerHTML = `
       <span class="cl-hero-ribbon" aria-hidden="true"></span>
+      ${px3dPopHtml('carlink', 'px3d-pop-hero')}
       <div class="cl-hero-left">
         <div class="cl-hero-icon">${jyIcon('car', 34)}</div>
         <div class="cl-hero-copy">
@@ -1517,7 +1538,9 @@ export class PortalView {
     const liveBadge = opts.tagLive && opts.tag
       ? `<span class="card-tag live">${escapeHtml(opts.tag)}</span>`
       : '';
+    const popKey = opts.icon === 'film' ? 'cinema' : opts.icon === 'disc' || opts.icon === 'music' ? 'hifi' : 'split';
     card.innerHTML = `
+      ${px3dPopHtml(popKey, 'px3d-pop-card')}
       <div class="card-head">
         <div class="card-icon-squircle sm">${jyIcon(opts.icon, 30)}</div>
         ${liveBadge}
@@ -2015,15 +2038,26 @@ export class PortalView {
     const txt = document.getElementById('themeToggleTxt');
     if (ico) {
       ico.innerHTML =
-        activeTheme === 'frost'
-          ? jyIcon('sparkle', 16)
-          : activeTheme === 'light'
-            ? jyIcon('sun', 16)
-            : activeTheme === 'amoled'
-              ? jyIcon('amoled', 16)
-              : jyIcon('moon', 16);
+        activeTheme === 'pixel3d'
+          ? jyIcon('portal', 16)
+          : activeTheme === 'frost'
+            ? jyIcon('sparkle', 16)
+            : activeTheme === 'light'
+              ? jyIcon('sun', 16)
+              : activeTheme === 'amoled'
+                ? jyIcon('amoled', 16)
+                : jyIcon('moon', 16);
     }
     if (txt) txt.textContent = getWebThemeLabel(activeTheme);
+    const moodBtn = document.getElementById('pixel3dMoodBtn');
+    if (moodBtn) {
+      moodBtn.style.display = activeTheme === 'pixel3d' ? 'inline-flex' : 'none';
+      const mood = loadPixel3dMood();
+      const mIco = document.getElementById('pixel3dMoodIco');
+      const mTxt = document.getElementById('pixel3dMoodTxt');
+      if (mIco) mIco.innerHTML = jyIcon(mood === 'day' ? 'sun' : 'moon', 15);
+      if (mTxt) mTxt.textContent = mood === 'day' ? '昼境' : '夜境';
+    }
   }
 
   private patchWallpaperChip(): void {
@@ -2217,6 +2251,10 @@ export class PortalView {
 const VALID_WIDGET_ICONS = new Set<JiyueIconName>([
   'globe', 'code', 'puzzle', 'film', 'disc', 'music', 'musicDouble', 'musicWave', 'radio', 'folder', 'compass', 'car', 'sparkle'
 ]);
+
+function px3dPopHtml(iconId: 'carlink' | 'vinyl' | 'compass' | 'split' | 'cast' | 'cinema' | 'clock' | 'hifi', extraClass = ''): string {
+  return `<span class="px3d-pop-wrap ${extraClass}" aria-hidden="true"><span class="px3d-pop-shadow"></span><img class="px3d-pop-img" src="/assets/pixel3d/icon-3d-${iconId}.webp" alt="" loading="lazy" decoding="async" /></span>`;
+}
 
 function resolveWidgetIcon(raw: string | undefined, fallback: JiyueIconName): JiyueIconName {
   if (raw && VALID_WIDGET_ICONS.has(raw as JiyueIconName)) {

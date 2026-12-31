@@ -69,7 +69,7 @@ export interface WallpaperAlbumItem {
 
 export interface PortalConfig {
   portalMode: PortalMode;
-  theme: 'frost' | 'light' | 'dark' | 'amoled';
+  theme: 'frost' | 'light' | 'dark' | 'amoled' | 'pixel3d';
   showClock: boolean;
   showStatusBar: boolean;
   customSiteEntry: string;

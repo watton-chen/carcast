@@ -115,9 +115,11 @@ export function normalizeConfig(input: Partial<PortalConfig> | null | undefined)
         ? 'frost'
         : input.theme === 'amoled'
           ? 'amoled'
-          : input.theme === 'light'
-            ? 'light'
-            : 'dark',
+          : input.theme === 'pixel3d'
+            ? 'pixel3d'
+            : input.theme === 'light'
+              ? 'light'
+              : 'dark',
     showClock: input.showClock !== false,
     showStatusBar: input.showStatusBar !== false,
     customSiteEntry: typeof input.customSiteEntry === 'string' && input.customSiteEntry.trim()

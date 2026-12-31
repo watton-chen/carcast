@@ -82,4 +82,13 @@ describe('Jiyue ROBO OS 2.0 design system invariants', () => {
     expect(css).toContain('.media-empty-stage');
     expect(css).toContain('.vinyl-idle-waves');
   });
+
+  it('defines Surreal Pixel 3D (pixel3d) native theme with Daylight Magritte Force-Dark lock and pop-out 3D stack', () => {
+    expect(css).toContain('body.pixel3d.pixel3d-day');
+    expect(css).toContain('body.pixel3d.pixel3d-night');
+    expect(css).toContain('/assets/pixel3d/bg-day-magritte.webp');
+    expect(css).toContain('/assets/pixel3d/bg-night-dali.webp');
+    expect(css).toContain('.px3d-pop-wrap');
+    expect(css).toMatch(/body\.pixel3d\.pixel3d-day[\s\S]*color-scheme:\s*light only !important/);
+  });
 });

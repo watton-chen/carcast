@@ -7,12 +7,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,6 +65,7 @@ fun AppUpdateSheet(
     val ctx = LocalContext.current
     val palette = LocalLuminousPalette.current
     val haptics = rememberJyHaptics()
+    val toaster = LocalLuminousToaster.current
     var showMirrorEditor by remember { mutableStateOf(false) }
     var mirrorDraft by remember(customMirrorUrl) { mutableStateOf(customMirrorUrl) }
 
@@ -64,7 +73,7 @@ fun AppUpdateSheet(
         runCatching {
             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure {
-            Toast.makeText(ctx, "无法打开系统浏览器", Toast.LENGTH_SHORT).show()
+            toaster.show("无法打开系统浏览器", LuminousToastTone.WARN)
         }
     }
 
@@ -404,11 +413,9 @@ fun AppUpdateSheet(
                         color = palette.textSecondary
                     )
                 }
-                Text(
-                    activeManifest.releaseNotes.ifBlank { "包含性能优化与问题修复，建议更新。" },
-                    fontSize = 12.5.sp,
-                    lineHeight = 19.sp,
-                    color = palette.textSecondary
+                MarkdownReleaseNotesView(
+                    markdown = activeManifest.releaseNotes.ifBlank { "包含性能优化与问题修复，建议更新。" },
+                    palette = palette
                 )
                 Text(
                     "下载完成后自动校验数字指纹，保留你的全部座舱与壁纸设置。",
@@ -463,7 +470,7 @@ fun AppUpdateSheet(
                                 mirrorDraft = ""
                                 onSaveCustomMirror("")
                                 showMirrorEditor = false
-                                Toast.makeText(ctx, "已恢复默认自动加速通道", Toast.LENGTH_SHORT).show()
+                                toaster.show("已恢复默认自动加速通道", LuminousToastTone.INFO)
                             },
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.height(36.dp)
@@ -476,12 +483,15 @@ fun AppUpdateSheet(
                         onClick = {
                             val normalized = AppUpdatePolicy.normalizeCustomMirror(mirrorDraft)
                             if (mirrorDraft.isNotBlank() && normalized.isEmpty()) {
-                                Toast.makeText(ctx, "请输入以 https:// 开头的有效地址", Toast.LENGTH_SHORT).show()
+                                toaster.show("请输入以 https:// 开头的有效地址", LuminousToastTone.WARN)
                                 return@Button
                             }
                             onSaveCustomMirror(normalized)
                             showMirrorEditor = false
-                            Toast.makeText(ctx, if (normalized.isEmpty()) "已恢复默认更新源" else "已保存自定义更新源", Toast.LENGTH_SHORT).show()
+                            toaster.show(
+                                if (normalized.isEmpty()) "已恢复默认更新源" else "已保存自定义更新源",
+                                LuminousToastTone.SUCCESS
+                            )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = JiyueColors.Purple),
                         shape = RoundedCornerShape(999.dp),
@@ -491,6 +501,132 @@ fun AppUpdateSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 轻量级原生 Markdown 更新日志渲染器：
+ * - `### / ##` 渲染为带极越紫竖条的分组小标题
+ * - `- / *` 渲染为带彩色圆点与悬挂缩进的清晰条目
+ * - `**加粗**` 与 `` `行内代码` `` 转为富文本样式，彻底消除裸露 Markdown 符号
+ */
+@Composable
+private fun MarkdownReleaseNotesView(
+    markdown: String,
+    palette: LuminousPalette
+) {
+    val lines = remember(markdown) {
+        markdown.replace("\r\n", "\n")
+            .split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        lines.forEachIndexed { idx, line ->
+            when {
+                line.startsWith("### ") || line.startsWith("## ") || line.startsWith("# ") -> {
+                    val heading = line.trimStart('#').trim()
+                    if (idx > 0) Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(13.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(JiyueColors.PurpleLight)
+                        )
+                        Text(
+                            text = parseInlineMarkdown(heading, palette),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                    }
+                }
+                line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") -> {
+                    val body = line.drop(2).trim()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 7.dp)
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (palette.isDark) JiyueColors.PurpleLight.copy(alpha = 0.85f)
+                                    else JiyueColors.Purple.copy(alpha = 0.72f)
+                                )
+                        )
+                        Text(
+                            text = parseInlineMarkdown(body, palette),
+                            fontSize = 12.5.sp,
+                            lineHeight = 19.sp,
+                            color = palette.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        text = parseInlineMarkdown(line, palette),
+                        fontSize = 12.5.sp,
+                        lineHeight = 19.sp,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun parseInlineMarkdown(text: String, palette: LuminousPalette): AnnotatedString {
+    val boldStyle = SpanStyle(
+        fontWeight = FontWeight.SemiBold,
+        color = palette.textPrimary
+    )
+    val codeStyle = SpanStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (palette.isDark) Color(0xFFD8B4FE) else JiyueColors.PurpleDeep,
+        background = palette.accentSoft
+    )
+    return buildAnnotatedString {
+        var i = 0
+        val n = text.length
+        while (i < n) {
+            if (i + 1 < n && text[i] == '*' && text[i + 1] == '*') {
+                val end = text.indexOf("**", startIndex = i + 2)
+                if (end > i + 2) {
+                    val startPos = length
+                    append(text.substring(i + 2, end))
+                    addStyle(boldStyle, startPos, length)
+                    i = end + 2
+                    continue
+                }
+            }
+            if (text[i] == '`') {
+                val end = text.indexOf('`', startIndex = i + 1)
+                if (end > i + 1) {
+                    val startPos = length
+                    append(" ${text.substring(i + 1, end)} ")
+                    addStyle(codeStyle, startPos, length)
+                    i = end + 1
+                    continue
+                }
+            }
+            append(text[i])
+            i += 1
         }
     }
 }

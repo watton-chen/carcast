@@ -3962,3 +3962,314 @@ body.light .vd-preset-pill {
   max-width: 380px;
   line-height: 1.5;
 }
+
+/* =====================================================================
+ * JY Cast · 第 5 套原生主题「奇境像素 3D (pixel3d)」
+ * 精工微像素点阵磁贴 × Smartisan/Leica 级超拟物 3D 方圆图标 × 马格里特/达利美术馆天空
+ * - 零粗黑边框、零廉价块状投影，采用陶瓷白/曜石黑工业磁贴 + 细腻 1px 微像素点阵肌理
+ * - 严守 60fps 红线：裸眼微倾视差仅使用 GPU transform: translate3d / rotateX / rotateY
+ * - 白昼梦境显式锁定 color-scheme: light only !important 防止 Android 12L 反色
+ * ===================================================================== */
+.px3d-pop-wrap {
+  display: none;
+  pointer-events: none;
+}
+
+/* --- 白昼梦境（Daylight Magritte · 陶瓷白微像素磁贴）--- */
+html.theme-pixel3d.pixel3d-day,
+body.pixel3d.pixel3d-day {
+  color-scheme: light only !important;
+  --jy-bg: #8eb2e0;
+  --cos-bg: transparent;
+  --jy-canvas:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(242, 236, 240, 0.10) 100%),
+    url('/assets/pixel3d/bg-day-magritte.webp') center / cover no-repeat,
+    #8eb2e0;
+  --jy-surface: rgba(255, 255, 255, 0.84);
+  --jy-surface-hover: rgba(255, 255, 255, 0.94);
+  --jy-modal-bg: rgba(252, 253, 255, 0.96);
+  --jy-dock-bg: rgba(255, 255, 255, 0.86);
+  --jy-dock-border: rgba(255, 255, 255, 0.82);
+  --jy-well: rgba(22, 34, 64, 0.048);
+  --jy-well-border: rgba(22, 34, 64, 0.075);
+  --jy-border: rgba(255, 255, 255, 0.82);
+  --jy-specular: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(24, 42, 86, 0.05);
+  --jy-shadow: 0 2px 6px rgba(24, 46, 98, 0.055), 0 16px 38px rgba(32, 58, 122, 0.11);
+  --jy-dock-shadow: 0 4px 12px rgba(24, 46, 98, 0.08), 0 20px 44px rgba(32, 58, 122, 0.14);
+  --jy-text: #141a29;
+  --jy-text-sub: rgba(20, 26, 41, 0.64);
+  --jy-text-muted: rgba(20, 26, 41, 0.46);
+  --jy-violet: #6540e8;
+  --jy-violet-bright: #7c56f6;
+  --jy-violet-grad: linear-gradient(135deg, #7c56f6 0%, #5835d6 100%);
+  --px3d-dot-grid: radial-gradient(rgba(28, 44, 86, 0.07) 1px, transparent 0);
+  --px3d-icon-shadow: rgba(22, 40, 88, 0.24);
+}
+
+/* --- 午夜梦境（Midnight Dalí · 曜石丝绒微像素磁贴）--- */
+html.theme-pixel3d.pixel3d-night,
+body.pixel3d.pixel3d-night {
+  color-scheme: dark only !important;
+  --jy-bg: #080b18;
+  --cos-bg: transparent;
+  --jy-canvas:
+    linear-gradient(180deg, rgba(6, 8, 18, 0.08) 0%, rgba(12, 16, 30, 0.18) 100%),
+    url('/assets/pixel3d/bg-night-dali.webp') center / cover no-repeat,
+    #080b18;
+  --jy-surface: rgba(16, 19, 34, 0.78);
+  --jy-surface-hover: rgba(23, 27, 46, 0.88);
+  --jy-modal-bg: rgba(15, 18, 32, 0.94);
+  --jy-dock-bg: rgba(15, 18, 32, 0.84);
+  --jy-dock-border: rgba(255, 255, 255, 0.14);
+  --jy-well: rgba(255, 255, 255, 0.055);
+  --jy-well-border: rgba(255, 255, 255, 0.085);
+  --jy-border: rgba(255, 255, 255, 0.125);
+  --jy-specular: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.26);
+  --jy-shadow: 0 3px 8px rgba(0, 0, 0, 0.28), 0 20px 46px rgba(4, 6, 18, 0.50);
+  --jy-dock-shadow: 0 6px 14px rgba(0, 0, 0, 0.34), 0 22px 52px rgba(4, 6, 18, 0.56);
+  --jy-text: #f5f6fc;
+  --jy-text-sub: rgba(232, 236, 252, 0.68);
+  --jy-text-muted: rgba(214, 220, 245, 0.48);
+  --jy-violet: #8358fa;
+  --jy-violet-bright: #9b74ff;
+  --jy-violet-grad: linear-gradient(135deg, #956eff 0%, #6d41ee 100%);
+  --px3d-dot-grid: radial-gradient(rgba(210, 224, 255, 0.075) 1px, transparent 0);
+  --px3d-icon-shadow: rgba(0, 0, 0, 0.48);
+}
+
+/* 显式点亮超现实画布并让 #app 与暗角层透明让位，避免底层深色背景遮盖马格里特/达利天空 */
+html.theme-pixel3d,
+body.pixel3d {
+  background: var(--jy-canvas) !important;
+}
+
+body.pixel3d #app,
+body.pixel3d .cos-shell {
+  background: transparent !important;
+}
+
+body.pixel3d.pixel3d-day #cosEdgeVignette,
+body.pixel3d.pixel3d-day .cos-edge-vignette {
+  opacity: 0 !important;
+}
+
+body.pixel3d.pixel3d-day .stage-sec-head .pillar-ghost-btn,
+body.pixel3d.pixel3d-day .stage-sec-head .stage-split-btn {
+  background: rgba(255, 255, 255, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.94) !important;
+  color: #141a29 !important;
+  box-shadow: 0 4px 12px rgba(24, 46, 98, 0.08) !important;
+}
+
+body.pixel3d.pixel3d-day .stage-sec-head .stage-split-btn {
+  color: #5b35d5 !important;
+}
+
+/* 精致微像素点阵工业磁贴（22px 连续方圆呼应超拟物图标曲率 + 10px 细腻微点阵肌理） */
+body.pixel3d .cos-nav-card,
+body.pixel3d .cos-now-card,
+body.pixel3d .cos-cast-mini-card,
+body.pixel3d .cos-carlink-hero,
+body.pixel3d .portal-app-tile,
+body.pixel3d .cos-web-card,
+body.pixel3d .cos-modal-card,
+body.pixel3d .media-sidebar,
+body.pixel3d .media-player-pane {
+  border-radius: 22px !important;
+  border: 1px solid var(--jy-border) !important;
+  background-color: var(--jy-surface) !important;
+  background-image: var(--px3d-dot-grid) !important;
+  background-size: 10px 10px !important;
+  box-shadow: var(--jy-specular), var(--jy-shadow) !important;
+  backdrop-filter: blur(18px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(145%) !important;
+}
+
+body.pixel3d .cos-carlink-hero .cl-hero-ribbon {
+  opacity: 0.28 !important;
+}
+
+body.pixel3d .cos-dock,
+body.pixel3d .cos-fluid-cloud,
+body.pixel3d .cos-chip,
+body.pixel3d .stage-tabs {
+  background: var(--jy-dock-bg) !important;
+  border: 1px solid var(--jy-dock-border) !important;
+  box-shadow: var(--jy-specular), var(--jy-dock-shadow) !important;
+  backdrop-filter: blur(20px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(150%) !important;
+}
+
+/* 白昼梦境下保持中性克制按钮（延续 60-30-10 美学法则） */
+body.pixel3d.pixel3d-day .nav-go-btn,
+body.pixel3d.pixel3d-day .cos-cast-mini-card.live .cast-mini-go,
+body.pixel3d.pixel3d-day .cos-fluid-cloud .fluid-cta {
+  background: #161c2c !important;
+  border: none !important;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(22, 34, 64, 0.16) !important;
+}
+
+/* 优雅雕塑时钟（画廊级清透白字 + 柔和空气阴影） */
+body.pixel3d .cos-flux-card .flux-time {
+  color: #ffffff;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  text-shadow: 0 4px 20px rgba(18, 34, 72, 0.26);
+}
+
+body.pixel3d .cos-flux-card .flux-date {
+  color: rgba(255, 255, 255, 0.90);
+  text-shadow: 0 2px 10px rgba(18, 34, 72, 0.24);
+}
+
+body.pixel3d .stage-sec-head {
+  color: rgba(255, 255, 255, 0.92);
+  text-shadow: 0 1px 8px rgba(18, 34, 72, 0.26);
+}
+
+/* 无缝嵌入超拟物 3D 方圆图标位（严丝合缝，零文字遮挡与出界截断） */
+body.pixel3d .cos-carlink-hero {
+  padding-left: 110px !important;
+  min-height: 94px;
+}
+
+body.pixel3d .cos-carlink-hero .cl-hero-icon,
+body.pixel3d .cos-web-card .card-icon-squircle,
+body.pixel3d .cos-cast-mini-card .cast-mini-ico,
+body.pixel3d .cos-now-card.vinyl-card .vinyl-deck {
+  opacity: 0;
+  width: 0 !important;
+  margin: 0 !important;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+body.pixel3d .cos-now-card.vinyl-card {
+  padding-left: 138px !important;
+}
+
+body.pixel3d .cos-cast-mini-card {
+  padding-left: 72px !important;
+}
+
+body.pixel3d .cos-web-card {
+  padding-top: 84px !important;
+}
+
+body.pixel3d .cos-pf-launch-chip {
+  position: relative;
+  padding-left: 42px !important;
+}
+
+body.pixel3d .cos-pf-launch-chip .jy-svg {
+  display: none !important;
+}
+
+/* ===== 超拟物 3D 方圆图标三层光学深度容器（60fps GPU 微倾视差）===== */
+body.pixel3d .px3d-pop-wrap {
+  display: block;
+  position: absolute;
+  z-index: 4;
+  perspective: 680px;
+  will-change: transform;
+}
+
+body.pixel3d .px3d-pop-shadow {
+  position: absolute;
+  inset: 10% 8% -4% 8%;
+  border-radius: 24%;
+  background: radial-gradient(ellipse at center, var(--px3d-icon-shadow) 0%, rgba(0, 0, 0, 0) 74%);
+  transform: translate3d(var(--px3d-sx, 0px), var(--px3d-sy, 0px), 0);
+  will-change: transform;
+}
+
+body.pixel3d .px3d-pop-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: translate3d(var(--px3d-ox, 0px), var(--px3d-oy, 0px), 0) rotateX(var(--px3d-rx, 0deg)) rotateY(var(--px3d-ry, 0deg));
+  will-change: transform;
+  filter: drop-shadow(0 8px 16px var(--px3d-icon-shadow));
+}
+
+/* 每枚超拟物方圆图标精准落位（对齐卡片内边距与视觉重心） */
+body.pixel3d .px3d-pop-hero {
+  width: 74px;
+  height: 74px;
+  left: 20px;
+  top: 50%;
+  margin-top: -37px;
+}
+
+body.pixel3d .cos-nav-card .pillar-card-head {
+  min-height: 40px;
+}
+
+body.pixel3d .cos-nav-card .pillar-card-title {
+  padding-left: 48px;
+}
+
+body.pixel3d .cos-nav-card .pillar-card-title .jy-svg {
+  display: none !important;
+}
+
+body.pixel3d .px3d-pop-nav {
+  width: 40px;
+  height: 40px;
+  left: 18px;
+  right: auto;
+  top: 15px;
+}
+
+body.pixel3d .px3d-pop-vinyl {
+  width: 106px;
+  height: 106px;
+  left: 18px;
+  top: 50%;
+  margin-top: -53px;
+}
+
+body.pixel3d .cos-now-card.vinyl-card[data-vinyl-state='playing'] .px3d-pop-vinyl .px3d-pop-img {
+  animation: px3dVinylPulse 6s ease-in-out infinite alternate;
+}
+
+@keyframes px3dVinylPulse {
+  0% { transform: translate3d(var(--px3d-ox, 0px), var(--px3d-oy, 0px), 0) rotate(-1.5deg) scale(1.01); }
+  100% { transform: translate3d(var(--px3d-ox, 0px), var(--px3d-oy, 0px), 0) rotate(1.5deg) scale(1.035); }
+}
+
+body.pixel3d .px3d-pop-cast {
+  width: 46px;
+  height: 46px;
+  left: 14px;
+  top: 50%;
+  margin-top: -23px;
+}
+
+body.pixel3d .px3d-pop-card {
+  width: 58px;
+  height: 58px;
+  left: 18px;
+  top: 16px;
+}
+
+body.pixel3d .px3d-pop-chip {
+  width: 26px;
+  height: 26px;
+  left: 9px;
+  top: 50%;
+  margin-top: -13px;
+}
+
+body.pixel3d .px3d-mood-chip {
+  background: var(--jy-violet-grad) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+body.pixel3d .px3d-mood-chip .jy-svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+}

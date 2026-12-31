@@ -159,6 +159,7 @@ object JiyueColors {
 data class LuminousPalette(
     val isDark: Boolean,
     val isAmoled: Boolean = false,
+    val isPixel3d: Boolean = false,
     val bg: Color,
     val card: Color,
     val cardSubtle: Color,
@@ -247,11 +248,63 @@ private val LightPalette = LuminousPalette(
     orbRing2 = Color(0x247D4CF6)
 )
 
+private val Pixel3dDayPalette = LuminousPalette(
+    isDark = false,
+    isAmoled = false,
+    isPixel3d = true,
+    bg = Color(0xFF8EB2E0),
+    card = Color(0xEBFFFFFF),
+    cardSubtle = Color(0xFFEFF2F8),
+    border = Color(0xCCFFFFFF),
+    divider = Color(0x14162240),
+    textPrimary = Color(0xFF141A29),
+    textSecondary = Color(0xFF535D75),
+    iconPrimary = Color(0xFF182032),
+    accentSoft = Color(0x1E6540E8),
+    emeraldSoft = Color(0x1E0EA885),
+    cyanSoft = Color(0x1E0284C7),
+    navBg = Color(0xEEFFFFFF),
+    navSelectedBg = Color(0x1E6540E8),
+    heroStart = Color(0xF5FFFFFF),
+    heroEnd = Color(0xE8F3F5FB),
+    orbRing1 = Color(0x406540E8),
+    orbRing2 = Color(0x24162240)
+)
+
+private val Pixel3dNightPalette = LuminousPalette(
+    isDark = true,
+    isAmoled = false,
+    isPixel3d = true,
+    bg = Color(0xFF080B18),
+    card = Color(0xCC121628),
+    cardSubtle = Color(0xB81C213A),
+    border = Color(0x26FFFFFF),
+    divider = Color(0x18FFFFFF),
+    textPrimary = Color(0xFFF5F6FC),
+    textSecondary = Color(0xB0D8DEF5),
+    iconPrimary = Color(0xFFF5F6FC),
+    accentSoft = Color(0x368358FA),
+    emeraldSoft = Color(0x2819D3A2),
+    cyanSoft = Color(0x2638BDF8),
+    navBg = Color(0xDE101424),
+    navSelectedBg = Color(0x388358FA),
+    heroStart = Color(0xD8161B31),
+    heroEnd = Color(0xCC0F1324),
+    orbRing1 = Color(0x489B74FF),
+    orbRing2 = Color(0x2819D3A2)
+)
+
 val LocalLuminousPalette = staticCompositionLocalOf { DarkPalette }
 
 @Composable
-fun rememberAnimatedLuminousPalette(isDark: Boolean, isAmoled: Boolean = false): LuminousPalette {
+fun rememberAnimatedLuminousPalette(
+    isDark: Boolean,
+    isAmoled: Boolean = false,
+    isPixel3d: Boolean = false
+): LuminousPalette {
     val target = when {
+        isPixel3d && isDark -> Pixel3dNightPalette
+        isPixel3d -> Pixel3dDayPalette
         !isDark -> LightPalette
         isAmoled -> AmoledPalette
         else -> DarkPalette
@@ -259,7 +312,8 @@ fun rememberAnimatedLuminousPalette(isDark: Boolean, isAmoled: Boolean = false):
     val spec = tween<Color>(durationMillis = 320, easing = FastOutSlowInEasing)
     return LuminousPalette(
         isDark = isDark,
-        isAmoled = isDark && isAmoled,
+        isAmoled = isDark && isAmoled && !isPixel3d,
+        isPixel3d = isPixel3d,
         bg = animateColorAsState(target.bg, spec, label = "bg").value,
         card = animateColorAsState(target.card, spec, label = "card").value,
         cardSubtle = animateColorAsState(target.cardSubtle, spec, label = "cardSubtle").value,
@@ -320,6 +374,10 @@ fun LuminousLightFieldCanvas(
     palette: LuminousPalette,
     modifier: Modifier = Modifier
 ) {
+    if (palette.isPixel3d) {
+        Pixel3DSurrealBackdrop(isNight = palette.isDark, modifier = modifier)
+        return
+    }
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(color = palette.bg)
         // 纯黑 LTPO OLED 模式下严格保持 RGB(0,0,0) 像素熄灭，不绘制背景光晕
@@ -1388,11 +1446,15 @@ fun LuminousControlTile(
         label = "tileBorder"
     )
 
+    val pixel3dAsset = if (palette.isPixel3d) glyphToPixel3DAsset(glyph) else null
+    val tileCorner = if (palette.isPixel3d) 22.dp else 26.dp
+    val tileBorderWidth = if (palette.isPixel3d) 0.9.dp else 0.6.dp
+
     Box(modifier = modifier) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (tall) 124.dp else 84.dp)
+                .height(if (tall) 126.dp else 84.dp)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .combinedClickable(
                     interactionSource = interactionSource,
@@ -1408,19 +1470,21 @@ fun LuminousControlTile(
                         }
                     } else null
                 ),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(tileCorner),
             color = if (active) Color.Transparent else palette.card,
-            shadowElevation = if (active) 8.dp else if (palette.isDark) 0.dp else 2.dp,
-            border = BorderStroke(0.6.dp, borderColor)
+            shadowElevation = if (active) 8.dp else if (palette.isDark) 0.dp else 3.dp,
+            border = BorderStroke(tileBorderWidth, borderColor)
         ) {
         val bgMod = if (active) {
             Modifier
                 .fillMaxSize()
                 .background(Brush.linearGradient(colors = activeGradient))
+                .pixelTileShadow(palette.isPixel3d, palette.isDark)
                 .drawSpecularTopEdge(palette)
         } else {
             Modifier
                 .fillMaxSize()
+                .pixelTileShadow(palette.isPixel3d, palette.isDark)
                 .drawSpecularTopEdge(palette)
         }
 
@@ -1434,11 +1498,18 @@ fun LuminousControlTile(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    JiyueLineIcon(
-                        glyph = glyph,
-                        tint = if (active) Color.White else if (palette.isDark) JiyueColors.PurpleLight else JiyueColors.Purple,
-                        size = 26.dp
-                    )
+                    if (pixel3dAsset != null) {
+                        Pixel3DPopOutIcon(
+                            assetFile = pixel3dAsset,
+                            size = 44.dp
+                        )
+                    } else {
+                        JiyueLineIcon(
+                            glyph = glyph,
+                            tint = if (active) Color.White else if (palette.isDark) JiyueColors.PurpleLight else JiyueColors.Purple,
+                            size = 26.dp
+                        )
+                    }
                     if (!badge.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
@@ -1535,17 +1606,20 @@ fun JiyueSurfaceCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalLuminousPalette.current
+    val resolvedCorner = if (palette.isPixel3d) 22.dp else cornerRadius
     val resolvedBorder = borderColor ?: palette.border
     val clickMod = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
     Surface(
         modifier = clickMod,
-        shape = RoundedCornerShape(cornerRadius),
+        shape = RoundedCornerShape(resolvedCorner),
         color = palette.card,
-        shadowElevation = if (palette.isDark) 0.dp else 1.5.dp,
-        border = BorderStroke(0.6.dp, resolvedBorder)
+        shadowElevation = if (palette.isDark) 0.dp else 2.5.dp,
+        border = BorderStroke(if (palette.isPixel3d) 0.9.dp else 0.6.dp, resolvedBorder)
     ) {
         Column(
-            modifier = Modifier.drawSpecularTopEdge(palette, horizontalInset = 16.dp),
+            modifier = Modifier
+                .pixelTileShadow(palette.isPixel3d, palette.isDark)
+                .drawSpecularTopEdge(palette, horizontalInset = 16.dp),
             content = content
         )
     }
@@ -1724,12 +1798,13 @@ fun LuminousFloatingNavBar(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
+        val navShape = RoundedCornerShape(32.dp)
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
+            shape = navShape,
             color = palette.navBg,
             shadowElevation = if (palette.isDark) 8.dp else 10.dp,
-            border = BorderStroke(0.7.dp, palette.border)
+            border = BorderStroke(0.8.dp, palette.border)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
@@ -2137,25 +2212,28 @@ fun LuminousConnectionHubCard(
         label = "hubBorder"
     )
 
+    val hubCorner = if (palette.isPixel3d) 24.dp else 28.dp
+    Box(modifier = Modifier.fillMaxWidth()) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(hubCorner),
         color = Color.Transparent,
         shadowElevation = if (palette.isDark) 4.dp else 5.dp,
-        border = BorderStroke(0.85.dp, borderColor)
+        border = BorderStroke(0.9.dp, borderColor)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        colors = if (palette.isDark) {
-                            listOf(Color(0xFF141726), Color(0xFF1B1633))
-                        } else {
-                            listOf(Color(0xFFFFFFFF), Color(0xFFF6F4FD))
+                        colors = when {
+                            palette.isPixel3d -> listOf(palette.heroStart, palette.heroEnd)
+                            palette.isDark -> listOf(Color(0xFF141726), Color(0xFF1B1633))
+                            else -> listOf(Color(0xFFFFFFFF), Color(0xFFF6F4FD))
                         }
                     )
                 )
+                .pixelTileShadow(palette.isPixel3d, palette.isDark)
         ) {
             if (!palette.isAmoled) {
                 Canvas(modifier = Modifier.matchParentSize()) {
@@ -2190,12 +2268,16 @@ fun LuminousConnectionHubCard(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 上半区：液态玻璃徽标 + 状态 & 主网址（轻点即复制）+ 48dp 大电源主按钮
+                // 上半区：液态玻璃徽标 / 超拟物 3D 极越车标 + 状态 & 主网址（轻点即复制）+ 48dp 大电源主按钮
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    JiyueLogoBadge(size = 44.dp)
+                    if (palette.isPixel3d) {
+                        Pixel3DPopOutIcon(assetFile = "icon-3d-carlink.webp", size = 48.dp)
+                    } else {
+                        JiyueLogoBadge(size = 44.dp)
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column(
                         modifier = Modifier
@@ -2351,6 +2433,7 @@ fun LuminousConnectionHubCard(
                         )
                     }
 
+                    // 下半区
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -2383,6 +2466,7 @@ fun LuminousConnectionHubCard(
             }
         }
     }
+    }
 }
 
 /**
@@ -2398,23 +2482,26 @@ fun MiniCockpitPreviewCard(
 ) {
     val systemDark = isSystemInDarkTheme()
     val effectiveTheme = if (themeKey == "system") (if (systemDark) "dark" else "light") else themeKey
-    val isLight = effectiveTheme == "light"
+    val isLight = effectiveTheme == "light" || effectiveTheme == "pixel3d"
     val isAmoled = effectiveTheme == "amoled"
     val isFrost = effectiveTheme == "frost"
+    val isPixel3d = effectiveTheme == "pixel3d"
 
     val bgBrush = when (effectiveTheme) {
+        "pixel3d" -> Brush.verticalGradient(listOf(Color(0xFF2B66C8), Color(0xFF7CB4EE), Color(0xFFE7DCE2)))
         "light" -> Brush.linearGradient(listOf(Color(0xFFF4F6FC), Color(0xFFEAEFFC)))
         "amoled" -> Brush.linearGradient(listOf(Color(0xFF000000), Color(0xFF05060A)))
         "frost" -> Brush.linearGradient(listOf(Color(0xFF191334), Color(0xFF0E162B)))
         else -> Brush.linearGradient(listOf(Color(0xFF0E0B20), Color(0xFF070912)))
     }
     val cardColor = when {
+        isPixel3d -> Color(0xFFF7F3E9)
         isLight -> Color.White.copy(alpha = 0.94f)
         isAmoled -> Color(0xFF0F1118)
         isFrost -> Color.White.copy(alpha = 0.13f)
         else -> Color(0xFF161926)
     }
-    val borderColor = if (isLight) Color(0x18111318) else Color.White.copy(alpha = if (isFrost) 0.22f else 0.12f)
+    val borderColor = if (isPixel3d) Color(0xFF1E2438) else if (isLight) Color(0x18111318) else Color.White.copy(alpha = if (isFrost) 0.22f else 0.12f)
     val ink = if (isLight) Color(0xFF111318) else Color(0xFFF5F6FA)
     val inkSub = if (isLight) Color(0xFF6B7280) else Color(0x99EBEEF8)
 

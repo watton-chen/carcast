@@ -162,8 +162,11 @@ import com.carcast.ui.JiyueSurfaceCard
 import com.carcast.ui.JiyueTipBox
 import com.carcast.ui.JyOnboardingOverlay
 import com.carcast.ui.LocalLuminousPalette
+import com.carcast.ui.Pixel3DPopOutIcon
 import com.carcast.ui.buildLuminousMaterialScheme
 import com.carcast.ui.buildLuminousTypography
+import com.carcast.ui.glyphToPixel3DAsset
+import com.carcast.ui.pixelTileShadow
 import com.carcast.ui.rememberAnimatedLuminousPalette
 import com.carcast.ui.rememberJyHaptics
 import com.carcast.util.LogBook
@@ -219,13 +222,15 @@ private fun CarCastAppRoot() {
     var prefs by remember { mutableStateOf(store.load()) }
 
     val systemDark = isSystemInDarkTheme()
+    val isPixel3d = prefs.appTheme == "pixel3d"
     val isAmoled = prefs.appTheme == "amoled"
     val isDark = when (prefs.appTheme) {
         "light" -> false
+        "pixel3d" -> systemDark
         "system" -> systemDark
-        else -> true // "dark" | "amoled"
+        else -> true // "dark" | "amoled" | "frost"
     }
-    val palette = rememberAnimatedLuminousPalette(isDark = isDark, isAmoled = isAmoled)
+    val palette = rememberAnimatedLuminousPalette(isDark = isDark, isAmoled = isAmoled, isPixel3d = isPixel3d)
     val toaster = rememberLuminousToastController()
 
     SideEffect {
@@ -609,7 +614,8 @@ private fun CarCastMainScreen(
             "frost" -> "light"
             "light" -> "dark"
             "dark" -> "amoled"
-            "amoled" -> "system"
+            "amoled" -> "pixel3d"
+            "pixel3d" -> "system"
             else -> "frost"
         }
         val tip = when (next) {
@@ -617,6 +623,7 @@ private fun CarCastMainScreen(
             "light" -> "已切换：冰透凝霜"
             "dark" -> "已切换：曜夜光场"
             "amoled" -> "已切换：纯黑省电"
+            "pixel3d" -> "已切换：奇境像素 3D"
             else -> "已切换：跟随系统"
         }
         val nextPortalTheme = when (next) {
@@ -624,6 +631,7 @@ private fun CarCastMainScreen(
             "light" -> "light"
             "amoled" -> "amoled"
             "dark" -> "dark"
+            "pixel3d" -> "pixel3d"
             else -> if (systemDarkInScreen) "dark" else "light"
         }
         saveAndNotify(
@@ -1788,30 +1796,46 @@ private fun LuminousHomeDashboard(
                 }
             )
             quickItems.forEachIndexed { idx, (glyph, title, value, isActive) ->
+                val quickCorner = 20.dp
+                val quick3dAsset = if (palette.isPixel3d) glyphToPixel3DAsset(glyph) else null
                 JiyueTipBox(
                     title = title,
                     tip = quickTips[idx],
                     onClick = { quickClicks[idx]() },
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (isActive) palette.accentSoft else palette.card.copy(alpha = if (palette.isDark) 0.76f else 0.88f))
-                        .border(
-                            width = 0.65.dp,
-                            color = if (isActive) JiyueColors.PurpleLight.copy(alpha = 0.45f) else palette.border,
-                            shape = RoundedCornerShape(20.dp)
+                        .clip(RoundedCornerShape(quickCorner))
+                        .background(
+                            when {
+                                isActive -> palette.accentSoft
+                                palette.isPixel3d -> palette.card
+                                else -> palette.card.copy(alpha = if (palette.isDark) 0.76f else 0.88f)
+                            }
                         )
-                        .padding(vertical = 12.dp, horizontal = 4.dp)
+                        .pixelTileShadow(palette.isPixel3d, palette.isDark)
+                        .border(
+                            width = 0.75.dp,
+                            color = if (isActive) JiyueColors.PurpleLight.copy(alpha = 0.45f) else palette.border,
+                            shape = RoundedCornerShape(quickCorner)
+                        )
+                        .padding(vertical = 11.dp, horizontal = 4.dp)
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        JiyueLineIcon(
-                            glyph = glyph,
-                            tint = if (isActive) JiyueColors.PurpleLight else palette.iconPrimary,
-                            size = 20.dp
-                        )
+                        if (quick3dAsset != null) {
+                            Pixel3DPopOutIcon(
+                                assetFile = quick3dAsset,
+                                size = 34.dp
+                            )
+                        } else {
+                            JiyueLineIcon(
+                                glyph = glyph,
+                                tint = if (isActive) JiyueColors.PurpleLight else palette.iconPrimary,
+                                size = 20.dp
+                            )
+                        }
                         Text(
                             text = title,
                             fontSize = 12.5.sp,
@@ -2267,51 +2291,59 @@ private fun PortalEditorTab(
                     Triple("frost", "雾影琉璃", Color(0xFF281E52)),
                     Triple("light", "冰透凝霜", Color(0xFFECEFF8)),
                     Triple("dark", "曜夜光场", Color(0xFF131526)),
-                    Triple("amoled", "纯黑省电", Color(0xFF000000))
+                    Triple("amoled", "纯黑省电", Color(0xFF000000)),
+                    Triple("pixel3d", "奇境像素", Color(0xFF3B78D8))
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    themeSwatches.forEach { (key, label, swatch) ->
-                        val selected = prefs.appTheme == key
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) palette.accentSoft else palette.cardSubtle)
-                                .border(
-                                    width = if (selected) 1.3.dp else 0.dp,
-                                    color = if (selected) JiyueColors.PurpleLight else Color.Transparent,
-                                    shape = RoundedCornerShape(16.dp)
-                                )
-                                .clickable {
-                                    if (!selected) haptics.tick()
-                                    onUpdate(
-                                        prefs.copy(
-                                            appTheme = key,
-                                            portalConfig = cfg.copy(theme = key)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    themeSwatches.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { (key, label, swatch) ->
+                                val selected = prefs.appTheme == key
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(if (selected) palette.accentSoft else palette.cardSubtle)
+                                        .border(
+                                            width = if (selected) 1.4.dp else 0.dp,
+                                            color = if (selected) JiyueColors.PurpleLight else Color.Transparent,
+                                            shape = RoundedCornerShape(16.dp)
                                         )
+                                        .clickable {
+                                            if (!selected) haptics.tick()
+                                            onUpdate(
+                                                prefs.copy(
+                                                    appTheme = key,
+                                                    portalConfig = cfg.copy(theme = key)
+                                                )
+                                            )
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(swatch)
+                                            .border(0.8.dp, palette.border, CircleShape)
+                                    )
+                                    Text(
+                                        label,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) (if (palette.isDark) Color.White else JiyueColors.Purple) else palette.textSecondary,
+                                        maxLines = 1
                                     )
                                 }
-                                .padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(swatch)
-                                    .border(0.8.dp, palette.border, CircleShape)
-                            )
-                            Text(
-                                label,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) (if (palette.isDark) Color.White else JiyueColors.Purple) else palette.textSecondary,
-                                maxLines = 1
-                            )
+                            }
+                            if (rowItems.size < 3) {
+                                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
