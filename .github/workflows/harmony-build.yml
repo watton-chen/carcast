@@ -8,6 +8,7 @@ on:
     paths:
       - 'apps/harmony/**'
       - 'car-web/**'
+      - 'VERSION'
       - '.github/workflows/harmony-build.yml'
 
 jobs:
@@ -16,6 +17,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read version metadata
+        id: ver
+        run: |
+          VERSION_NAME=$(grep '^VERSION_NAME=' VERSION | cut -d= -f2 | tr -d '\r')
+          VERSION_CODE=$(grep '^VERSION_CODE=' VERSION | cut -d= -f2 | tr -d '\r')
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -28,13 +37,31 @@ jobs:
           node-version: '22'
 
       - name: Build & sync car-web into HarmonyOS rawfile
+        working-directory: car-web
         run: |
-          cd car-web
           pnpm install --no-frozen-lockfile
           pnpm build
           bash scripts/sync-assets.sh
 
-      - name: Validate HarmonyOS Stage Model project structure
+      - name: Install Linux native dependencies for HarmonyOS CLT
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev
+
+      - name: Setup HarmonyOS NEXT Command Line Tools & SDK
+        uses: ErBWs/setup-ohos@v2
+        with:
+          version: 6.1.1.280
+          cache: true
+
+      - name: Configure OHPM & verify HarmonyOS toolchain
+        run: |
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/
+          ohpm config set strict_ssl false
+          ohpm -v
+          hvigorw -v
+
+      - name: Validate HarmonyOS project & synced car-web assets
         run: |
           test -f apps/harmony/AppScope/app.json5
           test -f apps/harmony/entry/src/main/module.json5
@@ -42,29 +69,35 @@ jobs:
           test -f apps/harmony/entry/src/main/ets/core/TelemetrySensorBridge.ets
           test -f apps/harmony/entry/src/main/resources/rawfile/car-web/index.html
           test -f apps/harmony/entry/src/main/resources/rawfile/car-web/assets/pixel3d/icon-3d-carlink.webp
-          echo "HarmonyOS project & synced car-web assets verified."
 
-      - name: Build unsigned HAP via HarmonyOS Command Line Tools (when CLT URL configured)
-        env:
-          HARMONY_CLT_URL: ${{ secrets.HARMONY_CLT_URL }}
+      - name: Build HarmonyOS NEXT HAP (ArkTS + C++ NDK)
+        working-directory: apps/harmony
         run: |
-          if [ -z "$HARMONY_CLT_URL" ]; then
-            echo "HARMONY_CLT_URL secret not configured — skipping cloud hvigorw compile (open apps/harmony in DevEco Studio 5.0+ to build & sign .hap)."
-            exit 0
-          fi
-          mkdir -p "$HOME/harmony-clt"
-          curl -fsSL "$HARMONY_CLT_URL" -o "$HOME/harmony-clt/clt.zip"
-          unzip -q "$HOME/harmony-clt/clt.zip" -d "$HOME/harmony-clt"
-          CLT_BIN="$(find "$HOME/harmony-clt" -type d -name bin | head -n 1)"
-          export PATH="$CLT_BIN:$PATH"
-          cd apps/harmony
           ohpm install --all
-          hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
+          hvigorw clean assembleHap --mode module -p product=default -p buildMode=release --no-daemon
 
-      - name: Upload unsigned HAP artifact (if produced)
+      - name: Package & summarize HAP artifact
+        working-directory: apps/harmony
+        env:
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          HAP_SRC="$(find entry/build -type f -name '*.hap' | head -n 1)"
+          if [ -z "$HAP_SRC" ] || [ ! -f "$HAP_SRC" ]; then
+            echo "Error: No .hap file generated under apps/harmony/entry/build" >&2
+            find entry/build -maxdepth 5 || true
+            exit 1
+          fi
+          mkdir -p out
+          HAP_OUT="out/JYCast-v${VERSION_NAME}-harmony-unsigned.hap"
+          cp "$HAP_SRC" "$HAP_OUT"
+          echo "### JY Cast HarmonyOS NEXT Build Summary (v${VERSION_NAME} / Build ${VERSION_CODE})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source HAP: \`${HAP_SRC}\`" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh "$HAP_OUT" | awk '{print "- `" $9 "` : **" $5 "**"}' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload JYCast-harmony-unsigned-hap
         uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: JYCast-HarmonyOS-NEXT-unsigned-hap
-          path: apps/harmony/entry/build/default/outputs/default/*.hap
-          if-no-files-found: ignore
+          name: JYCast-harmony-unsigned-hap
+          path: apps/harmony/out/*.hap
+          if-no-files-found: error
