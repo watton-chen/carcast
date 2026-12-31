@@ -376,11 +376,12 @@ JY Cast 坚持 **100% 本地局域网、零数据外传** 原则，社区共创�
 
 ## 七、共创提交流程与验收清单（PR Checklist）
 
-欢迎在仓库 `examples/<your-plugin-id>/` 目录下提交你的作品，或在 GitHub Discussions / Releases 分享安装包。参考官方标杆插件：
+欢迎在仓库 `examples/<your-plugin-id>/` 目录下提交你的作品，或在 GitHub Discussions / Releases 分享安装包；非程序员车主可直接将 **[skills/jycast-plugin-creator/SKILL.md](../skills/jycast-plugin-creator/SKILL.md)** 发给 AI 助手零代码共创。参考官方标杆插件：
+- `examples/jiyue-tarot-plugin/`（极越 3.0 秘境塔罗：22 张大阿卡纳定制牌面、零 `preserve-3d` 两段式 3D 翻牌、SIMO 解读）
+- `examples/jiyue-telemetry-plugin/`（极越态势仪 Hyper：ROBO X 4K 车模、50Hz 手机全传感、物理声浪）
 - `examples/jiyue-christmas-plugin/`
 - `examples/jiyue-newyear-2027-plugin/`
 - `examples/jiyue-cny-2027-plugin/`
-- `examples/jiyue-telemetry-plugin/`（手机传感实时车辆态势仪：指南针 / 海拔 / 气压 / G 值）
 
 ### 提交前自检清单
 - [ ] **目录规范**：`manifest.json` 与 `index.html` 位于 ZIP 根层级，无多余外层目录、无 `../` 路径穿越、总解压体积 ≤ 50MB。

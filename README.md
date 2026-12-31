@@ -156,9 +156,11 @@ gradle testDebugUnitTest assembleDebug --no-daemon
 
 欢迎开发者、设计师与车友一起为 JY Cast 座舱共创离线插件、节日场景、智能家居面板与车机 Web 工具：
 
-- **设计规范与协议**：阅读 **[插件与扩展设计规范 (docs/PLUGIN_DESIGN_SPEC.md)](docs/PLUGIN_DESIGN_SPEC.md)**，涵盖 `.jyplugin.json` / `.html` / `.zip` 三种形态、`manifest.json` 字段、同源宿主 API、双视口（`2032×960` / `1564×666`）安全区与 60fps 触控红线。
-- **开箱即用脚手架**：直接复制 **[examples/plugin-starter/](examples/plugin-starter/)**，内置深浅双主题、PIN 码透传、媒体联动与一键打 ZIP 包脚本（`./pack.sh`）。
-- **官方标杆示例**：[极越态势仪（指南针/海拔/气压/G值）](examples/jiyue-telemetry-plugin/) · [圣诞奇境](examples/jiyue-christmas-plugin/) · [元旦星河](examples/jiyue-newyear-2027-plugin/) · [羊年新春](examples/jiyue-cny-2027-plugin/)。
+- **普通人零代码共创 Skill**：直接把 **[skills/jycast-plugin-creator/SKILL.md](skills/jycast-plugin-creator/SKILL.md)** 发给 AI 助手，用大白话描述你的想法即可生成符合极越车机标准的离线 ZIP 插件包。
+- **完整设计规范与协议**：阅读 **[插件与扩展设计规范 (docs/PLUGIN_DESIGN_SPEC.md)](docs/PLUGIN_DESIGN_SPEC.md)**，涵盖 `.jyplugin.json` / `.html` / `.zip` 三种形态、`manifest.json` 字段、同源宿主 API、双视口（`2032×960` / `1564×666`）安全区与 60fps 触控红线。
+- **一键打包全部插件**：运行 `./scripts/pack-all-plugins.sh`，即可将全部官方插件、交互活壁纸、共创 Skill 与高清图解说明书整理打包至本地 `plugins-pack/` 目录。
+- **全系官方标杆插件**（总览见 **[examples/README.md](examples/README.md)**）：[极越秘境塔罗 3.0](examples/jiyue-tarot-plugin/) · [极越态势仪 Hyper](examples/jiyue-telemetry-plugin/) · [圣诞奇境](examples/jiyue-christmas-plugin/) · [元旦星河 2027](examples/jiyue-newyear-2027-plugin/) · [羊年新春 2027](examples/jiyue-cny-2027-plugin/) · [光场仪表共创模板](examples/plugin-starter/)。
+- **高清图解说明书**：查看 **[docs/manual/](docs/manual/)**（5 张 1800×2400 高清画报，可直接转发给车友）。
 
 ---
 

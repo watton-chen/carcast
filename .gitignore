@@ -3,6 +3,9 @@ node_modules/
 car-web/dist/
 car-web/sdk-pkg/
 
+# Local packaged plugin collection (regenerated via scripts/pack-all-plugins.sh)
+plugins-pack/
+
 # Brand export artifacts
 assets/brand/*.png
 
