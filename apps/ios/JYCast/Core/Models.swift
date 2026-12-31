@@ -64,7 +64,7 @@ public struct WallpaperItem: Codable, Identifiable, Equatable, Sendable {
 
 public struct PortalConfig: Codable, Equatable, Sendable {
     public var portalMode: String // "dashboard" | "custom_site"
-    public var theme: String      // "frost" | "light" | "dark" | "amoled"
+    public var theme: String      // "frost" | "light" | "dark" | "amoled" | "pixel3d"
     public var showClock: Bool
     public var showStatusBar: Bool
     public var customSiteEntry: String
@@ -142,7 +142,7 @@ public struct MediaRootConfig: Codable, Identifiable, Equatable, Sendable {
 
 public struct AppPreferences: Codable, Equatable, Sendable {
     public var port: Int
-    public var appTheme: String // "frost" | "light" | "dark" | "amoled" | "system"
+    public var appTheme: String // "frost" | "light" | "dark" | "amoled" | "pixel3d" | "system"
     public var pinEnabled: Bool
     public var accessPin: String
     public var keepBackgroundAlive: Bool
@@ -334,8 +334,8 @@ public struct MediaListDTO: Codable, Sendable {
 
 public enum AppMeta {
     public static let appName = "JY Cast"
-    public static let versionName = "2.2.4"
-    public static let versionCode = 2204
+    public static let versionName = "2.7.5"
+    public static let versionCode = 2705
     public static let policyVersion = "2026.12"
     public static var broadcastBundleId: String {
         (Bundle.main.bundleIdentifier ?? "com.carcast.ios") + ".broadcast"

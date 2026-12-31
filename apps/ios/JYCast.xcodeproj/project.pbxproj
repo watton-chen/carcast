@@ -12,6 +12,7 @@
 		AF315945AE221CCA2F252E77 /* NetworkUtils.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEA1595870ABC07F14FCDE6B /* NetworkUtils.swift */; };
 		5EDEF60108A0F48F716D2846 /* ConfigStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DFD4D184C402430ADF8CCFA /* ConfigStore.swift */; };
 		CFCB37B613533885B9BD0BDA /* NowPlayingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CCDE270204AD61C4739CCAE /* NowPlayingBridge.swift */; };
+		E7A4B910C2F84D3190AB5601 /* TelemetrySensorBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A4B910C2F84D3190AB5602 /* TelemetrySensorBridge.swift */; };
 		5080ACFF50CB6B6561B87286 /* BackgroundKeepAlive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5903D220BC2E0D59F7892A94 /* BackgroundKeepAlive.swift */; };
 		A168AA7C6024DB20C186F3B0 /* WebSocketFramer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C997FABE614E1CBBB583754 /* WebSocketFramer.swift */; };
 		3C174EF99A34F6235889E1B9 /* LocalIngestReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FB519E1A999FF0FC79954E7 /* LocalIngestReceiver.swift */; };
@@ -75,6 +76,7 @@
 		AEA1595870ABC07F14FCDE6B /* NetworkUtils.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/NetworkUtils.swift"; sourceTree = "<group>"; };
 		5DFD4D184C402430ADF8CCFA /* ConfigStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/ConfigStore.swift"; sourceTree = "<group>"; };
 		7CCDE270204AD61C4739CCAE /* NowPlayingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/NowPlayingBridge.swift"; sourceTree = "<group>"; };
+		E7A4B910C2F84D3190AB5602 /* TelemetrySensorBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/TelemetrySensorBridge.swift"; sourceTree = "<group>"; };
 		5903D220BC2E0D59F7892A94 /* BackgroundKeepAlive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/BackgroundKeepAlive.swift"; sourceTree = "<group>"; };
 		6C997FABE614E1CBBB583754 /* WebSocketFramer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/WebSocketFramer.swift"; sourceTree = "<group>"; };
 		1FB519E1A999FF0FC79954E7 /* LocalIngestReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JYCast/Core/LocalIngestReceiver.swift"; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				AEA1595870ABC07F14FCDE6B,
 				5DFD4D184C402430ADF8CCFA,
 				7CCDE270204AD61C4739CCAE,
+				E7A4B910C2F84D3190AB5602,
 				5903D220BC2E0D59F7892A94,
 				6C997FABE614E1CBBB583754,
 				1FB519E1A999FF0FC79954E7,
@@ -318,6 +321,7 @@
 				AF315945AE221CCA2F252E77,
 				5EDEF60108A0F48F716D2846,
 				CFCB37B613533885B9BD0BDA,
+				E7A4B910C2F84D3190AB5601,
 				5080ACFF50CB6B6561B87286,
 				A168AA7C6024DB20C186F3B0,
 				3C174EF99A34F6235889E1B9,
@@ -379,8 +383,8 @@
 				ENABLE_TESTABILITY = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 2.4.0;
-				CURRENT_PROJECT_VERSION = 2400;
+				MARKETING_VERSION = 2.7.5;
+				CURRENT_PROJECT_VERSION = 2705;
 				SDKROOT = iphoneos;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -396,8 +400,8 @@
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 2.4.0;
-				CURRENT_PROJECT_VERSION = 2400;
+				MARKETING_VERSION = 2.7.5;
+				CURRENT_PROJECT_VERSION = 2705;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

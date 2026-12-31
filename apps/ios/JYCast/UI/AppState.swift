@@ -16,6 +16,7 @@ public final class AppState: ObservableObject {
     @Published public var network: NetworkSnapshot
     @Published public var lastError: String?
     @Published public var toastMessage: String?
+    @Published public var toastTone: String = "info" // "info" | "success" | "warn"
     @Published public var activeTip: JYTipItem?
     @Published public var isImportingWallpapers: Bool = false
 
@@ -158,6 +159,8 @@ public final class AppState: ObservableObject {
         case "dark":
             next = "amoled"; tip = "已切换：纯黑省电"; portalTheme = "amoled"
         case "amoled":
+            next = "pixel3d"; tip = "已切换：奇境像素 3D"; portalTheme = "pixel3d"
+        case "pixel3d":
             next = "system"; tip = "已切换：跟随系统"; portalTheme = systemIsDark ? "dark" : "light"
         default:
             next = "frost"; tip = "已切换：雾影琉璃"; portalTheme = "frost"
@@ -329,8 +332,17 @@ public final class AppState: ObservableObject {
         activeTip = nil
     }
 
-    public func showToast(_ msg: String) {
+    public func showToast(_ msg: String, tone: String? = nil) {
         toastMessage = msg
+        if let tone {
+            toastTone = tone
+        } else if msg.contains("失败") || msg.contains("错误") || msg.contains("请先") || msg.contains("无效") {
+            toastTone = "warn"
+        } else if msg.contains("已复制") || msg.contains("已开启") || msg.contains("已导入") || msg.contains("已安装") || msg.contains("已添加") || msg.contains("已切换") {
+            toastTone = "success"
+        } else {
+            toastTone = "info"
+        }
         toastTask?.cancel()
         toastTask = Task {
             try? await Task.sleep(nanoseconds: 2_400_000_000)
@@ -338,5 +350,10 @@ public final class AppState: ObservableObject {
                 toastMessage = nil
             }
         }
+    }
+
+    public func dismissToast() {
+        toastTask?.cancel()
+        toastMessage = nil
     }
 }

@@ -61,12 +61,13 @@ public struct PortalThemeTab: View {
                             .buttonStyle(.plain)
                         }
 
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             ForEach([
                                 ("frost", "雾影琉璃", Color(red: 0.16, green: 0.12, blue: 0.32)),
                                 ("light", "冰透凝霜", Color(red: 0.93, green: 0.94, blue: 0.97)),
                                 ("dark", "曜夜光场", Color(red: 0.08, green: 0.09, blue: 0.15)),
-                                ("amoled", "纯黑省电", Color.black)
+                                ("amoled", "纯黑省电", Color.black),
+                                ("pixel3d", "奇境像素", Color(red: 0.36, green: 0.62, blue: 0.92))
                             ], id: \.0) { key, label, swatch in
                                 let sel = appState.prefs.appTheme == key
                                 Button {
@@ -79,12 +80,13 @@ public struct PortalThemeTab: View {
                                     VStack(spacing: 6) {
                                         Circle()
                                             .fill(swatch)
-                                            .frame(width: 20, height: 20)
+                                            .frame(width: 19, height: 19)
                                             .overlay(Circle().strokeBorder(palette.border, lineWidth: 1))
                                         Text(label)
-                                            .font(.system(size: 11.5, weight: .semibold))
+                                            .font(.system(size: 10.5, weight: .semibold))
                                             .foregroundColor(sel ? palette.accentBright : palette.textSecondary)
                                             .lineLimit(1)
+                                            .minimumScaleFactor(0.82)
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)

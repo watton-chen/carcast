@@ -23,6 +23,7 @@ public final class CarCastHTTPServer: @unchecked Sendable {
     private let configStore: ConfigStore
     private let securityGuard = SecurityGuard()
     private let nowPlayingBridge = NowPlayingBridge()
+    private let telemetryBridge = TelemetrySensorBridge()
     private let ingest = LocalIngestReceiver()
     private let keepAlive = BackgroundKeepAlive()
 
@@ -264,6 +265,7 @@ public final class CarCastHTTPServer: @unchecked Sendable {
             self.pendingListenerRecovery?.cancel()
             self.pendingListenerRecovery = nil
             self.ingest.stop()
+            self.telemetryBridge.stop()
             self.keepAlive.setEnabled(false)
             self.listener?.cancel()
             self.listener = nil
@@ -812,6 +814,57 @@ public final class CarCastHTTPServer: @unchecked Sendable {
                 return
             }
             sendFile(conn: conn, fileURL: fileURL, rangeHeader: headers["range"], cacheControl: "public, max-age=86400")
+        case ("GET", "/api/telemetry"):
+            let snap = telemetryBridge.getSnapshot()
+            if let data = try? jsonEncoder.encode(snap) {
+                sendBytes(conn: conn, status: "200 OK", contentType: "application/json; charset=utf-8", data: data)
+            }
+        case ("POST", "/api/telemetry/calibrate"):
+            let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let mountMode = obj?["mountMode"] as? String
+            let qnh = (obj?["seaLevelPressureHpa"] as? NSNumber)?.floatValue
+            let knownAlt = (obj?["knownAltitudeMeters"] as? NSNumber)?.floatValue
+            let snap = telemetryBridge.calibrateLevel(mountModeCode: mountMode, seaLevelOverride: qnh, knownAltitude: knownAlt)
+            if let data = try? jsonEncoder.encode(snap) {
+                sendBytes(conn: conn, status: "200 OK", contentType: "application/json; charset=utf-8", data: data)
+            }
+        case ("POST", "/api/telemetry/options"):
+            let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let resetPeaks = (obj?["resetPeaks"] as? Bool) ?? false
+            let snap = resetPeaks ? telemetryBridge.resetPeaks() : telemetryBridge.getSnapshot()
+            if let data = try? jsonEncoder.encode(snap) {
+                sendBytes(conn: conn, status: "200 OK", contentType: "application/json; charset=utf-8", data: data)
+            }
+        case ("GET", "/api/plugins"):
+            let plugins = configStore.load().portalConfig.widgets.filter { $0.type == "plugin" || $0.type == "link" }
+            if let data = try? jsonEncoder.encode(plugins) {
+                sendBytes(conn: conn, status: "200 OK", contentType: "application/json; charset=utf-8", data: data)
+            }
+        case ("POST", "/api/apps/navigate"):
+            let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+            let dest = ((obj?["destination"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !dest.isEmpty else {
+                sendJSON(conn: conn, status: "400 Bad Request", json: #"{"ok":false,"error":"请输入目的地"}"#)
+                return
+            }
+            let encoded = dest.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? dest
+            let provider = ((obj?["provider"] as? String) ?? "auto").lowercased()
+            DispatchQueue.main.async {
+                let candidates: [String] = provider == "baidu"
+                    ? ["baidumap://map/direction?destination=\(encoded)&mode=driving&src=JYCast",
+                       "iosamap://navi?sourceApplication=JYCast&poiname=\(encoded)&dev=0&style=2",
+                       "http://maps.apple.com/?daddr=\(encoded)"]
+                    : ["iosamap://navi?sourceApplication=JYCast&poiname=\(encoded)&dev=0&style=2",
+                       "baidumap://map/direction?destination=\(encoded)&mode=driving&src=JYCast",
+                       "http://maps.apple.com/?daddr=\(encoded)"]
+                for raw in candidates {
+                    if let url = URL(string: raw), UIApplication.shared.canOpenURL(url) {
+                        UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                        break
+                    }
+                }
+            }
+            sendJSON(conn: conn, status: "200 OK", json: #"{"ok":true,"mode":"main_screen","provider":"iOS 导航","casting":\#(activeCasting ? "true" : "false"),"needMirrorStart":\#(!activeCasting ? "true" : "false")}"#)
         case ("GET", "/api/now-playing"):
             let dto = nowPlayingBridge.currentNowPlaying()
             if let data = try? jsonEncoder.encode(dto) {

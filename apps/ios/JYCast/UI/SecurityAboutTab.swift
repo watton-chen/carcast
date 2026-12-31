@@ -7,6 +7,9 @@ public struct SecurityAboutTab: View {
     public let onReplayOnboarding: () -> Void
 
     @State private var showAdvancedSheet: Bool = false
+    @State private var isCheckingUpdate: Bool = false
+    @State private var latestReleaseInfo: (version: String, notes: String, url: String)? = nil
+    @State private var showUpdateSheet: Bool = false
 
     public init(
         palette: JYPalette,
@@ -73,6 +76,15 @@ public struct SecurityAboutTab: View {
                             }
                         }
 
+                        Divider().opacity(0.20).padding(.leading, 50)
+                        actionRow(
+                            icon: "arrow.down.circle",
+                            color: palette.emerald,
+                            title: isCheckingUpdate ? "正在检查更新..." : "检查新版本",
+                            subtitle: "当前 v\(AppMeta.versionName) · 查询 GitHub 最新发布"
+                        ) {
+                            checkForUpdate()
+                        }
                         Divider().opacity(0.20)
 
                         JYSwitchRow(
@@ -110,8 +122,26 @@ public struct SecurityAboutTab: View {
                             onShowTutorial()
                         }
                         Divider().opacity(0.20).padding(.leading, 50)
+                        actionRow(
+                            icon: "arrow.down.circle",
+                            color: palette.emerald,
+                            title: isCheckingUpdate ? "正在检查更新..." : "检查新版本",
+                            subtitle: "当前 v\(AppMeta.versionName) · 查询 GitHub 最新发布"
+                        ) {
+                            checkForUpdate()
+                        }
+                        Divider().opacity(0.20).padding(.leading, 50)
                         actionRow(icon: "sparkles", color: palette.accentBright, title: "重温新手引导", subtitle: "重新体验 4 步快速配置") {
                             onReplayOnboarding()
+                        }
+                        Divider().opacity(0.20).padding(.leading, 50)
+                        actionRow(
+                            icon: "arrow.down.circle",
+                            color: palette.emerald,
+                            title: isCheckingUpdate ? "正在检查更新..." : "检查新版本",
+                            subtitle: "当前 v\(AppMeta.versionName) · 查询 GitHub 最新发布"
+                        ) {
+                            checkForUpdate()
                         }
                         Divider().opacity(0.20)
                         VStack(alignment: .leading, spacing: 8) {
@@ -143,6 +173,72 @@ public struct SecurityAboutTab: View {
                 .environmentObject(appState)
                 .presentationDetents([.medium])
                 .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showUpdateSheet) {
+            if let info = latestReleaseInfo {
+                NavigationStack {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("最新版本：\(info.version)")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(palette.textPrimary)
+                            Text(info.notes)
+                                .font(.system(size: 13.5))
+                                .foregroundColor(palette.textSecondary)
+                                .lineSpacing(4)
+                            if let link = URL(string: info.url) {
+                                Link(destination: link) {
+                                    Text("前往 GitHub 查看发布页")
+                                        .font(.system(size: 14.5, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 12)
+                                        .background(Capsule().fill(JYPalette.brandGradient))
+                                }
+                            }
+                        }
+                        .padding(18)
+                    }
+                    .background(LinearGradient(colors: [palette.bgTop, palette.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+                    .navigationTitle("版本更新")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("关闭") { showUpdateSheet = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
+    }
+
+    private func checkForUpdate() {
+        guard !isCheckingUpdate else { return }
+        isCheckingUpdate = true
+        Task {
+            defer { Task { @MainActor in isCheckingUpdate = false } }
+            guard let url = URL(string: "https://api.github.com/repos/watton-chen/carcast/releases/latest") else { return }
+            var req = URLRequest(url: url)
+            req.timeoutInterval = 8
+            req.setValue("JYCast-iOS/\(AppMeta.versionName)", forHTTPHeaderField: "User-Agent")
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                if let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let tag = obj["tag_name"] as? String {
+                    let body = (obj["body"] as? String) ?? "包含最新体验优化与稳定性提升。"
+                    let html = (obj["html_url"] as? String) ?? "https://github.com/watton-chen/carcast/releases"
+                    await MainActor.run {
+                        latestReleaseInfo = (tag, body, html)
+                        showUpdateSheet = true
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    appState.showToast("检查更新失败，请检查网络连接", tone: "warn")
+                }
+            }
         }
     }
 

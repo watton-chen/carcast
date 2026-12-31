@@ -1,5 +1,6 @@
 import { socket } from '@kit.NetworkKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
+import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -8,40 +9,89 @@ import { AvSessionBridge } from './AvSessionBridge';
 import { VirtualDisplayBridge } from './VirtualDisplayBridge';
 import { CarLinkBridge } from './CarLinkBridge';
 import { Fmp4Muxer } from './Fmp4Muxer';
+import { TelemetrySensorBridge } from './TelemetrySensorBridge';
 
 const DOMAIN = 0x2300;
 const TAG = 'JYCastServer';
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+const PREFS_NAME = 'jycast_harmony_prefs';
 
-interface PortalConfig {
+export interface PortalWidgetDto {
+  id: string;
+  type: string;
+  title: string;
+  subtitle: string;
+  color: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface PortalConfigDto {
+  portalMode: string;
   theme: string;
+  showClock: boolean;
+  showStatusBar: boolean;
   wallpaper: string;
-  dockPosition: string;
+  interactiveOverlay: string;
+  wallpaperDim: number;
+  wallpaperVersion: number;
+  wallpaperBurnInGuard: boolean;
+  activeWallpaperId: string;
+  widgets: PortalWidgetDto[];
+}
+
+export interface HarmonyStoredPrefs {
+  theme: string;
+  showClock: boolean;
   audioRoute: string;
+  skipNotifications: boolean;
+  pinEnabled: boolean;
+  accessPin: string;
+  qualityPreset: string; // '1080p60' | '720p60' | '720p30'
 }
 
 /**
  * HarmonyOS NEXT Embedded HTTP/1.1 + WebSocket Cockpit Server (Port 8889)
- * Serves bundled car-web static assets from rawfile/car-web and streams JYF4 fMP4 frames over /ws.
+ * 100% 协议对齐 Android / iOS 端：
+ * - 完整 HostInfo / PortalConfig / WS status 握手帧与 fMP4 视频流推送；
+ * - 6 位访问安全码校验（Header / Cookie / Query）；
+ * - 车辆态势传感器 /api/telemetry、/api/now-playing、/api/media-control、/api/audio/route；
+ * - 本地持久化配置（@kit.ArkData preferences）。
  */
 export class CarCastHttpServer {
   private server: socket.TCPSocketServer | null = null;
   private wsClients: Set<socket.TCPSocketConnection> = new Set();
   private context: common.UIAbilityContext | null = null;
+  private prefStore: preferences.Preferences | null = null;
   private mdns: MdnsPublisher;
   private avSession: AvSessionBridge;
   private virtualDisplay: VirtualDisplayBridge;
   private carLink: CarLinkBridge;
   private muxer: Fmp4Muxer;
+  private telemetry: TelemetrySensorBridge = new TelemetrySensorBridge();
   private port: number = 8889;
   private casting: boolean = false;
-  private config: PortalConfig = {
+  private audioRoute: string = 'phone';
+  private pinEnabled: boolean = false;
+  private accessPin: string = '682491';
+  private config: PortalConfigDto = {
+    portalMode: 'dashboard',
     theme: 'dark',
-    wallpaper: 'default',
-    dockPosition: 'bottom',
-    audioRoute: 'phone'
+    showClock: true,
+    showStatusBar: true,
+    wallpaper: 'none',
+    interactiveOverlay: 'none',
+    wallpaperDim: 45,
+    wallpaperVersion: 0,
+    wallpaperBurnInGuard: true,
+    activeWallpaperId: '',
+    widgets: [
+      { id: 'cast', type: 'cast', title: '实时投屏', subtitle: '60fps 硬件低延迟镜像', color: '#0284c7', enabled: true, order: 0 },
+      { id: 'media', type: 'media', title: '本地影音库', subtitle: '60fps 硬件直解播放', color: '#16a34a', enabled: true, order: 1 }
+    ]
   };
   private onClientCountChanged: ((count: number) => void) | null = null;
+  private onConfigSyncCallback: ((theme: string, showClock: boolean, audioRoute: string) => void) | null = null;
 
   constructor(
     mdns: MdnsPublisher,
@@ -61,14 +111,110 @@ export class CarCastHttpServer {
     this.onClientCountChanged = cb;
   }
 
+  setConfigSyncListener(cb: (theme: string, showClock: boolean, audioRoute: string) => void): void {
+    this.onConfigSyncCallback = cb;
+  }
+
+  async loadStoredPrefs(context: common.UIAbilityContext): Promise<HarmonyStoredPrefs> {
+    this.context = context;
+    const defaults: HarmonyStoredPrefs = {
+      theme: 'dark',
+      showClock: true,
+      audioRoute: 'phone',
+      skipNotifications: true,
+      pinEnabled: false,
+      accessPin: this.generatePin(),
+      qualityPreset: '720p60'
+    };
+    try {
+      const store = await preferences.getPreferences(context, PREFS_NAME);
+      this.prefStore = store;
+      const savedPin = (await store.get('accessPin', '')) as string;
+      const pin = savedPin.length === 6 ? savedPin : defaults.accessPin;
+      const loaded: HarmonyStoredPrefs = {
+        theme: (await store.get('theme', defaults.theme)) as string,
+        showClock: (await store.get('showClock', defaults.showClock)) as boolean,
+        audioRoute: (await store.get('audioRoute', defaults.audioRoute)) as string,
+        skipNotifications: (await store.get('skipNotifications', defaults.skipNotifications)) as boolean,
+        pinEnabled: (await store.get('pinEnabled', defaults.pinEnabled)) as boolean,
+        accessPin: pin,
+        qualityPreset: (await store.get('qualityPreset', defaults.qualityPreset)) as string
+      };
+      this.config.theme = loaded.theme;
+      this.config.showClock = loaded.showClock;
+      this.audioRoute = loaded.audioRoute;
+      this.pinEnabled = loaded.pinEnabled;
+      this.accessPin = loaded.accessPin;
+      if (savedPin.length !== 6) {
+        await store.put('accessPin', pin);
+        await store.flush();
+      }
+      return loaded;
+    } catch {
+      return defaults;
+    }
+  }
+
+  async saveStoredPrefs(p: HarmonyStoredPrefs): Promise<void> {
+    this.config.theme = p.theme;
+    this.config.showClock = p.showClock;
+    this.audioRoute = p.audioRoute;
+    this.pinEnabled = p.pinEnabled;
+    this.accessPin = p.accessPin;
+    try {
+      if (this.prefStore) {
+        await this.prefStore.put('theme', p.theme);
+        await this.prefStore.put('showClock', p.showClock);
+        await this.prefStore.put('audioRoute', p.audioRoute);
+        await this.prefStore.put('skipNotifications', p.skipNotifications);
+        await this.prefStore.put('pinEnabled', p.pinEnabled);
+        await this.prefStore.put('accessPin', p.accessPin);
+        await this.prefStore.put('qualityPreset', p.qualityPreset);
+        await this.prefStore.flush();
+      }
+    } catch {
+      // Ignore storage error
+    }
+    this.broadcastConfigReload();
+    void this.broadcastStatus();
+  }
+
+  generatePin(): string {
+    let out = '';
+    for (let i = 0; i < 6; i++) {
+      out += Math.floor(Math.random() * 10).toString();
+    }
+    return out;
+  }
+
   setCasting(active: boolean): void {
     this.casting = active;
+    void this.broadcastStatus();
+  }
+
+  setAudioRoute(route: string): void {
+    this.audioRoute = route === 'car' ? 'car' : 'phone';
+    const capturing = this.audioRoute === 'car' && this.casting;
     this.broadcastText(JSON.stringify({
-      type: 'cast_state',
-      casting: active,
-      mode: active ? 'fmp4' : 'idle',
-      platform: 'harmonyos'
+      type: 'audio_state',
+      route: this.audioRoute,
+      capturing
     }));
+    void this.broadcastStatus();
+  }
+
+  broadcastConfigReload(): void {
+    this.broadcastText(JSON.stringify({
+      type: 'config_updated',
+      config: this.config,
+      album: []
+    }));
+  }
+
+  async broadcastStatus(): Promise<void> {
+    if (this.wsClients.size === 0) return;
+    const info = await this.buildInfoPayload();
+    this.broadcastText(JSON.stringify({ type: 'status', info }));
   }
 
   async start(context: common.UIAbilityContext, port: number = 8889): Promise<boolean> {
@@ -92,6 +238,7 @@ export class CarCastHttpServer {
   }
 
   async stop(): Promise<void> {
+    this.telemetry.stop();
     this.wsClients.forEach((c) => {
       c.close().catch(() => {});
     });
@@ -142,11 +289,18 @@ export class CarCastHttpServer {
       const firstLineEnd = headerText.indexOf('\r\n');
       if (firstLineEnd < 0) return;
       const reqLine = headerText.substring(0, firstLineEnd).split(' ');
-      const method = reqLine[0] || 'GET';
+      const method = (reqLine[0] || 'GET').toUpperCase();
       const rawUrl = reqLine[1] || '/';
-      const pathOnly = rawUrl.split('?')[0];
+      const qIdx = rawUrl.indexOf('?');
+      const pathOnly = qIdx >= 0 ? rawUrl.substring(0, qIdx) : rawUrl;
+      const queryStr = qIdx >= 0 ? rawUrl.substring(qIdx + 1) : '';
+      const headers = this.parseHeaders(headerText);
 
-      if (pathOnly === '/ws' && headerText.toLowerCase().includes('upgrade: websocket')) {
+      if (pathOnly === '/ws' && (headers['upgrade'] || '').toLowerCase() === 'websocket') {
+        if (!this.isAuthorized(queryStr, headers)) {
+          void this.sendJson(conn, 401, { error: 'PIN required' });
+          return;
+        }
         upgraded = true;
         void this.upgradeWebSocket(conn, headerText);
         return;
@@ -154,7 +308,7 @@ export class CarCastHttpServer {
 
       const bodySep = headerText.indexOf('\r\n\r\n');
       const body = bodySep >= 0 ? headerText.substring(bodySep + 4) : '';
-      void this.handleHttpRequest(conn, method, pathOnly, body);
+      void this.handleHttpRequest(conn, method, pathOnly, queryStr, headers, body);
     });
 
     conn.on('close', () => {
@@ -167,6 +321,61 @@ export class CarCastHttpServer {
         this.onClientCountChanged?.(this.wsClients.size);
       }
     });
+  }
+
+  private parseHeaders(headerText: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    const headEnd = headerText.indexOf('\r\n\r\n');
+    const lines = (headEnd >= 0 ? headerText.substring(0, headEnd) : headerText).split('\r\n');
+    for (let i = 1; i < lines.length; i++) {
+      const idx = lines[i].indexOf(':');
+      if (idx > 0) {
+        const k = lines[i].substring(0, idx).trim().toLowerCase();
+        const v = lines[i].substring(idx + 1).trim();
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+
+  private extractPin(queryStr: string, headers: Record<string, string>): string {
+    if (headers['x-carcast-pin'] && headers['x-carcast-pin'].length > 0) {
+      return headers['x-carcast-pin'];
+    }
+    if (queryStr.length > 0) {
+      const parts = queryStr.split('&');
+      for (let i = 0; i < parts.length; i++) {
+        const kv = parts[i].split('=');
+        if (kv.length === 2 && kv[0] === 'pin') {
+          return decodeURIComponent(kv[1]);
+        }
+      }
+    }
+    const cookie = headers['cookie'] || '';
+    if (cookie.length > 0) {
+      const parts = cookie.split(';');
+      for (let i = 0; i < parts.length; i++) {
+        const kv = parts[i].trim();
+        if (kv.startsWith('carcast_pin=')) {
+          return kv.substring('carcast_pin='.length);
+        }
+      }
+    }
+    return '';
+  }
+
+  private constantTimeEquals(a: string, b: string): boolean {
+    if (a.length !== b.length || a.length === 0) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) {
+      diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    }
+    return diff === 0;
+  }
+
+  private isAuthorized(queryStr: string, headers: Record<string, string>): boolean {
+    if (!this.pinEnabled || this.accessPin.length === 0) return true;
+    return this.constantTimeEquals(this.extractPin(queryStr, headers), this.accessPin);
   }
 
   private async upgradeWebSocket(conn: socket.TCPSocketConnection, headerText: string): Promise<void> {
@@ -185,9 +394,9 @@ export class CarCastHttpServer {
     this.wsClients.add(conn);
     this.onClientCountChanged?.(this.wsClients.size);
 
-    // Send initial host info + cached fMP4 init segment if currently casting
+    // 与 car-web 协议 1:1 对齐：首帧推送 type="status"
     const info = await this.buildInfoPayload();
-    const hello = new util.TextEncoder().encodeInto(JSON.stringify({ type: 'host_info', info }));
+    const hello = new util.TextEncoder().encodeInto(JSON.stringify({ type: 'status', info }));
     conn.send({ data: this.encodeWsFrame(0x01, hello).buffer }).catch(() => {});
 
     const initPkt = this.muxer.getInitPacket();
@@ -201,11 +410,11 @@ export class CarCastHttpServer {
     const opcode = raw[0] & 0x0f;
     if (opcode === 0x08) {
       this.wsClients.delete(conn);
+      this.onClientCountChanged?.(this.wsClients.size);
       conn.close().catch(() => {});
       return;
     }
     if (opcode === 0x09) {
-      // Reply Pong
       conn.send({ data: this.encodeWsFrame(0x0a, new Uint8Array(0)).buffer }).catch(() => {});
       return;
     }
@@ -215,23 +424,103 @@ export class CarCastHttpServer {
     if (!text) return;
     try {
       const msg = JSON.parse(text) as Record<string, Object>;
-      if (msg['type'] === 'media_control' && typeof msg['action'] === 'string') {
+      const msgType = msg['type'] as string;
+      if (msgType === 'ping') {
+        const ts = typeof msg['ts'] === 'number' ? msg['ts'] : Date.now();
+        const pong = new util.TextEncoder().encodeInto(JSON.stringify({ type: 'pong', ts }));
+        conn.send({ data: this.encodeWsFrame(0x01, pong).buffer }).catch(() => {});
+      } else if (msgType === 'rtc_join') {
+        const initNotice = new util.TextEncoder().encodeInto('{"type":"fmp4_init","codec":"video/mp4; codecs=\\"avc1.640028\\""}');
+        conn.send({ data: this.encodeWsFrame(0x01, initNotice).buffer }).catch(() => {});
+        const initPkt = this.muxer.getInitPacket();
+        if (initPkt) {
+          conn.send({ data: this.encodeWsFrame(0x02, initPkt).buffer }).catch(() => {});
+        }
+      } else if (msgType === 'audio_route' || msgType === 'rtc_audio') {
+        const rawRoute = typeof msg['route'] === 'string'
+          ? (msg['route'] as string)
+          : (msg['enabled'] === true ? 'car' : 'phone');
+        this.setAudioRoute(rawRoute);
+        this.onConfigSyncCallback?.(this.config.theme, this.config.showClock, this.audioRoute);
+      } else if (msgType === 'media_control' && typeof msg['action'] === 'string') {
         const act = msg['action'] as 'play' | 'pause' | 'toggle' | 'next' | 'prev';
         void this.avSession.sendCommand(act);
+      } else if (msgType === 'control' && typeof msg['payload'] === 'object') {
+        const payload = msg['payload'] as Record<string, Object>;
+        if (payload['t'] === 'key' && typeof payload['code'] === 'string') {
+          this.dispatchMediaKeyCode(payload['code'] as string);
+        }
       }
     } catch {
       // Ignore malformed client messages
     }
   }
 
+  private dispatchMediaKeyCode(code: string): boolean {
+    if (code === 'MEDIA_PLAY_PAUSE') {
+      void this.avSession.sendCommand('toggle');
+      return true;
+    }
+    if (code === 'MEDIA_NEXT') {
+      void this.avSession.sendCommand('next');
+      return true;
+    }
+    if (code === 'MEDIA_PREVIOUS') {
+      void this.avSession.sendCommand('prev');
+      return true;
+    }
+    return false;
+  }
+
   private async handleHttpRequest(
     conn: socket.TCPSocketConnection,
     method: string,
     path: string,
+    queryStr: string,
+    headers: Record<string, string>,
     body: string
   ): Promise<void> {
     if (method === 'OPTIONS') {
       await this.sendHttp(conn, 204, 'text/plain', new Uint8Array(0));
+      return;
+    }
+
+    // 公开认证端点
+    if (path === '/api/auth/status') {
+      const authed = this.isAuthorized(queryStr, headers);
+      await this.sendJson(conn, 200, {
+        pinRequired: this.pinEnabled,
+        authenticated: authed,
+        lockedSeconds: 0,
+        version: '2.7.5',
+        platform: 'harmonyos'
+      });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/auth/verify') {
+      if (!this.pinEnabled) {
+        await this.sendJson(conn, 200, { ok: true });
+        return;
+      }
+      let provided = this.extractPin(queryStr, headers);
+      try {
+        const parsed = JSON.parse(body) as Record<string, Object>;
+        if (typeof parsed['pin'] === 'string') {
+          provided = parsed['pin'] as string;
+        }
+      } catch { /* ignore */ }
+      if (this.constantTimeEquals(provided, this.accessPin)) {
+        await this.sendJson(conn, 200, { ok: true }, `Set-Cookie: carcast_pin=${this.accessPin}; Path=/; SameSite=Strict\r\n`);
+      } else {
+        await this.sendJson(conn, 401, { ok: false, error: '安全码错误', remainingAttempts: 5 });
+      }
+      return;
+    }
+
+    // 其余 API 统一校验 PIN
+    if (path.startsWith('/api/') && !this.isAuthorized(queryStr, headers)) {
+      await this.sendJson(conn, 401, { error: 'PIN required' });
       return;
     }
 
@@ -244,12 +533,16 @@ export class CarCastHttpServer {
     if (path === '/api/config') {
       if (method === 'PUT' || method === 'POST') {
         try {
-          const patch = JSON.parse(body) as Partial<PortalConfig>;
-          if (patch.theme) this.config.theme = patch.theme;
-          if (patch.wallpaper) this.config.wallpaper = patch.wallpaper;
-          if (patch.dockPosition) this.config.dockPosition = patch.dockPosition;
-          if (patch.audioRoute) this.config.audioRoute = patch.audioRoute;
-          this.broadcastText(JSON.stringify({ type: 'config_updated', config: this.config }));
+          const patch = JSON.parse(body) as Partial<PortalConfigDto>;
+          if (typeof patch.theme === 'string') this.config.theme = patch.theme;
+          if (typeof patch.showClock === 'boolean') this.config.showClock = patch.showClock;
+          if (typeof patch.showStatusBar === 'boolean') this.config.showStatusBar = patch.showStatusBar;
+          if (typeof patch.wallpaper === 'string') this.config.wallpaper = patch.wallpaper;
+          if (typeof patch.interactiveOverlay === 'string') this.config.interactiveOverlay = patch.interactiveOverlay;
+          if (typeof patch.wallpaperDim === 'number') this.config.wallpaperDim = patch.wallpaperDim;
+          if (typeof patch.wallpaperBurnInGuard === 'boolean') this.config.wallpaperBurnInGuard = patch.wallpaperBurnInGuard;
+          this.broadcastConfigReload();
+          this.onConfigSyncCallback?.(this.config.theme, this.config.showClock, this.audioRoute);
         } catch {
           // Ignore parse error
         }
@@ -258,12 +551,80 @@ export class CarCastHttpServer {
       return;
     }
 
-    if (path === '/api/wallpapers') {
+    if (path === '/api/wallpapers' || path === '/api/media/roots' || path === '/api/plugins') {
       await this.sendJson(conn, 200, []);
       return;
     }
 
-    if (path === '/api/carlink/status') {
+    if (path === '/api/now-playing') {
+      await this.sendJson(conn, 200, this.avSession.getSnapshot());
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/media-control') {
+      let ok = false;
+      try {
+        const parsed = JSON.parse(body) as Record<string, Object>;
+        if (typeof parsed['code'] === 'string') {
+          ok = this.dispatchMediaKeyCode(parsed['code'] as string);
+        }
+      } catch { /* ignore */ }
+      await this.sendJson(conn, 200, { ok });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/audio/route') {
+      try {
+        const parsed = JSON.parse(body) as Record<string, Object>;
+        const nextRoute = typeof parsed['route'] === 'string'
+          ? (parsed['route'] as string)
+          : (parsed['enabled'] === true ? 'car' : 'phone');
+        this.setAudioRoute(nextRoute);
+        this.onConfigSyncCallback?.(this.config.theme, this.config.showClock, this.audioRoute);
+      } catch { /* ignore */ }
+      await this.sendJson(conn, 200, {
+        ok: true,
+        audioRoute: this.audioRoute,
+        audioEnabled: this.audioRoute === 'car' && this.casting
+      });
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/cast/release') {
+      await this.sendJson(conn, 200, { ok: true });
+      return;
+    }
+
+    if (path === '/api/telemetry') {
+      await this.sendJson(conn, 200, this.telemetry.getSnapshot());
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/telemetry/calibrate') {
+      let mountMode: string | undefined = undefined;
+      let qnh: number | undefined = undefined;
+      let knownAlt: number | undefined = undefined;
+      try {
+        const parsed = JSON.parse(body) as Record<string, Object>;
+        if (typeof parsed['mountMode'] === 'string') mountMode = parsed['mountMode'] as string;
+        if (typeof parsed['seaLevelPressureHpa'] === 'number') qnh = parsed['seaLevelPressureHpa'] as number;
+        if (typeof parsed['knownAltitudeMeters'] === 'number') knownAlt = parsed['knownAltitudeMeters'] as number;
+      } catch { /* ignore */ }
+      await this.sendJson(conn, 200, this.telemetry.calibrateLevel(mountMode, qnh, knownAlt));
+      return;
+    }
+
+    if (method === 'POST' && path === '/api/telemetry/options') {
+      let reset = false;
+      try {
+        const parsed = JSON.parse(body) as Record<string, Object>;
+        reset = parsed['resetPeaks'] === true;
+      } catch { /* ignore */ }
+      await this.sendJson(conn, 200, reset ? this.telemetry.resetPeaks() : this.telemetry.getSnapshot());
+      return;
+    }
+
+    if (path === '/api/carlink/status' || path === '/api/carlink/state') {
       const status = await this.carLink.probeStatus();
       await this.sendJson(conn, 200, status);
       return;
@@ -297,27 +658,44 @@ export class CarCastHttpServer {
   }
 
   private async buildInfoPayload(): Promise<Record<string, Object>> {
-    const ip = this.mdns.getLocalIpv4();
+    const ip = this.mdns.getLocalIpv4() || '127.0.0.1';
     const vd = await this.virtualDisplay.inspectCapability();
     const cl = await this.carLink.probeStatus();
     return {
-      app: 'JY Cast',
-      version: '2.3.0',
       platform: 'harmonyos',
-      hostOs: 'HarmonyOS NEXT',
-      deviceName: 'HarmonyOS Device',
-      ip: ip || '127.0.0.1',
+      deviceName: 'HarmonyOS NEXT',
+      version: '2.7.5',
       port: this.port,
+      ips: [ip],
+      fixedUrl: `http://jycast.local:${this.port}`,
       mdnsHost: 'jycast.local',
+      hotspotActive: false,
       casting: this.casting,
-      streamMode: 'fmp4',
-      audioCapable: true,
-      touchCapable: false,
+      videoMode: 'ws_fmp4',
+      audioEnabled: this.audioRoute === 'car' && this.casting,
+      audioRoute: this.audioRoute,
+      audioMode: 'ws_pcm',
+      controlEnabled: false,
+      sourceName: this.casting ? '鸿蒙 60fps 投屏' : 'HarmonyOS NEXT',
+      customSiteConfigured: false,
+      wallpaperConfigured: false,
+      wallpaperCount: 0,
+      interactiveHtmlConfigured: false,
+      interactiveHtmlName: '',
+      interactiveHtmlVersion: 0,
+      customCarModelConfigured: false,
+      customCarModelName: '',
+      customCarModelVersion: 0,
+      connectedClients: this.wsClients.size,
+      pinRequired: this.pinEnabled,
+      appsAvailable: false,
+      advancedEnabled: false,
+      shizukuReady: false,
+      supportsCarLink: cl.available,
+      carLinkActive: cl.active,
+      carLinkSourceName: cl.brand,
       virtualDisplayMode: vd.mode,
-      virtualDisplaySummary: vd.summary,
-      carLinkAvailable: cl.available,
-      carLinkProtocol: cl.protocol,
-      nowPlaying: this.avSession.getSnapshot()
+      virtualDisplaySummary: vd.summary
     };
   }
 
@@ -338,26 +716,33 @@ export class CarCastHttpServer {
     }
   }
 
-  private async sendJson(conn: socket.TCPSocketConnection, status: number, data: Object): Promise<void> {
+  private async sendJson(
+    conn: socket.TCPSocketConnection,
+    status: number,
+    data: Object,
+    extraHeaders: string = ''
+  ): Promise<void> {
     const body = new util.TextEncoder().encodeInto(JSON.stringify(data));
-    await this.sendHttp(conn, status, 'application/json; charset=utf-8', body);
+    await this.sendHttp(conn, status, 'application/json; charset=utf-8', body, extraHeaders);
   }
 
   private async sendHttp(
     conn: socket.TCPSocketConnection,
     status: number,
     contentType: string,
-    body: Uint8Array
+    body: Uint8Array,
+    extraHeaders: string = ''
   ): Promise<void> {
-    const reason = status === 200 ? 'OK' : status === 204 ? 'No Content' : 'Not Found';
+    const reason = status === 200 ? 'OK' : status === 204 ? 'No Content' : status === 401 ? 'Unauthorized' : 'Not Found';
     const head =
       `HTTP/1.1 ${status} ${reason}\r\n` +
       `Content-Type: ${contentType}\r\n` +
       `Content-Length: ${body.length}\r\n` +
       'Access-Control-Allow-Origin: *\r\n' +
       'Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n' +
-      'Access-Control-Allow-Headers: Content-Type, Authorization\r\n' +
+      'Access-Control-Allow-Headers: Content-Type, Authorization, X-CarCast-Pin\r\n' +
       'Cache-Control: no-cache\r\n' +
+      extraHeaders +
       'Connection: close\r\n\r\n';
     const headBytes = new util.TextEncoder().encodeInto(head);
     const out = new Uint8Array(headBytes.length + body.length);

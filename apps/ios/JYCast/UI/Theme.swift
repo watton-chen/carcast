@@ -4,6 +4,7 @@ import UIKit
 
 public enum JYBrandAssets {
     private static var fontsRegistered = false
+    private static let imageCache = NSCache<NSString, UIImage>()
 
     public static func registerFontsIfNeeded() {
         guard !fontsRegistered else { return }
@@ -22,6 +23,8 @@ public enum JYBrandAssets {
         switch weight {
         case .ultraLight, .thin, .light:
             psName = "JiduSansCN4.0-Light"
+        case .medium:
+            psName = "JiduSansCN3.0-Medium"
         case .semibold, .bold, .heavy, .black:
             psName = "JiduSansCN3.0-Bold"
         default:
@@ -36,11 +39,28 @@ public enum JYBrandAssets {
         }
         return UIImage(contentsOfFile: url.path)
     }
+
+    /// 直接读取打包在 car-web/assets/pixel3d 下的超拟物 3D WebP 素材（零包体积重复 + 内存缓存）
+    public static func pixel3dImage(named fileName: String) -> UIImage? {
+        let key = fileName as NSString
+        if let cached = imageCache.object(forKey: key) {
+            return cached
+        }
+        let stem = (fileName as NSString).deletingPathExtension
+        let ext = (fileName as NSString).pathExtension
+        guard let url = Bundle.main.url(forResource: stem, withExtension: ext.isEmpty ? "webp" : ext, subdirectory: "car-web/assets/pixel3d"),
+              let img = UIImage(contentsOfFile: url.path) else {
+            return nil
+        }
+        imageCache.setObject(img, forKey: key)
+        return img
+    }
 }
 
 public struct JYPalette {
     public let isDark: Bool
     public let isAmoled: Bool
+    public let isPixel3d: Bool
     public let bgTop: Color
     public let bgBottom: Color
     public let cardBg: Color
@@ -69,14 +89,55 @@ public struct JYPalette {
     }
 
     public static func resolve(appTheme: String, systemScheme: ColorScheme) -> JYPalette {
+        let isPixel3d = appTheme == "pixel3d"
         let isAmoled = appTheme == "amoled"
         let isLight = appTheme == "light" || (appTheme == "system" && systemScheme == .light)
         let isFrost = appTheme == "frost"
+
+        if isPixel3d {
+            if systemScheme == .dark {
+                return JYPalette(
+                    isDark: true,
+                    isAmoled: false,
+                    isPixel3d: true,
+                    bgTop: Color(red: 0.031, green: 0.043, blue: 0.094),
+                    bgBottom: Color(red: 0.055, green: 0.067, blue: 0.145),
+                    cardBg: Color(red: 0.075, green: 0.090, blue: 0.165).opacity(0.84),
+                    cardSubtle: Color(red: 0.115, green: 0.135, blue: 0.235).opacity(0.76),
+                    border: Color.white.opacity(0.16),
+                    textPrimary: Color(red: 0.96, green: 0.965, blue: 0.99),
+                    textSecondary: Color(red: 0.85, green: 0.88, blue: 0.96).opacity(0.70),
+                    accent: Color(red: 0.514, green: 0.345, blue: 0.980),
+                    accentBright: Color(red: 0.624, green: 0.478, blue: 1.0),
+                    emerald: auroraMint,
+                    cyan: glacialCyan,
+                    danger: Color(red: 0.973, green: 0.443, blue: 0.443)
+                )
+            }
+            return JYPalette(
+                isDark: false,
+                isAmoled: false,
+                isPixel3d: true,
+                bgTop: Color(red: 0.498, green: 0.651, blue: 0.859),
+                bgBottom: Color(red: 0.918, green: 0.894, blue: 0.902),
+                cardBg: Color.white.opacity(0.91),
+                cardSubtle: Color(red: 0.086, green: 0.133, blue: 0.251).opacity(0.06),
+                border: Color.white.opacity(0.88),
+                textPrimary: Color(red: 0.078, green: 0.102, blue: 0.161),
+                textSecondary: Color(red: 0.325, green: 0.365, blue: 0.459),
+                accent: Color(red: 0.396, green: 0.251, blue: 0.910),
+                accentBright: Color(red: 0.486, green: 0.337, blue: 0.965),
+                emerald: Color(red: 0.055, green: 0.659, blue: 0.522),
+                cyan: Color(red: 0.008, green: 0.518, blue: 0.780),
+                danger: Color(red: 0.937, green: 0.267, blue: 0.267)
+            )
+        }
 
         if isLight {
             return JYPalette(
                 isDark: false,
                 isAmoled: false,
+                isPixel3d: false,
                 bgTop: Color(red: 0.957, green: 0.961, blue: 0.980),    // #F4F5FA
                 bgBottom: Color(red: 0.922, green: 0.933, blue: 0.969),
                 cardBg: Color.white.opacity(0.95),
@@ -96,6 +157,7 @@ public struct JYPalette {
             return JYPalette(
                 isDark: true,
                 isAmoled: true,
+                isPixel3d: false,
                 bgTop: .black,
                 bgBottom: .black,
                 cardBg: Color(red: 0.055, green: 0.063, blue: 0.086),
@@ -115,6 +177,7 @@ public struct JYPalette {
             return JYPalette(
                 isDark: true,
                 isAmoled: false,
+                isPixel3d: false,
                 bgTop: Color(red: 0.075, green: 0.063, blue: 0.145),
                 bgBottom: Color(red: 0.043, green: 0.055, blue: 0.106),
                 cardBg: Color.white.opacity(0.09),
@@ -133,6 +196,7 @@ public struct JYPalette {
         return JYPalette(
             isDark: true,
             isAmoled: false,
+            isPixel3d: false,
             bgTop: Color(red: 0.047, green: 0.043, blue: 0.098),        // #0C0B19
             bgBottom: Color(red: 0.027, green: 0.031, blue: 0.051),     // #07080D
             cardBg: Color(red: 0.082, green: 0.090, blue: 0.133).opacity(0.92),
@@ -149,6 +213,60 @@ public struct JYPalette {
     }
 }
 
+public struct JYPixel3DBackdrop: View {
+    public let isDark: Bool
+
+    public init(isDark: Bool) {
+        self.isDark = isDark
+    }
+
+    public var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: isDark
+                    ? [Color(red: 0.03, green: 0.04, blue: 0.10), Color(red: 0.08, green: 0.09, blue: 0.20)]
+                    : [Color(red: 0.50, green: 0.65, blue: 0.86), Color(red: 0.92, green: 0.89, blue: 0.90)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            if let img = JYBrandAssets.pixel3dImage(named: isDark ? "bg-night-dali.webp" : "bg-day-magritte.webp") {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .ignoresSafeArea()
+            }
+            LinearGradient(
+                colors: isDark
+                    ? [Color.black.opacity(0.20), .clear, Color.black.opacity(0.28)]
+                    : [Color.white.opacity(0.10), .clear, Color(red: 0.96, green: 0.95, blue: 0.94).opacity(0.18)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea()
+    }
+}
+
+public struct JYPixel3DIcon: View {
+    public let asset: String
+    public let size: CGFloat
+
+    public init(asset: String, size: CGFloat) {
+        self.asset = asset
+        self.size = size
+    }
+
+    public var body: some View {
+        if let ui = JYBrandAssets.pixel3dImage(named: asset) {
+            Image(uiImage: ui)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .shadow(color: Color.black.opacity(0.22), radius: 7, y: 4)
+        }
+    }
+}
+
 public struct JYCard<Content: View>: View {
     let palette: JYPalette
     let cornerRadius: CGFloat
@@ -161,16 +279,148 @@ public struct JYCard<Content: View>: View {
     }
 
     public var body: some View {
+        let cr = palette.isPixel3d ? min(cornerRadius, 22) : cornerRadius
         content()
             .background(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(palette.cardBg)
+                ZStack {
+                    RoundedRectangle(cornerRadius: cr, style: .continuous)
+                        .fill(palette.cardBg)
+                    if palette.isPixel3d {
+                        RoundedRectangle(cornerRadius: cr, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: palette.isDark
+                                        ? [Color.white.opacity(0.09), .clear, Color.black.opacity(0.22)]
+                                        : [Color.white.opacity(0.45), .clear, Color(red: 0.09, green: 0.17, blue: 0.36).opacity(0.07)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        Canvas { ctx, sz in
+                            let step: CGFloat = 10
+                            let dotColor = palette.isDark
+                                ? Color(red: 0.82, green: 0.88, blue: 1.0).opacity(0.08)
+                                : Color(red: 0.11, green: 0.17, blue: 0.34).opacity(0.07)
+                            var y: CGFloat = step * 0.7
+                            while y < sz.height - 4 {
+                                var x: CGFloat = step * 0.7
+                                while x < sz.width - 4 {
+                                    ctx.fill(Path(ellipseIn: CGRect(x: x - 0.7, y: y - 0.7, width: 1.4, height: 1.4)), with: .color(dotColor))
+                                    x += step
+                                }
+                                y += step
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: cr, style: .continuous))
+                        .allowsHitTesting(false)
+                    }
+                }
             )
             .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(palette.border, lineWidth: 0.9)
+                RoundedRectangle(cornerRadius: cr, style: .continuous)
+                    .strokeBorder(palette.border, lineWidth: palette.isPixel3d ? 1.0 : 0.9)
             )
-            .shadow(color: Color.black.opacity(palette.isDark ? 0.0 : 0.05), radius: 14, y: 5)
+            .shadow(
+                color: Color.black.opacity(palette.isPixel3d ? (palette.isDark ? 0.34 : 0.12) : (palette.isDark ? 0.0 : 0.05)),
+                radius: palette.isPixel3d ? 16 : 14,
+                y: palette.isPixel3d ? 7 : 5
+            )
+    }
+}
+
+/// 全屏高对比大字连车看板（与 Android v2.7.2/v2.7.3 对齐，副驾在车机旁一眼看清）
+public struct JYUrlBillboardSheet: View {
+    public let url: String
+    public let backupURL: String
+    public let pin: String?
+    public let palette: JYPalette
+    public let onCopy: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    public init(url: String, backupURL: String, pin: String?, palette: JYPalette, onCopy: @escaping (String) -> Void) {
+        self.url = url
+        self.backupURL = backupURL
+        self.pin = pin
+        self.palette = palette
+        self.onCopy = onCopy
+    }
+
+    public var body: some View {
+        ZStack {
+            Color(red: 0.04, green: 0.05, blue: 0.09).ignoresSafeArea()
+            VStack(spacing: 22) {
+                HStack {
+                    Text("车机大字连车看板")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.75))
+                    Spacer()
+                    Button {
+                        JYHaptics.tick()
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundColor(.white.opacity(0.65))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
+                VStack(spacing: 12) {
+                    Text("在车机浏览器输入（带 http://）")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.white.opacity(0.65))
+                    Text(url)
+                        .font(.system(size: 32, weight: .bold, design: .monospaced))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.45)
+                        .lineLimit(2)
+                        .padding(.horizontal, 12)
+                }
+
+                if backupURL != url {
+                    VStack(spacing: 4) {
+                        Text("备用直连地址")
+                            .font(.system(size: 12))
+                            .foregroundColor(.white.opacity(0.50))
+                        Text(backupURL)
+                            .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                            .foregroundColor(JYPalette.auroraMint)
+                    }
+                }
+
+                if let pin, !pin.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("6 位访问安全码")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.60))
+                        Text(pin)
+                            .font(.system(size: 36, weight: .bold, design: .monospaced))
+                            .kerning(8)
+                            .foregroundColor(JYPalette.brandPurpleBright)
+                    }
+                    .padding(.top, 8)
+                }
+
+                Spacer()
+
+                Button {
+                    onCopy(url)
+                    dismiss()
+                } label: {
+                    Text("复制车机网址并关闭")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Capsule().fill(JYPalette.brandGradient))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(24)
+        }
     }
 }
 
@@ -291,20 +541,27 @@ public struct JYMiniCockpitPreview: View {
 
     public var body: some View {
         let effective = themeKey == "system" ? (systemIsDark ? "dark" : "light") : themeKey
-        let isLight = effective == "light"
+        let isPixel3d = effective == "pixel3d"
+        let isLight = effective == "light" || (isPixel3d && !systemIsDark)
         let isAmoled = effective == "amoled"
         let isFrost = effective == "frost"
 
         let bgColors: [Color] = {
             switch effective {
+            case "pixel3d":
+                return systemIsDark
+                    ? [Color(red: 0.04, green: 0.06, blue: 0.14), Color(red: 0.11, green: 0.12, blue: 0.26)]
+                    : [Color(red: 0.26, green: 0.51, blue: 0.84), Color(red: 0.78, green: 0.85, blue: 0.94), Color(red: 0.91, green: 0.87, blue: 0.88)]
             case "light": return [Color(red: 0.957, green: 0.965, blue: 0.988), Color(red: 0.918, green: 0.937, blue: 0.988)]
             case "amoled": return [.black, Color(red: 0.02, green: 0.024, blue: 0.04)]
             case "frost": return [Color(red: 0.098, green: 0.075, blue: 0.204), Color(red: 0.055, green: 0.086, blue: 0.169)]
             default: return [Color(red: 0.055, green: 0.043, blue: 0.125), Color(red: 0.027, green: 0.035, blue: 0.071)]
             }
         }()
-        let cardFill = isLight ? Color.white.opacity(0.94) : (isAmoled ? Color(red: 0.06, green: 0.067, blue: 0.094) : (isFrost ? Color.white.opacity(0.13) : Color(red: 0.086, green: 0.098, blue: 0.149)))
-        let border = isLight ? Color.black.opacity(0.09) : Color.white.opacity(isFrost ? 0.22 : 0.12)
+        let cardFill = isPixel3d
+            ? (systemIsDark ? Color(red: 0.09, green: 0.11, blue: 0.20).opacity(0.86) : Color.white.opacity(0.92))
+            : (isLight ? Color.white.opacity(0.94) : (isAmoled ? Color(red: 0.06, green: 0.067, blue: 0.094) : (isFrost ? Color.white.opacity(0.13) : Color(red: 0.086, green: 0.098, blue: 0.149))))
+        let border = isPixel3d ? Color.white.opacity(systemIsDark ? 0.20 : 0.88) : (isLight ? Color.black.opacity(0.09) : Color.white.opacity(isFrost ? 0.22 : 0.12))
         let ink = isLight ? Color(red: 0.067, green: 0.075, blue: 0.094) : Color(red: 0.96, green: 0.965, blue: 0.985)
         let inkSub = isLight ? Color.black.opacity(0.52) : Color.white.opacity(0.56)
 

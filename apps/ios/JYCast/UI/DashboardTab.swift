@@ -3,6 +3,7 @@ import SwiftUI
 public struct DashboardTab: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.colorScheme) private var systemScheme
+    @State private var showBillboard: Bool = false
     public let palette: JYPalette
     public let onJumpTab: (Int) -> Void
     public let onShowTutorial: () -> Void
@@ -34,6 +35,15 @@ public struct DashboardTab: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 18)
+        }
+        .fullScreenCover(isPresented: $showBillboard) {
+            JYUrlBillboardSheet(
+                url: appState.fixedURL,
+                backupURL: appState.directIPURL,
+                pin: appState.prefs.pinEnabled ? appState.prefs.accessPin : nil,
+                palette: palette,
+                onCopy: { url in appState.copyCarURL(url, label: "车机网址") }
+            )
         }
     }
 
@@ -87,7 +97,11 @@ public struct DashboardTab: View {
         return JYCard(palette: palette, cornerRadius: 28) {
             VStack(spacing: 14) {
                 HStack(spacing: 12) {
-                    JYBrandLiquidGlassBadge(size: 44)
+                    if palette.isPixel3d {
+                        JYPixel3DIcon(asset: "icon-3d-carlink.webp", size: 48)
+                    } else {
+                        JYBrandLiquidGlassBadge(size: 44)
+                    }
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -99,11 +113,26 @@ public struct DashboardTab: View {
                                 .foregroundColor(palette.textSecondary)
                                 .lineLimit(1)
                         }
-                        Text(appState.fixedURL)
-                            .font(.system(size: 14.5, weight: .bold, design: .monospaced))
-                            .foregroundColor(palette.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
+                        HStack(spacing: 6) {
+                            Text(appState.fixedURL)
+                                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                                .foregroundColor(palette.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.72)
+                            Button {
+                                JYHaptics.tick()
+                                showBillboard = true
+                            } label: {
+                                Text("大字")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundColor(palette.accentBright)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(palette.cardSubtle))
+                                    .overlay(Capsule().strokeBorder(palette.border, lineWidth: 0.6))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -185,9 +214,13 @@ public struct DashboardTab: View {
                 JYCard(palette: palette, cornerRadius: 24) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Image(systemName: "rectangle.inset.filled.and.person.filled")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundColor(appState.isCasting ? .white : palette.accentBright)
+                            if palette.isPixel3d {
+                                JYPixel3DIcon(asset: "icon-3d-cast.webp", size: 42)
+                            } else {
+                                Image(systemName: "rectangle.inset.filled.and.person.filled")
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .foregroundColor(appState.isCasting ? .white : palette.accentBright)
+                            }
                             Spacer()
                             if appState.isCasting {
                                 Text("投屏中")
@@ -226,9 +259,13 @@ public struct DashboardTab: View {
                 JYCard(palette: palette, cornerRadius: 24) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Image(systemName: "photo.on.rectangle.angled")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundColor(palette.emerald)
+                            if palette.isPixel3d {
+                                JYPixel3DIcon(asset: "icon-3d-frame.webp", size: 42)
+                            } else {
+                                Image(systemName: "photo.on.rectangle.angled")
+                                    .font(.system(size: 24, weight: .semibold))
+                                    .foregroundColor(palette.emerald)
+                            }
                             Spacer()
                             if !appState.prefs.wallpaperAlbum.isEmpty {
                                 Text("\(appState.prefs.wallpaperAlbum.count) 张")
@@ -270,79 +307,87 @@ public struct DashboardTab: View {
         let isCarAudio = (appState.audioRoute == "car")
         let keepAlive = appState.prefs.keepBackgroundAlive
 
-        return JYCard(palette: palette, cornerRadius: 24) {
-            HStack(spacing: 6) {
-                quickTile(
-                    icon: isCarAudio ? "speaker.wave.2.fill" : "airpodspro",
-                    title: "声音",
-                    value: isCarAudio ? "车机出声" : "手机蓝牙",
-                    active: isCarAudio,
-                    tip: "在车机出声与手机/车载蓝牙之间一键切换，并与车机页面实时同步。"
-                ) {
-                    appState.toggleAudioRoute()
-                }
-
-                quickTile(
-                    icon: "bolt.shield.fill",
-                    title: "保活",
-                    value: keepAlive ? "已开启" : "已关闭",
-                    active: keepAlive,
-                    tip: "开启后切导航、听音乐或锁屏时，保持与车机连接不断开。"
-                ) {
-                    JYHaptics.tick()
-                    var next = appState.prefs
-                    next.keepBackgroundAlive.toggle()
-                    appState.updatePrefs(next)
-                    appState.showToast(next.keepBackgroundAlive ? "已开启后台保活" : "已关闭后台保活")
-                }
-
-                quickTile(
-                    icon: "forward.frame.fill",
-                    title: "切壁纸",
-                    value: "下一张",
-                    active: false,
-                    tip: "远程切换车机相框与座舱的下一张壁纸。"
-                ) {
-                    JYHaptics.tick()
-                    appState.sendPhotoFrameCommand("next")
-                }
-
-                quickTile(
-                    icon: "questionmark.circle",
-                    title: "帮助",
-                    value: "自救指南",
-                    active: false,
-                    tip: "打开场景化帮助中心，快速定位连车、声音与画质问题。"
-                ) {
-                    JYHaptics.tick()
-                    onShowTutorial()
-                }
+        return HStack(spacing: 8) {
+            quickTile(
+                icon: isCarAudio ? "speaker.wave.2.fill" : "airpodspro",
+                pixel3dAsset: "icon-3d-speaker.webp",
+                title: "声音",
+                value: isCarAudio ? "车机出声" : "手机蓝牙",
+                active: isCarAudio,
+                tip: "在车机出声与手机/车载蓝牙之间一键切换，并与车机页面实时同步。"
+            ) {
+                appState.toggleAudioRoute()
             }
-            .padding(8)
+
+            quickTile(
+                icon: "bolt.shield.fill",
+                pixel3dAsset: "icon-3d-screenoff.webp",
+                title: "保活",
+                value: keepAlive ? "已开启" : "已关闭",
+                active: keepAlive,
+                tip: "开启后切导航、听音乐或锁屏时，保持与车机连接不断开。"
+            ) {
+                JYHaptics.tick()
+                var next = appState.prefs
+                next.keepBackgroundAlive.toggle()
+                appState.updatePrefs(next)
+                appState.showToast(next.keepBackgroundAlive ? "已开启后台保活" : "已关闭后台保活")
+            }
+
+            quickTile(
+                icon: "forward.frame.fill",
+                pixel3dAsset: "icon-3d-quality.webp",
+                title: "切壁纸",
+                value: "下一张",
+                active: false,
+                tip: "远程切换车机相框与座舱的下一张壁纸。"
+            ) {
+                JYHaptics.tick()
+                appState.sendPhotoFrameCommand("next")
+            }
+
+            quickTile(
+                icon: "questionmark.circle",
+                pixel3dAsset: "icon-3d-compass.webp",
+                title: "帮助",
+                value: "自救指南",
+                active: false,
+                tip: "打开场景化帮助中心，快速定位连车、声音与画质问题。"
+            ) {
+                JYHaptics.tick()
+                onShowTutorial()
+            }
         }
     }
 
-    private func quickTile(icon: String, title: String, value: String, active: Bool, tip: String, action: @escaping () -> Void) -> some View {
+    private func quickTile(icon: String, pixel3dAsset: String, title: String, value: String, active: Bool, tip: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(active ? palette.accentBright : palette.textPrimary)
-                Text(title)
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundColor(palette.textPrimary)
-                    .lineLimit(1)
-                Text(value)
-                    .font(.system(size: 10.5))
-                    .foregroundColor(active ? palette.accentBright : palette.textSecondary)
-                    .lineLimit(1)
+            JYCard(palette: palette, cornerRadius: 20) {
+                VStack(spacing: 5) {
+                    if palette.isPixel3d {
+                        JYPixel3DIcon(asset: pixel3dAsset, size: 32)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundColor(active ? palette.accentBright : palette.textPrimary)
+                    }
+                    Text(title)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(palette.textPrimary)
+                        .lineLimit(1)
+                    Text(value)
+                        .font(.system(size: 10.5))
+                        .foregroundColor(active ? palette.accentBright : palette.textSecondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .padding(.horizontal, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(active ? palette.accent.opacity(palette.isDark ? 0.22 : 0.12) : Color.clear)
+                )
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(active ? palette.accent.opacity(palette.isDark ? 0.22 : 0.12) : Color.clear)
-            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -368,7 +413,7 @@ public struct DashboardTab: View {
                         Text("定制座舱主题与影音")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundColor(palette.textPrimary)
-                        Text("四套外观 · 壁纸相册 · 本地影音与扩展")
+                        Text("五套外观 · 壁纸相册 · 本地影音与扩展")
                             .font(.system(size: 12))
                             .foregroundColor(palette.textSecondary)
                             .lineLimit(1)

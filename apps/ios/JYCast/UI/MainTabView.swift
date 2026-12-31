@@ -12,8 +12,12 @@ public struct MainTabView: View {
     public var body: some View {
         let palette = JYPalette.resolve(appTheme: appState.prefs.appTheme, systemScheme: systemScheme)
         ZStack(alignment: .top) {
-            LinearGradient(colors: [palette.bgTop, palette.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
+            if palette.isPixel3d {
+                JYPixel3DBackdrop(isDark: palette.isDark)
+            } else {
+                LinearGradient(colors: [palette.bgTop, palette.bgBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+            }
 
             VStack(spacing: 0) {
                 TabView(selection: $selectedTab) {
@@ -64,16 +68,35 @@ public struct MainTabView: View {
             }
 
             if let toast = appState.toastMessage {
-                Text(toast)
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background(Capsule().fill(Color.black.opacity(0.84)))
-                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
-                    .padding(.top, 12)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .zIndex(30)
+                let dotColor: Color = appState.toastTone == "warn"
+                    ? palette.danger
+                    : appState.toastTone == "success"
+                        ? palette.emerald
+                        : palette.accentBright
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 8, height: 8)
+                        .shadow(color: dotColor.opacity(0.65), radius: 5)
+                    Text(toast)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(palette.textPrimary)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill(palette.isDark ? Color(red: 0.08, green: 0.10, blue: 0.17).opacity(0.94) : Color.white.opacity(0.96))
+                )
+                .overlay(Capsule().strokeBorder(palette.border, lineWidth: 1))
+                .shadow(color: Color.black.opacity(palette.isDark ? 0.42 : 0.14), radius: 18, y: 8)
+                .padding(.top, 12)
+                .onTapGesture {
+                    appState.dismissToast()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(30)
             }
         }
         .preferredColorScheme(preferredScheme)
@@ -375,7 +398,8 @@ private struct JYOnboardingView: View {
             ("frost", "雾影琉璃", Color(red: 0.14, green: 0.13, blue: 0.28), Color(red: 0.08, green: 0.10, blue: 0.19), true),
             ("light", "冰透凝霜", Color(red: 0.94, green: 0.96, blue: 0.99), Color(red: 0.87, green: 0.90, blue: 0.97), false),
             ("dark", "曜夜光场", Color(red: 0.09, green: 0.07, blue: 0.20), Color(red: 0.04, green: 0.05, blue: 0.10), true),
-            ("amoled", "纯黑省电", .black, Color(red: 0.05, green: 0.05, blue: 0.08), true)
+            ("amoled", "纯黑省电", .black, Color(red: 0.05, green: 0.05, blue: 0.08), true),
+            ("pixel3d", "奇境像素", Color(red: 0.36, green: 0.62, blue: 0.92), Color(red: 0.85, green: 0.88, blue: 0.95), false)
         ]
         let currentKey = themes.contains(where: { $0.0 == appState.prefs.appTheme }) ? appState.prefs.appTheme : "frost"
         let currentTheme = themes.first(where: { $0.0 == currentKey }) ?? themes[0]
@@ -446,6 +470,7 @@ private struct JYOnboardingView: View {
         case "light": themeName = "冰透凝霜"
         case "dark": themeName = "曜夜光场"
         case "amoled": themeName = "纯黑省电"
+        case "pixel3d": themeName = "奇境像素 3D"
         default: themeName = "雾影琉璃"
         }
 

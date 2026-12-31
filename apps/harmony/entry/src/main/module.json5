@@ -53,6 +53,12 @@
         "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
       },
       {
+        "name": "ohos.permission.ACCELEROMETER"
+      },
+      {
+        "name": "ohos.permission.GYROSCOPE"
+      },
+      {
         "name": "ohos.permission.MICROPHONE",
         "reason": "$string:perm_mic_reason",
         "usedScene": {
