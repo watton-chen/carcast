@@ -1803,12 +1803,13 @@ fun LuminousFloatingNavBar(
             modifier = Modifier.fillMaxWidth(),
             shape = navShape,
             color = palette.navBg,
-            shadowElevation = if (palette.isDark) 8.dp else 10.dp,
-            border = BorderStroke(0.8.dp, palette.border)
+            shadowElevation = if (palette.isPixel3d) 12.dp else if (palette.isDark) 8.dp else 10.dp,
+            border = BorderStroke(if (palette.isPixel3d) 1.dp else 0.8.dp, palette.border)
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .pixelTileShadow(palette.isPixel3d, palette.isDark, cornerRadius = 32.dp)
                     .drawSpecularTopEdge(palette, horizontalInset = 24.dp)
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
@@ -1821,14 +1822,23 @@ fun LuminousFloatingNavBar(
                     label = "navSlideIndicator"
                 )
                 val indicatorOffset = if (isDragging) targetDp else springOffset
-                Box(
-                    modifier = Modifier
+                val indicatorMod = if (palette.isPixel3d) {
+                    Modifier
+                        .offset(x = indicatorOffset)
+                        .width(itemWidth)
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF9B79FF), Color(0xFF7348F5), Color(0xFF522AD4))))
+                        .pixel3dTactileBevel(isPixel3d = true, isNight = palette.isDark, isPrimary = true)
+                } else {
+                    Modifier
                         .offset(x = indicatorOffset)
                         .width(itemWidth)
                         .height(38.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(palette.navSelectedBg)
-                )
+                }
+                Box(modifier = indicatorMod)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1836,7 +1846,11 @@ fun LuminousFloatingNavBar(
                 ) {
                     items.forEach { (idx, label, glyph) ->
                         val selected = idx == currentTab
-                        val activeTint = if (palette.isDark) Color(0xFFE9D5FF) else JiyueColors.Purple
+                        val activeTint = when {
+                            palette.isPixel3d -> Color.White
+                            palette.isDark -> Color(0xFFE9D5FF)
+                            else -> JiyueColors.Purple
+                        }
                         val contentColor by animateColorAsState(
                             targetValue = if (selected) activeTint else palette.textSecondary,
                             animationSpec = tween(220),
@@ -2141,8 +2155,19 @@ fun JiyuePillButton(
         label = "pillBtnScale"
     )
     val bgBrush = when (style) {
-        JiyuePillStyle.PRIMARY -> Brush.linearGradient(listOf(JiyueColors.PurpleLight, JiyueColors.PurpleDeep))
-        JiyuePillStyle.SECONDARY -> Brush.linearGradient(listOf(palette.cardSubtle, palette.cardSubtle))
+        JiyuePillStyle.PRIMARY -> if (palette.isPixel3d) {
+            Brush.verticalGradient(listOf(Color(0xFF9B79FF), Color(0xFF7348F5), Color(0xFF522AD4)))
+        } else {
+            Brush.linearGradient(listOf(JiyueColors.PurpleLight, JiyueColors.PurpleDeep))
+        }
+        JiyuePillStyle.SECONDARY -> if (palette.isPixel3d) {
+            Brush.verticalGradient(
+                if (palette.isDark) listOf(Color(0xFF2F3758), Color(0xFF1D233C), Color(0xFF13182B))
+                else listOf(Color(0xFFFFFFFF), Color(0xFFF3F6FC), Color(0xFFE4EAF6))
+            )
+        } else {
+            Brush.linearGradient(listOf(palette.cardSubtle, palette.cardSubtle))
+        }
         JiyuePillStyle.GHOST -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
     }
     val textColor = when (style) {
@@ -2151,7 +2176,7 @@ fun JiyuePillButton(
         JiyuePillStyle.GHOST -> if (palette.isDark) JiyueColors.PurpleLight else JiyueColors.Purple
     }
     val borderColor = when (style) {
-        JiyuePillStyle.PRIMARY -> Color.White.copy(alpha = 0.22f)
+        JiyuePillStyle.PRIMARY -> Color.White.copy(alpha = if (palette.isPixel3d) 0.30f else 0.22f)
         JiyuePillStyle.SECONDARY -> palette.border
         JiyuePillStyle.GHOST -> Color.Transparent
     }
@@ -2162,6 +2187,11 @@ fun JiyuePillButton(
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(999.dp))
             .background(bgBrush)
+            .pixel3dTactileBevel(
+                isPixel3d = palette.isPixel3d && style != JiyuePillStyle.GHOST,
+                isNight = palette.isDark,
+                isPrimary = style == JiyuePillStyle.PRIMARY
+            )
             .border(0.75.dp, borderColor, RoundedCornerShape(999.dp))
             .clickable(interactionSource = interactionSource, indication = null) {
                 if (style == JiyuePillStyle.PRIMARY) haptics.toggle(true) else haptics.tick()
@@ -2371,14 +2401,24 @@ fun LuminousConnectionHubCard(
                             .clip(CircleShape)
                             .background(
                                 if (running) {
-                                    Brush.linearGradient(listOf(JiyueColors.PurpleLight, JiyueColors.PurpleDeep))
+                                    Brush.verticalGradient(listOf(Color(0xFF9B79FF), Color(0xFF7348F5), Color(0xFF522AD4)))
+                                } else if (palette.isPixel3d) {
+                                    Brush.verticalGradient(
+                                        if (palette.isDark) listOf(Color(0xFF2F3758), Color(0xFF1D233C), Color(0xFF13182B))
+                                        else listOf(Color(0xFFFFFFFF), Color(0xFFF3F6FC), Color(0xFFE4EAF6))
+                                    )
                                 } else {
                                     Brush.linearGradient(listOf(palette.cardSubtle, palette.cardSubtle))
                                 }
                             )
+                            .pixel3dTactileBevel(
+                                isPixel3d = palette.isPixel3d,
+                                isNight = palette.isDark,
+                                isPrimary = running
+                            )
                             .border(
                                 width = 1.dp,
-                                color = if (running) Color.White.copy(alpha = 0.28f) else palette.border,
+                                color = if (running) Color.White.copy(alpha = 0.30f) else palette.border,
                                 shape = CircleShape
                             )
                             .clickable {
@@ -2407,7 +2447,14 @@ fun LuminousConnectionHubCard(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(palette.cardSubtle.copy(alpha = if (palette.isDark) 0.68f else 0.85f))
+                            .background(
+                                if (palette.isPixel3d) {
+                                    if (palette.isDark) Color(0xD61D233C) else Color(0xF5FFFFFF)
+                                } else {
+                                    palette.cardSubtle.copy(alpha = if (palette.isDark) 0.68f else 0.85f)
+                                }
+                            )
+                            .pixel3dTactileBevel(palette.isPixel3d, palette.isDark, isPrimary = false, cornerRadius = 14.dp)
                             .clickable {
                                 haptics.tick()
                                 onOpenNetworkPicker()
@@ -2438,7 +2485,15 @@ fun LuminousConnectionHubCard(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (engineReady) palette.emeraldSoft else palette.cardSubtle.copy(alpha = if (palette.isDark) 0.68f else 0.85f))
+                            .background(
+                                if (engineReady) palette.emeraldSoft
+                                else if (palette.isPixel3d) {
+                                    if (palette.isDark) Color(0xD61D233C) else Color(0xF5FFFFFF)
+                                } else {
+                                    palette.cardSubtle.copy(alpha = if (palette.isDark) 0.68f else 0.85f)
+                                }
+                            )
+                            .pixel3dTactileBevel(palette.isPixel3d, palette.isDark, isPrimary = false, cornerRadius = 14.dp)
                             .clickable {
                                 haptics.tick()
                                 onEngineAction()
@@ -2495,13 +2550,13 @@ fun MiniCockpitPreviewCard(
         else -> Brush.linearGradient(listOf(Color(0xFF0E0B20), Color(0xFF070912)))
     }
     val cardColor = when {
-        isPixel3d -> Color(0xFFF7F3E9)
+        isPixel3d -> Color(0xEFFFFFFF)
         isLight -> Color.White.copy(alpha = 0.94f)
         isAmoled -> Color(0xFF0F1118)
         isFrost -> Color.White.copy(alpha = 0.13f)
         else -> Color(0xFF161926)
     }
-    val borderColor = if (isPixel3d) Color(0xFF1E2438) else if (isLight) Color(0x18111318) else Color.White.copy(alpha = if (isFrost) 0.22f else 0.12f)
+    val borderColor = if (isPixel3d) Color(0xE6FFFFFF) else if (isLight) Color(0x18111318) else Color.White.copy(alpha = if (isFrost) 0.22f else 0.12f)
     val ink = if (isLight) Color(0xFF111318) else Color(0xFFF5F6FA)
     val inkSub = if (isLight) Color(0xFF6B7280) else Color(0x99EBEEF8)
 

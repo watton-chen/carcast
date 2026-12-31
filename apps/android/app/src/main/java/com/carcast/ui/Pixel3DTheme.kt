@@ -14,12 +14,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -100,7 +103,7 @@ fun Pixel3DSurrealBackdrop(
 }
 
 /**
- * 极克制微像素点阵磁贴肌理（10dp 精致 1px 点阵，彻底替代粗重黑框，呈现 Teenage Engineering / Braun 级工业质感）
+ * 超拟物 3D 微像素点阵磁贴肌理 + 物理厚度倒角（顶部折光高光边 + 底部 3dp 实体倒角 + 10dp 微点阵）
  */
 fun Modifier.pixelTileShadow(
     isPixel3d: Boolean,
@@ -109,19 +112,106 @@ fun Modifier.pixelTileShadow(
     offsetDp: Dp = 0.dp
 ): Modifier {
     if (!isPixel3d) return this
-    return this.drawBehind {
-        val step = 11.dp.toPx()
-        val dotRadius = 0.75.dp.toPx()
-        val dotColor = if (isNight) Color(0x14D2E0FF) else Color(0x121C2C56)
-        var y = step * 0.7f
-        while (y < size.height - step * 0.4f) {
-            var x = step * 0.7f
-            while (x < size.width - step * 0.4f) {
-                drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, y))
-                x += step
+    return this
+        .drawBehind {
+            // 凸面棚拍釉质渐变 + 细腻 1px 微像素点阵
+            val domeColors = if (isNight) {
+                listOf(Color(0x1CFFFFFF), Color.Transparent, Color(0x28000000))
+            } else {
+                listOf(Color(0x52FFFFFF), Color.Transparent, Color(0x14182C5C))
             }
-            y += step
+            drawRect(brush = Brush.verticalGradient(domeColors))
+
+            val step = 10.dp.toPx()
+            val dotRadius = 0.72.dp.toPx()
+            val dotColor = if (isNight) Color(0x16D2E0FF) else Color(0x141C2C56)
+            var y = step * 0.7f
+            while (y < size.height - step * 0.4f) {
+                var x = step * 0.7f
+                while (x < size.width - step * 0.4f) {
+                    drawCircle(color = dotColor, radius = dotRadius, center = Offset(x, y))
+                    x += step
+                }
+                y += step
+            }
         }
+        .drawWithContent {
+            drawContent()
+            val r = cornerRadius.toPx().coerceAtMost(size.minDimension * 0.5f)
+            val topHighlight = if (isNight) Color(0x36FFFFFF) else Color(0xF5FFFFFF)
+            val bottomLip = if (isNight) Color(0x88000000) else Color(0x22162A5C)
+            val lipPx = 3.dp.toPx()
+            val insetX = (r * 0.65f).coerceAtMost(size.width * 0.28f)
+            // 顶部高光折边
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, topHighlight, Color.Transparent),
+                    startX = insetX,
+                    endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
+                ),
+                start = Offset(insetX, 1.dp.toPx()),
+                end = Offset((size.width - insetX).coerceAtLeast(insetX + 1f), 1.dp.toPx()),
+                strokeWidth = 1.6.dp.toPx()
+            )
+            // 底部 3dp 实体物理倒角厚度边
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Color.Transparent, bottomLip),
+                    startY = (size.height - lipPx * 2.2f).coerceAtLeast(0f),
+                    endY = size.height
+                ),
+                cornerRadius = CornerRadius(r, r),
+                style = Stroke(width = lipPx)
+            )
+        }
+}
+
+/**
+ * 超拟物 3D 物理键帽与胶囊倒角（用于按钮、悬浮胶囊、Dock 激活药丸，与车机 Web 100% 同源光影）
+ */
+fun Modifier.pixel3dTactileBevel(
+    isPixel3d: Boolean,
+    isNight: Boolean,
+    isPrimary: Boolean = false,
+    cornerRadius: Dp = 999.dp
+): Modifier {
+    if (!isPixel3d) return this
+    return this.drawWithContent {
+        drawContent()
+        val r = cornerRadius.toPx().coerceAtMost(size.minDimension * 0.5f)
+        val topAlpha = when {
+            isPrimary -> 0.52f
+            isNight -> 0.26f
+            else -> 0.94f
+        }
+        val bottomColor = when {
+            isPrimary -> Color(0x5E1C065C)
+            isNight -> Color(0x8A000000)
+            else -> Color(0x26162A5C)
+        }
+        val insetX = (size.height * 0.28f).coerceAtMost(size.width * 0.25f)
+        // 顶部镜面高光弧
+        drawLine(
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, Color.White.copy(alpha = topAlpha), Color.Transparent),
+                startX = insetX,
+                endX = (size.width - insetX).coerceAtLeast(insetX + 1f)
+            ),
+            start = Offset(insetX, 1.dp.toPx()),
+            end = Offset((size.width - insetX).coerceAtLeast(insetX + 1f), 1.dp.toPx()),
+            strokeWidth = 1.4.dp.toPx()
+        )
+        // 底部物理厚度暗边
+        val lipPx = 2.4.dp.toPx()
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.Transparent, Color.Transparent, bottomColor),
+                startY = (size.height - lipPx * 2.2f).coerceAtLeast(0f),
+                endY = size.height
+            ),
+            cornerRadius = CornerRadius(r, r),
+            style = Stroke(width = lipPx)
+        )
     }
 }
 

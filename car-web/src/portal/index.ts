@@ -669,7 +669,7 @@ export class PortalView {
     clockCard.innerHTML = `
       <div class="flux-row">
         <div class="flux-left">
-          ${config.showClock ? `<div class="flux-time" id="heroFluxClock">${formatNow()}</div>` : ''}
+          ${config.showClock ? `<div class="flux-time" id="heroFluxClock">${formatClockHtml(formatNow())}</div>` : ''}
           <div class="flux-date" id="heroFluxDate">${formatDateLongCN()}</div>
         </div>
       </div>
@@ -2221,7 +2221,7 @@ export class PortalView {
     const dockEl = document.getElementById('dockClock');
     if (dockEl && dockEl.textContent !== nowStr) dockEl.textContent = nowStr;
     const heroEl = document.getElementById('heroFluxClock');
-    if (heroEl && heroEl.textContent !== nowStr) heroEl.textContent = nowStr;
+    if (heroEl && heroEl.textContent !== nowStr) heroEl.innerHTML = formatClockHtml(nowStr);
   }
 
   destroy(): void {
@@ -2266,6 +2266,11 @@ function resolveWidgetIcon(raw: string | undefined, fallback: JiyueIconName): Ji
 function formatNow(): string {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatClockHtml(timeStr: string): string {
+  const [hh = '00', mm = '00'] = timeStr.split(':');
+  return `<span class="flux-seg">${escapeHtml(hh)}</span><span class="flux-colon" aria-hidden="true">:</span><span class="flux-seg">${escapeHtml(mm)}</span>`;
 }
 
 function formatDateShortCN(): string {
